@@ -1,33 +1,35 @@
 # Super Mario Bros. TAS optimality
 
-The cross-region target is HappyLee's European PAL Rev A **warps**
-publication. The supplied World NTSC ROM and HappyLee's NTSC publication
-provide a second regional target. The proof must fix the start, finish, legal
-input timing and clock before comparing runs. World 1-1 is the first
-milestone, including both the pipe and surface routes and transition to
-1-2. A bound from a fixed initial state of 1-1 only applies to that state.
-[PAL movie](https://tasvideos.org/6622M) · [NTSC movie](https://tasvideos.org/1715M)
+**Lean proves a global minimum of 17,865 frames from power-on to
+axe contact in the current World NTSC movement model.** Every tie
+uses Worlds 1 → 4 → 8. The main theorem is
+[`Speedrun.Warps.AnyPercent.optimal`](Speedrun/AnyPercent.lean).
+Run `lake build` with the pinned toolchain.
 
-[Full-run route proof](notes/warps.md) for the World NTSC ROM.
-Lean rules out all other world orders in two relaxed models. Even
-granting a free 8-4, a detour takes at least 18,187 frames against
-17,865 to axe contact. On 1 → 4 → 8 the more detailed movement
-and clock model leaves three possible sources of an improvement,
-in 1-2, 4-2 and 8-4. The [8-2 rebound proof](notes/rebound.md)
-rejects the earlier 17,844-frame projection under explicit enemy
-and contact assumptions. The [1-2 turnaround bound](notes/warps.md#the-1-2-turnaround)
-rules out an earlier bus from both sampled post-wall checkpoints.
-Adding that checkpoint condition and the [4-2 movement assumptions](notes/four-two.md)
-reduces any improvement to finishing 8-4 in at most 2,643 ticks.
-Coverage of alternative clips, warp approaches and full time
-optimality remain open.
+This is conditional on the route, geometry, movement and timing
+assumptions. The main open problem is proving that every legal
+cartridge execution is covered, including other glitches and
+hardware inputs. Last-input timing and the European PAL Rev A
+publication remain separate targets.
+[NTSC movie](https://tasvideos.org/1715M) · [PAL movie](https://tasvideos.org/6622M)
+
+The [world-order proof](notes/warps.md) rules out detours even
+with a free 8-4. The surviving order costs at least 15,221 frames
+to 8-4 control under stronger assumptions. Key conditions include
+the [1-2 post-wall position](notes/warps.md#the-1-2-turnaround),
+[4-2 camera offset and roof descent](notes/four-two.md) and
+[8-2 enemy and contact rules](notes/rebound.md).
+The [five castle rooms](notes/world84.md) require another 2,644
+frames including their transfers. The witnesses are projections.
+QuickNES separately replays the published NTSC movie to the same
+axe frame.
 
 Lean proves [frame 1942 optimal for two modelled NTSC 1-1
 routes](notes/normal-route.md). The proof combines an opening bound,
 bonus platform crossing, pole approach, castle walk and exit clock.
 The pipe case includes both immediate grabs and ordinary flag slides.
 QuickNES matches the projected witness. The main open issue is coverage.
-The theorem does not yet apply to all emulator paths or the full game.
+The level theorem does not yet apply to all emulator paths.
 
 The existing smb1-tas investigation reports a 368-step witness to the
 bonus-room pipe and a dry 367-step search in its enemy-aware room model

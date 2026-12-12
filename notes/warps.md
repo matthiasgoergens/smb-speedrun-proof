@@ -3,7 +3,7 @@
 The target here is **axe contact** in the World NTSC ROM, measured
 from power-on in QuickNES with the [published movie alignment](../tools/README.md).
 It differs from the last necessary input, the sprite disappearance
-and native PAL timing. The two main results have different scopes.
+and native PAL timing. The results use progressively stronger assumptions.
 
 * [WarpRoute](../Speedrun/WarpRoute.lean) rules out every other
   world order in a relaxed graph. This includes walking through
@@ -18,6 +18,9 @@ and native PAL timing. The two main results have different scopes.
   in 4-2. Under these assumptions any faster run must reach the axe
   within 2,643 ticks of 8-4 control. The proof charges 15,221 frames
   for everything before 8-4. The reference uses 2,644 more ticks.
+* [AnyPercent](../Speedrun/AnyPercent.lean) adds the [five castle
+  room projections](world84.md) and proves 17,865 optimal for this
+  combined model.
 
 ## World order without assuming optimal splits
 
