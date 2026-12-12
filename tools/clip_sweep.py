@@ -14,11 +14,12 @@ from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
 
 
-def sweep(core_path, path, rom, movie, index, final):
+def sweep(core_path, path, rom, movie, index, final, approach):
     start = BOUNDARIES[index][1]
     hit = (246, 249)[index]
     pads = read_movie(movie, rom)[2:]
-    pending = deque(pads[:start+hit])
+    fork = hit-70 if approach else hit
+    pending = deque(pads[:start+fork])
     core = state_api(core_path)
     rows = []
     ram = None
@@ -34,13 +35,34 @@ def sweep(core_path, path, rom, movie, index, final):
 
     counts = Counter()
     with closing(replay(core_path, path, rom, schedule(), after_frame=capture)) as frames:
-        for _ in islice(frames, start+hit):
+        for _ in islice(frames, start+fork):
             pass
         size = core.retro_serialize_size()
         saved = c.create_string_buffer(size)
         root = rows[-1]
         if not size or not core.retro_serialize(saved, size):
             raise ValueError("save failed")
+        if approach:
+            base = pads[start+fork:start+hit+16] + [(129, 0)]*3 + [(161, 0)]
+            for edit, mask in product(range(90), PADS):
+                if not core.retro_unserialize(saved, size) or project(ram) != root[:7]:
+                    raise ValueError("approach restore failed")
+                suffix = base.copy()
+                suffix[edit] = (mask | (32 if edit == 89 else 0), 0)
+                pending.extend(suffix)
+                rows.clear()
+                for _ in suffix:
+                    next(frames)
+                x, _, _, state, engine, *_ = rows[-1]
+                print(movie.name, edit-69, mask, rows[69][0]-2419*256, rows[69][1],
+                      rows[74][0]-2419*256, rows[74][1], x-2436*256, rows[-1][7], state, engine)
+                counts[engine, state, x >= 2436*256] += 1
+                if any(r[4] == 3 and r[0] >= 2436*256 for r in rows):
+                    raise ValueError(("early entry", movie, edit, mask))
+                if not index and suffix == base and x != 2436*256-16:
+                    raise ValueError("near miss changed")
+            print(movie.name, counts, file=sys.stderr)
+            return
         if final:
             # Keep both published prefixes through tick 16. Enumerate
             # all four subsequent movement masks with Down on tick 20.
@@ -98,14 +120,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "rom", "happy", "maru"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--final", action="store_true", help="exhaust the last four masks")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--approach", action="store_true", help="mutate one of 90 inputs")
+    group.add_argument("--final", action="store_true", help="exhaust the last four masks")
     args = parser.parse_args()
     rom = read_rom(args.rom)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         for index, movie in enumerate((args.happy, args.maru)):
-            sweep(args.core, path, rom, movie, index, args.final)
+            sweep(args.core, path, rom, movie, index, args.final, args.approach)
 
 
 if __name__ == "__main__":

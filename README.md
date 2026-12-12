@@ -49,6 +49,9 @@ The [castle route proof](notes/world84.md) requires another 2,644
 frames and forces the five-room sequence for a tie. It allows wrong
 pipes, [other raised-room entrances](notes/world84.md#alternatives-to-clipping-the-raised-pipe),
 the later water pipe and walking past both early loops.
+The [raised-pipe climb](notes/world84.md#running-on-the-raised-pipe)
+allows running on the pipe after an input edit broke the earlier
+walking-speed assumption.
 The [local ROM check](notes/world84.md#local-code-and-replay-checks)
 reproves both global timing results using the castle parser and
 transfer projections from the supplied PRG. The

@@ -631,17 +631,63 @@ whenever the horizontal bounds hold.
   per further tick up to the running cap. Assume no additional
   net progress from the moving platform or other pushes.
 * **Raised pipe.** From X = 1848 reaching X = 2419 from rest takes
-  at least 246 ticks. Four updates after this wall contact assume
-  X below 2419, placing the X + 13 side probe left of the wall at
-  2432. For the next 16 moves grant a walking-speed climb with
-  initial fraction 255 and gains of 456 once then 416, counting
-  two acceleration updates already spent. This gives 16.875 more
-  pixels, short of the X = 2436 pipe threshold. The route can
-  use any enemy interaction that preserves these inequalities.
+  at least 246 ticks. After the fifth update, the [climb proof](#running-on-the-raised-pipe)
+  tracks position, speed and facing together. Reaching the pipe
+  takes at least 21 ticks from contact, including the Down input.
 * **Axe.** From X = 4152 the right foot at X + 12 needs to reach
   4816. Even granting an empty room, after 277 moves the bound is
   X = 4802.6875. The model does not optimise the last necessary
   controller input.
+
+### Running on the raised pipe
+
+The earlier model assumed walking speed throughout the climb.
+A controller edit in HappyLee’s climb breaks this assumption. Keep
+the movie through tick 16 after contact on frame 16,161. Hold B
+and Right for ticks 17–20, add Down on tick 20 and hold Down
+alone on tick 21. Tick 19 advances **27 sixteenths** of a pixel
+against the old limit of 24. On tick 20 Mario reaches X = 2435.9375
+and misses the pipe by one sixteenth. The next tick enters it.
+`CastleRuns.clip_ref` uses this trace for the climb.
+
+[The climb proof](../Speedrun/Raised.lean) starts on tick five after contact.
+Assume one of two states, with speed in packed units (256 per
+speed byte).
+
+* X < 2419 and speed ≤ 1543. `Raised.release` derives the speed
+  from at most 255 after two blocked moves, one unrestricted
+  acceleration of up to 456, and two airborne updates of at most
+  416 each. The latter bounds follow from the friction rules.
+* X < 2423 and speed ≤ 255. This allows another wall collision.
+  For X = 2419–2422 and Y = 72–79 the generated `fifthProbe`
+  executes the small player's right side lookup at $E3EC. It
+  reads $0618. If that cell is a left pipe lip and the game
+  dispatches the right-wall response, `fifthStart` uses $DF4B
+  to derive this case. The projection assumes coordinates and
+  speed survive until the response. The py65 test runs the
+  intervening dispatcher from $DD5E with an isolated lip, a
+  missing-lip control, X = 2418–2422, Y = 71–79 and signed
+  speeds −40 to 40. All 7,290 cases matched, including 2,592 hits.
+
+`Raised.of_rule` bounds each next velocity and displacement from
+the ordinary acceleration rule with its opening-only conditions
+disabled. This permits switching to running on landing. For an
+entry on tick 20, assume the last move either uses grounded Down
+with no horizontal input after filtering or lands from air with
+incoming packed velocity below 6400. Grounded Down at high speed
+forces braking by at least 152. Earlier candidate entries need
+no last-input restriction.
+
+Lean checks the finite table in `Raised.frontier` by covering
+both next facings from every row. Each row keeps its displacement
+and speed together. At tick 19, the two right-facing bounds
+are 245 sixteenths with speed 7083 and 246 with speed 7051.
+Taking both maxima independently would allow 246 + 27 = 273
+sixteenths. The joint bound on tick 20 is **272**. Measured from
+strictly below X = 2419 this is short of X = 2436. The reset
+branch starts with four pixels already charged to the same table.
+The proof still needs the contact, fifth-tick state, subsequent
+movement bounds and final Down conditions to cover arbitrary play.
 
 ### Turnaround
 
@@ -723,8 +769,41 @@ For each movie, replace each of 26 inputs through the observed
 contact with each of 16 movement masks, including unchanged inputs.
 Of 832 trials, 36 had a stationary ground contact outside the old
 band. Replays showed deeper entries being pushed back again.
-The revised model checks the wall edge four updates later.
+That led to a check of the wall edge four updates later.
 All 198 trials entering the raised pipe within 30 ticks of the
 original contact passed this edge check. Six late contacts on
 tick 273 failed it and did not enter. This sweep detects pipe
-entry only. The paired room tests above also check the destination.
+entry only. All 198 entries also passed the fifth-tick and mixed
+speed checks. The paired room tests above check the destination.
+
+For post-contact edits use the same arguments as the contact sweep.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
+  "$core" "$rom" "$happy" "$maru" > /tmp/held.txt
+nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
+  "$core" "$rom" "$happy" "$maru" --final > /tmp/final-masks.txt
+nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
+  "$core" "$rom" "$happy" "$maru" --approach > /tmp/approach.txt
+```
+
+In the first check, start holding any of 16 movement masks on
+ticks 1–20, add Down on tick 20 and then hold Down alone for
+three ticks. Include the two unchanged climbs as controls.
+Of 642 trials, 254 entered. All passed the new checks. Six
+HappyLee and 26 Maru entries exceeded the previous walking bound.
+
+The second check keeps each movie through tick 16 and exhausts
+all 16⁴ sequences of A, B, Left and Right on ticks 17–20, adding
+Down on tick 20. Neither prefix yielded a tick-20 entry. In
+576 HappyLee trials Mario reached X ≥ 2436 while airborne.
+The closest grounded gaps were 1/16 pixel for HappyLee and 9/16
+for Maru. These results apply only to the fixed prefixes and
+button sets. The logs give every input and outcome.
+
+The third check uses the B and Right edit from the near miss
+on each reference. Replace any single movement mask from 69 ticks
+before the original contact through tick 20 afterwards, retaining
+Down on tick 20. None of the 2,880 trials entered the raised pipe
+by that deadline. In 82 trials Mario ended grounded at or beyond
+X = 2436. All 82 were on the lower floor at Y = 176.
