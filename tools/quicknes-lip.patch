@@ -1,0 +1,30 @@
+diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
+index 2753167..01c9591 100644
+--- a/nes_emu/Nes_Cpu.cpp
++++ b/nes_emu/Nes_Cpu.cpp
+@@ -96,0 +97,23 @@ void Nes_Cpu::write( nes_addr_t addr, int value )
++extern "C" {
++__attribute__((visibility("default"))) unsigned retro_lip_count;
++__attribute__((visibility("default"))) unsigned retro_lip_samples[2048][9];
++}
++static unsigned lip_pc;
++
++#undef WRITE
++#define WRITE(addr, data) { \
++    unsigned const dst = (addr); \
++    unsigned const byte_out = (data) & 255; \
++    if (dst < 0x2000 && (dst & 0x7ff) >= 0x500 && (dst & 0x7ff) < 0x6ae) { \
++        unsigned const n = retro_lip_count++; \
++        if (n < 2048) { \
++            unsigned* out = retro_lip_samples[n]; \
++            out[0] = lip_pc; out[1] = dst & 0x7ff; out[2] = byte_out; \
++            out[3] = 16*low_mem[0x725] + low_mem[0x726]; \
++            out[4] = low_mem[0x6a0]; out[5] = x; out[6] = y; \
++            out[7] = low_mem[0x72c]; out[8] = low_mem[dst & 0x7ff]; \
++        } \
++    } \
++    NES_CPU_WRITE(this, dst, byte_out, (clock_count)); \
++}
++
+@@ -183,0 +207 @@ loop:
++	lip_pc = pc - 1;
