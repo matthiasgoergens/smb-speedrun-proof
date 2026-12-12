@@ -652,16 +652,30 @@ and misses the pipe by one sixteenth. The next tick enters it.
 
 [Raised.five](../Speedrun/RaisedWall.lean) now derives the two
 possible starting bounds for [the climb](../Speedrun/Raised.lean)
-from the first five moves. Assume contact at 2419 ≤ X < 2423
-with packed speed ≤ 255 (256 units per speed byte). Allow either
+from the first five moves. The generated `raisedFromLanding`
+theorem supplies the contact bounds 2419 ≤ X < 2423 and packed
+speed ≤ 255 (256 units per speed byte). Allow either
 facing and either friction table, ground skid resets and coasting.
 Assume air movement on moves four and five, and on move two if
 move one ended at negative speed. At positive airborne speed
 bytes 1–24 assume walking friction. Byte zero still allows running.
 
+The key distinction is one pixel. At X = 2419 the side probe
+can hit column 152, but both feet still sample column 151.
+`shortFoot` runs the foot lookups from $DCF6 for Y = 96–100 or
+112–116, assuming the neighbouring cells $0637 and $0647 are
+empty. At that X an airborne approach reaches the side checks
+still airborne. A landing in the assumed pre-push X range
+2419–2423 therefore needs X ≥ 2420. With nonnegative speed,
+`bodyHit` and `touchBounds` give the one-pixel push, masked Right
+and stopped speed byte. Assume the landing snaps Y to 96 or 112
+and preserves horizontal position and speed up to the right
+probe. The test in `Touch` excludes a specific miss path.
+It does not certify every instruction on a successful landing.
+
 The generated `raisedFromTile` theorem derives the wall call from
 the first right-side probe. [Ascent.height](../Speedrun/RaisedAscent.lean)
-starts at Y = 96 with ordinary jump speed or zero. Each move
+starts at Y = 96 or 112 with ordinary jump speed or zero. Each move
 adds the current velocity to position before applying gravity.
 Allow 30–144 units of downward acceleration while rising, 0–144
 otherwise. On tick five the fastest allowed rise leaves at least
@@ -669,18 +683,18 @@ otherwise. On tick five the fastest allowed rise leaves at least
 integer Y is still at least 72. With zero gravity Y could reach
 71 and the probe could miss.
 
-For X = 2419–2423 and Y = 72–103, `siteHit` executes the probe
+For X = 2419–2423 and Y = 72–119, `siteHit` executes the probe
 at $E3EC and follows the returned tile from $DD76 to the call
-at $DDFF. It checks all 320 pixel and state combinations. Assume
+at $DDFF. It checks all 480 pixel and state combinations. Assume
 small Mario has reached probe 19 with side 1, player state 1
-or 2 and an intact pipe (16 at $0618 and 20 at $0628).
+or 2 and an intact pipe (16 at $0618 and 20 at $0628 and $0638).
 The lookup moves from lip to body at Y = 88. The subroutine
 at $DFB0 must return X = 0 for the indexed tile classification.
 `wallReads` proves that only seven RAM bytes matter for the
 projected outputs of $DF4B. This lets Lean check the wall
 response without expanding the probe's scratch writes again.
 
-The earlier left probes, the initial contact and the pipe cells
+The earlier left probes, the landing and the pipe cells
 remain assumptions. Below X = 2419 assume free motion. A wall
 push masks Right for the next move. If Mario pulls away instead,
 any recovery to a positive speed byte on move two covers the lost
@@ -696,9 +710,17 @@ below, this gives the same 267-tick room bound.
 
 The py65 test starts earlier at $DD5E. It checks both probe
 directions, the returned tile and zero flag, X register, wall
-call and horizontal response. Vary X = 2418–2423, Y = 71–103,
+call and horizontal response. Vary X = 2418–2423, Y = 71–119,
 signed speed −40 to 40, player state 1 or 2, and pipe present or
-absent. All 64,152 cases matched, including 25,920 hits.
+absent. All 95,256 cases matched, including 38,880 hits.
+
+A second test starts at $DCF6 with a nonnegative horizontal
+speed byte from 0 to 40, each facing from 0 to 3, the five
+pre-push X positions and both five-pixel landing bands. Repeat
+with the neighbouring floor cell occupied. All 16,400 cases
+matched. Of 14,760 landings, 1,640 were at X = 2419 before
+the push. Every one of those required the extra floor cell.
+This is a counterexample to omitting the empty-cell assumption.
 
 `Raised.of_rule` bounds each next velocity and displacement from
 the ordinary acceleration rule with its opening-only conditions
@@ -864,6 +886,10 @@ nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
 nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
   "$core" "$rom" "$happy" "$maru" --first --steps /tmp/first-steps.txt > /tmp/first.txt
 nice ionice -c 3 lake env lean --run tools/clip-first.lean /tmp/first-steps.txt
+nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
+  "$core" "$rom" "$happy" "$maru" --first --lower \
+  --steps /tmp/lower-steps.txt > /tmp/lower.txt
+nice ionice -c 3 lake env lean --run tools/clip-first.lean /tmp/lower-steps.txt
 ```
 
 In the first check, start holding any of 16 movement masks on
@@ -896,6 +922,14 @@ Down on tick 20. None of the 2,880 trials entered the raised pipe
 by that deadline. In 82 trials Mario ended grounded at or beyond
 X = 2436. All 82 were on the lower floor at Y = 176.
 
+At the reference contact tick, 2,357 trials had 2418 ≤ X < 2423
+with Right masked. All 140 with X < 2419 were airborne. Among
+the grounded trials, 2,101 were at Y = 96 and 24 at Y = 112.
+The last seven columns record Y, player state, collision mask,
+$0637, $0638, $0647 and $0648. All 2,357 had tile bytes 0, 20,
+0 and 98. These are observations on the reference tick,
+which may differ from the first contact tick on edited paths.
+
 The fourth check exhausts all 16⁵ sequences of A, B, Left and
 Right starting at each reference contact. The two movies supply
 only the starting states. HappyLee starts at X = 2419 + 48/256
@@ -905,13 +939,22 @@ and move-five bounds. Each prefix is executed once per root,
 giving 2,236,960 transitions. The checker matches the 35,872
 distinct records against the observed friction limits and adder,
 the allowed base speeds, masked input, displacement and wall
-response. It also checks both pipe cells, the vertical position
+response. It also checks all three pipe cells, the vertical position
 update (including launch fraction reset) and the velocity change.
 Observed integer Y ranges on moves 1–5 were 91–96, 86–96,
 81–97, 76–98 and 72–100. Increasing the first row's output X,
-speed, collision mask, friction adder, Y fraction or either
+speed, collision mask, friction adder, Y fraction or any
 tile by one independently caused rejection. So did decreasing
 the vertical velocity by one.
+
+The fifth check (`--first --lower`) releases all buttons for
+one tick ten ticks before each contact. Mario lands at Y = 112
+with the same horizontal position and speed as the corresponding
+reference. The initial Y fractions change from 224 to 200 for
+HappyLee and 16 to 80 for Maru. A further 2,097,152 sequences
+met the bounds. All 35,872 distinct records matched across
+2,236,960 transitions. Integer Y ranges were 107–112, 102–112,
+97–113, 92–114 and 88–116.
 
 The initial model incorrectly required walking friction at speed
 byte zero. On tick five at X = 2418.1875 with packed speed 248,
@@ -919,7 +962,7 @@ Right alone can still add 456 to reach 704. The endpoint checks
 alone missed this discrepancy. Repeating the sweep with transition
 logging produced identical endpoint logs. Checking all 2 KiB
 of RAM on every restore reproduced both logs. The checker infers
-air movement from the prior state and A button edge. Neither tree
+air movement from the prior state and A button edge. No tree
 reaches Y = 71, where the side probe can miss. These checks omit
 Up, Down, Start and Select and do not prove that all earlier
-approaches lead to these two contact states.
+approaches lead to these four contact states.

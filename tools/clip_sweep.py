@@ -14,10 +14,12 @@ from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
 
 
-def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
+def sweep(core_path, path, rom, movie, index, final, approach, steps, first, lower):
     start = BOUNDARIES[index][1]
     hit = (246, 249)[index]
     pads = read_movie(movie, rom)[2:]
+    if lower:
+        pads[start+hit-11] = (0, 0)
     fork = hit-70 if approach else hit
     pending = deque(pads[:start+fork])
     core = state_api(core_path)
@@ -34,7 +36,7 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
         vy = ((view[0x9f]+128) % 256-128)*256 + view[0x433]
         rows.append((*project(view), view[206], view[0x490], vy, view[0x618],
                      view[0x45], view[0x703], view[0x783], view[13], view[0x70e], view[0x6fc],
-                     view[0x416], view[0x637], view[0x638]))
+                     view[0x416], view[0x637], view[0x638], view[0x647], view[0x648]))
 
     def motion(row):
         return (*row[:3], *row[11:14], row[3])
@@ -53,7 +55,7 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
             # input prefixes. Encode masks as indices into PADS.
             rows[:] = [root]
             snapshots = [c.create_string_buffer(size) for _ in range(5)]
-            if root[8] & 1 or not 0 <= root[1] <= 255 or root[7] != 96:
+            if root[8] & 1 or not 0 <= root[1] <= 255 or root[7] != (112 if lower else 96):
                 raise ValueError(("contact", root))
 
             def extend(depth, code):
@@ -72,7 +74,7 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
                         steps[depth+1, a[0], a[1], a[8] & 3, a[3], a[14], b[16],
                               ram[0x701]*256+ram[0x702], ram[0x450], ram[0x456],
                               b[0], b[1], b[8] & 3, b[3], b[7],
-                              a[7]*256+a[17], a[9], b[17], b[9], b[10], ram[0x628]] += 1
+                              a[7]*256+a[17], a[9], b[17], b[9], b[10], ram[0x628], b[19]] += 1
                     key = code*16+digit
                     if depth < 4:
                         extend(depth+1, key)
@@ -102,7 +104,15 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
                 x, _, _, state, engine, *_ = rows[-1]
                 print(movie.name, edit-69, mask, rows[69][0]-2419*256, rows[69][1],
                       rows[74][0]-2419*256, rows[74][1], x-2436*256, rows[-1][7], state, engine,
-                      rows[69][7], rows[69][3], rows[69][8], rows[69][18], rows[69][19])
+                      rows[69][7], rows[69][3], rows[69][8], *rows[69][18:22])
+                contact = rows[69]
+                if 2418*256 <= contact[0] < 2423*256 and not contact[8] & 1:
+                    if contact[18:22] != (0, 20, 0, 98):
+                        raise ValueError(("pipe neighbours", contact))
+                    if not contact[3] and (contact[0] < 2419*256 or
+                                           contact[7] not in (96, 112) or
+                                           not 0 <= contact[1] <= 255):
+                        raise ValueError(("grounded contact", contact))
                 counts[engine, state, x >= 2436*256] += 1
                 if any(r[4] == 3 and r[0] >= 2436*256 for r in rows):
                     raise ValueError(("early entry", movie, edit, mask))
@@ -188,8 +198,11 @@ def main():
     group.add_argument("--approach", action="store_true", help="mutate one of 90 inputs")
     group.add_argument("--first", action="store_true", help="exhaust five moves after contact")
     group.add_argument("--final", action="store_true", help="exhaust the last four masks")
+    parser.add_argument("--lower", action="store_true", help="release ten ticks before contact for Y=112")
     parser.add_argument("--steps", type=Path, help="write deduplicated --first or --final motion observations")
     args = parser.parse_args()
+    if args.lower and not args.first:
+        parser.error("--lower needs --first")
     if args.steps and not (args.first or args.final):
         parser.error("--steps needs --first or --final")
     steps = Counter() if args.steps else None
@@ -198,7 +211,7 @@ def main():
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         for index, movie in enumerate((args.happy, args.maru)):
-            sweep(args.core, path, rom, movie, index, args.final, args.approach, steps, args.first)
+            sweep(args.core, path, rom, movie, index, args.final, args.approach, steps, args.first, args.lower)
     if steps is not None:
         with args.steps.open("w") as f:
             for row, count in sorted(steps.items()):

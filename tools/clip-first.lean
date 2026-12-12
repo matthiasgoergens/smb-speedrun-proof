@@ -11,7 +11,7 @@ def main (args : List String) : IO Unit := do
   for row in rows do
     let bad := IO.userError s!"invalid move {row}"
     let some [count,k,x,v,mask,state,ab,pad,adder,left,right,y,w,nextMask,after,height,
-              oldY,oldV,frac,newV,lip,body] :=
+              oldY,oldV,frac,newV,lip,body,lower] :=
       (row.splitOn " ").mapM String.toInt? | throw bad
     if count ≤ 0 || k < 1 || k > 5 || v < -10240 || v > 10495 then throw bad
     if state < 0 || state > 2 || after < 1 || after > 2 || pad < 0 || pad > 255 ||
@@ -23,13 +23,14 @@ def main (args : List String) : IO Unit := do
     if k == 2 && (w > 255 || (v < 0 && !air)) then throw bad
     if k ≥ 4 && !air then throw bad
     -- Jump initialisation resets the Y fraction. A walk-off keeps it.
-    if k == 1 && (state != 0 || oldY / 256 != 96 || oldV != 0) then throw bad
+    if k == 1 && (state != 0 || (oldY / 256 != 96 && oldY / 256 != 112) || oldV != 0) then throw bad
     if k > 1 && state == 0 then throw bad
-    if frac < 0 || frac ≥ 256 || height < 72 || height ≥ 104 || lip != 16 || body != 20 then
+    if frac < 0 || frac ≥ 256 || height < 72 || height ≥ 120 ||
+        lip != 16 || body != 20 || lower != 20 then
       throw bad
     let position := 256*height + frac
     let launch := k == 1 && air
-    let start := if launch then 96*256 else oldY
+    let start := if launch then oldY / 256 * 256 else oldY
     let speed := position - start
     if launch then
       if speed != -1280 && speed != -1024 then throw bad
