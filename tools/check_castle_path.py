@@ -41,6 +41,7 @@ def generate(prg):
         damage=list(prg[0x592c:0x5965]), screen=list(prg[0x5c41:0x5c62]),
         table=list(prg[0x1cb4:0x1d70]),
         enemies=list(prg[0x1e1f:0x1e1f+58]), pool=list(prg[0x219b:0x219b+20]),
+        leadCode=list(prg[0x2fa2:0x2fa9]),
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
@@ -88,7 +89,7 @@ def prove(prg):
                      "resetBoundary", "resetCursor", "axeRecordBound",
                      "highStep", "selectStep", "nextPair", "pageUpdate", "axePage", "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
                      "free_iff", "freeOptimal", "freeInputOptimal",
-                     "metered", "rewindTurn", "clockMinimum", "clockInput",
+                     "metered", "raisedFromScroll", "raisedOther", "rewindRaised", "rewindTurn", "clockMinimum", "clockInput",
                      "scrollGate", "areaCode", "meterStep", "columnStep",
                      "flow_iff", "pick_iff", "journey_iff", "run_iff", "axeOptimal", "inputOptimal",
                      "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
@@ -515,14 +516,23 @@ def play(core, rom, movie):
                     edge, _, col, *_ = sample(r)
                     if r[0x772] == 3 and edge+255 != r[0x71b]*256+r[0x71d]:
                         raise ValueError(("right edge", frame, edge))
-                    if frame > 16352 and rows[frame-1][1]-col == 64:
+                    if frame in (15915, 16352):
+                        rewound = False
+                    elif frame > 15915 and rows[frame-1][1]-col == 64:
                         rewound = True
-                    if not rewound and 16352 <= frame and r[0x772] == 3 and r[14] in (8, 3) and 3072 <= edge < 3840:
-                        for addr, value in enumerate(r[0x500:0x6a0]):
-                            if value == 16 and 16*(addr//208)+addr%16 not in (20, 4, 10):
-                                raise ValueError(("unexpected pipe lip", frame, addr))
+                    if not rewound and r[0x772] == 3 and r[14] in (8, 3):
+                        allowed = ()
+                        if 15915 <= frame < 16352 and 1792 <= edge < 2560:
+                            allowed = (4, 24)
+                        elif 16352 <= frame and 3072 <= edge < 3840:
+                            allowed = (20, 4, 10)
+                        if allowed:
+                            for addr, value in enumerate(r[0x500:0x6a0]):
+                                if value == 16 and 16*(addr//208)+addr%16 not in allowed:
+                                    raise ValueError(("unexpected pipe lip", frame, addr))
                     rows[frame] = (edge, col, r[0x745], r[0x750] % 128, r[0x751],
-                                   256*r[109]+r[134], r[14], r[0x772], r[206], r[29])
+                                   256*r[109]+r[134], r[14], r[0x772], r[206], r[29],
+                                   r[0x400], r[0x755])
 
             for _ in replay(core, path, rom, inputs, after_frame=capture):
                 pass
@@ -532,7 +542,7 @@ def play(core, rom, movie):
             lag = 0
             events = []
             for tick in range(start, end+1):
-                edge, col, flag, _, _, _, _, task, y, state = rows[tick]
+                edge, col, flag, _, _, _, _, task, y, state, *_ = rows[tick]
                 lag = max(lag, edge+384-16*col)
                 if task != 3 or lag > 127 or col > 16*page:
                     raise ValueError(("parser", tick, rows[tick]))
@@ -550,6 +560,35 @@ def play(core, rom, movie):
                 raise ValueError(("missing or extra loop", page, events))
             print("prefix", start, end, "peak", max(rows[i][0] for i in range(start, end+1)),
                   "max lag", lag)
+
+        def raised(label, rows, *, expect_loop=False):
+            peak = 0
+            for frame in range(15915, max(rows)+1):
+                edge, col, _, _, _, x, mode, task, *_ = rows[frame]
+                if frame == 15915 and (edge, col, x) != (1792, 136, 1848):
+                    raise ValueError(("raised entry", label, rows[frame]))
+                if frame > 15915 and rows[frame-1][1]-col == 64:
+                    camera, before, armed = rows[frame-1][:3]
+                    if (not expect_loop or before != 176 or not armed
+                            or peak < camera+76 or frame-1-15915 < 268):
+                        raise ValueError(("raised rewind", label, frame, peak, rows[frame-1]))
+                    print("raised", label, frame, camera, peak, peak-camera)
+                    return
+                if frame > 15915 and edge > rows[frame-1][0]:
+                    old, saved = rows[frame-1][0], rows[frame-1][-1]
+                    if edge > old+4 or saved < 80 or old+saved > peak:
+                        raise ValueError(("raised scroll", label, frame, peak, old, saved, edge))
+                peak = max(peak, x)
+                if frame >= 15923 and 2*(peak-1860) > 5*(frame-15923):
+                    raise ValueError(("raised opening", label, frame, peak))
+                if not 136 <= col <= 176 or 16*col > edge+384 or 2*(peak-1848) > 5*(frame-15915):
+                    raise ValueError(("raised bound", label, frame, peak, rows[frame]))
+                if mode != 8 or task != 3:
+                    if expect_loop or mode != 3 or not 2436 <= x <= 2444:
+                        raise ValueError(("raised exit", label, frame, rows[frame]))
+                    print("raised", label, frame, edge, peak, peak-edge)
+                    return
+            raise ValueError(("missing raised exit", label))
 
         def approach(label, rows, *, expect_loop=False):
             # Stop at the first portal, death or rewind. Keep the last
@@ -588,12 +627,22 @@ def play(core, rom, movie):
                 raise ValueError(("destination", end, original[end], peak))
         if original[17865][0]+640 < 4816 or original[17865][5] < 4804:
             raise ValueError("axe position")
-        inspect(collect(second), 15915, 16260, 11, 16260)
+        raised("original", original)
+        high = collect(second)
+        inspect(high, 15915, 16260, 11, 16260)
+        raised("loop", high, expect_loop=True)
         loop = collect(third)
         inspect(loop, 16352, 16707, 16, 16707)
         approach("loop", loop, expect_loop=True)
         for bits in product((0, 1), repeat=4):
             mask = sum(x*y for x, y in zip(bits, (256, 1, 64, 128)))
+            start = collect(pads[:15915] + [(mask, 0)]*8)
+            first = max(256*start[i][5]+start[i][-2] for i in range(15915, 15924))
+            if first > 1860*256:
+                raise ValueError(("raised opening peak", mask, first))
+            print("opening", mask, first/256)
+            inputs = second[:16240] + [(mask, 0)]*40 + [(129, 0)]*200
+            raised(mask, collect(inputs), expect_loop=True)
             inputs = third[:16684] + [(mask, 0)]*40 + [(129, 0)]*200
             approach(mask, collect(inputs), expect_loop=True)
         later = collect(far)

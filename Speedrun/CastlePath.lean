@@ -165,21 +165,33 @@ theorem raised_bands (hit : Mouth.Contact raisedLips x) :
   simp [raisedLips] at col
   omega
 
+/-- Translate page 7 entry X = 1848 to the dash origin X = 40.
+The first eight dash steps leave room for nine extra pixels of
+forward displacement, including any initial fractional offset. -/
+theorem raised_opening {x : Nat} (p : Nat → World11.Dash.Sample)
+    (start : (p 0).x ≤ 10240) (rest : (p 0).v ≤ 0)
+    (steps : ∀ i < 8, World11.Dash.Step i (p i) (p (i+1)))
+    (extra : (x : Int)*256 ≤ (p 8).x + (1848-40+9)*256) : x ≤ (1848+12 : Nat) := by
+  have h := (World11.Dash.bound p 8 start rest steps).1
+  have cap : World11.Dash.reach 8 ≤ 43*256 := by decide
+  omega
+
 /-- Before a rewind, allow earlier pipes after the destination
 record is read and charge only the return distance. At or beyond
 the checkpoint grant immediate entry, regardless of tile history.
-In either case the peak need only lead the relevant camera by 84. -/
+Allow up to eight pixels of startup loss to count towards the
+required lead. Only the actual peak contributes to the return. -/
 inductive RaisedAlternative (n : Nat) : Prop where
   | other (hit : Mouth.Contact raisedLips x) (outside : x < 2436 ∨ 2444 < x)
-      (lead : x ≤ 2124 → 2241+84 ≤ peak) (pos : x ≤ peak)
-      (out : Travel 640 (peak-1848) a) (back : Travel 640 (peak-x) b)
+      (loss : d ≤ 8) (lead : x ≤ 2124 → 2241+84 ≤ peak+d) (pos : x ≤ peak)
+      (out : Travel 640 (peak+d-1848) a) (back : Travel 640 (peak-x) b)
       (time : a+b ≤ n) : RaisedAlternative n
   | late (camera : 2432 ≤ e) (lead : e+84 ≤ peak)
       (out : Travel 640 (peak-1848) a) (time : a ≤ n) : RaisedAlternative n
 
 theorem raised_lower (h : RaisedAlternative n) : 268 ≤ n := by
   cases h with
-  | other hit outside lead pos out back time =>
+  | other hit outside loss lead pos out back time =>
     have := raised_bands hit
     have := travel_bound out
     have := travel_bound back

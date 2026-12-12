@@ -29,6 +29,7 @@ theorem locations :
 
 theorem pipeColumns :
     Mouth.pipes {objects} 0 = [51,81,132,152,212,228,266] ∧
+    (Mouth.pipes {objects} 0).filter (fun c => 112 ≤ c && c ≤ 176) = raisedLips ∧
     Mouth.pipes (List.drop 64 {objects}) 12 = lips ∧
     Mouth.pipes (List.drop 64 {objects}) 11 = [196,212,250] := by decide +kernel
 
@@ -979,13 +980,10 @@ private theorem hitByte (a b : Byte) :
 
 /-- Grant a rewind at any successful pair of table comparisons,
 without checking height, loop flag or the order of the search. -/
-theorem rewindTurn (s : CPU) (idx : s.y.toNat < 11) (zero : s.ram 0x726 = 0)
+private theorem checkpoint (s : CPU) (idx : s.y.toNat < 11) (zero : s.ram 0x726 = 0)
     (world : run rom (.before 0xc0e3) (fun _ => true) 4 0xc0db (s.store 0x75f 7) = true)
-    (pageHit : run rom (.before 0xc0eb) (fun _ => true) 4 0xc0e3 s = true)
-    (forward : 216 ≤ parserCol s.ram)
-    (path : Ticks allow limit e (parserCol s.ram) r t exceptions)
-    (budget : exceptions ≤ 21) (speed : Travel 768 (e-3072) ticks) (time : ticks ≤ n) :
-    Work .turn .pool edge n ∧ 214 ≤ n := by
+    (pageHit : run rom (.before 0xc0eb) (fun _ => true) 4 0xc0e3 s = true) :
+    parserCol s.ram = 96 ∨ parserCol s.ram = 176 ∨ parserCol s.ram = 256 := by
   have w : run rom (.before 0xc0e3) (fun _ => true) 4 0xc0db (s.store 0x75f 7) =
       choose (inv (equal 7 (BitVec.ofNat 8 (rom (0xc06b+s.y.toNat))))) false true := by
     branch_refl
@@ -997,13 +995,88 @@ theorem rewindTurn (s : CPU) (idx : s.y.toNat < 11) (zero : s.ram 0x726 = 0)
   have entries : ∀ i : Fin 11, 7 = BitVec.ofNat 8 (rom (0xc06b+i.val)) →
       let c := 16*(BitVec.ofNat 8 (rom (0xc076+i.val))).toNat
       c = 96 ∨ c = 176 ∨ c = 256 := by decide +kernel
+  unfold parserCol
+  rw [zero,hitByte _ _ pageHit]
+  exact entries ⟨_,idx⟩ (hitByte _ _ world)
+
+def leadRom (pc : Nat) :=
+  if 0xafa2 ≤ pc ∧ pc < 0xafa9 then (#{leadCode} : Array Nat)[pc-0xafa2]!
+  else 256
+
+/-- The last positive camera update passes the saved-X comparison.
+This checks the branch, without requiring later scroll gates to pass. -/
+def passedLead (s : CPU) :=
+  run leadRom (.before 0xafa9) (fun _ => true) 4 0xafa2 s = true
+
+theorem scrollLead (s : CPU) (pass : passedLead s) : 80 ≤ (s.ram 0x755).toNat := by
+  change choose (inv (ge (s.ram 0x755) 80)) false true = true at pass
+  unfold choose at pass
+  split at pass
+  · contradiction
+  rename_i h
+  simp [inv,ge] at h
+  exact h
+
+/-- Use the old camera and saved X at the last advance. Assume
+at most four pixels of scroll and twelve pixels of progress from
+rest in the first eight ticks. Account for the eight pixels lost
+at startup by increasing the peak in the full-speed relaxation. -/
+theorem raisedFromScroll (s : CPU) (pass : passedLead s)
+    (saved : old + (s.ram 0x755).toNat ≤ peak) (advance : e ≤ old+4)
+    (opening : x ≤ 1848+12) (out : Travel 640 (peak-x) k)
+    (time : 8+k ≤ n) :
+    e+84 ≤ peak+8 ∧ Travel 640 (peak+8-1848) n := by
+  have := scrollLead s pass
+  have := travel_bound out
+  exact ⟨by omega,cruise (by omega)⟩
+
+#print axioms raisedFromScroll
+
+theorem raisedOther (s : CPU) (pass : passedLead s)
+    (saved : old + (s.ram 0x755).toNat ≤ peak) (advance : edge ≤ old+4)
+    (dest : Selected .raised .turn edge)
+    (hit : Mouth.Contact raisedLips lip) (outside : lip < 2436 ∨ 2444 < lip)
+    (pos : lip ≤ peak) (opening : x ≤ 1848+12) (out : Travel 640 (peak-x) k)
+    (back : Travel 640 (peak-lip) b) (time : 8+k+b ≤ n) :
+    Work .raised .turn edge n ∧ 268 ≤ n := by
+  obtain ⟨lead,speed⟩ := raisedFromScroll s pass saved advance opening out (Nat.le_refl (8+k))
+  obtain ⟨_,mem,read⟩ := dest
+  simp [land,address] at mem
+  have alt : RaisedAlternative n :=
+    .other hit outside (by decide : 8 ≤ 8) (fun _ => by omega) pos speed back time
+  exact ⟨.inr alt,raised_lower alt⟩
+
+#print axioms raisedOther
+
+theorem rewindRaised (s : CPU) (idx : s.y.toNat < 11) (zero : s.ram 0x726 = 0)
+    (world : run rom (.before 0xc0e3) (fun _ => true) 4 0xc0db (s.store 0x75f 7) = true)
+    (pageHit : run rom (.before 0xc0eb) (fun _ => true) 4 0xc0e3 s = true)
+    (forward : 136 ≤ parserCol s.ram)
+    (path : Ticks allow limit e (parserCol s.ram) r t exceptions)
+    (budget : exceptions ≤ 21) (last : CPU) (pass : passedLead last)
+    (saved : old + (last.ram 0x755).toNat ≤ peak) (advance : e ≤ old+4)
+    (opening : x ≤ 1848+12) (out : Travel 640 (peak-x) k) (time : 8+k ≤ n) :
+    Work .raised .turn edge n ∧ 268 ≤ n := by
+  have gate := checkpoint s idx zero world pageHit
   obtain ⟨_,_,h⟩ := metered path budget
   have paid := CastleMeter.balance h
-  have late : RewoundTurn n := by
-    refine ⟨parserCol s.ram,e,ticks,?_,forward,by omega,speed,time⟩
-    unfold parserCol
-    rw [zero,hitByte _ _ pageHit]
-    exact entries ⟨_,idx⟩ (hitByte _ _ world)
+  obtain ⟨lead,speed⟩ := raisedFromScroll last pass saved advance opening out time
+  have late : RaisedAlternative n := .late (by omega) lead speed (Nat.le_refl n)
+  exact ⟨.inr late,raised_lower late⟩
+
+#print axioms rewindRaised
+
+theorem rewindTurn (s : CPU) (idx : s.y.toNat < 11) (zero : s.ram 0x726 = 0)
+    (world : run rom (.before 0xc0e3) (fun _ => true) 4 0xc0db (s.store 0x75f 7) = true)
+    (pageHit : run rom (.before 0xc0eb) (fun _ => true) 4 0xc0e3 s = true)
+    (forward : 216 ≤ parserCol s.ram)
+    (path : Ticks allow limit e (parserCol s.ram) r t exceptions)
+    (budget : exceptions ≤ 21) (speed : Travel 768 (e-3072) ticks) (time : ticks ≤ n) :
+    Work .turn .pool edge n ∧ 214 ≤ n := by
+  obtain ⟨_,_,h⟩ := metered path budget
+  have paid := CastleMeter.balance h
+  have late : RewoundTurn n :=
+    ⟨parserCol s.ram,e,ticks,checkpoint s idx zero world pageHit,forward,by omega,speed,time⟩
   exact ⟨.inr (.inr late),rewind_lower late⟩
 
 #print axioms rewindTurn
