@@ -1,10 +1,7 @@
-import Speedrun.ScoreTrace
+import Speedrun.Status
 
 namespace Speedrun.Selector.Graphics
 open Background BlockWrites
-
-/-- Credit for a fixed draw at offset $41 even with an empty queue. -/
-def used (m : RAM) := max 65 (m 0x300).toNat
 
 def charge (p : Nat) :=
   if p = 0x863f then 10 else if p = 0x8f5b then 9 else 0
