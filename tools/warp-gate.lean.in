@@ -591,16 +591,34 @@ theorem loopSafe (base : Nat) (room : base = 0xac37 ∨ base = 0xacda ∨ base =
     simp [choose,equal]
   · exact noFirstLoop
 
+def parserRom (pc : Nat) :=
+  if 0xc144 ≤ pc ∧ pc < 0xc26c then (#{parserCode} : Array Nat)[pc-0xc144]!
+  else if 0x9ffa ≤ pc ∧ pc < 0xa133 then (#{enemyData} : Array Nat)[pc-0x9ffa]!
+  else 256
+
+def reader (base : Nat) := Speedrun.Warps.WarpRecord.scan parserRom
+  (if base = 0xac37 then 0xa0d8 else if base = 0xacda then 0xa105 else 0x9ffa)
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 4000000 in
+theorem recordScan :
+    Speedrun.Warps.WarpRecord.checked (reader 0xac37) 0 {enemies} = true ∧
+    Speedrun.Warps.WarpRecord.checked (reader 0xacda) 0 {under_enemies} = true ∧
+    Speedrun.Warps.WarpRecord.checked (reader 0xa9d0) 0 {ground_enemies} = true := by
+  decide +kernel
+
+#print axioms recordScan
+
 theorem oneActivation
-    (p : Trace loopRom 0xac37 {enemies} (decode 0x40 {objects} {enemies}) 1 col edge f i live n v) :
+    (p : Trace loopRom 0xac37 (reader 0xac37) (decode 0x40 {objects} {enemies}) 1 col edge f i live n v) :
     n ≤ 1 ∧ (destination v pixel = 4 → 2816 ≤ edge) := by
-  have h := (project (loopSafe _ (.inl rfl)) (by decide) p).2
+  have h := (project recordScan.1 (loopSafe _ (.inl rfl)) (by decide) p).2.2
   refine ⟨Speedrun.Warps.WarpSpawn.once h (by decide),?_⟩
   intro dest
   exact Speedrun.Warps.WarpSpawn.threshold h decoded count dest
 
 theorem rewindControl (s : CPU) (y : s.y = 51) (r : Room) :
-    Trace loopRom 0xa212 [7,52,255] r 4 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
+    Trace loopRom 0xa212 single r 4 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
   apply reuse s _ _ r
   · intro test
     rw [markCode s _ (by decide) (by decide),y]
@@ -620,11 +638,16 @@ theorem cursorHop (s : CPU) (r : Room)
       (base = 0xacda ∧ r = decode 0x41 {under} {under_enemies} ∧ stream = {under_enemies}) ∨
       (base = 0xa9d0 ∧ r = decode 0x2f {ground} {ground_enemies} ∧ stream = {ground_enemies}))
     (load : Load starts catalogue w r.area)
-    (p : Trace loopRom base stream r w col edge f i live n v) (on : v ≠ 0) :
+    (p : Trace loopRom base (reader base) r w col edge f i live n v) (on : v ≠ 0) :
     n ≤ 1 ∧ ∃ target : Byte, Speedrun.Warps.Hop w (target.toNat+1) ∧
       run prg (.before 0xdf29) (fun m => m 0x75f == target) 18 0xdf0c
         (s.store 0x6d6 (BitVec.ofNat 8 v)) = true := by
   have safe := loopSafe base (by rcases room with h|h|h <;> simp [h.1])
+  have cert : Speedrun.Warps.WarpRecord.checked (reader base) 0 stream = true := by
+    rcases room with ⟨rfl,_,rfl⟩|⟨rfl,_,rfl⟩|⟨rfl,_,rfl⟩
+    · exact recordScan.1
+    · exact recordScan.2.1
+    · exact recordScan.2.2
   have data : stream.length < 256 ∧ r.budget = spawns stream ∧ spawns stream ≤ 1 ∧
       r ∈ catalogue := by
     rcases room with ⟨_,rfl,rfl⟩|⟨_,rfl,rfl⟩|⟨_,rfl,rfl⟩
@@ -632,7 +655,7 @@ theorem cursorHop (s : CPU) (r : Room)
     · exact ⟨by decide,rfl,by decide,List.mem_of_getElem? (l := catalogue) (i := 26) rfl⟩
     · exact ⟨by decide,rfl,by decide,List.mem_of_getElem? (l := catalogue) (i := 18) rfl⟩
   obtain ⟨short,counted,limit,mem⟩ := data
-  exact ⟨Speedrun.Warps.WarpSpawn.once (project safe short p).2 limit,
-    spawnHop r s load mem (project safe short p).2 counted on⟩
+  exact ⟨Speedrun.Warps.WarpSpawn.once (project cert safe short p).2.2 limit,
+    spawnHop r s load mem (project cert safe short p).2.2 counted on⟩
 
 #print axioms cursorHop

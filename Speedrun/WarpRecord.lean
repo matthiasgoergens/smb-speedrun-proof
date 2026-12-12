@@ -21,8 +21,11 @@ def scan (rom : ROM) (ptr : Nat) : Reader := fun i =>
   let next := fun k => check rom (fun m => m 0x739 == BitVec.ofNat 8 (i+k)) 13 0xc250 s
   if run rom (.before 0xc150) (fun _ => true) 5 0xc144 s then
     if next 2 then
-      some (2, execute rom (.before 0xc1f5) (fun t => t.a == 52)
-        3 0xc1f1 (s.ldy (BitVec.ofNat 8 (i+1))) 0 [])
+      let id := fun test => execute rom (.before 0xc1f5) (fun t => test t.a)
+        3 0xc1f1 (s.ldy (BitVec.ofNat 8 (i+1))) 0 []
+      if id (· == 52) then some (2,true)
+      else if id (· != 52) then some (2,false)
+      else some (0,false)
     else if next 3 then some (3,false) else some (0,false)
   else if run rom (.before 0xc216) (fun _ => true) 6 0xc144 s then none
   else some (0,false)

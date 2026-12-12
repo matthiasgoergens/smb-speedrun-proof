@@ -1,5 +1,5 @@
 import Speedrun.WarpSpawn
-import Speedrun.Selector
+import Speedrun.WarpRecord
 
 namespace Speedrun.Warps.WarpCursor
 open Speedrun.Selector WarpRooms WarpSpawn WarpGate
@@ -30,34 +30,28 @@ structure Safe (rom : ROM) (base : Nat) : Prop where
 /-- Model the enemy offset as a wrapping byte. Each cursor update
 reads its record at that offset in the original stream. The final
 three state indices are live slots, activations and warp control. -/
-inductive Trace (rom : ROM) (base : Nat) (stream : List Nat) (r : Room) (w col edge : Nat) :
+inductive Trace (rom : ROM) (base : Nat) (reader : WarpRecord.Reader) (r : Room) (w col edge : Nat) :
     Byte → Nat → List (Fin 6) → Nat → Nat → Prop where
-  | load : Trace rom base stream r w col edge 0 0 [] 0 0
-  | dirty (first : w = 1) : Trace rom base stream r w col edge f 0 [] 0 0
-  | command (prev : Trace rom base stream r w col edge f i live n v)
+  | load : Trace rom base reader r w col edge 0 0 [] 0 0
+  | dirty (first : w = 1) : Trace rom base reader r w col edge f 0 [] 0 0
+  | command (prev : Trace rom base reader r w col edge f i live n v)
       (s : CPU) (read : ∀ test, mark rom base s f test = test g) :
-      Trace rom base stream r w col edge g i live n v
-  | rewind (prev : Trace rom base stream r w col edge f i live n v)
+      Trace rom base reader r w col edge g i live n v
+  | rewind (prev : Trace rom base reader r w col edge f i live n v)
       (s : CPU) (fail : bypass rom s f = false)
       (world : w = 1 → firstBypass rom s f = false) :
-      Trace rom base stream r w col edge 0 0 [] n v
-  | skip (prev : Trace rom base stream r w col edge f i live n v)
-      (read : stream.drop i = a::b::tail) (data : a ≠ 255) (ordinary : a%16 ≠ 14) :
-      Trace rom base stream r w col edge f ((i+2)%256) live n v
-  | transfer (prev : Trace rom base stream r w col edge f i live n v)
-      (read : stream.drop i = a::b::c::tail) (row : a%16 = 14) :
-      Trace rom base stream r w col edge f ((i+3)%256) live n v
-  | spawn (prev : Trace rom base stream r w col edge f i live n v)
-      (read : stream.drop i = a::b::tail) (data : a ≠ 255) (ordinary : a%16 ≠ 14)
-      (id : b%64 = 52) :
-      Trace rom base stream r w col edge f ((i+2)%256) (slot::live) n v
-  | drop (prev : Trace rom base stream r w col edge f i live n v) (loss : rest.Sublist live) :
-      Trace rom base stream r w col edge f i rest n v
-  | fire (prev : Trace rom base stream r w col edge f i (left ++ slot::right) n v) :
-      Trace rom base stream r w col edge f i (left ++ right) (n+1) ((v+1)%256)
-  | write (prev : Trace rom base stream r w col edge f i live n v)
+      Trace rom base reader r w col edge 0 0 [] n v
+  | consume (prev : Trace rom base reader r w col edge f i live n v)
+      (step : reader i = some (k,eligible)) (slot : Option (Fin 6))
+      (allow : slot.isSome → eligible = true) :
+      Trace rom base reader r w col edge f ((i+k)%256) (slot.toList ++ live) n v
+  | drop (prev : Trace rom base reader r w col edge f i live n v) (loss : rest.Sublist live) :
+      Trace rom base reader r w col edge f i rest n v
+  | fire (prev : Trace rom base reader r w col edge f i (left ++ slot::right) n v) :
+      Trace rom base reader r w col edge f i (left ++ right) (n+1) ((v+1)%256)
+  | write (prev : Trace rom base reader r w col edge f i live n v)
       (member : Command.warp col ∈ r.commands) (bound : s ≤ edge) (call : Parsed s col) :
-      Trace rom base stream r w col edge f i live n (text w r.area)
+      Trace rom base reader r w col edge f i live n (text w r.area)
 
 private theorem advance {stream : List Nat} (short : stream.length < 256)
     (read : stream.drop i = record ++ tail) (size : record.length = k) (pos : 0 < k) :
@@ -66,12 +60,14 @@ private theorem advance {stream : List Nat} (short : stream.length < 256)
   simp only [List.length_drop,List.length_append] at this
   rw [Nat.mod_eq_of_lt (by omega), ← List.drop_drop, read, ← size, List.drop_left]
 
-theorem project (safe : Safe rom base) (short : stream.length < 256)
-    (p : Trace rom base stream r w col edge f i live n v) :
-    (f = 0 ∨ w = 1) ∧ Play stream r w col edge (stream.drop i) live n v := by
+theorem project {reader : WarpRecord.Reader} (cert : WarpRecord.checked reader 0 stream = true)
+    (safe : Safe rom base) (short : stream.length < 256)
+    (p : Trace rom base reader r w col edge f i live n v) :
+    (f = 0 ∨ w = 1) ∧ WarpRecord.checked reader i (stream.drop i) = true ∧
+      Play stream r w col edge (stream.drop i) live n v := by
   induction p with
-  | load => exact ⟨.inl rfl,.load⟩
-  | dirty first => exact ⟨.inr first,.load⟩
+  | load => exact ⟨.inl rfl,cert,.load⟩
+  | dirty first => exact ⟨.inr first,cert,.load⟩
   | command _ s read ih =>
     rcases ih with ⟨clear|first,p⟩
     case inr => exact ⟨.inr first,p⟩
@@ -86,33 +82,47 @@ theorem project (safe : Safe rom base) (short : stream.length < 256)
     · have := world first
       rw [safe.first] at this
       contradiction
-  | @skip f i live n v a b tail _ read data row ih =>
-    rw [advance short (k := 2) (record := [a,b]) read rfl (by decide)]
-    exact ⟨ih.1,.skip (read ▸ ih.2) data row⟩
-  | @transfer f i live n v a b c tail _ read row ih =>
-    rw [advance short (k := 3) (record := [a,b,c]) read rfl (by decide)]
-    exact ⟨ih.1,.transfer (read ▸ ih.2) row⟩
-  | @spawn f i live n v a b tail slot _ read data row id ih =>
-    rw [advance short (k := 2) (record := [a,b]) read rfl (by decide)]
-    exact ⟨ih.1,.spawn (read ▸ ih.2) data row id⟩
-  | drop _ loss ih => exact ⟨ih.1,.drop ih.2 loss⟩
-  | fire _ ih => exact ⟨ih.1,.fire ih.2⟩
-  | write _ member bound call ih => exact ⟨ih.1,.write ih.2 member bound call⟩
+  | @consume f i live n v k eligible _ step slot allow ih =>
+    obtain ⟨flag,ok,p⟩ := ih
+    rcases WarpRecord.decode ok step with
+      ⟨a,b,tail,read,data,row,rfl,rfl,next⟩ | ⟨a,b,c,tail,read,row,rfl,rfl,next⟩
+    · have idx : i+2 < 256 := by
+        have := congrArg List.length read
+        simp at this
+        omega
+      rw [advance short (k := 2) (record := [a,b]) read rfl (by decide),Nat.mod_eq_of_lt idx]
+      refine ⟨flag,next,?_⟩
+      cases slot with
+      | none => exact .skip (read ▸ p) data row
+      | some slot => exact .spawn (read ▸ p) data row (by simpa using allow rfl)
+    · have idx : i+3 < 256 := by
+        have := congrArg List.length read
+        simp at this
+        omega
+      rw [advance short (k := 3) (record := [a,b,c]) read rfl (by decide),Nat.mod_eq_of_lt idx]
+      cases slot with
+      | none => exact ⟨flag,next,.transfer (read ▸ p) row⟩
+      | some slot => simp at allow
+  | drop _ loss ih => exact ⟨ih.1,ih.2.1,.drop ih.2.2 loss⟩
+  | fire _ ih => exact ⟨ih.1,ih.2.1,.fire ih.2.2⟩
+  | write _ member bound call ih => exact ⟨ih.1,ih.2.1,.write ih.2.2 member bound call⟩
 
-theorem once (safe : Safe rom base) (short : stream.length < 256)
-    (budget : spawns stream ≤ 1) (p : Trace rom base stream r w col edge f i live n v) :
+theorem once {reader : WarpRecord.Reader} (cert : WarpRecord.checked reader 0 stream = true)
+    (safe : Safe rom base) (short : stream.length < 256) (budget : spawns stream ≤ 1) (p : Trace rom base reader r w col edge f i live n v) :
     n ≤ 1 :=
-  WarpSpawn.once (project safe short p).2 budget
+  WarpSpawn.once (project cert safe short p).2.2 budget
+
+def single : WarpRecord.Reader := fun i => if i = 0 then some (2,true) else none
 
 /-- Calibration. Let one object set the loop flag, and the relaxation
 can consume the same single enemy record twice. -/
 theorem reuse (s : CPU) (setFlag : ∀ test, mark rom base s 0 test = test 1)
     (loop : bypass rom s 1 = false) (r : Room) :
-    Trace rom base [7,52,255] r 4 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
-  have go (n v : Nat) (p : Trace rom base [7,52,255] r 4 0 0 0 0 [] n v) :
-      Trace rom base [7,52,255] r 4 0 0 0 2 [] (n+1) ((v+1)%256) :=
+    Trace rom base single r 4 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
+  have go (n v : Nat) (p : Trace rom base single r 4 0 0 0 0 [] n v) :
+      Trace rom base single r 4 0 0 0 2 [] (n+1) ((v+1)%256) :=
     .fire (left := []) (right := []) (slot := 0)
-      (.spawn (a := 7) (b := 52) (tail := [255]) p rfl (by decide) (by decide) (by decide))
+      (.consume (k := 2) (eligible := true) p rfl (some 0) (fun _ => rfl))
   exact ⟨go 1 1 (.rewind (.command (go 0 0 .load) s setFlag) s loop (by simp)),by decide⟩
 
 end Speedrun.Warps.WarpCursor
