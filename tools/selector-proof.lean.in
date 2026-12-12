@@ -1,3 +1,4 @@
+import Speedrun.HeadDispatch
 import Speedrun.Helper
 import Speedrun.Impede
 import Speedrun.FrictionModel
@@ -253,3 +254,83 @@ example : coverage (fun p => if p = 0x9bf4 then 0x86 else rom p) helperPCs = fal
 -- Redirect the nested call from the probe to the wall handler.
 example : coverage (fun p => if p = 0xe409 then 0x4b else if p = 0xe40a then 0xdf else rom p)
     helperPCs = false := by decide +kernel
+
+open Speedrun.Selector.Head
+
+private def compared (s : CPU) :=
+  s.cmp (BitVec.ofNat 8 (rom (0xbde8+s.y.toNat)))
+
+private def prev (y : Byte) := BitVec.ofNat 8 (y.toNat + 255)
+
+private theorem lookupStep (s : CPU) (x : Byte) (fuel : Nat) :
+    execute rom .rts matched (fuel+6) 0xbdf8 s x [] =
+      let t := compared s
+      choose t.zero (matched t)
+        (choose (inv (prev s.y).msb)
+          (execute rom .rts matched (fuel+2) 0xbdf8 (t.ldy (prev s.y)) x [])
+          (matched {t.ldy (prev s.y) with carry := false})) := by
+  branch_refl
+
+private theorem lookupLoop (n : Nat) (s : CPU) (x : Byte) (idx : s.y.toNat = n)
+    (bound : n < 14) : execute rom .rts matched (4*n+9) 0xbdf8 s x [] = true := by
+  have hit (t : CPU) (small : t.y.toNat < 14) : matched (compared t) = true := by
+    simp [matched,compared,CPU.cmp,small]
+  have miss : ∀ t : CPU, matched {t with carry := false} = true := by
+    intro t
+    simp [matched]
+  have dec (y : Byte) : (prev y).msb = false ∧ (prev y).toNat+1 = y.toNat ∨
+      (prev y).msb = true ∧ y.toNat = 0 ∨ y.toNat ≥ 129 := by
+    revert y
+    decide +kernel
+  induction n generalizing s with
+  | zero =>
+    rw [show 4*0+9 = 3+6 by rfl,lookupStep]
+    have neg : (prev s.y).msb = true := by have := dec s.y; grind
+    simp [choose,hit s (by omega),inv,neg,miss]
+  | succ n ih =>
+    rw [show 4*(n+1)+9 = 4*n+7+6 by omega,lookupStep]
+    have lower : (prev s.y).toNat = n := by have := dec s.y; omega
+    have next := ih ((compared s).ldy (prev s.y)) lower (by omega)
+    rw [show 4*n+7+2 = 4*n+9 by omega]
+    simp [choose,hit s (by omega),next,miss]
+
+private theorem lookupBound (s : CPU) (x : Byte) :
+    execute rom .rts matched 62 0xbdf6 s x [] = true := by
+  have start (fuel : Nat) : execute rom .rts matched (fuel+1) 0xbdf6 s x [] =
+      execute rom .rts matched fuel 0xbdf8 (s.ldy 13) x [] := by branch_refl
+  exact (start 61).trans (lookupLoop 13 _ x rfl (by decide))
+
+elab "check_true" : tactic => Lean.Elab.Tactic.withMainContext do
+  (← Lean.Elab.Tactic.getMainGoal).assign (← Lean.Meta.mkEqRefl (Lean.mkConst ``Bool.true))
+
+private theorem jumpBound (s : CPU) (x : Byte) (hit : matched s = true) :
+    afterMatch rom x s = true := by
+  rcases s with ⟨m,a,y,z,c,n⟩
+  cases c
+  · branch_refl
+  · have bound : y.toNat < 14 := by simpa [matched] using hit
+    have ys : y = 0 ∨
+        y = 1 ∨
+        y = 2 ∨
+        y = 3 ∨
+        y = 4 ∨
+        y = 5 ∨
+        y = 6 ∨
+        y = 7 ∨
+        y = 8 ∨
+        y = 9 ∨
+        y = 10 ∨
+        y = 11 ∨
+        y = 12 ∨
+        y = 13 := by
+      clear hit
+      revert y
+      decide +kernel
+    clear hit bound
+    rcases ys with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> check_true
+
+theorem headDispatch : SafeDispatch rom := by
+  refine ⟨rfl,rfl,rfl,rfl,Head.compose ?_ lookupBound jumpBound⟩
+  intro s x post
+  branch_refl
+#print axioms headDispatch

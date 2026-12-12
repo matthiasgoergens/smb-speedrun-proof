@@ -76,7 +76,7 @@ build checks the interpreter and the general theorems. Running the
 script also proves their premises for this cartridge. The local
 [template](../tools/selector-proof.lean.in) reduces the instruction
 tree and proves the remaining symbolic tests with `grind`. Lean checks
-the proof against the original interpreter expression. All 26 axiom
+the proof against the original interpreter expression. All 29 axiom
 reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 
 * $B0E9 splits the saved pad into A/B and directional inputs. Down
@@ -148,6 +148,42 @@ stack. Its correspondence to CPU execution, the helper contracts and
 the treatment of those three exits remain to be proved. The separate
 platform collision call at $DC11 lies outside this result. A bound for
 one background invocation therefore leaves the whole tick open.
+
+[`ordinaryCap`](../Speedrun/Helper.lean) narrows the eleven helper
+contracts to one. A second certificate checks 147 instruction starts
+for ten helpers, recursively including the callees of JSR. It checks
+both the BIT at $E3EB and the overlapping LDA at $E3EC. Every store
+has a fixed RAM address and misses the position, speed, force and
+absolute speed bytes. Both a nested store redirected to $86 and a
+nested JSR redirected to $DF4B fail the certificate. The proof
+assumes matched calls and returns and ignores stack page traffic.
+
+The remaining helper is PlayerHeadCollision at $BCED. Its indexed
+stores need bounds on the block slot and VRAM offset, among others.
+For instance, at $BCFA, X = $31 would make STA $26,X target $57.
+This is an alias in unconstrained RAM. Its reachability is unproved.
+
+[`headDispatch`](../Speedrun/HeadDispatch.lean) rules out jumping
+outside the intended handler set at one indirect jump within that
+helper. Starting at $BDB1 with arbitrary registers and RAM, the
+matcher either returns with carry clear or returns Y below 14.
+On the first path the branch reaches RTS at $BDE7. On the second,
+the remapping yields A below 9 at the JSR at $BDBD. JumpEngine
+consumes the normal return address $BDBF from the stack and reads a
+word from the ROM. Lean checks the JMP ($0006) instruction at $8E16
+and bounds the word to $BDD2, $BB38, $BDD8, $BDDF or $BDD5. This
+assumes intact return bytes and uninterrupted binary execution.
+The theorem ends at the handler entry.
+
+```sh
+nice ionice -c 3 uv run tools/check_head.py 'Super Mario Bros. (World).zip'
+```
+
+In py65, all 256 metatiles with both carry values and stack pointers
+$00, $01 and $FD gave the expected destination and restored stack
+pointer. Of 1,536 cases, 1,452 bypassed dispatch. The other destination
+counts in the order above were 18, 24, 18, 12 and 12. Flipping the low
+bit at $BDC0 changed the destination for $C1 from $BDD2 to $BDD3.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
 flags needed here. It checks the modelled JSR destinations and uses a
