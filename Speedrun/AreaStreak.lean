@@ -124,29 +124,34 @@ inductive Streak (r : ROM) (wide : Bool) : Byte → Nat → Nat → Prop where
       Streak r wide next n k →
       Streak r wide (s.ram 0x71f) (n+1) (k + if s.ram 0x773 = 6 then 1 else 0)
 
+theorem secondaryStep (code : Code r) (allowed : permitted wide e)
+    (valid : (s.ram 0x71f).toNat < 8) (run : ∀ test, cycle r s e test = test next 6) :
+    next.toNat < 8 ∧
+      remaining wide next + 1 ≤ remaining wide (s.ram 0x71f) + if s.ram 0x773 = 6 then 1 else 0 := by
+  have eq := run (fun t c => t == next && c == 6)
+  rw [model code _ _ _ valid] at eq
+  simp only [beq_self_eq_true,Bool.and_true] at eq
+  split at eq
+  · rename_i enter
+    have free : s.ram 0x773 ≠ 6 := by
+      intro h
+      simp [enters,h] at enter
+    simp only [Bool.and_eq_true,beq_iff_eq] at eq
+    obtain ⟨ok,lt⟩ := progress allowed valid free eq.2
+    rw [eq.1] at ok lt
+    exact ⟨ok,by omega⟩
+  · simp only [Bool.and_eq_true,beq_iff_eq] at eq
+    rw [← eq.1,ite_eq_left eq.2]
+    exact ⟨valid,Nat.le_refl _⟩
+
 theorem bound (code : Code r) (tr : Streak r wide b n k) (valid : b.toNat < 8) :
     n ≤ k + remaining wide b := by
   induction tr with
   | nil => omega
   | step s e next allowed run tail ih =>
-    have eq := run (fun t c => t == next && c == 6)
-    rw [model code _ _ _ valid] at eq
-    simp only [beq_self_eq_true,Bool.and_true] at eq
-    split at eq
-    · rename_i enter
-      have free : s.ram 0x773 ≠ 6 := by
-        intro h
-        simp [enters,h] at enter
-      simp only [Bool.and_eq_true,beq_iff_eq] at eq
-      obtain ⟨ok,lt⟩ := progress allowed valid free eq.2
-      rw [eq.1] at ok lt
-      specialize ih ok
-      omega
-    · simp only [Bool.and_eq_true,beq_iff_eq] at eq
-      rw [← eq.1] at ih
-      specialize ih valid
-      rw [ite_eq_left eq.2]
-      omega
+    obtain ⟨ok,lt⟩ := secondaryStep code allowed valid run
+    specialize ih ok
+    omega
 
 theorem streak (code : Code r) (tr : Streak r wide b n k) (valid : b.toNat < 8) :
     n ≤ k + if wide then 7 else 3 := by
