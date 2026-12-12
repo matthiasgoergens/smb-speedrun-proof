@@ -586,6 +586,35 @@ theorem raisedFromWall {{a : Speedrun.World11.Accel.State}} {{p : Nat → Speedr
 
 #print axioms raisedFromWall
 
+def dispatchRom (pc : Nat) :=
+  if 0xdd76 ≤ pc ∧ pc < 0xde03 then (#{sideDispatch} : Array Nat)[pc-0xdd76]!
+  else if 0xdebd ≤ pc ∧ pc < 0xdee8 then (#{tileCheck} : Array Nat)[pc-0xdebd]!
+  else if 0xdf96 ≤ pc ∧ pc < 0xdfb9 then (#{tileType} : Array Nat)[pc-0xdf96]!
+  else 256
+
+/-- Continue the first right probe through the solid-tile tests.
+Both calls to $DF9A group the tile by its top two bits. -/
+def dispatch (s : CPU) (post : RAM → Bool) :=
+  let go := fun pc site dest f (t : CPU) =>
+    execute dispatchRom (.call site dest) f 10 pc t 0 []
+  let sub := fun pc f (t : CPU) => execute dispatchRom .rts f 10 pc t 0 []
+  let group := fun f => go 0xdf9a 0xdf9a 0xdfb0 (sub 0xdfb0 (sub 0xdf9d f))
+  go 0xdd76 0xdd80 0xdf9a (group (
+    go 0xdd83 0xdd9c 0xdebd (sub 0xdebd (
+    go 0xdd9f 0xdda1 0xdf9a (group (
+    go 0xdda4 0xdda9 0xdfa1 (sub 0xdfa1 (
+    go 0xddac 0xddae 0xdedd (sub 0xdedd (
+    go 0xddb1 0xddff 0xdf4b (fun r => post r.ram))))))))))) s
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 3000000 in
+theorem tileDispatch (s : CPU) (tile : Byte) (solid : tile = 16 ∨ tile = 20)
+    (state : Byte) (air : state = 1 ∨ state = 2) (post : RAM → Bool) :
+    dispatch ((s.store 29 state).lda tile) post = post (s.store 29 state).ram := by
+  rcases solid with rfl | rfl <;> rcases air with rfl | rfl <;> branch_refl
+
+#print axioms tileDispatch
+
 end PipeTile
 
 end ScreenCode
