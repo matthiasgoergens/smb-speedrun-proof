@@ -1,3 +1,4 @@
+import Speedrun.Palette
 import Speedrun.AreaStreak
 import Speedrun.QueueReset
 import Speedrun.GraphicsPath
@@ -575,3 +576,18 @@ theorem areaStreak {wide b n k} : type_of%
     (AreaCycle.streak (wide := wide) (b := b) (n := n) (k := k) areaCode) :=
   AreaCycle.streak areaCode
 #print axioms areaStreak
+
+private theorem paletteCode : Palette.Code rom := by
+  constructor
+  · intro s test; branch_refl
+  · decide +kernel
+  · intro s test; branch_refl
+
+theorem paletteCursor {s b} : type_of%
+    (Palette.exactCursor (s := s) (b := b) paletteCode) :=
+  Palette.exactCursor paletteCode
+#print axioms paletteCursor
+
+-- A redirected indexed write into the cursor breaks preservation.
+example : Palette.valid (fun p => if p = 0x89f3 then 0 else rom p) 0x89f2 = false := by
+  decide +kernel
