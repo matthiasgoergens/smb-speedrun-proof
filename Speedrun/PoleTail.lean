@@ -38,13 +38,10 @@ theorem tail_speed (y v : Nat → Int)
   simp [World11.Descent.Air] at a b
   omega
 
-theorem no_four (y v : Nat → Int)
-    (falling : 0 ≤ v 225)
-    (steps : ∀ i, 225 ≤ i → i < 237 → TailStep i (y i) (v i) (y (i+1)) (v (i+1)))
+theorem leaves_band (y v : Nat → Int) (speed : 864 ≤ v 234)
+    (steps : ∀ i, 234 ≤ i → i < 237 → TailStep i (y i) (v i) (y (i+1)) (v (i+1)))
     (deep : ∀ i, 234 ≤ i → i ≤ 237 → 165*256 ≤ y i ∧ y i < 176*256) :
     False := by
-  have speed := tail_speed y v falling (fun i lo hi => steps i lo (by omega))
-    (deep 234 (by decide) (by decide)).1
   have advance (i : Nat) (lo : 234 ≤ i) (hi : i < 237) :
       World11.Descent.Air 96 (y i) (v i) (y (i+1)) (v (i+1)) := by
     rcases steps i (by omega) hi with air | ⟨_,_,_,snap,_⟩
@@ -78,7 +75,9 @@ theorem tail_no_improvement (route : Route.PipeRoute first bonus last walk load)
     land,waits,grab,clock,falling,steps,deep⟩ := room
   have budget := long_fall_deadline route underground earlier door approach late
     outside feet land waits grab clock
-  exact no_four y v falling (fun i lo hi => steps i lo (by omega))
+  have speed := tail_speed y v falling (fun i lo hi => steps i lo (by omega))
+    (deep 234 (by omega) (by omega)).1
+  exact leaves_band y v speed (fun i lo hi => steps i (by omega) (by omega))
     (fun i lo hi => deep i (by omega) (by omega))
 
 end Speedrun.World11.Castle

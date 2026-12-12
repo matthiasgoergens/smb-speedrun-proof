@@ -54,42 +54,50 @@ private theorem nonneg (g w : Int) (k : Nat) : 0 ≤ distance g w k := by
   | zero => simp [distance]
   | succ k ih => rw [distance]; have := ih (w-g); omega
 
-private theorem reach (c : Class) (y v : Nat → Int)
-    (init : y 0 < top c)
-    (steps : ∀ i < n, Air (minimum c) (y i) (v i) (y (i+1)) (v (i+1)))
-    (slow : v n < 864) :
-    y n < top c + distance (minimum c) (v n) 9 := by
-  induction n with
-  | zero =>
-    have := nonneg (minimum c) (v 0) 9
+def Safe (c : Class) (y v : Int) : Prop :=
+  v < 864 → y < top c + distance (minimum c) v 9
+
+theorem safe_start (high : y < top c) : Safe c y v := by
+  have := nonneg (minimum c) v 9
+  unfold Safe
+  omega
+
+theorem Safe.advance (init : Safe c y v)
+    (step : Air (minimum c) y v y' v') : Safe c y' v' := by
+  intro slow
+  obtain ⟨move, accel⟩ := step
+  have g : 96 ≤ minimum c := by cases c <;> decide
+  have prev := init (by omega)
+  by_cases falling : 0 ≤ v
+  · have speed := accel falling
+    have ext := mono (g := minimum c) (show v ≤ v' - minimum c by omega) 9
+    rw [← truncate 9 (show v' ≤ (9+1 : Int)*minimum c by omega), distance]
     omega
-  | succ n ih =>
-    obtain ⟨move, accel⟩ := steps n (by omega)
-    have g : 96 ≤ minimum c := by cases c <;> decide
-    have prev := ih (fun i hi => steps i (by omega)) (by omega)
-    by_cases falling : 0 ≤ v n
-    · have speed := accel falling
-      have ext := mono (g := minimum c) (show v n ≤ v (n+1) - minimum c by omega) 9
-      rw [← truncate 9 (show v (n+1) ≤ (9+1 : Int)*minimum c by omega), distance]
-      omega
-    · have neg (g w : Int) (k : Nat) (pos : 0 ≤ g) (low : w < 0) :
-          distance g w k = 0 := by
-        induction k generalizing w with
-        | zero => rfl
-        | succ k ih => rw [distance, ih (w-g) (by omega)]; omega
-      rw [neg _ _ _ (by omega) (by omega)] at prev
-      have := nonneg (minimum c) (v (n+1)) 9
-      omega
+  · have neg (g w : Int) (k : Nat) (pos : 0 ≤ g) (low : w < 0) :
+        distance g w k = 0 := by
+      induction k generalizing w with
+      | zero => rfl
+      | succ k ih => rw [distance, ih (w-g) (by omega)]; omega
+    rw [neg _ _ _ (by omega) (by omega)] at prev
+    have := nonneg (minimum c) v' 9
+    omega
+
+theorem Safe.speed (safe : Safe c y v) (deep : 165*256 ≤ y) : 864 ≤ v := by
+  apply Int.le_of_not_gt
+  intro slow
+  have pos := safe slow
+  have bound := mono (g := minimum c) (show v ≤ 863 by omega) 9
+  have limit : top c + distance (minimum c) 863 9 ≤ 165*256 := by cases c <;> decide
+  omega
 
 theorem speed (c : Class) (y v : Nat → Int) (init : y 0 < top c)
     (steps : ∀ i < n, Air (minimum c) (y i) (v i) (y (i+1)) (v (i+1)))
     (deep : 165*256 ≤ y n) : 864 ≤ v n := by
-  apply Int.le_of_not_gt
-  intro slow
-  have pos := reach c y v init steps slow
-  have bound := mono (g := minimum c) (show v n ≤ 863 by omega) 9
-  have limit : top c + distance (minimum c) 863 9 ≤ 165*256 := by cases c <;> decide
-  omega
+  suffices Safe c (y n) (v n) from this.speed deep
+  clear deep
+  induction n with
+  | zero => exact safe_start init
+  | succ n ih => exact (ih (fun i hi => steps i (by omega))).advance (steps n (by omega))
 
 /-- The tap envelope bounds even a held jump. Starting at Y ≤ 176
 with the jump routine clearing the dummy, the checkpoint lies high
