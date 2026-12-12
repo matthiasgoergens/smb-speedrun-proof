@@ -1,4 +1,4 @@
-import Speedrun.Intro
+import Speedrun.PipeIntro
 import Speedrun.Wall
 import Speedrun.FourTwo
 
@@ -82,12 +82,18 @@ def Project (x : Charge) : Interval → Prop
   | boot => Intro.Boot x.ticks x.missed
   | one => outside x.ticks ∨
       (Clears 2 x.missed ∧ ∃ load, NormalRoute load ∧ load ≤ 194 + x.ticks + 2)
-  | tunnel => ∃ n, Wall.Tunnel n ∧ ticket x 19 3 (542+n+48)
+  | tunnel => ∃ a n, Intro.Pipe.Path a ∧ Wall.Tunnel n ∧ ticket x 19 3 (a+n+48)
   | four => ∃ n, SmallCastle 3584 3000 401 n ∧ n ≤ x.ticks
-  | roof => ∃ n, FourTwo.Rooms n ∧ ticket x 19 4 (542+n+48+27+48)
+  | roof => ∃ a n, Intro.Pipe.Path a ∧ FourTwo.Rooms n ∧ ticket x 19 4 (a+n+48+27+48)
   | eight => ∃ n, SmallCastle 6000 5700 301 n ∧ ticket x 1 1 n
   | bullet => ∃ grab door n, Bullet.End grab door n ∧ ticket x 1 1 n
   | hammer => ∃ grab door n, Hammer.End grab door ∧ Finish 301 grab door n ∧ ticket x 1 1 n
+
+private theorem reduceIntro (introPath : Intro.Pipe.Path a)
+    (h : Intro.Loading p lag (a+rest) ticks) : Card p lag (542+rest) (ticks+lag) := by
+  have := Intro.Pipe.lower introPath
+  obtain ⟨bus,g,lo,hi⟩ := Intro.card h
+  exact ⟨bus,g,by omega,hi⟩
 
 theorem price_bound (h : Project x stage) :
     x.pays stage.price ∨ stage.price.ticks + stage.price.missed < x.ticks := by
@@ -97,13 +103,15 @@ theorem price_bound (h : Project x stage) :
     · exact .inr (outside_late path)
     have := normal_optimal.2 _ route
     exact .inl ⟨by omega,lost clears⟩
-  · obtain ⟨n,path,clears,card⟩ := h
-    have := Wall.split path (Intro.card card)
+  · obtain ⟨a,n,introPath,path,clears,card⟩ := h
+    simp only [Nat.add_assoc] at card
+    have := Wall.split path (by simpa only [Nat.add_assoc] using reduceIntro introPath card)
     exact .inl ⟨by omega,lost clears⟩
   · obtain ⟨n,path,time⟩ := h
     exact .inl ⟨Nat.le_trans (four_one path) time,Nat.zero_le _⟩
-  · obtain ⟨n,path,clears,card⟩ := h
-    have := FourTwo.split path (Intro.card card)
+  · obtain ⟨a,n,introPath,path,clears,card⟩ := h
+    simp only [Nat.add_assoc] at card
+    have := FourTwo.split path (by simpa only [Nat.add_assoc] using reduceIntro introPath card)
     exact .inl ⟨by omega,lost clears⟩
   · obtain ⟨n,path,clears,visit⟩ := h
     obtain ⟨_,grid,lo,hi⟩ := Intro.card visit
@@ -170,10 +178,10 @@ theorem witness : Ledger 15203 15 := by
   refine ⟨course.map Interval.price,?_,rfl⟩
   exact .cons Intro.reference
     (.cons (.inr ⟨exactClears 2,_,normal_optimal.1,by decide⟩)
-    (.cons ⟨_,.inl Wall.reference,exactClears 3,
+    (.cons ⟨542,_,Intro.Pipe.reference,.inl Wall.reference,exactClears 3,
       1868,by decide,7,13,140,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
     (.cons ⟨_,four_one_optimal.1,by decide⟩
-    (.cons ⟨1064,FourTwo.attainable (by decide),exactClears 4,
+    (.cons ⟨542,1064,Intro.Pipe.reference,FourTwo.attainable (by decide),exactClears 4,
       1726,by decide,7,8,135,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
     (.cons ⟨_,eight_one_optimal.1,exactClears 1,
       2880,by decide,7,12,139,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
