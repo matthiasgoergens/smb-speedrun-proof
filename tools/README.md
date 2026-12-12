@@ -51,3 +51,26 @@ The first sampled bonus-pipe state (`mode=1, world=0, level=0,
 engine_subroutine=3`) is on QuickNES frame 562 for HappyLee and 564 for
 Maru. Thus the routes tie at the level split even with different pipe
 entry frames.
+
+## Full-game timing control
+
+The prior investigation's
+[N1 candidate](https://github.com/mrwatts88/smb1-tas/blob/f64848d9a9419161930ef735e66d3024da7722ac/data/candidates/smb1-warps-n1-17846.fm2)
+tests the distinction between final input and axe contact. Replay it
+with the same ROM, core and alignment and append `--coast 180` to let
+the game run after the movie. In QuickNES the candidate reached the
+axe on frame 17866 with its last non-neutral input on movie row 17846.
+HappyLee reached the axe on frame 17865 with the last non-neutral
+input on row 17849. These are one-based indices.
+
+As a control, `--frames 17847 --coast 180` kept HappyLee's last input
+and reached the same axe frame. Repeating with `--frames 17846`
+failed to reach the axe during the coast. N1 likewise failed during
+the coast with `--frames 17843`, which cuts off its last input.
+The `--frames` count is after the two skipped neutral rows.
+
+This independently reproduces the prior investigation's three-input-row
+gain and one-frame axe loss. The result is faster under last-input
+timing and slower under axe timing. The decision whether it obsoletes
+the publication depends on the category's timing convention.
+[Prior investigation](https://github.com/mrwatts88/smb1-tas/blob/f64848d9a9419161930ef735e66d3024da7722ac/docs/experiments/N1-bowser-reroll.md)

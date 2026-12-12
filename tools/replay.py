@@ -186,6 +186,8 @@ def main():
     parser.add_argument("--input-skip", type=int, default=0,
                         help="skip this many leading neutral FM2 rows")
     parser.add_argument("--frames", type=int, help="emit the first N emulator frames")
+    parser.add_argument("--coast", type=int, default=0,
+                        help="append this many neutral frames to the supplied input")
     args = parser.parse_args()
     try:
         rom = read_rom(args.rom)
@@ -201,6 +203,9 @@ def main():
             if not 1 <= args.frames <= len(frames):
                 raise ValueError("--frames must be between 1 and the movie length")
             frames = frames[:args.frames]
+        if args.coast < 0:
+            raise ValueError("--coast must be nonnegative")
+        frames.extend([(0, 0)] * args.coast)
         writer = csv.writer(sys.stdout, lineterminator="\n")
         writer.writerow(("emulator_frame", "movie_input_row", *RAM_FIELDS))
         with tempfile.TemporaryDirectory(prefix="smb-replay-") as directory:
