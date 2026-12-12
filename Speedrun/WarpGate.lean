@@ -59,18 +59,21 @@ inductive Meter : Nat → Nat → Nat → Nat → Prop where
   | batch (prev : Meter s (r+32) c 0) : Meter s r c 7
   | tick (prev : Meter s r c (t+1)) :
       Meter s r (if t%4 = 0 then c+1 else c) t
+  /-- Allow the parser and camera to go back together by any
+  number of whole pages. No payment for repeated travel. -/
+  | rewind (prev : Meter (s+256*n) r (c+16*n) t) : Meter s r c t
 
 theorem paid (m : Meter s r c t) :
     r + 16*c + 16*((t+3)/4) ≤ s + 16*24 := by
   induction m with
   | load => decide
-  | scroll | batch => omega
+  | scroll | batch | rewind => omega
   | tick => split <;> omega
 
 theorem aligned (m : Meter s r c t) : (c + (t+3)/4)%2 = 0 := by
   induction m with
   | load => decide
-  | scroll | batch => omega
+  | scroll | batch | rewind => omega
   | tick => split <;> omega
 
 /-- The object routine can run on the first or fifth call of
