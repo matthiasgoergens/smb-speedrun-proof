@@ -115,7 +115,7 @@ private theorem call {r : ROM} (code : Score.Code r bg hs pcs)
       rw [← eq]
       exact start _ live
 
-private theorem transfer {r : ROM} (code : Score.Code r bg hs pcs)
+theorem transfer {r : ROM} (code : Score.Code r bg hs pcs)
     (ok : edge p (e,q) = true) (ready : At p m) (run : Score.action r m n e) :
     Index.action r m n e ∧ At q n := by
   cases e with

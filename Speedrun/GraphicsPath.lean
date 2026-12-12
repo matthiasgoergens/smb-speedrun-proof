@@ -63,7 +63,7 @@ inductive Execution (r : ROM) : List Event → RAM → RAM → Prop where
 
 private theorem block {r : ROM} (code : Code r bg hs pcs)
     (entry : a = 0xbced ∨ a = 0xde05)
-    (run : ∃ s t, Run r a m s n t) (room : used m + cost a ≤ 140) :
+    (ready : Score.Ready a m) (run : ∃ s t, Run r a m s n t) (room : used m + cost a ≤ 140) :
     Score.invoke r a m n ∧ used n ≤ used m + cost a := by
   have h := code.index.blocks
   simp only [BlockWrites.checked,Bool.and_eq_true,List.contains_iff_mem] at h
@@ -76,12 +76,14 @@ private theorem block {r : ROM} (code : Code r bg hs pcs)
   obtain ⟨s,t,tr⟩ := run
   have initial : Status.holds (Status.tag a) m s := by
     rcases entry with rfl|rfl <;> trivial
-  obtain ⟨sub,growth,_⟩ := project code.index.blocks code.widths code.draws ind.1
-    code.index.jump tr mem initial room
+  have marks : Score.holds (Score.mark a) s := by rcases entry with rfl|rfl <;> trivial
+  obtain ⟨sub,growth,_⟩ := project code.index.blocks code.score code.widths code.draws ind.1
+    code.index.jump tr mem ready marks initial room
   refine ⟨?_,growth⟩
   rcases entry with rfl|rfl <;> exact ⟨s,t,sub⟩
 
 private theorem ordinary {r : ROM} (code : Code r bg hs pcs)
+    (edge : Score.edge p (e,q) = true) (start : Score.At p m)
     (ok : quiet e = true) (run : action r m n e) (room : used m + price e ≤ 140) :
     Score.action r m n e ∧ used n ≤ used m + price e := by
   cases e with
@@ -99,7 +101,8 @@ private theorem ordinary {r : ROM} (code : Code r bg hs pcs)
   | call a =>
     by_cases head : a = 0xbced
     · subst a
-      exact block code (.inl rfl) run room
+      simp [Score.edge,Score.callOK] at edge
+      exact block code (.inl rfl) (fun i hi => start i (Score.member edge.1.1 hi)) run room
     simp [action,head] at run
     refine ⟨run,?_⟩
     simp [quiet,head] at ok
@@ -118,35 +121,62 @@ private theorem ordinary {r : ROM} (code : Code r bg hs pcs)
 
 theorem through {r : ROM} (code : Code r bg hs pcs)
     (path : Path r 0xdc64 es) (normal : OrdinaryOrCoin es)
-    (cursor : (m 0x300).toNat ≤ 76) (run : Execution r es m n) :
+    (entry : Score.At 0xdc64 m) (cursor : (m 0x300).toNat ≤ 76) (run : Execution r es m n) :
     Score.Execution r es m n := by
   have room : used m + total es ≤ 140 := by
     have := budget code path normal
     unfold used
     omega
-  have ok := safe code.index.background path
-  clear cursor path
-  induction ok generalizing m with
-  | done => cases run; exact .done
-  | helper good _ ih =>
-    cases run with
-    | step first rest =>
-      simp only [total,List.map_cons,List.sum_cons] at room
-      obtain ⟨act,growth⟩ := ordinary code good first (by omega)
-      exact .step act (ih (fun a ha => normal a (List.mem_cons_of_mem _ ha)) rest
-        (by unfold total; omega))
-  | wall =>
-    cases run with
+  have flow := code.index.background
+  simp only [certificate,Bool.and_eq_true,List.all_eq_true,List.contains_iff_mem] at flow
+  suffices ∀ p xs, Path r p xs → (outside p = false → decode r p ≠ .ret → p ∈ bg) →
+      OrdinaryOrCoin xs → Safe xs → ∀ b, Score.At p b → used b + total xs ≤ 140 →
+      Execution r xs b n → Score.Execution r xs b n from
+    this _ _ path (fun _ _ => flow.1) normal (safe code.index.background path) _ entry room run
+  intro p xs tr
+  induction tr with
+  | @leave p _ =>
+    intro _ allowed _ b start limit trace
+    cases trace with
     | step first rest =>
       cases rest
-      exact .step first .done
-  | @exit p _ =>
-    cases run with
-    | step first rest =>
-      cases rest
-      rcases normal p (by simp) with rfl|rfl
+      rcases allowed p (by simp) with rfl|rfl
       · exact .step first .done
-      · exact .step (block code (.inr rfl) first (by simpa [total,price] using room)).1 .done
+      · have ready : Score.Ready 0xde05 b := fun i hi =>
+          start i (Score.member (show Score.subset (Score.needs 0xde05)
+            (Score.liveAt 0xde05) = true by decide) hi)
+        exact .step (block code (.inr rfl) ready first (by simpa [total,price] using limit)).1 .done
+  | done =>
+    intro _ _ _ _ _ _ trace
+    cases trace
+    exact .done
+  | @step p edges e q rest inside dec pair suffix ih =>
+    intro mem allowed safePath b start limit trace
+    cases trace with
+    | step first more =>
+      have ok := List.all_eq_true.mp code.paths _ (mem inside (by simp [dec]))
+      have h := flow.2 _ (mem inside (by simp [dec]))
+      simp only [Score.validBG,Background.valid,dec,Bool.and_eq_true,List.all_eq_true] at ok h
+      have next : outside q = false → decode r q ≠ .ret → q ∈ bg := by
+        intro localPC notRet
+        have good := h.2 _ pair
+        simp [Background.validEdge,localPC] at good
+        rcases good with ⟨_,dest⟩|⟨wall,ret⟩
+        · exact dest
+        · exact False.elim (notRet ret)
+      cases safePath with
+      | helper good tail =>
+        simp only [total,List.map_cons,List.sum_cons] at limit
+        obtain ⟨act,growth⟩ := ordinary code (ok _ pair) start good first (by omega)
+        have post := (Score.transfer code.toCode (ok _ pair) start act).2
+        exact .step act (ih next (fun a ha => allowed a (List.mem_cons_of_mem _ ha))
+          tail _ post (by unfold total; omega) more)
+      | wall =>
+        cases more
+        exact .step first .done
+      | exit =>
+        have bad := ok _ pair
+        contradiction
 
 structure Tick (r : ROM) (m n : RAM) extends Index.TickData r m n where
   player : (before 0x753).toNat ≤ 1
@@ -164,7 +194,13 @@ theorem pipe {r : ROM} (setup : Setup.Code r) (movement : MotionCode r)
     (arrived : atBonusPipe (coord (o.ram n)).toNat) : 368 ≤ n := by
   refine Score.pipe setup movement code.toCode ⟨o.toOpeningData,fun k h => ?_⟩ arrived
   let t := o.calls k h
-  exact ⟨t.toTickData,t.player,t.vine,through code t.path t.normal t.cursor t.collision⟩
+  exact ⟨t.toTickData,t.player,t.vine,through code t.path t.normal (by
+    intro i mem
+    change i ∈ [0x753,0x398] at mem
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
+    rcases mem with rfl|rfl
+    · exact t.player
+    · exact t.vine) t.cursor t.collision⟩
 
 end Speedrun.Selector.Graphics
 

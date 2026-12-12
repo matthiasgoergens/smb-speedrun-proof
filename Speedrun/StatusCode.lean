@@ -130,7 +130,7 @@ def validStore (r : ROM) (p a : Nat) : Bool :=
   | .other =>
     match Score.mode r p with
     | .graphics _ => false
-    | _ => true
+    | d => a + Score.largest d < 0x300 || 0x300 < a
   | .paint => r p == 0x99 && 0x300 ≤ a &&
     match Score.mode r p with
     | .graphics hi => hi == 141

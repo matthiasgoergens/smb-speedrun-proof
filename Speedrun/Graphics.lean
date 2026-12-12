@@ -1,4 +1,5 @@
 import Speedrun.StatusCode
+import Speedrun.ScoreProof
 
 namespace Speedrun.Selector.Graphics
 open Background BlockWrites
@@ -6,7 +7,7 @@ open Background BlockWrites
 def charge (p : Nat) :=
   if p = 0x863f then 10 else if p = 0x8f5b then 9 else 0
 
-/-- Local contracts, still to be derived from register semantics.
+/-- Local bounds derived from register semantics and live RAM.
 Graphics stores use the actual index relative to the current queue.
 A store that aliases the cursor must respect the same growth limit. -/
 def contract (r : ROM) (p : Nat) (m : RAM) (s : Index.Reg) (a addr : Nat) (v : Byte) :=
@@ -19,7 +20,7 @@ def contract (r : ROM) (p : Nat) (m : RAM) (s : Index.Reg) (a addr : Nat) (v : B
 
 def storeAt (r : ROM) (p : Nat) (m : RAM) (s : Index.Reg) (a addr : Nat) (v : Byte) :=
   match Status.kind (Status.rule p) with
-  | .other => contract r p m s a addr v
+  | .other => Score.Writes (Score.mode r p) m s a addr
   | .storeA => addr = a ∧ Index.value r p s v = s.a
   | .paint | .blank => addr = a + s.y.toNat
   | .data => addr = a + s.x.toNat
@@ -29,6 +30,8 @@ def storeAt (r : ROM) (p : Nat) (m : RAM) (s : Index.Reg) (a addr : Nat) (v : By
 abbrev Run (r : ROM) := Score.Trace r (Status.step r) (storeAt r)
 
 private theorem recover (ok : Status.validStore r p a = true)
+    (cert : Score.certified (Score.mode r p) (Index.source r p) p a = true)
+    (ready : Score.Ready p m) (marks : Score.holds (Score.mark p) s)
     (h : Status.holds (Status.tag p) m s) (atAddr : storeAt r p m s a addr v) :
     contract r p m s a addr v ∧
     (Status.rule p ≠ .skip → Status.rule p ≠ .cursor → Status.rule p ≠ .storeA →
@@ -37,7 +40,17 @@ private theorem recover (ok : Status.validStore r p a = true)
   | other =>
     have eq : Status.rule p = .skip := by
       cases e : Status.rule p <;> simp [e,Status.kind] at k ⊢
-    exact ⟨by simpa only [storeAt,k] using atAddr,fun ne => False.elim (ne eq)⟩
+    simp only [storeAt,k] at atAddr
+    obtain ⟨lo,hi,_⟩ := Score.offset cert ready marks atAddr
+    refine ⟨?_,fun ne => False.elim (ne eq)⟩
+    cases mode : Score.mode r p <;>
+      simp only [Status.validStore,k,mode,Bool.or_eq_true,decide_eq_true_eq] at ok
+    all_goals try contradiction
+    all_goals
+      rw [mode] at hi atAddr
+      unfold contract
+      rw [mode]
+      exact ⟨atAddr,by omega⟩
   | paint =>
     have bound := Status.paintBound k h
     cases mode : Score.mode r p <;>
@@ -131,22 +144,29 @@ private theorem writeBound (h : contract r p m s a addr v) (limit : used m ≤ 1
 
 theorem project {r : ROM} {pcs : List Nat}
     (flow : BlockWrites.checked r pcs = true)
+    (sc : Score.checked r pcs = true)
     (tab : Status.table r = true) (proof : pcs.all (valid r) = true) (indirect : instruction r 0x8e16 = .unknown)
     (jump : Head.SafeDispatch r) (run : Run r p m s n t) (mem : p ∈ pcs)
+    (ready : Score.Ready p m) (marks : Score.holds (Score.mark p) s)
     (regs : Status.holds (Status.tag p) m s) (room : used m + cost p ≤ 140) :
     Score.Run r p m s n t ∧ used n ≤ used m + cost p ∧ Status.holds (Status.post p) n t := by
+  have blocks := flow
+  have checked := sc
+  simp only [Score.checked,List.all_eq_true] at sc
   simp only [BlockWrites.checked,Bool.and_eq_true,List.all_eq_true,List.contains_iff_mem] at flow
   simp only [List.all_eq_true] at proof
   have successor {i xs e q} (member : i ∈ pcs)
       (dec : instruction r i = .edges xs) (edge : (e,q) ∈ xs) :
-      q ∈ pcs ∧ edgeOK r i (e,q) = true ∧
+      q ∈ pcs ∧ edgeOK r i (e,q) = true ∧ Score.edgeOK r i (e,q) = true ∧
         (∀ a, e = .call a → a ∈ pcs) := by
     have good := flow.2 i member
     have ok := proof i member
+    have score := sc i member
+    simp only [Score.valid,dec,List.all_eq_true] at score
     simp only [BlockWrites.valid,valid,dec,Bool.and_eq_true,List.all_eq_true] at good ok
     have h := good _ edge
     simp only [BlockWrites.validEdge,Bool.and_eq_true,List.contains_iff_mem] at h
-    refine ⟨h.1,ok.2 _ edge,?_⟩
+    refine ⟨h.1,ok.2 _ edge,score _ edge,?_⟩
     intro a eq
     subst e
     exact List.contains_iff_mem.mp h.2
@@ -156,35 +176,54 @@ theorem project {r : ROM} {pcs : List Nat}
     simp only [valid,d] at ok
     exact ⟨.done d,Nat.le_add_right _ _,Status.accept ok regs⟩
   | pass d edge guard upd eff _ ih =>
-    obtain ⟨dest,ok,_⟩ := successor mem d edge
+    obtain ⟨dest,ok,score,_⟩ := successor mem d edge
     simp only [edgeOK,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at ok
     obtain ⟨post,ok⟩ := ok
+    obtain ⟨conn,update⟩ := Score.update score ready marks upd
+    obtain ⟨live,after⟩ := Score.forward conn ready update (fun _ _ => rfl)
     have next := Status.next (by omega) tab ok.1 regs (fun _ _ _ => rfl) eff
-    obtain ⟨tail,bound,last⟩ := ih dest next (by omega)
+    obtain ⟨tail,bound,last⟩ := ih dest live after next (by omega)
     exact ⟨.pass d edge guard upd trivial tail,by omega,by rw [post]; exact last⟩
-  | store d edge atAddr upd eff _ ih =>
-    obtain ⟨dest,ok,_⟩ := successor mem d edge
+  | @store p xs q m s a addr v free _ _ d edge atAddr upd eff _ ih =>
+    obtain ⟨dest,ok,score,_⟩ := successor mem d edge
     simp only [edgeOK,Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨post,ok⟩ := ok
     have post := beq_iff_eq.mp post
-    obtain ⟨localBound,stable⟩ := recover ok.1.2 regs atAddr
+    simp only [Score.edgeOK,Bool.and_eq_true,List.all_eq_true,Bool.or_eq_true,
+      decide_eq_true_eq] at score
+    obtain ⟨conn,update⟩ := Score.update score.1.1 ready marks upd
+    obtain ⟨localBound,stable⟩ := recover ok.1.2 score.1.2 ready marks regs atAddr
     have next := Status.next (by omega) tab ok.1.1.2 regs stable eff
     obtain ⟨index,growth⟩ := writeBound localBound (by omega)
-    obtain ⟨tail,bound,last⟩ := ih dest next (by omega)
+    obtain ⟨lo,hi,_⟩ := Score.offset score.1.2 ready marks index
+    have same : ∀ i ∈ Score.live p q, m i = write m addr (Index.value r p s v) i := by
+      intro i mem
+      have := score.2 i mem
+      simp [write,show i ≠ addr by omega]
+    obtain ⟨live,after⟩ := Score.forward conn ready update same
+    obtain ⟨tail,bound,last⟩ := ih dest live after next (by omega)
     exact ⟨.store d edge index upd trivial tail,by omega,by rw [post]; exact last⟩
   | call d edge _ _ callee caller =>
-    obtain ⟨dest,ok,target⟩ := successor mem d edge
+    obtain ⟨dest,ok,score,target⟩ := successor mem d edge
     simp only [edgeOK,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at ok
     obtain ⟨post,ok⟩ := ok
-    obtain ⟨sub,growth,out⟩ := callee (target _ rfl) (Status.accept ok.1.1 regs) (by omega)
-    obtain ⟨tail,bound,last⟩ := caller dest (Status.accept ok.1.2 out) (by omega)
+    simp only [Score.edgeOK,Bool.and_eq_true] at score
+    obtain ⟨start,entry⟩ := Score.forward score.1.2 ready marks (fun _ _ => rfl)
+    obtain ⟨sub,growth,out⟩ := callee (target _ rfl) start entry (Status.accept ok.1.1 regs) (by omega)
+    have keep := (Score.project blocks checked indirect jump sub (target _ rfl) start entry).2
+    obtain ⟨live,after⟩ := Score.forward score.1.1 ready (by trivial)
+      (fun i hi => keep i (Score.member score.2 hi))
+    obtain ⟨tail,bound,last⟩ := caller dest live after (Status.accept ok.1.2 out) (by omega)
     exact ⟨.call d edge sub tail,by omega,by rw [post]; exact last⟩
   | jump arrive _ ih =>
     have ok := proof _ mem
     simp only [valid,indirect,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,decide_eq_true_eq] at ok
     have dest := Head.destination jump arrive
     obtain ⟨blank,price⟩ := ok.2 _ dest
-    obtain ⟨tail,bound,last⟩ := ih (flow.1.2 _ dest) (by rw [blank]; trivial) (by omega)
+    have score := sc _ mem
+    simp only [Score.valid,indirect,Bool.and_eq_true,List.all_eq_true] at score
+    obtain ⟨live,after⟩ := Score.forward (score.2 _ dest) ready marks (fun _ _ => rfl)
+    obtain ⟨tail,bound,last⟩ := ih (flow.1.2 _ dest) live after (by rw [blank]; trivial) (by omega)
     exact ⟨.jump arrive tail,by omega,trivial⟩
 
 end Speedrun.Selector.Graphics

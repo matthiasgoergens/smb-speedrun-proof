@@ -3,10 +3,9 @@ import Speedrun.ScoreTrace
 namespace Speedrun.Selector.Score
 open Background BlockWrites
 
-private theorem follow (ok : link p q tag = true) (ready : Ready p m)
+theorem forward (ok : link p q tag = true) (ready : Ready p m)
     (regs : holds tag s) (same : ∀ i ∈ live p q, m i = u i)
-    (ih : Ready q u → holds (mark q) s → Index.Run r q u s n t ∧ Stable q u n) :
-    Index.Run r q u s n t ∧ Stable p m n := by
+    : Ready q u ∧ holds (mark q) s := by
   simp only [link,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq] at ok
   have next : Ready q u := by
     intro i mem
@@ -16,11 +15,19 @@ private theorem follow (ok : link p q tag = true) (ready : Ready p m)
     rcases ok.2 with empty|rfl
     · rw [empty]; trivial
     · exact regs
+  exact ⟨next,h⟩
+
+private theorem follow (ok : link p q tag = true) (ready : Ready p m)
+    (regs : holds tag s) (same : ∀ i ∈ live p q, m i = u i)
+    (ih : Ready q u → holds (mark q) s → Index.Run r q u s n t ∧ Stable q u n) :
+    Index.Run r q u s n t ∧ Stable p m n := by
+  obtain ⟨next,h⟩ := forward ok ready regs same
+  simp only [link,Bool.and_eq_true] at ok
   obtain ⟨run,keep⟩ := ih next h
   exact ⟨run,fun i mem =>
     (same i (List.mem_append_right _ mem)).trans (keep i (member ok.1.2 mem))⟩
 
-private theorem update (ok : step r p q = true) (ready : Ready p m)
+theorem update (ok : step r p q = true) (ready : Ready p m)
     (regs : holds (mark p) s) (upd : Update (change r p q) m s t) :
     link p q (output (change r p q) (mark p)) = true ∧
       holds (output (change r p q) (mark p)) t := by
