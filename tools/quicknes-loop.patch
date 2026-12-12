@@ -1,19 +1,20 @@
 diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
-index 2753167..3968788 100644
+index 2753167..6523869 100644
 --- a/nes_emu/Nes_Cpu.cpp
 +++ b/nes_emu/Nes_Cpu.cpp
 @@ -9,0 +10,5 @@
 +extern "C" {
 +    __attribute__((visibility("default"))) unsigned retro_loop_count;
-+    __attribute__((visibility("default"))) unsigned retro_loop_samples[512][20];
++    __attribute__((visibility("default"))) unsigned retro_loop_samples[512][23];
 +}
 +
-@@ -184,0 +190,41 @@ loop:
+@@ -184,0 +190,45 @@ loop:
 +
 +    if (low_mem[0x75f] == 7 && low_mem[0x75c] == 3)
 +    {
 +        switch (pc - 1)
 +        {
++        case 0xaf6f:
 +        case 0xc150: case 0xc164: case 0xc163: case 0xc77a:
 +        case 0xc583: case 0xbc64: case 0xb924: case 0xba09:
 +        case 0xc138: case 0xc20c: case 0xc540: case 0x9917:
@@ -44,6 +45,9 @@ index 2753167..3968788 100644
 +                row[16] = low_mem[0x6cd];
 +                row[17] = low_mem[0x6cb];
 +                row[18] = low_mem[0x739];
++                row[20] = low_mem[0x71a] * 256 + low_mem[0x71c];
++                row[21] = low_mem[0x73d];
++                row[22] = low_mem[0x773];
 +                row[19] = 0;
 +                for (unsigned j = 0; j < 6; ++j)
 +                    if (low_mem[0xf + j]) row[19] |= 1u << j;

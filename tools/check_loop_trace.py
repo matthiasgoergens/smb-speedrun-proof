@@ -36,6 +36,9 @@ class Event(NamedTuple):
     frenzy: int
     enemy: int
     occupied: int
+    edge: int
+    credit: int
+    control: int
 
 
 def streams(pads):
@@ -85,6 +88,64 @@ def check_history(events, guard):
         previous = e
     if cursor <= target or (guard.cursor, guard.flag, guard.base) != (cursor, flag, 0xa3fc):
         raise ValueError(("guard history", cursor, flag, guard))
+
+
+class Camera:
+    """Check each CastleMeter transition from load through exit."""
+
+    def __init__(self):
+        self.prev = None
+        self.delay = self.frames = self.calls = self.rewinds = 0
+        self.max_delay = self.max_lag = self.max_scroll = self.peak_credit = 0
+
+    def observe(self, frame, ram, events):
+        if ram[0x772] != 3 or ram[0xe7] != 0xfc or ram[0xe8] != 0xa3:
+            self.prev = None
+            return
+        e = ram[0x71a]*256 + ram[0x71c]
+        c = ram[0x725]*16 + ram[0x726]
+        r, t = ram[0x73d], ram[0x71f]
+        gates = [ev for ev in events if ev.pc == 0xaf6f]
+        if self.prev is None:
+            if r or t or e+384 != 16*c:
+                raise ValueError(("parser load", frame, e, c, r, t))
+            self.prev = (e, c, r, t)
+            self.delay = 0
+        left, col, rem, task = self.prev
+        if any(ev.pc == 0xc11c for ev in events):
+            self.rewinds += 1
+            left -= 1024
+            col -= 64
+        d = e-left
+        if not 0 <= d <= 4 or len(gates) > 1:
+            raise ValueError(("scroll", frame, d, gates))
+        rem += d
+        self.delay += d
+        if gates:
+            self.calls += 1
+            g = gates[0]
+            if (g.edge, g.page*16+g.col, g.credit, g.task) != (e, col, rem, task):
+                raise ValueError(("gate entry", frame, self.prev, g))
+            if g.control != 6:
+                if not task and rem < 32:
+                    self.delay = 0
+                else:
+                    self.delay = max(0, self.delay-4)
+                    if not task:
+                        rem -= 32
+                        task = 8
+                    task -= 1
+                    col += task % 4 == 0
+        if self.delay > 84 or (col, rem, task) != (c, r, t):
+            raise ValueError(("parser step", frame, col, rem, task, c, r, t, self.delay))
+        if e+384 != 16*c+r+16*((t+3)//4) or r+4*t > 31+self.delay:
+            raise ValueError(("balance", frame, e, c, r, t, self.delay))
+        self.prev = (e, c, r, t)
+        self.frames += 1
+        self.max_scroll = max(self.max_scroll, d)
+        self.max_delay = max(self.max_delay, self.delay)
+        self.max_lag = max(self.max_lag, e+384-16*c)
+        self.peak_credit = max(self.peak_credit, r)
 
 
 class SlotTrace:
@@ -224,7 +285,7 @@ def main():
     rom = read_rom(args.rom)
     core = c.CDLL(str(args.traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_loop_count")
-    samples = ((c.c_uint * 20) * 512).in_dll(core, "retro_loop_samples")
+    samples = ((c.c_uint * 23) * 512).in_dll(core, "retro_loop_samples")
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
@@ -234,6 +295,7 @@ def main():
             loops = []
             history = []
             slots = SlotTrace()
+            camera = Camera()
 
             frame_count = 0
 
@@ -242,8 +304,10 @@ def main():
                 frame_count += 1
                 if count.value > len(samples) or bytes(ram) != reference[frame-1]:
                     raise ValueError(("trace mismatch or overflow", label, frame))
-                if count.value:
-                    inspect(label, frame, [Event(*r) for r in samples[:count.value]],
+                events = [Event(*r) for r in samples[:count.value]]
+                camera.observe(frame, ram, events)
+                if events:
+                    inspect(label, frame, events,
                             counts, loops, history, rom, slots)
                 count.value = 0
 
@@ -255,6 +319,10 @@ def main():
                 pass
             if len(reference) != len(pads) or frame_count != len(reference):
                 raise ValueError(("truncated replay", label, len(reference), frame_count))
+            if not camera.calls or camera.rewinds != len(loops):
+                raise ValueError(("camera coverage", label, vars(camera)))
+            print("camera", label, camera.frames, camera.calls, camera.rewinds,
+                  camera.max_scroll, camera.max_delay, camera.max_lag, camera.peak_credit)
             if label == "fall" and counts["y240"] != 2:
                 raise ValueError(("fall control", counts))
             if slots.launched != (label != "second") or slots.finished != (16 in expected):
