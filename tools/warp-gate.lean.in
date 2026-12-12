@@ -10,6 +10,8 @@ def prg (pc : Nat) : Nat :=
 example : table = {numbers} := by decide +kernel
 example : scan {earlier} 0 = [.lock 178, .warp 196] := by decide +kernel
 
+theorem count : spawns {enemies} = 1 := by decide +kernel
+
 theorem decoded : scan {objects} 0 = layout := by decide +kernel
 
 /-- True means the lookup reached its expected exit and left the
@@ -32,9 +34,10 @@ def result (i : Byte) :=
   BitVec.ofNat 8 ((BitVec.ofNat 8 (prg (0x87f2 + i.toNat))).toNat + 255) != (3 : Byte)
 
 def checks (s : CPU) (c : Byte) :=
+  let i := (mask c 3 <<< 1) <<< 1
   choose (equal c 0) false
-    (choose (inv (ge (s.ram 0x86) 96)) (result ((mask c 3 <<< 1) <<< 1))
-      (choose (inv (ge (s.ram 0x86) 160)) (result (((mask c 3 <<< 1) <<< 1)+1)) (result (((mask c 3 <<< 1) <<< 1)+1+1))))
+    (choose (inv (ge (s.ram 0x86) 96)) (result i)
+      (choose (inv (ge (s.ram 0x86) 160)) (result (i+1)) (result (i+1+1))))
 
 theorem low (s : CPU) (c : Byte) (h : c = 1 ∨ c = 2) : branch c s = true := by
   have eq : branch c s = checks s c := by
@@ -54,21 +57,24 @@ def positive (s : CPU) :=
     ((s.store 0x75f 0).store 0x6d6 4)
 
 theorem four (s : CPU) (x : (s.ram 0x86).toNat < 96) : positive s = true := by
+  let i := (mask 4 3 <<< 1) <<< 1
   have eq : positive s = choose (equal 4 0) false
-      (choose (inv (ge (s.ram 0x86) 96)) ((matchesFour ((mask 4 3 <<< 1) <<< 1)))
-        (choose (inv (ge (s.ram 0x86) 160)) ((matchesFour (((mask 4 3 <<< 1) <<< 1)+1)))
-          ((matchesFour (((mask 4 3 <<< 1) <<< 1)+1+1))))) := by rfl
+      (choose (inv (ge (s.ram 0x86) 96)) (matchesFour i)
+        (choose (inv (ge (s.ram 0x86) 160)) (matchesFour (i+1))
+          (matchesFour (i+1+1)))) := by rfl
   have hv : mask 4 3 = 0 := by simp [mask]
   have small : ge (s.ram 0x86) 96 = false := by simp [ge,BitVec.le_def]; exact x
-  rw [eq,hv,small]
+  rw [eq,small]
+  dsimp only [i]
+  rw [hv]
   simp [choose,inv,equal]
   decide
 
-theorem fromCode (s : CPU) (reg : Register (scan {objects} 0) edge rest locked v)
+theorem fromCode (s : CPU) (reg : Origin (scan {objects} 0) (spawns {enemies}) edge v)
     (warp : branch (BitVec.ofNat 8 v) s = false) : 2816 ≤ edge := by
-  rw [decoded] at reg
+  rw [decoded,count] at reg
   by_cases h : edge < 2816
-  · have := (early reg h).2
+  · have := before reg h
     have cases : v = 0 ∨ v = 1 ∨ v = 2 := by omega
     rcases cases with rfl|rfl|rfl
     · exact absurd (zero s) (by simpa using warp)

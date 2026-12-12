@@ -22,26 +22,30 @@ def prove(rom, directory):
     objects = list(prg[0x2c37:0x2cd8])
     if objects[-1] != 0xfd or 0xfd in objects[:-1:2]:
         raise ValueError("unexpected 1-2 stream boundary")
+    enemies = list(prg[0x20d8:0x2105])
+    i = 0
+    while i < len(enemies) and enemies[i] != 0xff:
+        i += 3 if enemies[i] % 16 == 14 else 2
+    if i != len(enemies)-1 or enemies[-1] != 0xff:
+        raise ValueError("unexpected enemy stream boundary")
     numbers = list(prg[0x7f2:0x801])
     earlier = objects.copy()
     earlier[-3] -= 32  # Move the last command two columns left.
     source = directory / "Gate.lean"
-    source.write_text(f"""import Speedrun.WarpGate
-open Speedrun.Warps.WarpGate
-example : table = {numbers} := by decide +kernel
-example : scan {earlier} 0 = [.lock 178, .warp 196] := by decide +kernel
-theorem fromStream : Entry (scan {objects} 0) edge → 2816 ≤ edge := by
-  rw [show scan {objects} 0 = layout by decide +kernel]
-  exact threshold
-#print axioms fromStream
-""")
+    template = Path(__file__).with_name("warp-gate.lean.in").read_text()
+    source.write_text(template.format(code=list(prg[0x5f0c:0x5f29]), numbers=numbers,
+                                      objects=objects, earlier=earlier,
+                                      enemies=enemies))
     result = subprocess.run(
         ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(source)],
-        check=True, text=True, stdout=subprocess.PIPE,
+        text=True, stdout=subprocess.PIPE,
     )
     print(result.stdout, file=sys.stderr, end="")
-    if "'fromStream' depends on axioms: [propext, Classical.choice, Quot.sound]" not in result.stdout.splitlines():
-        raise ValueError("missing warp proof")
+    result.check_returncode()
+    for name in ("fromCode", "four"):
+        expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
+        if expected not in result.stdout.splitlines():
+            raise ValueError(f"missing warp proof for {name}")
 
 
 def sample(r):
@@ -87,9 +91,10 @@ def streams(pads, maru):
         suffix = next(s for label, _, s in edits(pads, fork, "early")
                       if label == (1179, 15, 1224))
         yield "retimed", pads[:CONTROL+fork]+suffix
-    for mask in PADS:
-        start = CONTROL+1185
-        yield str(mask), pads[:start] + [(mask, 0)]*45 + [(129, 0)]*110
+    for tick in (1000, 1185):
+        start = CONTROL+tick
+        for mask in PADS:
+            yield f"{tick}-{mask}", pads[:start] + [(mask, 0)]*45 + [(129, 0)]*(1340-tick-45)
 
 
 def run(core, path, rom, movie, maru):
@@ -98,13 +103,26 @@ def run(core, path, rom, movie, maru):
         prev = None
         events = []
         entered = False
+        fell = False
+        retired = False
 
         def capture(frame, r):
-            nonlocal prev, entered
+            nonlocal prev, entered, fell, retired
             if frame < CONTROL or entered:
                 return
+            if retired:
+                if r[0x75f] == 3:
+                    raise ValueError(("post-transfer warp", frame))
+                return
+            if r[0x772] != 3:
+                if r[0x75f] == 3 or not (fell or r[14] == 2):
+                    raise ValueError(("unexpected room transfer", frame, r[14]))
+                retired = True
+                print(movie.name, label, frame-CONTROL, "reset", *sample(r), 0)
+                return
+            fell |= 2 <= r[181] < 128
             row = sample(r)
-            if r[231]+256*r[232] != 0xac37:
+            if r[231]+256*r[232] != 0xac37 or r[233]+256*r[234] != 0xa0d8:
                 raise ValueError(("stream pointer", frame))
             if prev is None:
                 if row != (0, 0, 24, 0, 0, 0, 16):
@@ -112,7 +130,17 @@ def run(core, path, rom, movie, maru):
                 event = "load"
             else:
                 try:
-                    event = check(prev, row)
+                    if fell:
+                        # Allow any lock while falling. Still check the parser.
+                        event = check(prev, (*row[:4], *prev[4:6], row[6]))
+                        if row[5] == prev[5]+1:
+                            event = "bump"
+                        elif row[5] != prev[5]:
+                            raise ValueError("unexpected warp change during fall")
+                        elif row[4] != prev[4]:
+                            event = "fall-lock"
+                    else:
+                        event = check(prev, row)
                 except ValueError as error:
                     raise ValueError((movie.name, label, frame, prev, row)) from error
             if event in ("toggle", "write", "bump"):
@@ -128,11 +156,11 @@ def run(core, path, rom, movie, maru):
         for _ in replay(core, path, rom, pads[:CONTROL+1340], after_frame=capture):
             pass
         seq = [e for e, _, _ in events]
-        if seq not in (["toggle", "bump"], ["toggle", "bump", "write"]):
+        if seq.count("bump") > 1 or (not fell and seq != ["toggle", "bump", "write"][:len(seq)]):
             raise ValueError((label, events))
         if label in ("original", "retimed") and not entered:
             raise ValueError(("missing control entry", label))
-        print(movie.name, label, events, entered, file=sys.stderr)
+        print(movie.name, label, events, entered, fell, retired, file=sys.stderr)
     print(movie.name, counts, file=sys.stderr)
 
 

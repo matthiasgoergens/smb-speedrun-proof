@@ -107,14 +107,58 @@ theorem early (reg : Register layout edge rest locked v) (low : edge < 2816) :
     have := aligned m
     omega
 
+/-- Enemy records occupy two bytes except for row 14 transfers.
+Count potential $34 spawns even on row 15, which can instead
+be page control, and regardless of hard mode. -/
+def spawns : List Nat → Nat
+  | [] | [_] => 0
+  | a :: b :: rest =>
+    if a = 255 then 0 else
+    if a%16 = 14 then
+      match rest with
+      | [] => 0
+      | _ :: tail => spawns tail
+    else (if b%64 = 0x34 then 1 else 0) + spawns rest
+
+/-- Alternative accounting for arbitrary scroll locks, including
+PlayerHole. Count a token for each warp enemy. Activation erases
+the object, and no other source of that enemy is modelled. -/
+inductive Enemy (commands : List Command) (edge : Nat) : Nat → Nat → Prop where
+  | load : Enemy commands edge 0 0
+  | bump (prev : Enemy commands edge n v) : Enemy commands edge (n+1) ((v+1)%256)
+  | write (prev : Enemy commands edge n v) (member : Command.warp c ∈ commands)
+      (bound : s ≤ edge) (call : Parsed s c) : Enemy commands edge n 4
+
+def Origin (commands : List Command) (budget edge v : Nat) :=
+  (∃ rest locked, Register commands edge rest locked v) ∨
+    ∃ n ≤ budget, Enemy commands edge n v
+
+theorem enemy_early (h : Enemy layout edge n v) (low : edge < 2816) : v ≤ n := by
+  induction h with
+  | load => decide
+  | bump => omega
+  | write prev member bound call ih =>
+    simp [layout] at member
+    obtain ⟨r,t,m,core⟩ := call
+    have := paid m
+    have := aligned m
+    omega
+
+theorem before (reg : Origin layout 1 edge v) (low : edge < 2816) : v ≤ 2 := by
+  rcases reg with ⟨_,_,r⟩ | ⟨n,few,h⟩
+  · have := (early r low).2
+    omega
+  · have := enemy_early h low
+    omega
+
 def Entry (commands : List Command) (edge : Nat) :=
-  ∃ rest locked value pixel, Register commands edge rest locked value ∧
+  ∃ value pixel, Origin commands 1 edge value ∧
     destination value pixel = 4
 
 theorem threshold (e : Entry layout edge) : 2816 ≤ edge := by
-  obtain ⟨rest,locked,value,pixel,reg,dest⟩ := e
+  obtain ⟨value,pixel,reg,dest⟩ := e
   by_cases low : edge < 2816
-  · have := (early reg low).2
+  · have := before reg low
     exact False.elim (needs_write (control := value) (by omega) dest)
   omega
 
@@ -132,7 +176,7 @@ theorem exact_edge : Entry layout 2816 := by
     exact ⟨0,7,.batch (.scroll (d := 32) (batches 77) (by decide)),.inl rfl⟩
   have text : Parsed 2816 198 := by
     exact ⟨0,7,.batch (.scroll (d := 32) (batches 87) (by decide)),.inl rfl⟩
-  exact ⟨[],true,4,44,.write (.bump (.toggle .load (by decide) toggle)) (by decide) text,
+  exact ⟨4,44,.inl ⟨[],true,.write (.bump (.toggle .load (by decide) toggle)) (by decide) text⟩,
     by decide⟩
 
 end Speedrun.Warps.WarpGate
