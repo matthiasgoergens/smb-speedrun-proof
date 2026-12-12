@@ -98,7 +98,7 @@ def main():
     args = parser.parse_args()
     rom = read_rom(args.rom)
     expected = dict(enumerate(snapshots(rom[16:32784]), 113))
-    expected[112] = ([16, 7, 0, 6, 7, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 3, 0, 0, 0], [0]*6)
+    expected[112] = ([16, 7, 0, 6, 7, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 3, 0, 0, 0], [0]*len(CELLS))
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)

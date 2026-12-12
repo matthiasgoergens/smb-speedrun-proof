@@ -9,7 +9,8 @@ abbrev Resident (slots : Nat → Fin 6) (s : CPU) :=
 
 theorem cells (h : Resident slots s) :
     s.ram 0x637 = 0 ∧ s.ram 0x647 = 0 ∧ s.ram 0x618 = 16 ∧
-    s.ram 0x628 = 20 ∧ s.ram 0x638 = 20 ∧ s.ram 0x648 = 98 := by
+    s.ram 0x628 = 20 ∧ s.ram 0x638 = 20 ∧ s.ram 0x648 = 98 ∧
+    s.ram 0x617 = 0 ∧ s.ram 0x627 = 0 := by
   have eq := (CastleCode.Renderer.layout slots).symm.trans h.stable
   simp [Render.image,Render.addresses] at eq
   repeat' first | constructor | apply BitVec.eq_of_toNat_eq; simp; omega
@@ -48,7 +49,7 @@ theorem feet_eq (ok : Resident slots s) (i h row : Nat) :
 
 theorem floor_eq (ok : Resident slots s) (spring : s.ram 0x70e = 0) (i h row : Nat) :
     Floor.start s i h row = rawFeet s i h row := by
-  obtain ⟨_,_,_,_,body,base⟩ := cells ok
+  obtain ⟨_,_,_,_,body,base,_⟩ := cells ok
   unfold Floor.start
   rw [feet_eq ok,storeSame _ 0x638 20,storeSame _ 0x648 98,storeSame _ 0x70e 0]
   all_goals first | exact body | exact base | exact spring

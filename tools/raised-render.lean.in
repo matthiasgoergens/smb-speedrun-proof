@@ -14,7 +14,7 @@ set_option maxHeartbeats 5000000
 {columnProof}
 
 theorem layout (slots : Nat → Fin 6) :
-    tiles code slots = some [1,1,17,21,21,99] := by
+    tiles code slots = some [1,1,17,21,21,99,1,1] := by
   unfold tiles
   rw [prefix41]
   rfl

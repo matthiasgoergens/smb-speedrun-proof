@@ -9,14 +9,14 @@ renderer only increments it. -/
 def fields := [0x6a0,0x725,0x726,0x727,0x728,0x729,0x72a,0x72b,0x72c,
   0x72d,0x72e,0x72f,0x730,0x731,0x732,0x741,0x742,0x743,0x745]
 
-def addresses := [0x637,0x647,0x618,0x628,0x638,0x648]
+def addresses := [0x637,0x647,0x618,0x628,0x638,0x648,0x617,0x627]
 
-/-- The second list contains the last writes to the six monitored
+/-- The second list contains the last writes to the eight monitored
 cells, using ColumnCPU.cell's encoding. Zero means no write yet. -/
 abbrev Snapshot := List Nat × List Nat
 
 def start : Snapshot :=
-  ([16,7,0,6,7,0,0,0,0,0,0,0,255,255,255,3,0,0,0],[0,0,0,0,0,0])
+  ([16,7,0,6,7,0,0,0,0,0,0,0,255,255,255,3,0,0,0],List.replicate addresses.length 0)
 
 def plant (col : Nat) := [115,122,132,142,152].contains col
 

@@ -12,7 +12,7 @@ RANGES = (
     (0xc68a, 0xc692), (0xc787, 0xc7a0), (0xc7db, 0xc7df),
 )
 FIELDS = (0x6a0, *range(0x725, 0x733), 0x741, 0x742, 0x743, 0x745)
-CELLS = (0x637, 0x647, 0x618, 0x628, 0x638, 0x648)
+CELLS = (0x637, 0x647, 0x618, 0x628, 0x638, 0x648, 0x617, 0x627)
 
 
 def program(prg):
@@ -32,7 +32,7 @@ def snapshots(prg):
     ram = cpu.memory
     ram[0x8000:] = prg[:0x8000]
     cursor = [16, 7, 0, 6, 7, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 3, 0, 0, 0]
-    cells = [0]*6
+    cells = [0]*len(CELLS)
     for col in range(112, 153):
         ram[:2048] = [0]*2048
         for addr, value in zip(FIELDS, cursor, strict=True):

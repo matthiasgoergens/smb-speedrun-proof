@@ -45,8 +45,8 @@ theorem History.stable (trace : History code slots m) :
     intro i hi
     by_cases e : i = a
     · subst i
-      simp [image,addresses] at eq hi
-      rcases hi with rfl|rfl|rfl|rfl|rfl|rfl <;> simp [write,eq.1,eq.2.1,eq.2.2.1,eq.2.2.2.1,eq.2.2.2.2.1,eq.2.2.2.2.2]
+      have same := List.map_inj_left.mp eq a hi
+      simpa [write] using same
     simp [write,e]
 
 end Speedrun.Warps.Raised.Render
