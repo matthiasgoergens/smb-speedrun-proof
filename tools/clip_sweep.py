@@ -14,7 +14,7 @@ from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
 
 
-def sweep(core_path, path, rom, movie, index, final, approach):
+def sweep(core_path, path, rom, movie, index, final, approach, steps):
     start = BOUNDARIES[index][1]
     hit = (246, 249)[index]
     pads = read_movie(movie, rom)[2:]
@@ -31,7 +31,12 @@ def sweep(core_path, path, rom, movie, index, final, approach):
     def capture(frame, view):
         nonlocal ram
         ram = view
-        rows.append((*project(view), view[206], view[0x490]))
+        vy = ((view[0x9f]+128) % 256-128)*256 + view[0x433]
+        rows.append((*project(view), view[206], view[0x490], vy, view[0x618],
+                     view[0x45], view[0x703], view[0x783], view[13], view[0x70e], view[0x6fc]))
+
+    def motion(row):
+        return (*row[:3], *row[11:14], row[3])
 
     counts = Counter()
     with closing(replay(core_path, path, rom, schedule(), after_frame=capture)) as frames:
@@ -72,6 +77,8 @@ def sweep(core_path, path, rom, movie, index, final, approach):
             prefix = rows[-17:]
             if not core.retro_serialize(saved, size):
                 raise ValueError("late save failed")
+            if prefix[16][1] >= 6400 or prefix[16][3] or prefix[16][7] != 64:
+                raise ValueError("unexpected tick-16 launch state")
             for keys in product(PADS, repeat=4):
                 if not core.retro_unserialize(saved, size) or project(ram) != prefix[-1][:7]:
                     raise ValueError("late restore failed")
@@ -81,7 +88,22 @@ def sweep(core_path, path, rom, movie, index, final, approach):
                 for _ in range(4):
                     next(frames)
                 x, v, _, state, engine, *_ = rows[-1]
-                print(movie.name, *keys, x-2436*256, v, state, engine)
+                # These prefixes start on the lip. Any later jump must
+                # still be rising on the final tick, even on early release.
+                launch = next((j for j in range(17, 21) if rows[j][3]), 0)
+                if launch and (state != 1 or rows[20][9] >= 0 or rows[20][7] >= 64):
+                    raise ValueError(("short jump", keys, rows[16:]))
+                for j in range(17, launch or 21):
+                    if rows[j][7] != 64 or rows[j][10] != 16:
+                        raise ValueError(("unsupported", keys, j, rows[j]))
+                if not climb(rows, 0, 19 if launch else 20):
+                    raise ValueError(("climb", keys, rows[16:]))
+                if steps is not None:
+                    for j in range(6, 21):
+                        a, b = rows[j-1], rows[j]
+                        steps[(*motion(a), a[14], a[15], a[8] & 3, b[16], *motion(b))] += 1
+                print(movie.name, *keys, x-2436*256, v, state, engine,
+                      launch, rows[19][1], rows[20][9], rows[20][7])
                 counts[engine, state, x >= 2436*256] += 1
                 if engine == 3:
                     raise ValueError(("early entry", movie, keys, rows[-4:]))
@@ -123,13 +145,21 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--approach", action="store_true", help="mutate one of 90 inputs")
     group.add_argument("--final", action="store_true", help="exhaust the last four masks")
+    parser.add_argument("--steps", type=Path, help="write deduplicated --final motion observations")
     args = parser.parse_args()
+    if args.steps and not args.final:
+        parser.error("--steps needs --final")
+    steps = Counter() if args.steps else None
     rom = read_rom(args.rom)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         for index, movie in enumerate((args.happy, args.maru)):
-            sweep(args.core, path, rom, movie, index, args.final, args.approach)
+            sweep(args.core, path, rom, movie, index, args.final, args.approach, steps)
+    if steps is not None:
+        with args.steps.open("w") as f:
+            for row, count in sorted(steps.items()):
+                print(count, *row, file=f)
 
 
 if __name__ == "__main__":
