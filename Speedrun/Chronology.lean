@@ -5,11 +5,13 @@ namespace Speedrun.Warps.Chronology
 open Speedrun.Selector Speedrun.Warps.Continue WorldStore
 
 structure Tables where
+  maze : ROM
   three : WorldThree.Layout
   late : Option LateWorlds.Layout
 
 def Tables.Valid (l : Tables) :=
-  WorldThree.Valid l.three ∧ ∀ rooms, l.late = some rooms → LateWorlds.Valid rooms
+  WorldThree.Valid l.three ∧ ∀ rooms, l.late = some rooms →
+    LateWorlds.Valid rooms ∧ Maze.Code l.maze rooms.seven.castle
 
 /-- Elapsed frames already needed to reach first control. The
 initial World 1 account starts at power-on. -/
@@ -39,7 +41,7 @@ def Leg (rom : ROM) (layout : Tables) (w : Nat) (past : List Nat)
   | 6 => losses = 0 ∧ ∀ l, layout.late = some l → LateWorlds.Visit 6 l.six 256 frames
   | 7 => losses = 0 ∧ match layout.late with
       | none => Paid (bill 7) frames
-      | some l => LateWorlds.Visit 7 l.seven 256 frames
+      | some l => LateWorlds.VisitVia 7 l.seven (Maze.Clear layout.maze l.seven.castle) 256 frames
   | _ => losses = 0
 
 theorem advance (safe : Retry.Code rom) (markers : Tables.Valid layout)
@@ -87,7 +89,7 @@ theorem advance (safe : Retry.Code rom) (markers : Tables.Valid layout)
     cases h : layout.late with
     | none => simp [reserve,h]
     | some l =>
-      have := (LateWorlds.prices (markers.2 l h)).1 (p l h)
+      have := (LateWorlds.prices (markers.2 l h).1).1 (p l h)
       simp [reserve,h]
       omega
   | six =>
@@ -95,7 +97,7 @@ theorem advance (safe : Retry.Code rom) (markers : Tables.Valid layout)
     cases h : layout.late with
     | none => simp [reserve,h]
     | some l =>
-      have := (LateWorlds.prices (markers.2 l h)).2.1 (p l h)
+      have := (LateWorlds.prices (markers.2 l h).1).2.1 (p l h)
       simp [reserve,h]
       omega
   | seven =>
@@ -108,7 +110,8 @@ theorem advance (safe : Retry.Code rom) (markers : Tables.Valid layout)
       split <;> omega
     | some l =>
       simp only [h] at p
-      have := (LateWorlds.prices (markers.2 l h)).2.2 p
+      obtain ⟨ok,code⟩ := markers.2 l h
+      have := (LateWorlds.prices ok).2.2 (LateWorlds.throughMaze ok code p)
       simp [reserve,h]
       split <;> omega
   | _ => simp [Leg] at leg; simp [reserve,leg]

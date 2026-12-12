@@ -114,7 +114,7 @@ theorem noRetry (path : Retry.Direct ResumeCode.rom FreeCastle axe k)
 history. No premise selects an overall itinerary or elapsed bound. -/
 def History (ws es : List Nat) (frames k : Nat) :=
   ∃ rooms, (rooms = none ∨ rooms = some Markers.late) ∧
-    Chronology.Model ResumeCode.rom ⟨Markers.layout,rooms⟩ storeStep FreeCastle ws es frames k
+    Chronology.Model ResumeCode.rom ⟨Markers.mazeRom,Markers.layout,rooms⟩ storeStep FreeCastle ws es frames k
 
 theorem feasible (extra : Nat) : History target [2816,768] (17865+extra) 0 := by
   refine ⟨some Markers.late,.inr rfl,?_⟩
@@ -134,13 +134,13 @@ theorem chronological : History target [2816,768] 17865 0 ∧
     rintro t ⟨_,path⟩
     exact CastlePath.lower path
   obtain ⟨rooms,choice,play⟩ := h
-  have checked : Chronology.Tables.Valid ⟨Markers.layout,rooms⟩ := by
+  have checked : Chronology.Tables.Valid ⟨Markers.mazeRom,Markers.layout,rooms⟩ := by
     refine ⟨Markers.verified,?_⟩
     intro l selected
     rcases choice with rfl | rfl
     · contradiction
     cases selected
-    exact Markers.lateValid
+    exact ⟨Markers.lateValid,Markers.mazeCode⟩
   obtain ⟨log,time⟩ := Chronology.minimum ResumeCode.checkpoints checked
     ResumeCode.verified storeSound price play
   refine ⟨time,fun early => ?_⟩

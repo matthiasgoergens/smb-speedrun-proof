@@ -1,4 +1,4 @@
-import Speedrun.WorldThree
+import Speedrun.Maze
 import Speedrun.Intro
 
 namespace Speedrun.Warps.LateWorlds
@@ -22,11 +22,19 @@ def Valid (l : Layout) :=
 /-- Any arrival phase on each lives screen. Ignore the first
 two stages, finishing sequences and timer conversions. Movement
 can stop when the parser first reaches each marker. -/
-def Visit (world : Nat) (p : Pair) (credit frames : Nat) :=
+def VisitVia (world : Nat) (p : Pair) (axe : Nat → Prop) (credit frames : Nat) :=
   ∃ a b pixels n s t x y,
-    ClearFor world p.third 65 a ∧ ClearFor world p.castle 66 b ∧
+    ClearFor world p.third 65 a ∧ axe b ∧
     a+b ≤ pixels+credit ∧ Travel 640 pixels n ∧
     Intro.Visit s 0 x ∧ Intro.Visit t 0 y ∧ n+x+y ≤ frames
+
+abbrev Visit (world : Nat) (p : Pair) := VisitVia world p (ClearFor world p.castle 66)
+
+theorem throughMaze (ok : Valid l) (code : Maze.Code rom l.seven.castle)
+    (h : VisitVia 7 l.seven (Maze.Clear rom l.seven.castle) credit n) :
+    Visit 7 l.seven credit n := by
+  obtain ⟨a,b,pixels,t,s,u,x,y,first,last,rest⟩ := h
+  exact ⟨a,b,pixels,t,s,u,x,y,first,Maze.project code ok.2.2.2 last,rest⟩
 
 theorem from_frames (flag : ClearFor w p.third 65 a) (axe : ClearFor w p.castle 66 b)
     (first : Track a i e) (second : Track b j f) (budget : e+f ≤ 254*256)
