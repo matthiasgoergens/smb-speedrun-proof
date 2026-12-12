@@ -45,3 +45,9 @@ QuickNES using zero opposing-direction inputs through the split. The
 two replays have different game frame bytes at the transition.
 [The pipe search notes](notes/pipe-search.md) record the independent
 367-step reproduction and its remaining proof obligations.
+
+For the cross-region target, the fastest known published ordinary NES
+warps run is on Europe Rev A in PAL mode. The local replay and
+World 1-1 deadline use the supplied NTSC ROM. See
+[ROM scope and timing](notes/rom-scope.md) for the category comparison
+and [exit deadline](notes/world11-exit.md) for the verified NTSC clock.
