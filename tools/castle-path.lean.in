@@ -721,6 +721,7 @@ theorem reserved (h : LastSlot b) : b = 0 := by
 
 def gateRom (pc : Nat) :=
   if 0xaf6f ≤ pc ∧ pc < 0xaf93 then (#{gate} : Array Nat)[pc-0xaf6f]!
+  else if 0x8080 ≤ pc ∧ pc < 0x80de then (#{queueReset} : Array Nat)[pc-0x8080]!
   else if 0x92b0 ≤ pc ∧ pc < 0x92f7 then (#{cycle} : Array Nat)[pc-0x92b0]!
   else if 0x8e04 ≤ pc ∧ pc < 0x8e19 then (#{jump} : Array Nat)[pc-0x8e04]!
   else 256
@@ -806,7 +807,8 @@ theorem meterStep (s : CPU) (call : Bool) (eff : Effects) (next out : Byte) (cre
     (gate : ∀ test, gateCall s test = test call credit)
     (run : ∀ test, cycle gateRom s eff test = test next out)
     (check : WarpGate.dispatched s = 0x92db → allow col (s.ram 0x71f).toNat) :
-    ∃ b, CastleMeter.History allow limit 84 (edge+d)
+    ∃ b, b ≤ delay + (if s.ram 0x773 = 6 then d else 0) ∧
+      CastleMeter.History allow limit 84 (edge+d)
       (WarpGate.columnAfter s col) credit next.toNat b := by
   have same := agrees s
   rw [gate] at same
@@ -826,7 +828,8 @@ theorem meterStep (s : CPU) (call : Bool) (eff : Effects) (next out : Byte) (cre
     simp [busy,off,scroll] at g eq ⊢
     subst next
     subst credit
-    exact ⟨_,.stall prev (stall busy)⟩
+    exact ⟨_,by omega,.stall prev (stall busy)⟩
+  rw [ite_eq_right busy]
   rw [ite_eq_right busy] at g
   by_cases idle : s.ram 0x71f = 0
   · rw [ite_eq_right (show ¬ s.ram 0x71f ≠ 0 from fun h => h idle),scroll] at g
@@ -837,13 +840,13 @@ theorem meterStep (s : CPU) (call : Bool) (eff : Effects) (next out : Byte) (cre
       obtain ⟨off,rfl⟩ := g
       simp [off,idle] at eq ⊢
       subst next
-      exact ⟨_,.idle prev low⟩
+      exact ⟨_,by omega,.idle prev low⟩
     rw [ite_eq_right low] at g
     simp at g
     obtain ⟨on,rfl⟩ := g
     simp [on,idle,outcome] at eq ⊢
     subst next
-    exact ⟨_,.batch prev rate (by omega)⟩
+    exact ⟨_,by omega,.batch prev rate (by omega)⟩
   rw [ite_eq_left idle,scroll] at g
   simp at g
   obtain ⟨on,g⟩ := g
@@ -856,7 +859,8 @@ theorem meterStep (s : CPU) (call : Bool) (eff : Effects) (next out : Byte) (cre
       z = 1 ∨ z = 2 ∨ z = 3 ∨ z = 4 ∨ z = 5 ∨ z = 6 ∨ z = 7 by decide +kernel) b inv.2.1 idle
   rcases cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals
-    refine ⟨_,CastleMeter.History.tick prev rate ?_⟩
+    refine ⟨_,?_,CastleMeter.History.tick prev rate ?_⟩
+    · omega
     first | exact fun _ => check rfl | intro bad; contradiction
 
 #print axioms meterStep
@@ -893,6 +897,64 @@ theorem columnStep (s : CPU) (test : Nat → Bool)
     omega
 
 #print axioms columnStep
+
+theorem resetCode : QueueReset.Code gateRom := by
+  intro s x test
+  branch_refl
+
+/-- The reset result is still in the queue selector at the scroll gate. -/
+def Fresh (s : CPU) :=
+  ∃ start x, ∀ test : Byte → Bool,
+    QueueReset.segment gateRom start x (fun m => test (m 0x773)) = test (s.ram 0x773)
+
+theorem freshControl (h : Fresh s) : s.ram 0x773 = 0 := by
+  obtain ⟨start,x,effect⟩ := h
+  have eq := effect (fun b => b == 0)
+  rw [QueueReset.reset resetCode] at eq
+  change ((0 : Byte) == 0) = (s.ram 0x773 == 0) at eq
+  simpa using eq.symm
+
+/-- Count scrolling frames with a missing gate or an intervening
+queue override. A non-scrolling pause costs nothing. -/
+inductive Ticks (allow : Nat → Nat → Prop) (limit : Nat) :
+    Nat → Nat → Nat → Nat → Nat → Prop where
+  | load (start : c ≤ limit) (aligned : e+384 = 16*c) : Ticks allow limit e c 0 0 0
+  | rewind (prev : Ticks allow limit (e+1024) (c+64) r t n) : Ticks allow limit e c r t n
+  | skip (prev : Ticks allow limit e c r t n) (rate : d ≤ 4) :
+      Ticks allow limit (e+d) c (r+d) t (n + if d = 0 then 0 else 1)
+  | gate (s : CPU) (eff : Effects) (call : Bool) (next out : Byte)
+      (prev : Ticks allow limit e c r (s.ram 0x71f).toNat n)
+      (rate : d ≤ 4) (scroll : (s.ram 0x73d).toNat = (r+d)%256)
+      (charge : d = 0 ∨ Fresh s ∨ 0 < extra)
+      (entry : ∀ test, gateCall s test = test call leftover)
+      (run : ∀ test, cycle gateRom s eff test = test next out)
+      (check : WarpGate.dispatched s = 0x92db → allow c (s.ram 0x71f).toNat) :
+      Ticks allow limit (e+d) (WarpGate.columnAfter s c) leftover next.toNat (n+extra)
+
+theorem metered (h : Ticks allow limit e c r t n) (exceptions : n ≤ 21) :
+    ∃ b, b ≤ 4*n ∧ CastleMeter.History allow limit 84 e c r t b := by
+  induction h with
+  | load start aligned => exact ⟨0,by omega,.load start aligned⟩
+  | rewind _ ih =>
+    obtain ⟨b,le,path⟩ := ih exceptions
+    exact ⟨b,le,.rewind path⟩
+  | @skip e c r t n d prev rate ih =>
+    obtain ⟨b,le,path⟩ := ih (by omega)
+    refine ⟨_,?_,.stall path ?_⟩ <;> by_cases zero : d = 0 <;> simp [zero] at * <;> omega
+  | @gate e c r n d extra leftover s eff call next out prev rate scroll charge entry run check ih =>
+    obtain ⟨b,le,path⟩ := ih (by omega)
+    have bound : s.ram 0x773 = 6 → b+d ≤ 4*(n+extra) := by
+      intro six
+      rcases charge with zero|fresh|paid
+      · omega
+      · rw [freshControl fresh] at six
+        contradiction
+      omega
+    obtain ⟨z,cap,step⟩ := meterStep s call eff next out leftover path rate scroll
+      (fun six => Nat.le_trans (bound six) (by omega)) entry run check
+    exact ⟨z,by split at cap <;> grind,step⟩
+
+#print axioms metered
 
 def sweepRom (pc : Nat) :=
   if 0xaf01 ≤ pc ∧ pc < 0xaf10 then (#{sweep} : Array Nat)[pc-0xaf01]!
@@ -1122,3 +1184,35 @@ theorem inputOptimal : CheckedInput Speedrun.Warps.target 17844 17866 ∧
 #print axioms run_iff
 #print axioms axeOptimal
 #print axioms inputOptimal
+
+/-- A per-frame sufficient condition for the ordinary camera limits.
+The history may span multiple rewinds. -/
+def ClockFlow (r : CastlePath.Room) (edge : Nat) :=
+  r = .pool ∨ r = .final ∨ ∃ c rem t n,
+    Ticks (advanceOK (page r)) (16*page r) edge c rem t n ∧ n ≤ 21
+
+theorem clockFlow (r : CastlePath.Room) (edge : Nat) : ClockFlow r edge → Flow r edge := by
+  rintro (pool|final|⟨c,rem,t,n,trace,cap⟩)
+  · exact .inl pool
+  · exact .inr (.inl final)
+  obtain ⟨b,_,path⟩ := metered trace cap
+  exact .inr (.inr ⟨c,rem,t,b,path⟩)
+
+def ClockCastle (n : Nat) := ∃ rooms, JourneyWith ClockFlow Pick .start n rooms
+
+theorem clockRun (h : AnyPercent.ModelWith ClockCastle ws axe) : CheckedRun ws axe := by
+  apply h.project
+  rintro n ⟨rooms,j⟩
+  exact ⟨rooms,j.project clockFlow (fun _ _ _ pick => pick)⟩
+
+theorem clockMinimum (h : AnyPercent.ModelWith ClockCastle ws axe) :
+    17865 ≤ axe ∧ (axe = 17865 → ws = Speedrun.Warps.target) :=
+  axeOptimal.2 ws axe (clockRun h)
+
+theorem clockInput (h : AnyPercent.ModelWith ClockCastle ws axe) (order : last ≤ axe)
+    (jump : Coast.Jump last axe a height ticks)
+    (scene : FirstHop.Scene axe a height ticks) : 17844 ≤ last :=
+  inputOptimal.2 ws last axe ⟨clockRun h,order,a,height,ticks,jump,scene⟩
+
+#print axioms clockMinimum
+#print axioms clockInput
