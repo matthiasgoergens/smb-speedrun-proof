@@ -1,4 +1,4 @@
-import Speedrun.LaunchBlock
+import Speedrun.LaunchBound
 import Speedrun.SelectorChain
 import Speedrun.NormalRoute
 import Speedrun.Runs

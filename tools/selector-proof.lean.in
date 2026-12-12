@@ -1,4 +1,4 @@
-import Speedrun.LaunchBlock
+import Speedrun.LaunchBound
 import Lean
 import Speedrun.SelectorChain
 
@@ -55,6 +55,9 @@ theorem crouchBlock : CrouchBlock rom := by intro s post; rfl
 theorem jumpGate : JumpGate rom := gate_of_tree jumpTree
 theorem launchModel : type_of% (launch_model jumpTree) := launch_model jumpTree
 #print axioms launchModel
+theorem landing {n : Nat} (flight : Flight rom n) : 21 ≤ n :=
+  Flight.landing jumpTree flight
+#print axioms landing
 #print axioms jumpGate
 
 theorem animation : Animation rom := by

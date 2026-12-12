@@ -74,15 +74,16 @@ build checks the interpreter and the general theorems. Running the
 script also proves their premises for this cartridge. The local
 [template](../tools/selector-proof.lean.in) reduces the instruction
 tree and proves the remaining symbolic tests with `grind`. Lean checks
-the proof against the original interpreter expression. All ten axiom
+the proof against the original interpreter expression. All thirteen axiom
 reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 
 * $B0E9 splits the saved pad into A/B and directional inputs. Down
   suppresses horizontal input on the ground, before testing for a jump.
   The saved pad itself is still available to the skid test.
 * $B329 handles crouching. $B450 tests whether A initiates a jump.
-  The [jump proof](../Speedrun/JumpGate.lean) covers all ten bytes
-  the selector reads on entry, including the updated movement state.
+  The [jump proof](../Speedrun/LaunchBlock.lean) covers all ten bytes
+  the selector reads on entry, including the updated movement state,
+  and the five vertical initialisation bytes described below.
 * $B51C selects both speed limits and the two acceleration bytes and
   updates the running timer. The proof assumes non-water terrain and
   excludes engine subroutine 7. It includes air movement.
@@ -121,7 +122,9 @@ outputs in all three controls.
 The third script compares exact py65 RAM write sequences for 76,800
 pad cases and all 65,536 speed and previous-direction pairs. It also
 exercises the engine-11 bypass and water-specific height checks.
-All cases agreed and all six mutations were detected.
+Another 12,288 cases check jump setup across every absolute speed
+byte, three movement states and both settings of A, previous A,
+spring and size. All cases agreed and all seven mutations were detected.
 
 ## Why the constraints matter
 
@@ -186,8 +189,13 @@ following upper bounds in units of 1/256 pixel, positive downwards.
 | 16–24 | −1024 | 30 | 96 | −3494 |
 | 25 and above | −1280 | 40 | 144 | −216 |
 
-This lemma supports the jump hypothesis. It does not prove that
-every emulator step projects to `Dash.Step`.
+[`Flight.landing`](../Speedrun/LaunchBound.lean) obtains the initial
+fractional position, packed velocity and both gravity constants from
+the cartridge proof. It starts with a non-swimming take-off at $B450
+and reads those bytes on arrival at $B51C. The branches at absolute
+speeds 9 and 28 select duplicate rows. `Flight.flat` supplies the
+opening route's landing hypothesis for a continuous air segment.
+The later vertical updates and floor conditions remain assumptions.
 
 ## Emulator checks
 
