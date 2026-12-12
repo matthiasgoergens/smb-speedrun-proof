@@ -71,28 +71,29 @@ theorem spawn_ref : Spawn 168 := by
     omega
 
 /-- Assume the first hop proceeds uninterrupted, using slot 1
-and the ordinary random clock. Check survival on room tick 244 + i. -/
-def SceneAt (i : Nat) (survives : Int → Int → Int → Int → Prop) (axe : Nat) (a : Arc) (h n : Nat) :=
+and the supplied walking range. Check survival on room tick 244 + i. -/
+def SceneFor (rule : Nat → Int → Prop) (i : Nat) (survives : Int → Int → Int → Int → Prop) (axe : Nat) (a : Arc) (h n : Nat) :=
   axe = 17865 → 34 ≤ n →
-    ∃ tick draw frac d, Spawn tick ∧ draw = Draw.draw (17587+tick+4) ∧
+    ∃ tick width frac d, Spawn tick ∧ rule tick width ∧
       0 ≤ frac ∧ frac < 256 ∧ CastleRuns.Run (244+i) d ∧
       4804*256 ≤ 4152*256+d+((34-i : Nat) : Int)*640 ∧
       survives (4152+d/256) ((atTick a h (n-(34-i))).y/256)
-        (enemyX draw (244+i-tick)) (enemyY frac (244+i-tick))
+        (4720 + (walk width ((244+i-tick)/4)).1) (enemyY frac (244+i-tick))
 
+abbrev SceneAt := SceneFor (fun tick width => width = extent (Draw.draw (17587+tick+4)))
 abbrev SceneWith := SceneAt 0
 abbrev Scene := SceneWith Clear
 
-theorem predictedAt (choice : i = 0 ∨ i = 1) (scene : SceneAt i survives axe a h n) (early : axe = 17865)
+theorem predictedFor {rule : Nat → Int → Prop} (force : ∀ width, rule 168 width → width = 17)
+    (choice : i = 0 ∨ i = 1) (scene : SceneFor rule i survives axe a h n) (early : axe = 17865)
     (long : 34 ≤ n) :
     ∃ d y : Int, CastleRuns.Run (244+i) d ∧ 4804*256 ≤ 4152*256+d+((34-i : Nat) : Int)*640 ∧
       95 ≤ y ∧ y ≤ 96 ∧ survives (4152+d/256) ((atTick a h (n-(34-i))).y/256) 4728 y := by
-  obtain ⟨tick,draw,frac,d,spawn,range,lo,hi,run,pace,clear⟩ := scene early long
+  obtain ⟨tick,width,frac,d,spawn,range,lo,hi,run,pace,clear⟩ := scene early long
   have eq := spawn_time spawn
   subst tick
-  have x : enemyX draw (244+i-168) = 4728 := by
-    unfold enemyX extent
-    rw [range,show 17587+168+4 = 17759 by decide,Draw.first]
+  have x : 4720 + (walk width ((244+i-168)/4)).1 = 4728 := by
+    rw [force width range]
     rcases choice with rfl|rfl <;> decide
   have y : 95 ≤ enemyY frac (244+i-168) ∧ enemyY frac (244+i-168) ≤ 96 := by
     rcases choice with rfl|rfl
@@ -104,6 +105,15 @@ theorem predictedAt (choice : i = 0 ∨ i = 1) (scene : SceneAt i survives axe a
     omega
   rw [x] at clear
   exact ⟨d,_,run,pace,y.1,y.2,clear⟩
+
+theorem predictedAt (choice : i = 0 ∨ i = 1) (scene : SceneAt i survives axe a h n) (early : axe = 17865)
+    (long : 34 ≤ n) :
+    ∃ d y : Int, CastleRuns.Run (244+i) d ∧ 4804*256 ≤ 4152*256+d+((34-i : Nat) : Int)*640 ∧
+      95 ≤ y ∧ y ≤ 96 ∧ survives (4152+d/256) ((atTick a h (n-(34-i))).y/256) 4728 y := by
+  refine predictedFor ?_ choice scene early long
+  intro width eq
+  rw [eq, show 17587+168+4 = 17759 by decide, Draw.first]
+  rfl
 
 theorem guard (scene : Scene axe a h n) : Guard axe a h n := by
   intro early long
