@@ -1,4 +1,4 @@
-import Speedrun.FlagStages
+import Speedrun.FlagWitness
 import Speedrun.WarpRoute
 import Speedrun.QueuePipe
 import Speedrun.Palette

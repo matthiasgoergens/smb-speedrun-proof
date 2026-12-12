@@ -85,3 +85,21 @@ end Speedrun.World11.Route
 #print axioms Speedrun.World11.Route.reference
 #print axioms Speedrun.World11.Route.one_tick_earlier
 #print axioms Speedrun.World11.Route.pipe_optimal_of_suffix
+
+namespace Speedrun.World11.Route
+
+/-- The earliest exit when every update runs and the music is done. -/
+theorem prompt (active : Nat) :
+    Exit active 0 (194 + active + ((22 - active % 21) % 21 + 107)) := by
+  let f := fun s : NES.FlagExit => s.tick 20 true true true
+  have finish : ∀ i : Fin 21,
+      iterate f (.waiting ⟨i.val,6⟩) (i.val+107) = .loaded := by
+    unfold f
+    decide +kernel
+  let phase : Fin 21 := ⟨(22 - active % 21) % 21, Nat.mod_lt _ (by decide)⟩
+  refine ⟨phase.val, phase.val+107, running active, ?_, rfl⟩
+  rw [← finish phase]
+  exact iterate_runs f _ _ (fun _ => ⟨true, true, true, rfl⟩)
+
+end Speedrun.World11.Route
+#print axioms Speedrun.World11.Route.prompt
