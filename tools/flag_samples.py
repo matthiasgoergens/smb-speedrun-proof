@@ -10,7 +10,7 @@ from replay import RAM_FIELDS, read_movie, read_rom, replay
 
 # First control frame, HappyLee and Maru grab frames, relaxed probe target.
 STAGES = ((3979, 5422, 5425, 3584), (7931, 10342, 10343, 6000),
-          (10977, 12473, 12473, 3440), (13120, 14487, 14513, 3408))
+          (10977, 12473, 12473, 3440), (13120, 14487, 14513, 3414))
 
 
 def sample(label, rows, start, target):

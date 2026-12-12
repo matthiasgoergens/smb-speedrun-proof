@@ -71,7 +71,7 @@ end Speedrun.Warps.Hammer
 #print axioms Speedrun.Warps.Hammer.no_improvement
 
 namespace Speedrun.Warps.Hammer
-open World11.Castle World11.Route
+open World11 World11.Castle World11.Route
 
 private theorem repeat_slide (s : Slide.State) (k : Nat) :
     Runs Slide.Tick k s (Nat.repeat Slide.step k s) := by
@@ -80,8 +80,31 @@ private theorem repeat_slide (s : Slide.State) (k : Nat) :
   | succ k ih => exact .tick ih (.inr rfl)
 
 theorem reference : End 1367 173 :=
-  .inl ⟨surface (by decide),17*256,128,61,_,87,by decide,by decide,
+  .inl ⟨surface (by decide),17*256+64,110,61,_,87,by decide,by decide,
     repeat_slide _ _,by decide +kernel,cruise (by decide),by decide⟩
+
+/-- Maru's last three low-grab updates. Positions are relative
+to X = 3414. The relaxed prefix needs only to reach the launch. -/
+private def approach (i : Nat) : Dash.Sample :=
+  if i = 1390 then ⟨3414*256+16,136,.right⟩ else fast i
+
+private theorem approach_step (k : Nat) (hk : k < 1390) :
+    Dash.Step k (approach k) (approach (k+1)) := by
+  by_cases last : k = 1389
+  · subst k
+    decide
+  rw [approach,approach,ite_eq_right (by omega),ite_eq_right (by omega)]
+  exact fast_step k
+
+theorem low_reference : End 1393 147 ∧ Finish 301 1393 147 1935 := by
+  let h : History := ⟨1,1,true,0⟩
+  refine ⟨.inr ⟨h,147,?_,by unfold LongWalk h; decide +kernel,by decide⟩,
+    1815,0,by decide,prompt 1815⟩
+  refine ⟨1390,⟨16,136⟩,⟨0,-72⟩,⟨approach,by decide,by decide,approach_step,rfl⟩,
+    .inr (by decide),⟨-72,by decide⟩,.inr ⟨rfl,⟨-16,-72⟩,
+      ⟨-72,by decide⟩,⟨384,?_⟩⟩⟩
+  unfold h
+  decide
 
 theorem optimal : (∃ n walk, End n walk ∧ Finish 301 n walk 1935) ∧
     ∀ n walk elapsed, End n walk → Finish 301 n walk elapsed → 1935 ≤ elapsed :=
@@ -89,3 +112,5 @@ theorem optimal : (∃ n walk, End n walk ∧ Finish 301 n walk 1935) ∧
 
 end Speedrun.Warps.Hammer
 #print axioms Speedrun.Warps.Hammer.optimal
+
+#print axioms Speedrun.Warps.Hammer.low_reference

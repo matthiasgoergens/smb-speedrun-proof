@@ -14,6 +14,17 @@ def probe(core, path, rom, movie, grab, digit):
 
     def capture(frame, ram):
         nonlocal last
+        if grab == 14513 and 14510 <= frame < grab:
+            x = 65536*ram[0x6d] + 256*ram[0x86] + ram[0x400] - 3414*256
+            v = ((ram[0x57] + 128) % 256 - 128)*256 + ram[0x705]
+            if (x, v) != [(16, 136), (0, -72), (-16, -72)][frame-14510]:
+                raise ValueError(("changed low approach", frame, x, v))
+        if frame == grab == 14513:
+            if (ram[0x45], ram[0x700], ram[0x703] != 0, ram[0x400]) != (1, 1, True, 0):
+                raise ValueError("changed low grab history")
+        if frame == grab == 14487:
+            if (ram[0xce], ram[0x416], ram[0x41c]) != (17, 64, 109):
+                raise ValueError("changed slide entry")
         if frame < grab or "arm" in events:
             return
         if frame == grab and digit is not None:

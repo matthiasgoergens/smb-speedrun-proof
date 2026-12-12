@@ -10,7 +10,7 @@ def fast (k : Nat) : Dash.Sample :=
   if k ≤ 32 then Dash.witness k
   else ⟨19984 + 640 * ((k : Int) - 32),0,.right⟩
 
-private theorem fast_step (k : Nat) : Dash.Step k (fast k) (fast (k+1)) := by
+theorem fast_step (k : Nat) : Dash.Step k (fast k) (fast (k+1)) := by
   by_cases h : k < 32
   · rw [fast,fast,ite_eq_left (by omega),ite_eq_left (by omega)]
     exact Dash.witness_steps k (by omega)
