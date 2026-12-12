@@ -125,7 +125,7 @@ def read_movie(path, rom, region="NTSC"):
 
 
 def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False, *,
-           devices=(), peripheral_input=None):
+           devices=(), peripheral_input=None, after_frame=None):
     core = c.CDLL(str(core_path.resolve()))
     poll_counters = ()
     if polls:
@@ -211,6 +211,8 @@ def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False, *,
             ram = (c.c_uint8 * 0x800).from_address(pointer)
             for frame_index, pads in enumerate(frames):
                 core.retro_run()
+                if after_frame is not None:
+                    after_frame(frame_index + 1, ram)
                 yield (
                     *(ram[address] for address in RAM_FIELDS.values()),
                     *(counter.value for counter in poll_counters),
