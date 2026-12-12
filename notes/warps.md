@@ -223,6 +223,70 @@ opening and halfway spawns from the two additional returns to
 control at frames 653 and 1,046 in the 1-1 bonus route. This
 checks the cuts in these schedules only.
 
+### How little of 8-4 do we need to rule out detours?
+
+[Detour.otherOrder](../Speedrun/Detour.lean) reduces the castle
+assumptions for every finishing order other than 1 → 4 → 8. Keep
+the chronological accounting above, including the option of continues.
+By first control in 8-4 an alternative has already used at least
+9,184 + 6,544 = 15,728 frames. To rule out a tie even at axe frame
+17,866, the castle only needs to cost 2,139 frames.
+
+Allow a pipe as soon as the destination record comes within 303
+pixels of the camera origin. Ignore the maze fences, pipe positions,
+acceleration, braking, enemy phases and the time to turn around.
+Charge the net camera progress from the entry page at 2.5 pixels
+per frame on land or 1.5 underwater. Charge 170 frames per land
+transfer and 174 leaving the pool. Require arrival in the final
+room to touch the axe, with at least 652 pixels of travel there.
+
+| Leg | Minimum distance | Movement frames | Transfer |
+| --- | ---: | ---: | ---: |
+| Start to raised room | 1,025 | 410 | 170 |
+| Raised room to turn | 449 | 180 | 170 |
+| Turn to pool | 273 | 110 | 170 |
+| Pool to final room | 753 | 502 | 174 |
+| Final room to axe | 652 | 261 | 0 |
+
+The table is a witness for **2,147 frames** in the relaxation.
+`pipeCost` checks every pair of rooms, including backwards moves,
+the page-1 retry and skips over intermediate rooms. It proves that
+the leg and transfer cost at least the decrease in the remaining
+price. Induction therefore gives the bound for arbitrary finite
+itineraries. A leg may alternatively use the detailed movement
+proof, so unusual camera movement already covered there is allowed.
+`includeJourney` embeds every detailed castle journey.
+
+[GlobalRun.relaxedOptimal](../tools/global-run.lean.in) gives
+**17,875 frames** to the axe after a detour. With the final coast
+bounded by 22 frames, `relaxedInputOptimal` gives **17,853 frames**
+to last input. The respective direct-route minima remain 17,865
+and 17,844 under the detailed assumptions. The nine-frame margin
+for last input leaves little room for further concessions. These
+bounds still assume the destination records, entry pages, travel
+and transfer charges above or the detailed leg checks. In particular
+the calculation does not rule out a glitch that reaches the axe
+without entering the final room.
+
+The [QuickNES castle test](../tools/check_castle.py) also checks
+the camera against the cumulative allowance at every frame from
+room entry until the pipe animation or the sample ends. Use the
+`check_castle.py` command in [the castle notes](world84.md) and
+save stderr for the per-sample results. Each `camera` line records
+movie index, room, seed, outcome, elapsed frames and peak origin.
+A reset adds the frame offset of the task change.
+
+All 520 samples passed across two movies, four rooms and 65 input
+sequences per starting state. The 157,484 elapsed frames include
+80 samples reaching a pipe, 436 ending without entry or reset and
+four swim resets. The first version stopped on a task change after
+a missed swim pipe. The revised check follows the camera throughout
+those samples and records the reset separately. The four resets
+occurred in HappyLee seeds 39, 48 and 52 and Maru seed 51.
+Synthetic two-frame probes accepted equality and rejected a
+one-pixel excess in each room. These are paired input edits from
+shared starting states. They leave other entry phases untested.
+
 ### Can we skip every bonus pipe and water stage in Worlds 5 to 7?
 
 For this bound we can even give away the first two stages of each

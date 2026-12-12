@@ -32,7 +32,10 @@ charges each player for individual episodes. Under those local
 assumptions every different finishing order takes at least
 18,372 frames. The [late-stage parser proof](notes/warps.md#can-we-skip-every-bonus-pipe-and-water-stage-in-worlds-5-to-7)
 retains that bound even with the first two stages of Worlds 5,
-6 and 7 free. The [raised pipe proof](notes/world84.md#drawing-the-raised-pipe)
+6 and 7 free. With [weaker assumptions in 8-4](notes/warps.md#how-little-of-8-4-do-we-need-to-rule-out-detours),
+other orders still take at least 17,875 frames. This allows maze
+bypasses and charges only camera progress, transfers and the final
+run in the castle. The [raised pipe proof](notes/world84.md#drawing-the-raised-pipe)
 checks both minima with the 8-4 tile and collision requirements
 on every direct climb. Run
 `uv run --no-project tools/prove_global.py "$rom"` after the build.
