@@ -54,3 +54,19 @@ theorem beats_pal_reference_load_iff (arm phase : Nat) (valid : phase ≤ 17)
 end Speedrun.World11
 
 #print axioms Speedrun.World11.beats_pal_reference_load_iff
+
+namespace Speedrun.World11
+
+/-- A coarse surface-route lower bound in NTSC replay coordinates. Each tick
+can cover at most 640 subpixels, the pole costs at least the remaining
+timer in score ticks, and raising the star flag costs at least 32 ticks.
+No castle-walk time is charged. -/
+theorem surface_arm_lower_bound (pole arm : Nat) (started : 194 ≤ pole)
+    (travel : (3158 - 40) * 256 ≤ (pole - 194) * 640)
+    (countdown : pole + (400 - (pole - 194 + 1) / 24) + 32 ≤ arm) :
+    1822 ≤ arm := by
+  omega
+
+end Speedrun.World11
+
+#print axioms Speedrun.World11.surface_arm_lower_bound

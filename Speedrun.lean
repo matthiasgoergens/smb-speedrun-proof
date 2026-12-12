@@ -3,6 +3,7 @@ import Speedrun.Controller
 import Speedrun.World11
 import Speedrun.IntervalTimer
 import Speedrun.FlagExit
+import Speedrun.HorizontalMotion
 
 namespace Speedrun
 
@@ -303,3 +304,30 @@ theorem early_arm_of_earlier_pal_load (arm phase elapsed : Nat) (valid : phase �
 end Speedrun.World11
 
 #print axioms Speedrun.World11.early_arm_of_earlier_pal_load
+
+namespace Speedrun.World11
+
+/-- The surface route misses the previous NTSC bus even if it acquires
+full running speed instantly and spends zero frames on the castle walk.
+The premises describe the unwrapped net displacement and countdown,
+which still need to be shown for ROM paths staying on the surface. -/
+theorem surface_misses_ntsc_deadline {step : State → State → Prop}
+    (position : State → Int)
+    (stepCap : ∀ ⦃s t⦄, step s t → position t - position s ≤ 640)
+    (run : Runs step (pole - 194) start atPole)
+    (startPos : position start ≤ 40 * 256) (polePos : 3158 * 256 ≤ position atPole)
+    (started : 194 ≤ pole)
+    (countdown : pole + (400 - (pole - 194 + 1) / 24) + 32 ≤ arm) :
+    1814 < arm := by
+  have displacement := run.displacement position (fun _ ↦ ()) (fun n _ ↦ 640 * (n : Int))
+    (by simp) (by
+      intro k s t edge
+      have bound := stepCap edge
+      omega)
+  have travel : (3158 - 40) * 256 ≤ (pole - 194) * 640 := by omega
+  have armBound := surface_arm_lower_bound pole arm started travel countdown
+  omega
+
+end Speedrun.World11
+
+#print axioms Speedrun.World11.surface_misses_ntsc_deadline
