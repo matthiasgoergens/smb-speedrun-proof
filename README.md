@@ -22,7 +22,7 @@ time in replay and reaches the axe one frame later than HappyLee.
 The [world-order proof](notes/warps.md) rules out detours even
 with a free 8-4. The surviving order costs at least 15,221 frames
 to 8-4 control under stronger assumptions. Key conditions include
-the [1-2 post-wall position](notes/warps.md#the-1-2-turnaround),
+the [1-2 wall clip and scroll freeze](notes/wall.md),
 [4-2 camera offset and roof descent](notes/four-two.md) and
 [8-2 enemy and contact rules](notes/rebound.md).
 The [five castle rooms](notes/world84.md) require another 2,644

@@ -18,9 +18,10 @@ and native PAL timing. The results use progressively stronger assumptions.
   in 4-2. Under these assumptions any faster run must reach the axe
   within 2,643 ticks of 8-4 control. The proof charges 15,221 frames
   for everything before 8-4. The reference uses 2,644 more ticks.
-* [AnyPercent](../Speedrun/AnyPercent.lean) adds the [five castle
-  room projections](world84.md) and proves 17,865 optimal for this
-  combined model.
+* [AnyPercent](../Speedrun/AnyPercent.lean) uses [local wall clip
+  and reversal bounds](wall.md) in place of the 1-2 checkpoint.
+  Adding the [five castle room projections](world84.md) gives
+  a global minimum of 17,865 in this combined model.
 
 ## World order without assuming optimal splits
 
@@ -221,8 +222,9 @@ both bounds in the relaxation. It uses seven fewer ticks than
 the movie. Lean does not establish that a controller can do this.
 With this assumption and 8-2 coverage, `Turn.remaining` leaves at
 most 4,534 frames for 4-2 and 8-4 combined to beat the reference.
-The unresolved 1-2 question is which combinations of position,
-time and camera lead are reachable after the wall clip.
+The [newer proof](wall.md) derives a weaker penalty from local
+movement bounds and recovers the difference at the reversal.
+Coverage of all possible clips remains open.
 
 ### Why the other flag stages close
 
