@@ -76,6 +76,37 @@ three stages of World 8. Thus an arbitrary improvement in 8-4 still
 cannot rescue another itinerary in the second model. Either argument
 suffices. Both work without the detailed 1-1 proof.
 
+### Can we ignore timers and all intermediate splits?
+
+Yes. The third argument, `Aggregate.lower`, uses the second column
+of costs headed “Free 8-4 bound” for its stage list and restores
+8-4. It discards all timer conversion and allows running speed
+underwater. The resulting nominal charges are as follows.
+
+| World | Movement in pixels | Fixed frames | Total frames |
+| --- | ---: | ---: | ---: |
+| 1 | 3,800 | 1,240 | 2,760 |
+| 3 | 10,120 | 1,024 | 5,072 |
+| 4 | 3,500 | 832 | 2,232 |
+| 5 | 4,450 | 290 | 2,070 |
+| 7 | 11,900 | 1,276 | 6,036 |
+| 8 | 15,480 | 1,704 | 7,896 |
+
+Worlds 2 and 6 are free. The cheapest different order is
+1 → 3 → 4 → 8 at **17,960 frames**. Only a single inequality
+about the whole itinerary has to hold. Count two units per pixel
+of required movement and five per disjoint fixed frame. The actual
+aggregate must reach the nominal sum less a discount. A shortcut
+in one world can be offset by extra travel in another. No world
+has to meet its individual estimate.
+
+The global model accepts a discount of 474 units, equivalent to
+237 pixels or 94.8 frames. At 475 units the relaxation admits a tie
+(`Aggregate.boundary`). Moving 32,900 pixels at the cap takes
+13,160 frames and leaves 4,705 for overhead. This is a mathematical
+witness in the relaxation. Whether every real run satisfies one
+of the three sets of premises remains open.
+
 ### How little do we need for a warpless run?
 
 [Warpless](../Speedrun/Warpless.lean) gives two further arguments.
@@ -106,12 +137,12 @@ initial timer credit. The latter is zero when conversion is omitted.
 | 1-2 | 2,300 / 0 | 542 intro and 48 exit |
 | 3-1, 3-2, 3-3 | 2,400 / 400, 3,250 / 300, 2,320 / 300 | Ordinary flags |
 | 3-4 | 2,150 / 0 | Entry 154 |
-| 4-1, 4-2 | 2,800 / 400, 700 / 0 | Second argument only, 542 intro in 4-2 |
-| 5-3, 5-4 | 2,300 / 300, 2,150 / 0 | Second argument only, no 5-4 entry charge |
+| 4-1, 4-2 | 2,800 / 400, 700 / 0 | Second and third arguments, 542 intro in 4-2 |
+| 5-3, 5-4 | 2,300 / 300, 2,150 / 0 | Second and third arguments, no 5-4 entry charge |
 | 7-1, 7-2, 7-3 | 2,300 / 400, 2,900 / 0, 3,500 / 300 | 542 intro in 7-2, allow running speed underwater |
 | 7-4 | 3,200 / 0 | Entry 154 |
 | 8-1, 8-2, 8-3 | 5,700 / 300, 3,200 / 400, 3,320 / 300 | Ordinary flags |
-| 8-4 | 2,300 land and 960 swim / 0 | First argument only, 154 entry and 680 transfers |
+| 8-4 | 2,300 land and 960 swim / 0 | First and third arguments, 154 entry and 680 transfers |
 
 For example the 8-1 bonus pipe is near X = 1664, the return near
 1848 and the pole near 6016. Even omitting movement in the coin

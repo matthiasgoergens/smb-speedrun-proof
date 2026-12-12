@@ -124,6 +124,42 @@ theorem before_castle (run : Path Early 1 ws n) (other : ws ≠ target) : 18187 
   · exact paid_lower p
   · exact Nat.le_trans (by decide +kernel) (paid_lower p)
 
+namespace Aggregate
+
+/-- Use the longer stage lists, discard all timer charges and
+allow running speed in water. Units are fifths of a frame. -/
+def weight (w : Nat) : Nat :=
+  let stages := if w = 8 then bill w else freeCastle w
+  (stages.map fun s => 2*(s.land+s.water) + 5*s.fixed).sum
+
+/-- Path adds nominal weights only. Actual travel and overhead can
+be redistributed arbitrarily across the entire itinerary. -/
+def Route (ws : List Nat) (frames discount : Nat) :=
+  ∃ score pixels ticks fixed,
+    Path (fun w k => weight w = k) 1 ws score ∧
+    Travel 640 pixels ticks ∧ ticks + fixed ≤ frames ∧
+    score ≤ 2*pixels + 5*fixed + discount
+
+theorem lower (r : Route ws frames discount) (other : ws ≠ target) :
+    89800 ≤ 5*frames + discount := by
+  obtain ⟨score,pixels,ticks,fixed,path,move,time,budget⟩ := r
+  have cost := other_bound weight (fun h => Nat.le_of_eq h) path other
+  rw [show alternative weight = 89800 by decide +kernel] at cost
+  have := travel_bound move
+  omega
+
+/-- With one more unit of discount the cheapest detour ties. -/
+theorem boundary : Route [1,3,4,8] 17865 475 := by
+  refine ⟨89800,32900,13160,4705,
+    .via (a := 13800) (b := 76000) (.one (by decide)) (by decide)
+      (.via (a := 25360) (b := 50640) .three (by decide)
+        (.via (a := 11160) (b := 39480) (.four (by decide)) (by decide)
+          (.axe (by decide)))),cruise (by decide),by decide,by decide⟩
+
+end Aggregate
+#print axioms Aggregate.lower
+#print axioms Aggregate.boundary
+
 end Speedrun.Warps
 #print axioms Speedrun.Warps.before_castle
 #print axioms Speedrun.Warps.forced

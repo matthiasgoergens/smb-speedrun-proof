@@ -28,7 +28,7 @@ theorem castle_ref : Castle 2644 :=
 /-- NTSC power-on to axe contact. The same split record must
 support all projections. Other world orders only pay coarse costs. -/
 def Model (ws : List Nat) (axe : Nat) :=
-  (Trip 1 ws axe ∨ Path Early 1 ws axe) ∧
+  (Trip 1 ws axe ∨ Path Early 1 ws axe ∨ Aggregate.Route ws axe 474) ∧
   (ws = target → ∃ d : Direct axe, Covered d ∧ Wall.Tunnel d.runOne ∧
     FourTwo.Rooms d.runFour ∧ Castle d.last)
 
@@ -51,10 +51,12 @@ theorem minimum (model : Model ws axe) : 17865 ≤ axe ∧ (axe = 17865 → ws =
   by_cases order : ws = target
   · obtain ⟨d,covered,tunnel,rooms,castle⟩ := projection order
     exact ⟨direct_bound d covered tunnel rooms castle,fun _ => order⟩
-  · rcases graph with run | run
+  · rcases graph with run | run | run
     · have := detour run order
       omega
     · have := before_castle run order
+      omega
+    · have := Aggregate.lower run order
       omega
 
 /-- Global time optimality in the projected model. This theorem
