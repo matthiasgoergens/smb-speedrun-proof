@@ -142,7 +142,9 @@ following conditions on that check.
   can only decrease Y or leave it unchanged.
 * Assume the dispatcher reaches $C047 with a vacant slot on task
   0 or a column increment task. Lean proves it calls the loop check.
-  Existence of that vacancy and a nonzero loop flag remain open.
+  Existence of that vacancy remains open.
+* Assume an ordered traversal of the object records as described
+  below. Lean derives a nonzero loop flag from this traversal.
 
 The py65 checks cover 50,176 collision inputs, all 256 alignment
 inputs and 3,072 dispatcher inputs. With collisions disabled, the
@@ -155,6 +157,36 @@ up to 127 pixels. These conditions imply camera X below 1,280,
 2,560 or 3,840 respectively. Finishing without entering the final
 room would require the axe marker within 640 pixels of the camera.
 Even the third limit precludes this.
+
+### Can repeated decoding clear the loop flag?
+
+The loop commands at columns 52, 126 and 227 start at byte offsets
+18, 42 and 78 from $A3FC. The parser can read the same command
+on several columns and in several object slots before it advances
+the cursor. Every read of this kind increments $0745, even with
+the page bit set on the last command. The 256th increment wraps
+the byte to zero.
+
+The local theorem `readLoop` executes $959D through the instruction
+before $95DD on each of these records. For additional visits,
+`decodeFlag` allows any Y register at $95D2, even beyond the end
+of the stream. The result is either unchanged or incremented once.
+The py65 checks cover all 65,536 offset and initial byte pairs,
+then 256 consecutive reads of each target from $959D.
+
+For each checkpoint, assume a suffix starting with zero flag and
+cursor at or before the corresponding record. The cursor passes
+that record in two-byte steps. Other records may be skipped.
+Consuming the target requires entering the decoder with its first
+byte selected. Account for all flag writes through these visits
+and allow up to 240 decoder calls. This budget corresponds to
+three slots per column over five pages. The proof permits any
+distribution of those calls. Lean proves the flag is positive
+under these assumptions. It remains to prove from the full parser
+that the cursor cannot skip the target, that repeated passes fit
+the budget and that no other writes intervene.
+
+### Checkpoint replays
 
 QuickNES replays from power-on with the published NTSC prefix.
 The first rewind is on the reference path. Two input changes skip
@@ -198,6 +230,13 @@ The 38 streams share prefixes. All 640,790 frame comparisons matched
 across 2 KiB of RAM. There were 110 active early returns and 48,028
 tile entries. The fall control reached Y = 240 on frames 16,557 and
 16,621 in movement state 2, away from the checkpoint.
+
+The checker reconstructs a traversal for each rewind. It checks
+the order of slot visits in the last 80 columns, the decoder
+entry offset, the flag after each call and the cursor advance at
+the target. The reference path increments the flag twice on
+column 51 and once on 52. It also increments 11 times over columns
+122–126 and 12 times over columns 223–227 before taking pipes.
 
 At the loop instruction itself all 56 checks rewound, including
 38 on page 6, one on page 11 and 17 on page 16. On page 6 Y was

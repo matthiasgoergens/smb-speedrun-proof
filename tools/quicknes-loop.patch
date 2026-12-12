@@ -1,24 +1,25 @@
 diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
-index 2753167..1c1e8c9 100644
+index 2753167..ba005e3 100644
 --- a/nes_emu/Nes_Cpu.cpp
 +++ b/nes_emu/Nes_Cpu.cpp
 @@ -9,0 +10,5 @@
 +extern "C" {
 +    __attribute__((visibility("default"))) unsigned retro_loop_count;
-+    __attribute__((visibility("default"))) unsigned retro_loop_samples[64][13];
++    __attribute__((visibility("default"))) unsigned retro_loop_samples[512][16];
 +}
 +
-@@ -184,0 +190,27 @@ loop:
+@@ -184,0 +190,31 @@ loop:
 +
 +    if (low_mem[0x75f] == 7 && low_mem[0x75c] == 3)
 +    {
 +        switch (pc - 1)
 +        {
++        case 0x959d: case 0x95d2: case 0x95da: case 0x95dd: case 0x9589:
 +        case 0xdc64: case 0xdc97: case 0xdc98: case 0xdd4b: case 0xb15d:
 +        case 0xc047: case 0xc0cc: case 0xc11c: case 0xc122:
 +            {
 +                unsigned i = retro_loop_count++;
-+                if (i >= 64) break;
++                if (i >= 512) break;
 +                unsigned* row = retro_loop_samples[i];
 +                row[0] = pc - 1;
 +                row[1] = x;
@@ -33,6 +34,9 @@ index 2753167..1c1e8c9 100644
 +                row[10] = low_mem[0x71f];
 +                row[11] = low_mem[0x0f + (x % 6)];
 +                row[12] = low_mem[0x704];
++                row[13] = y;
++                row[14] = low_mem[0x72c];
++                row[15] = low_mem[0xe7] + 256 * low_mem[0xe8];
 +            }
 +        }
 +    }
