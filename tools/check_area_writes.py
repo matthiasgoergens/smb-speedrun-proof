@@ -115,12 +115,73 @@ def columns(cpu):
                 raise ValueError(("block loop", prior, current, offsets))
 
 
+def indexed_stores(cpu):
+    # Walk the actual instruction stream, including both JumpEngine tables.
+    # Exercise even the indexed writes absent from the replay corpus.
+    from py65.disassembler import Disassembler
+
+    dis = Disassembler(cpu)
+    ram = cpu.memory
+    todo = [CORE, RENDER, ATTR]
+    seen = set()
+    writers = set()
+    while todo:
+        pc = todo.pop()
+        if pc in seen:
+            continue
+        seen.add(pc)
+        length, text = dis.instruction_at(pc)
+        op = text.split()[0]
+        base = ram[pc + 1] + 256 * ram[pc + 2]
+        if op in ("???", "BRK"):
+            raise ValueError(("bad instruction", hex(pc)))
+        if text == "JSR $8e04":
+            size = {0x9664: 47, 0x9743: 3}[pc]
+            for offset in range(pc + 3, pc + 3 + 2 * size, 2):
+                todo.append(ram[offset] + 256 * ram[offset + 1])
+            continue
+        if op in ("JSR", "JMP", "BCC", "BCS", "BEQ", "BMI", "BNE", "BPL", "BVC", "BVS"):
+            todo.append(int(text.split("$")[1], 16))
+        if op not in ("JMP", "RTS"):
+            todo.append(pc + length)
+        if op not in ("STA", "STX", "STY", "INC", "DEC", "ASL", "LSR", "ROL", "ROR"):
+            continue
+        if "(" in text:
+            if pc != 0x94F7 or text != "STA ($06),Y":
+                raise ValueError(("unexpected indirect write", hex(pc)))
+            continue
+        if length != 3 or "," not in text or not 0x600 <= base < 0x800:
+            continue
+        if not 0x93FC <= pc < 0x9BF6 or ram[pc] not in (0x99, 0x9D, 0xDE):
+            raise ValueError(("unprobed indexed write", hex(pc)))
+        writers.add(pc)
+        limit = 124 if base < 0x700 else 60
+        for index in (0, limit):
+            cpu.pc, cpu.a, cpu.x, cpu.y = pc, 6, index, index
+            ram[base + index] = 7
+            ram[0x71F], ram[0x773] = 4, 0
+            index_check((pc, 4, 0, 0, 6, index, index, 0, 0, ram[pc], base, 0, 0))
+            cpu.step()
+            if ram[base + index] != 6 or ram[0x71F] != 4 or ram[0x773] != 0:
+                raise ValueError(("indexed boundary", hex(pc), index))
+    # The first excluded index really can overwrite each protected byte.
+    for pc, index, address in ((0x98D9, 125, 0x71F), (0x9783, 61, 0x773)):
+        cpu.pc, cpu.a, cpu.x = pc, 6, index
+        ram[address] = 0
+        cpu.step()
+        if ram[address] != 6:
+            raise ValueError(("missing indexed overwrite", hex(pc), index))
+    if len(writers) != 26:
+        raise ValueError(("indexed coverage", len(writers)))
+
+
 def controls(prg):
     from py65.devices.mpu6502 import MPU
 
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    indexed_stores(cpu)
     columns(cpu)
     for pc, size in ((0x9664, 47), (0x9743, 3)):
         for i in range(size):
