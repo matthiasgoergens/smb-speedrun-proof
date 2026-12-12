@@ -33,21 +33,28 @@ def CPU.ldy (s : CPU) (v : Byte) : CPU :=
 def CPU.cmp (s : CPU) (v : Byte) : CPU :=
   {s with zero := equal s.a v, carry := ge s.a v, negative := (s.a - v).msb}
 
-/-- Stop before RTS, or before the requested JSR at a specific address
-and with a specific destination. Unknown opcodes and exhaustion fail. -/
-def run (rom : ROM) (exit : Option (Nat × Nat)) (post : RAM → Bool) : Nat → Nat → CPU → Bool
+inductive Exit where
+  | rts
+  | call (pc target : Nat)
+  | before (pc : Nat)
+  deriving DecidableEq
+
+/-- Stop at a specific PC, RTS or call site. For JSR also require the
+expected destination. Unknown opcodes and exhaustion fail. -/
+def run (rom : ROM) (exit : Exit) (post : RAM → Bool) : Nat → Nat → CPU → Bool
   | 0, _, _ => false
   | fuel+1, pc, s =>
+    if exit = .before pc then post s.ram else
     let arg := rom (pc+1)
     let addr := arg + 256 * rom (pc+2)
     let imm := BitVec.ofNat 8 arg
     let next := run rom exit post fuel
     let branch := fun (take : Bool) =>
-      if arg < 128 then choose take (next (pc+2+arg) s) (next (pc+2) s)
-      else false -- Only forward branches occur in the supported routines.
+      let target := if arg < 128 then pc+2+arg else pc+2+arg-256
+      choose take (next target s) (next (pc+2) s)
     match rom pc with
-    | 0x60 => if exit.isNone then post s.ram else false
-    | 0x20 => if exit = some (pc,addr) then post s.ram else false
+    | 0x60 => if exit = .rts then post s.ram else false
+    | 0x20 => if exit = .call pc addr then post s.ram else false
     | 0x10 => branch (inv s.negative)
     | 0x0a => {(s.lda (s.a <<< 1)) with carry := s.a.msb} |> next (pc+1)
     | 0xac => next (pc+3) (s.ldy (s.ram addr))
@@ -62,6 +69,9 @@ def run (rom : ROM) (exit : Option (Nat × Nat)) (post : RAM → Bool) : Nat →
     | 0xb9 => next (pc+3) (s.lda (BitVec.ofNat 8 (rom (addr + s.y.toNat))))
     | 0x85 => next (pc+2) (s.store arg s.a)
     | 0x8d => next (pc+3) (s.store addr s.a)
+    | 0x8c => next (pc+3) (s.store addr s.y)
+    | 0x25 => next (pc+2) (s.lda (mask s.a (s.ram arg)))
+    | 0x2d => next (pc+3) (s.lda (mask s.a (s.ram addr)))
     | 0x29 => next (pc+2) (s.lda (mask s.a imm))
     | 0xc5 => next (pc+2) (s.cmp (s.ram arg))
     | 0xc9 => next (pc+2) (s.cmp imm)
@@ -81,6 +91,6 @@ def run (rom : ROM) (exit : Option (Nat × Nat)) (post : RAM → Bool) : Nat →
     | 0xf0 => branch s.zero
     | _ => false
 
-def check (rom : ROM) := run rom none
+def check (rom : ROM) := run rom .rts
 
 end Speedrun.Selector

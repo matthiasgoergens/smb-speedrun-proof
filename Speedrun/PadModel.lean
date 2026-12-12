@@ -13,7 +13,7 @@ def prepare (m : RAM) : RAM :=
 
 theorem prepare_exact {rom : ROM} (code : PadBlock rom) (s : CPU)
     (engine : s.ram 14 ≠ 11) (land : s.ram 0x74e ≠ 0) (post : RAM → Bool) :
-    run rom (some (0xb12b,0xb329)) post 32 0xb0e9 s = post (prepare s.ram) := by
+    run rom (.call 0xb12b 0xb329) post 32 0xb0e9 s = post (prepare s.ram) := by
   rw [code]
   simp only [choose,equal,inv,mask,saveTree,prepare,beq_iff_eq]
   grind
@@ -39,7 +39,7 @@ theorem direction_model {rom : ROM} (code : DirectionBlock rom)
     (speed : (s.ram 0x57).toNat = (f.nextVelocity i).speed.val)
     (old : (s.ram 0x45).toNat = if f.skid i then f.face else f.moving)
     (post : RAM → Bool) :
-    run rom (some (0xb14c,0xaf93)) post 7 0xb141 s =
+    run rom (.call 0xb14c 0xaf93) post 7 0xb141 s =
       post (write s.ram 0x45 (BitVec.ofNat 8 (f.next i).moving)) := by
   rw [code]
   have unchanged : write s.ram 0x45 (s.ram 0x45) = s.ram := by

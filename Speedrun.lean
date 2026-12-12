@@ -1,5 +1,4 @@
-import Speedrun.PadModel
-import Speedrun.SelectorModel
+import Speedrun.SelectorChain
 import Speedrun.NormalRoute
 import Speedrun.Runs
 import Speedrun.ReturnWitness

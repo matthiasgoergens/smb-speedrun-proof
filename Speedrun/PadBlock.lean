@@ -18,7 +18,7 @@ def saveTree (m : RAM) (post : RAM → Bool) : Bool :=
 
 def PadBlock (rom : ROM) : Prop :=
   ∀ (s : CPU) (post : RAM → Bool),
-    run rom (some (0xb12b,0xb329)) post 32 0xb0e9 s =
+    run rom (.call 0xb12b 0xb329) post 32 0xb0e9 s =
     let m := s.ram
     let enabled := saveTree m post
     let disabled := saveTree (write m 0x6fc 0) post
@@ -29,7 +29,7 @@ def PadBlock (rom : ROM) : Prop :=
 
 def DirectionBlock (rom : ROM) : Prop :=
   ∀ (s : CPU) (post : RAM → Bool),
-    run rom (some (0xb14c,0xaf93)) post 7 0xb141 s =
+    run rom (.call 0xb14c 0xaf93) post 7 0xb141 s =
     let m := s.ram
     choose (equal (m 0x57) 0) (post m)
       (choose (inv (m 0x57).msb) (post (write m 0x45 1)) (post (write m 0x45 2)))
