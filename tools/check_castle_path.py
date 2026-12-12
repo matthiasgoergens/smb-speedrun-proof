@@ -160,13 +160,15 @@ def exercise_touch(cpu):
     """Run the foot and side paths together, including an adjacent floor control."""
     ram = cpu.memory
     cases = hits = lower = 0
-    for x, y, speed, face, neighbour in product(range(2419, 2424), range(96, 101),
-                                                 range(41), range(4), (0, 20)):
+    for x, floor, h, speed, face, neighbour in product(
+            range(2419, 2424), (96, 112), range(5), range(41), range(4), (0, 20)):
+        y = floor + h
         ram[:0x800] = [0]*0x800
         ram[0x6d], ram[0x86] = divmod(x, 256)
         ram[0x57], ram[0x705], ram[0x400] = speed, 248, 48
         ram[0xce], ram[0xeb], ram[0x490], ram[29], ram[0x33] = y, 14, 255, 1, face
-        ram[0x618], ram[0x628], ram[0x638], ram[0x637] = 16, 20, 20, neighbour
+        ram[0x618], ram[0x628], ram[0x638], ram[0x648] = 16, 20, 20, 98
+        ram[0x637 if floor == 96 else 0x647] = neighbour
         cpu.pc, cpu.sp = 0xdcf6, 0xfd
         probed = []
         for _ in range(768):
@@ -180,7 +182,7 @@ def exercise_touch(cpu):
         supported = x >= 2420 or neighbour != 0
         got = (ram[29], ram[0xce], ram[0x6d]*256 + ram[0x86], ram[0x400],
                ram[0x57], ram[0x705], ram[0x490], probed)
-        expected = (0 if supported else 1, 96 if supported else y, x-1, 48,
+        expected = (0 if supported else 1, floor if supported else y, x-1, 48,
                     0, 248, 254, [(19, 20)])
         if got != expected:
             raise ValueError(("touch", x, y, speed, face, neighbour, expected, got))
@@ -195,7 +197,7 @@ def exercise_raised(cpu):
     ram = cpu.memory
     ram[:0x800] = [0]*0x800
     hits = cases = 0
-    for x, y, v, pipe, state in product(range(2418, 2424), range(71, 104),
+    for x, y, v, pipe, state in product(range(2418, 2424), range(71, 120),
                                         range(-40, 41), (False, True), (1, 2)):
         cases += 1
         ram[0x6d], ram[0x86] = divmod(x, 256)

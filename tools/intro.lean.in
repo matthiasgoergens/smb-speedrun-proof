@@ -615,10 +615,10 @@ theorem tileDispatch (s : CPU) (tile : Byte) (solid : tile = 16 ∨ tile = 20)
 
 #print axioms tileDispatch
 
-/-- At the first right probe, with both visible pipe cells in place. -/
+/-- At the first right probe, with the lip and two body cells in place. -/
 def siteAt (s : CPU) (x y : Nat) (state : Byte) :=
   let pos := ((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+x))).store 0xce (BitVec.ofNat 8 y)
-  {{((((pos.store 0 1).store 29 state).store 0x618 16).store 0x628 20) with y := 19}}
+  {{(((((pos.store 0 1).store 29 state).store 0x618 16).store 0x628 20).store 0x638 20) with y := 19}}
 
 def site (s : CPU) (x y : Nat) (state : Byte) := siteAt s x (72+y) state
 
@@ -647,13 +647,13 @@ theorem wallReads (p : CPU) (test : Int → Int → Bool → Bool) :
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 5000000 in
-theorem siteHit (s : CPU) (x y : Nat) (hx : x < 5) (hy : y < 32)
+theorem siteHit (s : CPU) (x y : Nat) (hx : x < 5) (hy : y < 48)
     (state : Byte) (air : state = 1 ∨ state = 2) (test : RAM → Bool) :
     toWall (site s x y state) (fun m => test (snapshot s m)) =
       test (snapshot s (site s x y state).ram) := by
   iterate 5
     cases x
-    · iterate 32
+    · iterate 48
         cases y
         · rcases air with rfl|rfl <;> branch_refl
         rename_i y
@@ -699,7 +699,7 @@ theorem fromTile (le : tick ≤ 5) (step : TileStep arc tick s b t c) : WallStep
   rw [pos] at range
   refine .inr ⟨site p i j state,pos,by omega,by omega,speed,?_⟩
   intro test
-  have hy : j < 32 := by
+  have hy : j < 48 := by
     have := arc.height tick le
     unfold j
     omega
@@ -760,36 +760,38 @@ def missedFloor (s : CPU) (test : Byte → Bool) :=
             10 0xdd0a d 0 [c.a])) 4 0xdd04 c 0 [])
         8 0xdfa1 b 0 []) 2 0xdd01 a 0 [])) 6 0xdcf6 s 0 []
 
-def approach (s : CPU) (i h : Nat) :=
-  ((((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+i))).store
-    0xce (BitVec.ofNat 8 (96+h))).store 0xeb 14).store 0x637 0
+def approach (s : CPU) (i h row : Nat) :=
+  (((((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+i))).store
+    0xce (BitVec.ofNat 8 (96+16*row+h))).store 0xeb 14).store 0x637 0).store 0x647 0
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 3000000 in
-theorem shortFoot (s : CPU) (h : Nat) (lo : h < 5) (test : Byte → Bool) :
-    missedFloor (approach s 0 h) test = test (s.ram 29) := by
+theorem shortFoot (s : CPU) (h row : Nat) (lo : h < 5) (below : row < 2) (test : Byte → Bool) :
+    missedFloor (approach s 0 h row) test = test (s.ram 29) := by
   iterate 5
     cases h
-    · branch_refl
+    · have : row = 0 ∨ row = 1 := by omega
+      rcases this with rfl|rfl <;> branch_refl
     rename_i h
   omega
 
 #print axioms shortFoot
 
-def grounded (s : CPU) (i face : Nat) :=
-  (siteAt s i 96 0).store 0x33 (BitVec.ofNat 8 face)
+def grounded (s : CPU) (i face row : Nat) :=
+  (siteAt s i (96+16*row) 0).store 0x33 (BitVec.ofNat 8 face)
 
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 4000000 in
-theorem bodyHit (s : CPU) (i face : Nat) (hx : i < 5) (hf : face < 4)
+theorem bodyHit (s : CPU) (i face row : Nat) (hx : i < 5) (hf : face < 4) (below : row < 2)
     (test : RAM → Bool) :
-    toWall (grounded s i face) (fun m => test (snapshot s m)) =
-      test (snapshot s (grounded s i face).ram) := by
+    toWall (grounded s i face row) (fun m => test (snapshot s m)) =
+      test (snapshot s (grounded s i face row).ram) := by
   iterate 5
     cases i
     · iterate 4
         cases face
-        · branch_refl
+        · have : row = 0 ∨ row = 1 := by omega
+          rcases this with rfl|rfl <;> branch_refl
         rename_i face
       omega
     rename_i i
@@ -797,27 +799,28 @@ theorem bodyHit (s : CPU) (i face : Nat) (hx : i < 5) (hf : face < 4)
 
 /-- A landing followed by a right wall push. Exclude a path that
 reaches the side checks with Mario still airborne. Assume that
-landing preserves horizontal position and speed and snaps Y to 96. -/
-def Touch (a : Speedrun.World11.Accel.State) (b : Bool) :=
-  ∃ (s : CPU) (i h face : Nat), i < 5 ∧ h < 5 ∧ face < 4 ∧
-    s.ram 29 ≠ 0 ∧ missedFloor (approach s i h) (fun state => state != 0) = false ∧
+landing preserves horizontal position and speed and snaps Y to 96 or 112. -/
+def Touch (arc : Raised.Ascent) (a : Speedrun.World11.Accel.State) (b : Bool) :=
+  ∃ (s : CPU) (i h face row : Nat), row < 2 ∧ arc.y 0 / 256 = 96 + 16*(row : Int) ∧
+    i < 5 ∧ h < 5 ∧ face < 4 ∧
+    s.ram 29 ≠ 0 ∧ missedFloor (approach s i h row) (fun state => state != 0) = false ∧
     0 ≤ (velocity s.ram).units ∧
-    ∀ test, toWall (grounded s i face) (response s test) = test a.x a.v b
+    ∀ test, toWall (grounded s i face row) (response s test) = test a.x a.v b
 
-theorem touchBounds (touch : Touch a b) :
+theorem touchBounds (touch : Touch arc a b) :
     2419*256 ≤ a.x ∧ a.x < 2423*256 ∧ 0 ≤ a.v ∧ a.v ≤ 255 ∧ b = true := by
-  obtain ⟨s,i,h,face,hx,hy,hf,air,land,forward,effect⟩ := touch
+  obtain ⟨s,i,h,face,row,below,_,hx,hy,hf,air,land,forward,effect⟩ := touch
   have lo : 0 < i := by
     apply Nat.pos_of_ne_zero
     intro bad
     subst i
-    rw [shortFoot s h hy] at land
+    rw [shortFoot s h row hy below] at land
     simp at land
     exact air land
-  let r := grounded s i face
+  let r := grounded s i face row
   let test := fun (x v : Int) (k : Bool) => decide (a.x = x ∧ a.v = v ∧ b = k)
   have eq := effect test
-  rw [wallReads,bodyHit s i face hx hf] at eq
+  rw [wallReads,bodyHit s i face row hx hf below] at eq
   have out : check wallRom (fun m =>
       test (coord m) (velocity m).units ((m 0x490 &&& 1) == 0))
       36 0xdf4b (r.store 0 1) = test a.x a.v b := by
@@ -843,7 +846,7 @@ theorem touchBounds (touch : Touch a b) :
 
 theorem raisedFromLanding (arc : Raised.Ascent) {{a : Speedrun.World11.Accel.State}} {{p : Nat → Speedrun.World11.Accel.State}}
     (run : CastleRuns.Run k (a.x - 1848*256))
-    (touch : Touch a b)
+    (touch : Touch arc a b)
     (one : TileStep arc 1 a b s c) (two : TileStep arc 2 s c t d) (three : TileStep arc 3 t d u e)
     (four : TileStep arc 4 u e v f) (five : TileStep arc 5 v f (p 0) g)
     (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
