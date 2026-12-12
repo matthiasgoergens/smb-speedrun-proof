@@ -17,20 +17,23 @@ one stage timer unit per 24 ticks, rounding up separately in each room.
 | Movement segment | Minimum ticks | Key restriction |
 | --- | ---: | --- |
 | [Opening](dash.md) | 368 | Early acceleration and pipe window |
-| [Bonus](../Speedrun/Bonus.lean) | 111 | Platform approach and final fast jump |
+| [Bonus](../Speedrun/Bonus.lean) | 111 | Platform approach and covered exits |
 | [Return](../Speedrun/Return.lean) | 240 | Run-up and rising grab after a deep fall |
 | [Castle](castle.md) | 126 | Ordinary dismount after that grab |
 
 ## Underground
 
 The front wall starts at X = 64. The right side probe adds 13.
-The model assumes a tick at or after 45 with X below 51 followed
-by six ticks gaining at most 1.5 pixels each, ending at packed
+One sufficient approach has a tick at or after 45 with X below 51
+followed by six ticks gaining at most 1.5 pixels each, ending at packed
 velocity at most 6399. From there it uses the post-landing part of
 `Dash.Step`, including the cost of changing facing. Even with the
 earliest start the X ceiling on tick 98 is strictly below 172.6875.
 To clear the last brick at X = 175 the left foot at X + 3 needs
-X at least 173. This takes until at least tick 99.
+X at least 173. This takes until at least tick 99. The same deadline
+holds with just the running cap from any tick at or after 55 with
+X below 65. [First jump and wall checks](bonus-wall.md) explain how
+different approaches satisfy these inequalities.
 
 The final jump starts on the bricks at Y = 128. The fast class
 begins with vertical velocity −1280 in 1/256 pixels. Lean checks all
@@ -39,8 +42,15 @@ the downward speed is exactly 1024 and overshoot is less than four
 pixels. Reaching Y = 176 therefore takes another 12 ticks. This
 argument assumes the first crossing already clears the bricks and
 the trajectory continues to the lower floor without interruption.
-Other launch classes, walking off, head hits, clipping through bricks
-and changes to the early wall approach need separate coverage.
+The [exit extensions](../Speedrun/BonusExits.lean) cover low jumps
+and walking off. Low jumps use the walking table even when friction
+is doubled. At least 21 calls cost one pixel each against the running
+cap, giving at least 112 ticks from room start to the side pipe under
+the wall and ordinary jump assumptions. Walking off at Y = 128 with
+zero vertical velocity needs at least 14 further calls to reach the
+floor even allowing 144 units of gravity and no speed clipping. This
+gives at least 113 ticks. Head impacts, intermediate landings and
+ways through the bricks still need coverage.
 
 The proof has no coin quota. The pinned
 [smb-opt case](https://github.com/MrWint/smb-opt/blob/daa44287bc9ccab7e85b430e80bf7dff77542542/src/case/w11.rs)
@@ -84,9 +94,10 @@ nice ionice uv run --no-project tools/return_samples.py \
 nice ionice lake env lean --run tools/return-check.lean /tmp/return.txt
 ```
 
-The bonus checker compares the HappyLee horizontal witness on ticks
-45–99 and its jump from tick 78 through side entry at 111. At the
-same root it varies A hold from 1 through 32 with neutral, Left and
+The bonus checker compares the entrance fall, the HappyLee horizontal
+witness on ticks 34–99 and the jump from tick 78 through side entry
+at 111.
+At the same root it varies A hold from 1 through 32 with neutral, Left and
 B+Right. All 4,425 vertical updates through first landing agreed,
 including the reference. Of 96 variants, 27 landed on the lower
 floor. All cleared X = 173 at crossing and landed 12 calls later.
