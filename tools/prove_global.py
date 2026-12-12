@@ -40,6 +40,7 @@ def check(directory, name, text, required, *, export=True):
 
 def continuation(prg):
     return Path(__file__).with_name("continue.lean.in").read_text().format(
+        checkpoint=list(prg[0x11bd:0x1215]),
         title=list(prg[0x26c:0x31d]), players=list(prg[0x1251:0x12aa]),
         victory=list(prg[0x461:0x488]), pipe=list(prg[0x5f29:0x5f32]),
         lookup=list(prg[0x1c13:0x1c22]), pointers=list(prg[0x1cb4:0x1d70]),
@@ -50,7 +51,7 @@ def prove(prg, directory):
     check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
           ["WorldCode.storeOptimal", "WorldCode.storeSound"])
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
-          ["ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
+          ["ResumeCode.checkpoints", "ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
     check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
           ["CastleCode.free_iff", "CastleCode.Critical.impossible"])
     check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),

@@ -14,7 +14,7 @@ import Speedrun.AxeTile
 import Speedrun.ScrollFrame
 import Speedrun.FirstHop
 import Speedrun.LastInput
-import Speedrun.Continue
+import Speedrun.Retry
 import Speedrun.WorldStore
 import Speedrun.AnyPercent
 import Speedrun.FourTwo

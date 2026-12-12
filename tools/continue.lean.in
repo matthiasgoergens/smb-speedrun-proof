@@ -1,5 +1,5 @@
 import Lean
-import Speedrun.Continue
+import Speedrun.Retry
 
 open Speedrun.Selector Speedrun.Warps.Continue
 
@@ -12,6 +12,7 @@ def rom (pc : Nat) :=
   else if 0x9cb4 ≤ pc ∧ pc < 0x9d70 then (#{pointers} : Array Nat)[pc-0x9cb4]!
   else if 0xae47 ≤ pc ∧ pc < 0xaec0 then (#{objects} : Array Nat)[pc-0xae47]!
   else if 0xa171 ≤ pc ∧ pc < 0xa19b then (#{enemies} : Array Nat)[pc-0xa171]!
+  else if 0x91bd ≤ pc ∧ pc < 0x9215 then (#{checkpoint} : Array Nat)[pc-0x91bd]!
   else 256
 
 set_option maxRecDepth 16384
@@ -76,3 +77,18 @@ theorem menu (s : CPU) : run rom (.before 0x82bb) (fun _ => true) 3 0x826c
 #print axioms menu
 #print axioms underwater
 #print axioms verified
+
+open Speedrun.Warps.Retry in
+theorem checkpoints : Speedrun.Warps.Retry.Code rom := by
+  intro w l p mark camera s test
+  let result (v : Byte) := choose (equal v camera) (test v)
+    (choose (inv (ge v camera)) (test v) (test 0))
+  have h : Speedrun.Warps.Retry.select rom w l camera s test =
+      result (BitVec.ofNat 8 p) := by
+    cases mark <;> swap_refl
+  have small : p < 256 := by cases mark <;> decide
+  rw [h]
+  simp [result,choose,equal,ge,inv,BitVec.le_def,Nat.mod_eq_of_lt small,← BitVec.toNat_inj]
+  repeat' first | rfl | omega | split
+
+#print axioms checkpoints
