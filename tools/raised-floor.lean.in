@@ -1,0 +1,111 @@
+import CastleCode
+
+namespace GlobalRun.Floor
+open Speedrun.Selector CastleCode.ScreenCode.PipeTile
+
+def rom (pc : Nat) :=
+  if 0xdd15 ≤ pc ∧ pc < 0xdd5e then (#{floor} : Array Nat)[pc-0xdd15]!
+  else if 0xdee8 ≤ pc ∧ pc < 0xdefa then (#{gate} : Array Nat)[pc-0xdee8]!
+  else if pc = 0xdf4a then {ret}
+  else floorRom pc
+
+/-- Follow the ordinary right-foot hit. Check X across the tile
+classification subroutine. Body and base use different groups. -/
+def settle (s : CPU) (post : RAM → Bool) :=
+  let sub := fun pc x f (t : CPU) => execute rom (.rtsX x) f 10 pc t x []
+  let go := fun pc x site dest f (t : CPU) => execute rom (.call site dest) f 16 pc t x []
+  let finish := fun x (t : CPU) =>
+    execute rom (.before 0xdd5e) (fun u => post u.ram) 10 0xdd50 t x []
+  let snap := fun x => go 0xdd47 x 0xdd4d 0xdee8 (sub 0xdee8 x (finish x))
+  let spring := fun x => go 0xdec4 x 0xdec4 0xdedd (sub 0xdedd x (sub 0xdec7 x (snap x)))
+  let tile := fun x =>
+    go 0xdd20 x 0xdd2d 0xdebd (sub 0xdebd x (go 0xdd30 x 0xdd44 0xdec4 (spring x)))
+  let group := fun x (t : CPU) =>
+    execute rom (.rtsX x) (sub 0xdf9d x (tile x)) 10 0xdfb0 t 0 []
+  go 0xdd15 0 0xdd15 0xdfa1 (sub 0xdfa1 0 (
+    go 0xdd18 0 0xdd1d 0xdf9a (go 0xdf9a 0 0xdf9a 0xdfb0
+      (fun t => group 0 t || group 1 t)))) s
+
+/-- Accept only the path with an empty left foot and a right tile.
+Missing either call, taking a different branch or exhausting fuel
+cannot certify a landing. -/
+def contact (s : CPU) (post : RAM → Bool) :=
+  let foot := fun f (t : CPU) =>
+    execute prg (.call 0xe408 0x9be1) (fun u =>
+      execute prg (.rtsX 0) (fun v =>
+        execute prg (.rtsX 0) f 20 0xe40b v 0 [0])
+        16 0x9be1 u 0 []) 22 0xe3e8 t 0 []
+  execute rom (.call 0xdcfe 0xe3e8) (foot (fun a =>
+    execute rom (.call 0xdd01 0xdfa1) (fun b =>
+      execute rom (.rtsX 0) (fun c =>
+        execute rom (.call 0xdd07 0xe3e8) (foot (fun d =>
+          execute rom (.before 0xdd15) (fun e => settle e post)
+            10 0xdd0a d 0 [c.a])) 4 0xdd04 c 0 [])
+        8 0xdfa1 b 0 []) 2 0xdd01 a 0 [])) 6 0xdcf6 s 0 []
+
+def start (s : CPU) (i h row : Nat) :=
+  (((approach s i h row).store 0x638 20).store 0x648 98).store 0x70e 0
+
+def observe (m : RAM) :=
+  [m 29,m 0xce,m 0x9f,m 0x433,m 0x484,m 0x6d,m 0x86,m 0x400,
+    m 0x57,m 0x705,m 0x490,m 0x33,m 0x618,m 0x628,m 0x638,m 0x648]
+
+def result (s : CPU) (i row : Nat) :=
+  [0,BitVec.ofNat 8 (96+16*row),0,0,0,9,BitVec.ofNat 8 (115+i),s.ram 0x400,
+    s.ram 0x57,s.ram 0x705,s.ram 0x490,s.ram 0x33,s.ram 0x618,s.ram 0x628,20,98]
+
+def expected (s : CPU) (i row : Nat) (test : List Byte → Bool) :=
+  let hit := test (result s i row)
+  let path := choose (s.ram 0x9f).msb false
+    (choose (equal (mask (s.ram 11) 4) 0) hit hit)
+  if i = 0 then false else if row = 0 then path || false else false || path
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 12000000 in
+theorem branches (s : CPU) (i h row : Nat) (hi : i < 5) (hh : h < 5) (hr : row < 2)
+    (test : List Byte → Bool) :
+    contact (start s i h row) (fun m => test (observe m)) = expected s i row test ∧
+    missedFloor (start s i h row) (fun b => b != 0) =
+      (if i = 0 then s.ram 29 != 0 else false) := by
+  iterate 5
+    cases i
+    · iterate 5
+        cases h
+        · have : row = 0 ∨ row = 1 := by omega
+          rcases this with rfl | rfl <;> constructor <;> branch_refl
+        rename_i h
+      omega
+    rename_i i
+  omega
+
+theorem landing (s : CPU) (i h row : Nat) (hi : i < 5) (hh : h < 5) (hr : row < 2)
+    (test : List Byte → Bool) :
+    contact (start s i h row) (fun m => test (observe m)) =
+      if i = 0 ∨ (s.ram 0x9f).msb = true then false else test (result s i row) := by
+  rw [(branches s i h row hi hh hr test).1]
+  simp [expected,choose,Bool.and_assoc]
+
+def aligned (y : Int) (bytes : List Byte) :=
+  match bytes with
+  | state :: height :: _ => state == 0 && decide (y = (height.toNat : Int))
+  | _ => false
+
+/-- A positive run to the side-check entry supplies the old exclusion
+test, the height and the sign of vertical velocity on approach. -/
+theorem project (s : CPU) (i h row : Nat) (hi : i < 5) (hh : h < 5) (hr : row < 2)
+    (hit : contact (start s i h row) (fun m => aligned y (observe m)) = true) :
+    y = 96 + 16*(row : Int) ∧ (s.ram 0x9f).msb = false ∧
+    missedFloor (start s i h row) (fun b => b != 0) = false := by
+  rw [landing s i h row hi hh hr (aligned y)] at hit
+  split at hit
+  · contradiction
+  rename_i ok
+  rw [(branches s i h row hi hh hr (aligned y)).2]
+  simp [aligned,result] at hit
+  simp at ok
+  rw [ite_eq_right ok.1]
+  exact ⟨by omega,ok.2,rfl⟩
+
+#print axioms project
+#print axioms landing
+end GlobalRun.Floor

@@ -69,7 +69,10 @@ def prove(prg, directory):
            "CastleCode.ScreenCode.PipeTile.raisedFromLanding",
            "CastleCode.raisedOther", "CastleCode.rewindRaised",
            "CastleCode.rewindTurn", "CastleCode.free_iff", "CastleCode.Critical.impossible"])
-    global_run = Path(__file__).with_name("global-run.lean.in").read_text()
+    floor = Path(__file__).with_name("raised-floor.lean.in").read_text().format(
+        floor=list(prg[0x5d15:0x5d5e]), gate=list(prg[0x5ee8:0x5efa]), ret=prg[0x5f4a])
+    check(directory, "FloorCode", floor, ["GlobalRun.Floor.landing", "GlobalRun.Floor.project"])
+    global_run = "import FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-run.lean.in").read_text()
     check(directory, "GlobalRun", global_run,

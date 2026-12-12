@@ -663,10 +663,32 @@ add Down for one frame and finish with Down alone. Both calculations
 finish at X = 2437 + 144/256. The timing witness uses an aligned
 load and nine skips to reach camera 2308, cursor 166. These are
 synthetic parser steps. The observations need not share a single
-CPU history, and the landing snap, movement modes and relation
-between the approach and contact states remain assumptions.
-The partial floor check excludes a particular miss. It does not
-execute the whole landing routine.
+CPU history. The movement modes, approach to the foot checks
+and passage from the start of side collision to the first right
+probe remain assumptions.
+
+[Floor.landing](../tools/raised-floor.lean.in) runs the ordinary
+right-foot landing path from $DCF6 to $DD5E. The mapped proof
+requires a successful run with the launch height read from the
+result. An unsupported instruction, exhausted fuel or unexpected
+branch cannot supply this evidence. Assume the small-player probe
+index 14, no spring animation ($070E = 0), X = 2419–2423 and
+Y = 96–100 or 112–116. Given the rendered cells, the path succeeds
+exactly at X ≥ 2420 with a nonnegative vertical speed byte.
+The tile classification returns X register 0 for tile 20 and
+1 for tile 98. Both paths clear player state and $009F, $0433
+and $0484, align Y to 96 or 112, and preserve horizontal position,
+speed, facing, collision mask and the four monitored pipe cells.
+The theorem allows arbitrary Down input.
+
+Run `uv run tools/check_raised_floor.py ROM` to compare against
+py65 with randomised RAM and registers (seed 56566). Vary all 256
+vertical speed bytes, both airborne states, Down and the 50 pixel
+pairs. Of 51,200 pipe cases, 10,240 missed both feet and each row
+had 10,240 rising skips and 10,240 landings. At speeds 0, 127, 128
+and 255, removing the pipe gave 800 misses. Filling the neighbour
+gave 400 skips and 400 landings with the left tile taking priority.
+These are isolated CPU fixtures.
 
 As a negative control, changing the X fraction at $0400 in
 `GlobalRun.Sample.cpu` from 48 to 49 while retaining the target
@@ -795,10 +817,9 @@ empty. At that X an airborne approach reaches the side checks
 still airborne. A landing in the assumed pre-push X range
 2419–2423 therefore needs X ≥ 2420. With nonnegative speed,
 `bodyHit` and `touchBounds` give the one-pixel push, masked Right
-and stopped speed byte. Assume the landing snaps Y to 96 or 112
-and preserves horizontal position and speed up to the right
-probe. The test in `Touch` excludes a specific miss path.
-It does not certify every instruction on a successful landing.
+and stopped speed byte. The older `Touch` test only excludes a
+specific miss. The mapped proof above supplies it from a successful
+landing and reuses the facing byte from the foot check.
 
 The generated `raisedFromTile` theorem derives the wall call from
 the first right-side probe. [Ascent.height](../Speedrun/RaisedAscent.lean)
@@ -821,7 +842,7 @@ at $DFB0 must return X = 0 for the indexed tile classification.
 projected outputs of $DF4B. This lets Lean check the wall
 response without expanding the probe's scratch writes again.
 
-The earlier left probes and the landing remain assumptions.
+The earlier left probes remain assumptions.
 The map proof above supplies the pipe cells. Below X = 2419 assume free motion. A wall
 push masks Right for the next move. If Mario pulls away instead,
 any recovery to a positive speed byte on move two covers the lost

@@ -141,6 +141,7 @@ def cpu (speed : Byte) : CPU :=
     | 0x628 | 0x638 => 20
     | 0x648 => 98
     | 0x400 => 48
+    | 0x33 => 2
     | 0x57 => speed
     | 0x705 => 248
     | 0x490 => 255
@@ -169,10 +170,10 @@ def pos (delta speed : Int) (air := true) : State :=
 
 set_option maxRecDepth 16384 in
 theorem touch (slots : Nat → Fin 6) : Land slots arc (pos 48 248 false) true := by
-  refine ⟨cpu 38,1,0,2,0,drawn slots _,by decide,by decide,by decide,by decide,by decide,
+  refine ⟨cpu 38,1,0,0,drawn slots _,by decide,by decide,by decide,by decide,by decide,
     by decide,by decide +kernel,by decide,?_⟩
   intro test
-  rw [← site_eq (drawn slots 38)]
+  rw [← storeSame (rawSite (cpu 38) 1 96 0) 0x33 2 rfl,← site_eq (drawn slots 38)]
   change toWall (grounded (cpu 38) 1 2 0) _ = _
   rw [wallReads,bodyHit _ _ _ _ (by decide) (by decide) (by decide)]
   with_unfolding_all rfl

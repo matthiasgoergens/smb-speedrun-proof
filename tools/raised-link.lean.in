@@ -46,22 +46,35 @@ theorem feet_eq (ok : Resident slots s) (i h row : Nat) :
   rw [storeSame _ 0x637 0,storeSame _ 0x647 0]
   all_goals first | exact a | exact b
 
+theorem floor_eq (ok : Resident slots s) (spring : s.ram 0x70e = 0) (i h row : Nat) :
+    Floor.start s i h row = rawFeet s i h row := by
+  obtain ⟨_,_,_,_,body,base⟩ := cells ok
+  unfold Floor.start
+  rw [feet_eq ok,storeSame _ 0x638 20,storeSame _ 0x648 98,storeSame _ 0x70e 0]
+  all_goals first | exact body | exact base | exact spring
+
 def Land (slots : Nat → Fin 6) (arc : Ascent) (a : Speedrun.World11.Accel.State) (b : Bool) :=
-  ∃ (s : CPU) (i h face row : Nat), Resident slots s ∧
-    row < 2 ∧ arc.y 0 / 256 = 96 + 16*(row : Int) ∧
-    i < 5 ∧ h < 5 ∧ face < 4 ∧
-    s.ram 29 ≠ 0 ∧ missedFloor (rawFeet s i h row) (fun state => state != 0) = false ∧
+  ∃ (s : CPU) (i h row : Nat), Resident slots s ∧
+    row < 2 ∧ s.ram 0x70e = 0 ∧
+    i < 5 ∧ h < 5 ∧ (s.ram 0x33).toNat < 4 ∧
+    s.ram 29 ≠ 0 ∧
+    Floor.contact (rawFeet s i h row) (fun m => Floor.aligned (arc.y 0 / 256) (Floor.observe m)) = true ∧
     0 ≤ (velocity s.ram).units ∧
-    ∀ test, toWall ((rawSite s i (96+16*row) 0).store 0x33 (BitVec.ofNat 8 face))
+    ∀ test, toWall (rawSite s i (96+16*row) 0)
       (response s test) = test a.x a.v b
 
 theorem landTouch (h : Land slots arc a b) : Touch arc a b := by
-  obtain ⟨s,i,j,f,r,ok,hr,hy,hx,hj,hf,air,miss,v,e⟩ := h
-  refine ⟨s,i,j,f,r,hr,hy,hx,hj,hf,air,?_,v,?_⟩
+  obtain ⟨s,i,j,r,ok,hr,spring,hx,hj,hf,air,hit,v,e⟩ := h
+  rw [← floor_eq ok spring] at hit
+  obtain ⟨hy,_,miss⟩ := Floor.project s i j r hx hj hr hit
+  rw [floor_eq ok spring] at miss
+  refine ⟨s,i,j,(s.ram 0x33).toNat,r,hr,hy,hx,hj,hf,air,?_,v,?_⟩
   · rw [feet_eq ok]; exact miss
   · unfold grounded
-    rw [site_eq ok]
-    exact e
+    rw [site_eq ok,storeSame]
+    · exact e
+    · change s.ram 0x33 = _
+      simp
 
 def MoveAt (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
     (s : Speedrun.World11.Accel.State) (b : Bool)
