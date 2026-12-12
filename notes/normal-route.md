@@ -12,7 +12,9 @@ from lag. The [surface case](surface-bound.md) charges no walk at all.
 The pipe case uses the [ordinary transfer model](transfer.md)
 to charge two missed updates and assumes the ordinary countdown.
 An earlier load would require net room costs plus walk of at most 813.
-The model gives 352 + 106 + 230 + 126 = 814. Net cost subtracts up to
+The immediate grab gives 352 + 106 + 230 + 126 = 814. A
+[higher grab](castle.md#ordinary-slides) gives at least
+352 + 106 + 224 + 132 = 814 even with a relaxed walk. Net cost subtracts up to
 one stage timer unit per 24 ticks, rounding up separately in each room.
 
 | Movement segment | Minimum ticks | Key restriction |
@@ -71,8 +73,9 @@ and after any modelled waits. The three-tick rising grab requires
 X at least 3158 at launch. The two-tick alternative is impossible
 even with a later landing. Hence the earliest covered grab is 240.
 
-The theorem allows varying approaches and floor delays. Its scope
-excludes other grabs, castle skips and changes to the assumed
+The theorem allows varying approaches and floor delays. It also
+covers ordinary slides starting above the instant release threshold.
+Its scope excludes castle skips and changes to the assumed
 geometry. A different route could also change transfer timing, bypass
 a checkpoint or arrive at 1-2 with a better state for later levels.
 

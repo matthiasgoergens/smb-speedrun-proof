@@ -189,3 +189,88 @@ three separate corruptions of HappyLee rows, changing X by one subpixel
 at 0000 tick 1, force from 80 to 81 at 0000 tick 4 and absolute speed
 from 2 to 25 at 0102 tick 4. The sweeps test two particular approaches.
 They cannot establish that all reachable approaches satisfy the model.
+
+## Ordinary slides
+
+[Slide.no_improvement](../Speedrun/Slide.lean) covers grabs at Y < 162.
+Here Mario can change sides immediately after the slide. Charging
+the same two 24-tick waits as for the low grab would overstate the
+minimum. Instead, the proof allows one tick for the first change,
+24 more for the second, then the largest doubled acceleration and
+even the running cap. Starting from rest below X = 3180, 45 ticks
+cover at most 85 pixels. The door needs X ≥ 3267, so the dismount
+and walk cost at least 71 ticks.
+
+The flag starts at Y = 48. The score routine checks for Y ≥ 170
+before adding 511 subpixels. Its first call is on the grab tick.
+The player descends only while Y < 158, so cannot trigger early
+release at Y ≥ 162. With any initial fractional byte the flag
+takes at least 61 elapsed ticks to release. A byte below 61 forces
+at least 62. The shorter interval is possible in the projection
+with a starting byte of 61. Whether the ROM can reach that state
+is separate.
+
+Thus each ordinary slide costs at least 132 ticks through the door.
+The Dash approach cannot reach the pre-snap X = 3158 before tick 234.
+That costs at least 224 net ticks. Even 224 + 132 exceeds the 355
+available. This argument needs no deep descent or rising hop.
+It assumes normal flag dispatch, two side changes with the climb
+timer, the second snap from rest and unobstructed travel to the door.
+
+## Immediate grab window
+
+[Window.timed](../Speedrun/PoleWindow.lean) derives the two timings
+used in `TimedRise` for an uninterrupted jump from Y = 176. The
+near-side check reaches the shaft at X = 3158–3161 and Y ≤ 167.
+The right foot sits above the base throughout this X window.
+Descending contact at Y = 160–164 lands at 160 before the side
+probe. Deeper contact exits through the push routine. Hence a grab
+at Y ≥ 162 must be rising. At X = 3160 or 3161 the head can also
+cancel ascent from Y = 164 onwards.
+
+Starting with zero vertical fraction, a fast jump reaches Y = 166
+on tick two. It is already above the window on tick three. A slow
+jump reaches Y = 164 on tick three and is above the window on tick
+four. Lean allows any nonnegative gravity up to the class maximum
+after the first tick, and uses monotonicity for all later rising
+ticks. The reference uses the slow case with post-movement Y values
+172, 168 + 32/256 and 164 + 176/256. The theorem needs continued
+vertical movement without intervening collisions, the base and grab
+motion bounds and ordinary geometry. Bounces, far-side grabs and
+other launch heights remain open.
+
+### Reproduce the checks
+
+```sh
+nice ionice lake build
+nice ionice lake env lean --run tools/pole-window.lean > /tmp/pole-window.txt
+nice ionice uv run --no-project tools/check_pole_window.py \
+  'Super Mario Bros. (World).zip' < /tmp/pole-window.txt
+nice ionice uv run --no-project tools/slide_samples.py \
+  /path/to/quicknes_libretro.so 'Super Mario Bros. (World).zip' \
+  /path/to/happylee-supermariobros,warped.fm2 \
+  /path/to/maru-rtarules.fm2 > /tmp/slides.txt 2> /tmp/slides.log
+nice ionice lake env lean --run tools/slide-check.lean /tmp/slides.txt
+```
+
+The py65 harness executes $dc64 with synthetic RAM for small Mario,
+a fixed camera and the near-side block column. It checks X = 3152–3167,
+Y = 144–191, all 256 vertical speed bytes at Y = 160–168 and ten
+bytes at other heights. All 43,104 calls matched, including 6,528
+grabs of which 2,048 were immediate. Suppressing the predicted
+grab at (3158, 166) failed on speed byte 128. These local calls do
+not establish that the input states occur in play.
+
+For QuickNES the unit is a controller schedule from one of nine
+forks per movie. Prefixes overlap. The sampler logs each schedule
+and checks fresh RAM against restored play. Of 2,970 variants,
+1,623 reached the 120-tick approach horizon. The rest included
+1,345 ordinary grabs and two immediate ones. The two unmodified
+calibrations also grabbed immediately. The checker accepted 220,123
+rows across these 1,349 traces. Ordinary grabs all released at tick
+62 and reached task 2 after 153–166 ticks. The checker compares
+the flag, player and clock through release, then the side changes
+and stride inequalities for ordinary slides. It adds back the
+one-pixel door push to recover the final stride. The earlier model
+missed the snap from Y = 161 to 160 in two trials. Restoring the
+incorrect height in one trace caused rejection on tick one.

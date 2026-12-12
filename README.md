@@ -11,6 +11,7 @@ milestone, including both the pipe and surface routes and transition to
 Lean proves [frame 1942 optimal for two modelled NTSC 1-1
 routes](notes/normal-route.md). The proof combines an opening bound,
 bonus platform crossing, pole approach, castle walk and exit clock.
+The pipe case includes both immediate grabs and ordinary flag slides.
 QuickNES matches the projected witness. The main open issue is coverage.
 The theorem does not yet apply to all emulator paths or the full game.
 
