@@ -148,7 +148,8 @@ def prove(rom, directory):
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
                  "noFirstLoop", "loopSafe", "recordScan", "exitCode", "stallControl", "oneActivation", "rewindControl", "cursorHop",
                  "headAt", "headTrigger", "cpuHead", "headerPair",
-                 "preparePair", "loadedPair", "finishPair", "loadedHead", "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
+                 "startClear", "shortClear", "preparePair", "loadedPair", "finishPair", "loadedHead",
+                 "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
                  "queueWrite", "queueEmpty", "queueRead", "fallback",
                  "victory", "storeSound", "storeOptimal"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"

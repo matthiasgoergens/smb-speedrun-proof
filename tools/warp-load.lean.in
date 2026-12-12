@@ -42,12 +42,25 @@ def setPage (t : CPU) (post : CPU → Bool) :=
 
 def resetRoom (s : CPU) (x : Byte) (post : CPU → Bool) :=
   execute loadRom (.call 0x8fe6 0x90cc) (fun t =>
-    t.y == 75 && RoomClear.loop loadRom &&
-    post {{t with ram := RoomClear.clear t.ram}}) 2 0x8fe4 s x []
+    execute loadRom (.rtsX 255) post 11588 0x90cc t x []) 2 0x8fe4 s x []
+
+private theorem clearCall (s : CPU) (x : Byte) (post : CPU → Bool) :
+    execute loadRom (.call 0x8fe6 0x90cc) post 2 0x8fe4 s x [] = post (s.ldy 75) := by
+  queue_refl
+
+private theorem clearLoop : RoomClear.loop loadRom = true := by decide +kernel
 
 theorem startClear (s : CPU) (x : Byte) (post : CPU → Bool) :
-    resetRoom s x post = post {{s.ldy 75 with ram := RoomClear.clear s.ram}} := by
-  queue_refl
+    resetRoom s x post = post (RoomClear.result s.ram) := by
+  rw [resetRoom,clearCall]
+  exact RoomClear.runClear clearLoop post (s.ldy 75) x rfl
+
+theorem shortClear (s : CPU) (x : Byte) (post : CPU → Bool) :
+    execute loadRom (.rtsX 255) post 11587 0x90cc (s.ldy 75) x [] = false :=
+  RoomClear.tooShort clearLoop post (s.ldy 75) x rfl
+
+#print axioms startClear
+#print axioms shortClear
 
 def prepareRoom (s : CPU) (x : Byte) (post : CPU → Bool) :=
   resetRoom s x (fun t => setPage t post)
@@ -67,7 +80,7 @@ theorem preparePair (s : CPU) (x : Byte) (test : Saved → Bool) :
     · queue_refl
     · simp only [same,z]
   rw [prepareRoom,startClear,middle]
-  simp [retained,slotFlags,RoomClear.cleared,fresh]
+  simp [retained,slotFlags,RoomClear.result,RoomClear.cleared,fresh]
 
 #print axioms preparePair
 
