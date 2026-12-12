@@ -106,6 +106,24 @@ arguments to use just the ROM.
 nice ionice -c 3 uv run tools/check_castle_path.py ROM --replay CORE HAPPY.fm2
 ```
 
+The generated Lean file proves `axeOptimal` and `inputOptimal`
+using the supplied PRG. The first gives 17,865 frames and forces
+the world order on a tie. The second gives 17,844 frames with
+the additional [final jump assumptions](last-input.md).
+
+`JourneyWith Flow Pick` uses parser histories for the ordinary
+camera limits and ROM comparisons for every transfer. The explicit
+shortcuts still skip the first two loop checks. `journey_iff` proves
+equivalence with the abstract castle model for **every** starting
+room, time and room sequence. `run_iff` carries this through to the
+world orders and full-game times. The forward direction uses the
+allocation, collision and parser arguments below. For the reverse
+direction, walk the parser up to its checkpoint and supply a
+synthetic comparison state for each transfer at the first camera
+position that admits it. These are independent witnesses. They
+show that this change preserves the options in the relaxation.
+There is no proof that a single input stream realises them.
+
 The temporary Lean proof checks both area pointers, transfer
 streams, lip columns, three loop commands and the axe at column
 301. Starting at $C164, it bounds the temporary lookahead. It
@@ -142,8 +160,8 @@ following conditions on that check.
   can only decrease Y or leave it unchanged.
 * Assume an enemy sweep before crossing, on task 0 or a column
   increment task. Lean proves a vacant slot calls the loop check.
-  Pages 6 and 11 still assume a vacancy. For page 16 the proof
-  derives one under the allocation assumptions below.
+  At all three checkpoints the proof derives a vacancy under
+  the allocation assumptions below.
 * Assume an ordered traversal of the object records as described
   below. Lean derives a nonzero loop flag from this traversal.
 
@@ -165,7 +183,22 @@ The ROM visits slots 0 through 5 at $AF01–$AF0F. The local theorem
 `scheduled` checks the initial dispatch and each return to the
 call site, assuming the two subroutines return with X preserved.
 A rewind can happen on an earlier dispatch. For a sweep that would
-cross page 16 without rewinding, `available` uses the last dispatch.
+cross a checkpoint without rewinding, `available` uses the last dispatch.
+
+At $C150 an ordinary record can pass the slot 5 filter only for
+type $2E. Lean checks that no byte of the 58-byte castle enemy
+stream has this type in its low six bits. This allows even a
+misaligned read with the second byte inside the stream. Assume
+row 14 takes the transfer path and the terminator ends the stream.
+Grouped spawns have a separate slot cap at $C753. The early rooms
+allow any number of ordinary, grouped and plant allocations.
+Start with slot 5 clear and assume no unaccounted writes, including
+power-ups, vines, duplicated enemies or a stray queued launch.
+
+The py65 tests vary all 256 first bytes, 57 offsets and six slots
+at $C150. A synthetic stream with all 256 possible second bytes
+checks that the type exception works. The group search runs on all
+64 occupancy masks.
 
 Slot 5 has a live byte at $14. Ordinary flying fish cannot set it
 through the spawn at $C540. The test at $C4BC limits those spawns
@@ -276,7 +309,12 @@ across 2 KiB of RAM. There were 110 active early returns and 48,028
 tile entries. The fall control reached Y = 240 on frames 16,557 and
 16,621 in movement state 2, away from the checkpoint.
 
-The slot trace starts at the first plant in the turnaround room
+Before parser page 12 the trace checked 225,120 dispatches,
+266 ordinary spawns, 114 group allocations and 267 plant allocations.
+Slot 5 stayed clear. At that slot the filter rejected 10,755 reads
+and admitted 24,672 row-14 reads. The counts include shared prefixes.
+
+The turnaround slot trace starts at the first plant in the room
 and stops at the first rewind or exit. Of 38 paths, 37 reached
 the queued launch. Across 18,229 complete sweeps before a rewind
 or exit, 592 reached the last dispatch with all five lower slots
