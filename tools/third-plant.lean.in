@@ -1,0 +1,96 @@
+import CastleCode
+
+namespace GlobalRun.Plant
+open Speedrun.Selector CastleCode
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+def rom (pc : Nat) :=
+  if 0xd67a ≤ pc ∧ pc < 0xd6d6 then (#{bounds} : Array Nat)[pc-0xd67a]!
+  else if 0xc998 ≤ pc ∧ pc < 0xc9b0 then (#{erase} : Array Nat)[pc-0xc998]!
+  else if 0x9bcb ≤ pc ∧ pc < 0x9bd3 then (#{pixel} : Array Nat)[pc-0x9bcb]!
+  else if 0x9904 ≤ pc ∧ pc < 0x9913 then (#{place} : Array Nat)[pc-0x9904]!
+  else 256
+
+def origin (s : CPU) := pair (s.ram 0x71a) (s.ram 0x71c)
+def x (s : CPU) := pair (s.ram 0x72) (s.ram 0x8b)
+
+def remove (s : CPU) (test : Byte → Bool) :=
+  execute rom (.call 0xd6d2 0xc998) (fun t =>
+    execute rom .rts (fun u => test (u.ram 0x13)) 10 0xc998 t 4 []) 27 0xd67a s 4 []
+
+def behind (s : CPU) :=
+  let add := arithmetic (s.ram 0x71c) 56 true true
+  let lo := arithmetic add.1 72 false add.2
+  let hi := arithmetic (s.ram 0x71a) 0 false lo.2
+  (arithmetic (s.ram 0x72) hi.1 false (ge (s.ram 0x8b) lo.1)).1.msb
+
+theorem code (s : CPU) (test : Byte → Bool) :
+    remove (s.store 0x1a 13) test = choose (behind s) (test 0) false := by
+  branch_refl
+
+theorem distance (s : CPU) (lo : 3673 ≤ origin s) (hi : origin s ≤ 3782)
+    (pos : x s ≤ 3656) : behind s = true := by
+  have := (s.ram 0x71c).isLt
+  have := (s.ram 0x8b).isLt
+  simp [origin,x,pair] at lo hi pos
+  simp [behind,BitVec.msb_eq_decide,arithmetic,ge,BitVec.le_def,Bool.toNat]
+  repeat' first | omega | split
+
+/-- The caller enters $9904 with slot four selected. The helper
+at $9BCB supplies the low byte before the eight-pixel offset. -/
+def place (s : CPU) (test : Nat → Bool) :=
+  execute rom (.call 0x9904 0x9bcb) (fun t =>
+    execute rom .rts (fun u =>
+      execute rom (.before 0x9913) (fun v => test (x v)) 7 0x9907 u 4 [])
+      6 0x9bcb t 4 []) 1 0x9904 s 4 []
+
+def pixel (b : Byte) := (((b <<< 1) <<< 1) <<< 1) <<< 1
+
+theorem placeCode (s : CPU) (test : Nat → Bool) :
+    place s test =
+      let lo := arithmetic (pixel (s.ram 0x726)) 8 true false
+      let hi := arithmetic (s.ram 0x725) 0 true lo.2
+      test (pair hi.1 lo.1) := by branch_refl
+
+theorem lastSite (s : CPU) (site : parserCol s.ram ∈ plantSites)
+    (valid : (s.ram 0x726).toNat < 16) (ok : place s (fun z => decide (pos ≤ z)) = true) :
+    pos ≤ 3656 := by
+  have low : ∀ b : Byte, b.toNat < 16 → (pixel b).toNat = 16*b.toNat := by decide +kernel
+  rw [placeCode] at ok
+  rw [sites.1] at site
+  simp [parserCol] at site
+  simp [pair,arithmetic,low _ valid,Bool.toNat] at ok
+  split at ok <;> omega
+
+/-- Track the live byte of slot four after its last possible plant.
+Allow arbitrary earlier activity and leave slot five unrestricted. -/
+inductive Slot : Byte → Prop where
+  | clear : Slot 0
+  | cull (start s : CPU)
+      (site : parserCol start.ram ∈ plantSites)
+      (valid : (start.ram 0x726).toNat < 16)
+      (fixed : place start (fun z => decide (x s ≤ z)) = true)
+      (lo : 3673 ≤ origin s) (hi : origin s ≤ 3782)
+      (erase : ∀ test, remove (s.store 0x1a 13) test = test b) : Slot b
+  | fish (prev : Slot b) (i : Fin 6) (s : CPU) (pass : fishAllowed s i = true) :
+      Slot (if i.val = 4 then 1 else b)
+  | enemy (prev : Slot b) (hit : Ordinary s i) : Slot c
+
+theorem free (h : Slot b) : b = 0 := by
+  induction h with
+  | clear => rfl
+  | cull start s site valid fixed lo hi erase =>
+    have eq := erase (fun v => v == 0)
+    rw [code,distance s lo hi (lastSite start site valid fixed)] at eq
+    simpa [choose] using eq.symm
+  | fish _ i s pass ih =>
+    have := fishLimit s i pass
+    rw [ite_eq_right (by omega : i.val ≠ 4),ih]
+  | enemy _ hit _ => exact (noOrdinary hit).elim
+
+#print axioms free
+#print axioms code
+#print axioms distance
+end GlobalRun.Plant

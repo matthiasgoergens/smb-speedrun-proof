@@ -88,6 +88,7 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
         next (pc+3) (s.calculate (BitVec.ofNat 8 (rom effective)) (rom pc == 0x79))
       else false
     | 0xe9 => next (pc+2) (s.calculate imm false)
+    | 0xe5 => next (pc+2) (s.calculate (s.ram arg) false)
     | 0x6d => next (pc+3) (s.calculate (s.ram addr) true)
     | 0xed => next (pc+3) (s.calculate (s.ram addr) false)
     | 0x45 => next (pc+2) (s.lda (s.a ^^^ s.ram arg))
