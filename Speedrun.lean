@@ -1,3 +1,4 @@
+import Speedrun.WarpRoute
 import Speedrun.QueuePipe
 import Speedrun.Palette
 import Speedrun.AreaStreak
