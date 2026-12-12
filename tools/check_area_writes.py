@@ -85,12 +85,43 @@ def verify(rows, calls, indices):
         raise ValueError("incomplete final gate")
 
 
+def columns(cpu):
+    ram = cpu.memory
+    for prior in range(256):
+        for current in (0, 15):
+            ram[0x6A0], ram[0x726] = prior, current
+            cpu.pc, cpu.sp, cpu.p = 0x92DB, 0xFD, cpu.UNUSED
+            for _ in range(12):
+                if cpu.pc == 0x92F6:
+                    break
+                cpu.step()
+            column = (prior + 1) % 32
+            if cpu.pc != 0x92F6 or ram[0x6A0] != column:
+                raise ValueError(("column", prior, current))
+            ram[6:8] = [0xCC, 0xCC]
+            ram[0x6A1:0x6AE] = [(prior + 17 * i) % 256 for i in range(13)]
+            cpu.pc = 0x94D6
+            offsets = []
+            for _ in range(400):
+                if cpu.pc == 0x9503:
+                    break
+                if cpu.pc == 0x94F7:
+                    low = column % 16 + (208 if column >= 16 else 0)
+                    if ram[6:8] != [low, 5]:
+                        raise ValueError(("block pointer", prior, current, ram[6:8]))
+                    offsets.append(cpu.y)
+                cpu.step()
+            if cpu.pc != 0x9503 or offsets != list(range(0, 208, 16)):
+                raise ValueError(("block loop", prior, current, offsets))
+
+
 def controls(prg):
     from py65.devices.mpu6502 import MPU
 
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    columns(cpu)
     for pc, size in ((0x9664, 47), (0x9743, 3)):
         for i in range(size):
             cpu.pc, cpu.sp, cpu.a = pc, 0xFD, i

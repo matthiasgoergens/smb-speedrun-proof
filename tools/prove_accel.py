@@ -58,7 +58,7 @@ def main():
                      "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
                      "moveModel", "motionCalls", "motionCap", "motionOpening",
                      "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe", "backgroundCap",
-                     "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer",
+                     "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer", "areaPointer",
                      "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
                      "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
                      "parserHelpers", "queueInvariant", "queuePipe"):

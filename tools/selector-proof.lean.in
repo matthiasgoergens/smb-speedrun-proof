@@ -447,6 +447,35 @@ private theorem bufferAddr (s : CPU) (x : Byte) (test : Byte → Byte → Bool)
   · rw [h]
     branch_refl
 
+/-- The column routine wraps the block-buffer column to five bits.
+If it survives to the next pointer setup, the resulting high byte is
+five. Other state at setup is arbitrary. -/
+theorem areaPointer (s t : CPU) :
+    run rom .rts (fun m => m 0x6a0 != t.ram 0x6a0 ||
+      execute rom (.call 0x94d9 0x9be1) (fun u =>
+        execute rom .rts (fun v => v.ram 7 == 5) 16 0x9be1 u 0 [])
+        2 0x94d6 t 0 []) 12 0x92db s = true := by
+  let b := mask (BitVec.ofNat 8 ((s.ram 0x6a0).toNat + 1)) 31
+  have col (test : Byte → Bool) :
+      run rom .rts (fun m => test (m 0x6a0)) 12 0x92db s =
+      choose (inv (equal (mask (BitVec.ofNat 8 ((s.ram 0x726).toNat + 1)) 15) 0))
+        (test b) (test b) := by branch_refl
+  have enter (post : CPU → Bool) :
+      execute rom (.call 0x94d9 0x9be1) post 2 0x94d6 t 0 [] =
+        post (t.lda (t.ram 0x6a0)) := by branch_refl
+  have small (a : Byte) : (mask a 31).toNat < 32 := by
+    revert a
+    decide +kernel
+  rw [col (fun a => a != t.ram 0x6a0 || _)]
+  simp only [choose,ite_self]
+  by_cases same : b = t.ram 0x6a0
+  · have bound : (t.ram 0x6a0).toNat < 32 := same ▸ small _
+    rw [enter,bufferAddr _ 0 (fun _ hi => hi == 5) bound]
+    simp
+  · simp [same]
+
+#print axioms areaPointer
+
 private theorem bufferCode : Buffer.Code rom := by
   intro s x saved test
   let a := BitVec.ofNat 8 (s.a.toNat / 2 + 128 * s.carry.toNat)
