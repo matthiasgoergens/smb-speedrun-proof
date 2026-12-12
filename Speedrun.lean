@@ -1,4 +1,4 @@
-import Speedrun.RoomClear
+import Speedrun.ClearCPU
 import Speedrun.RaisedCells
 import Speedrun.AutoCode
 import Speedrun.DecTimers
