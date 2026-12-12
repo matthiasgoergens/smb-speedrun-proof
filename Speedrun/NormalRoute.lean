@@ -1,3 +1,4 @@
+import Speedrun.PoleWindow
 import Speedrun.BonusSprint
 import Speedrun.BonusDetour
 import Speedrun.ReturnWitness
