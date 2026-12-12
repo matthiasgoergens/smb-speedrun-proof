@@ -134,4 +134,119 @@ theorem result (s : CPU) (slot : Slot) (h : Command i cmd)
 
 #print axioms result
 
+theorem cursor (s : CPU) (slot : Slot) (i : Record) (atPair : (s.ram 0x72c).toNat = 2*i.val)
+    (step : ∀ test, advance s slot test = test next saved prior) :
+    next.toNat = 2*i.val+2 ∧ saved.toNat = 2*i.val ∧ prior = s.ram (timer slot) := by
+  have eq := step (fun a b c => a == next && b == saved && c == prior)
+  rw [advanced] at eq
+  simp [inc,atPair] at eq
+  obtain ⟨⟨rfl,rfl⟩,rfl⟩ := eq
+  simp [atPair]
+  omega
+
+theorem taken (s : CPU) (i : Fin 6)
+    (step : ∀ test, take s i test = test q kind live) :
+    q = 0 ∧ kind = s.ram 0x6cd ∧ live = 1 := by
+  have eq := step (fun a b c => a == q && b == kind && c == live)
+  rw [consume] at eq
+  unfold choose at eq
+  split at eq <;> simp at eq
+  grind
+
+/-- Keep the next byte offset, an overestimate of records reusable
+by busy slots, the pending command, and every slot that consumed a
+fish launch. Other records may be skipped or retained indefinitely.
+A new traversal starts after load or reset with no pending fish. -/
+inductive History : Nat → List Record → Byte → List (Fin 6) → Prop where
+  | start (cursor : Nat) (clear : q ≠ 20) : History cursor [] q []
+  | skip (prev : History c active q log) (forward : c ≤ d) : History d active q log
+  | bind {{i : Record}} (prev : History c active q log) (other : issue (2*i.val) = false)
+      (here : c = 2*i.val) : History (c+2) (i::active) q log
+  | fresh {{i : Record}} (prev : History (2*i.val) active q log)
+      (s u : CPU) (slot : Slot) (found : Command i cmd)
+      (atPair : (s.ram 0x72c).toNat = 2*i.val) (free : (s.ram (timer slot)).msb = true)
+      (step : ∀ test, advance s slot test = test next saved (u.ram (timer slot)))
+      (effect : ∀ test, write u slot cmd test = test v b) :
+      History next.toNat (if b.msb then active else i::active) v log
+  | repeatCmd (prev : History c active q log) (used : i ∈ active) (found : Command i cmd) :
+      History c active v log
+  | dispatch {{s : CPU}} (prev : History c active (s.ram 0x6cd) log) (i : Fin 6)
+      (step : ∀ test, take s i test = test v kind live) :
+      History c active v (if kind = 20 then i::log else log)
+
+def credit (c : Nat) (q : Byte) (log : List (Fin 6)) :=
+  log.length + (if q = 20 then 1 else 0) + (if c ≤ 74 then 1 else 0)
+
+private theorem later (h : credit c q log ≤ 1) (le : c ≤ d) :
+    credit d q log ≤ 1 := by
+  unfold credit at *
+  by_cases hi : d ≤ 74
+  · simpa only [hi,show c ≤ 74 by omega,↓reduceIte] using h
+  simp only [hi,↓reduceIte]
+  omega
+
+theorem balance (h : History c active q log) :
+    credit c q log ≤ 1 ∧ ∀ i ∈ active, issue (2*i.val) = false := by
+  induction h with
+  | start c clear =>
+    refine ⟨?_,by simp⟩
+    simp only [credit,clear,↓reduceIte,List.length_nil]
+    split <;> decide
+  | skip _ forward ih => exact ⟨later ih.1 forward,ih.2⟩
+  | bind _ other here ih =>
+    refine ⟨later ih.1 (by omega),?_⟩
+    simp only [List.forall_mem_cons]
+    exact ⟨other,ih.2⟩
+  | @fresh active q log cmd next saved v b i prev s u slot found atPair free step effect ih =>
+    obtain ⟨pos,_,same⟩ := cursor s slot i atPair step
+    obtain ⟨timerEq,fish⟩ := result u slot found effect
+    simp only [timerEq,same,free,↓reduceIte]
+    refine ⟨?_,ih.2⟩
+    have bound := ih.1
+    by_cases yes : v = 20
+    · have same := fish yes
+      have lt : 74 < next.toNat := by omega
+      simp [credit,same] at bound
+      simp [credit,yes,Nat.not_le_of_lt lt]
+      exact bound.1
+    have future := later bound (by omega : 2*i.val ≤ next.toNat)
+    simp only [credit,yes,↓reduceIte] at future ⊢
+    omega
+  | repeatCmd _ used found ih =>
+    have no := ih.2 _ used
+    rw [found.1] at no
+    contradiction
+  | dispatch _ i step ih =>
+    obtain ⟨rfl,rfl,_⟩ := taken _ i step
+    refine ⟨?_,ih.2⟩
+    have := ih.1
+    unfold credit at *
+    split <;> simp_all <;> omega
+
+theorem single (h : History c active q log) : log.length ≤ 1 := by
+  have := (balance h).1
+  unfold credit at this
+  omega
+
+#print axioms single
+
+/-- A delayed launch can really spend the one credit in slot 5
+in this projection. No lower-slot population constraints here. -/
+def startState := ((seed.store 0x72c 74).store 0x730 255)
+
+theorem last : History 76 [] 0 [5] := by
+  have queued : History 76 [] 20 [] := by
+    have atCmd : Command 37 8 := by unfold Command; decide +kernel
+    have h := History.fresh (i := 37) (next := 76) (saved := 74) (v := 20) (b := 255)
+      (History.start _ (by decide : (0 : Byte) ≠ 20)) startState startState 0 atCmd
+      (by decide) (by decide)
+      (fun test => by rw [advanced]; rfl)
+      (fun test => by rw [(untouched _ _ _).1]; branch_refl)
+    exact h
+  let s := seed.store 0x6cd 20
+  exact History.dispatch (s := s) (kind := 20) (live := 1) queued 5
+    (fun test => by rw [consume]; branch_refl)
+
+#print axioms last
+
 end GlobalRun.Fish
