@@ -50,20 +50,203 @@ theorem budget (h : Writers a b) : Plant.Bank a b := by
 
 #print axioms budget
 
+private theorem guard (s : CPU) (x : Byte) (test : RAM → Bool)
+    (ok : equal (mask (s.ram 0x71f) 7) 7 = false) :
+    execute CastleCode.rom (.before 0xc0cc) (fun u => test u.ram) 6 0xc053 s x [] = test s.ram := by
+  change choose (equal (mask (s.ram 0x71f) 7) 7) false (test s.ram) = _
+  rw [ok]
+  simp [choose]
+
+def atLoop (s : CPU) (i : Fin 6) (test : RAM → Bool) :=
+  execute CastleCode.rom (.before 0xc12f) (fun t => test t.ram)
+    5 0xc0cc s (BitVec.ofNat 8 i.val) []
+
+theorem through (s : CPU) (i : Fin 6) (test : RAM → Bool)
+    (bypass : s.ram 0x745 = 0 ∨ s.ram 0x726 ≠ 0) : atLoop s i test = test s.ram := by
+  have code : atLoop s i test =
+      choose (equal (s.ram 0x745) 0) (test s.ram)
+        (choose (inv (equal (s.ram 0x726) 0)) (test s.ram) false) := by branch_refl
+  rw [code]
+  rcases bypass with h|h <;> simp [choose,equal,inv,h] <;> grind
+
+def afterTask (s : CPU) (i : Fin 6) :=
+  execute CastleCode.rom (.before 0xc0cc)
+    (fun t => atLoop {s with ram := t.ram} i (fun m =>
+      Fish.take {s with ram := m} i (fun q kind live => q == 0 && kind == 20 && live == 1)))
+    6 0xc053 s (BitVec.ofNat 8 i.val) []
+
+def launch (s : CPU) (i : Fin 6) :=
+  called s i (fun m => afterTask {s with ram := m} i)
+
+/-- On an odd column the parser is between the two increments.
+At the command itself this excludes task 7 and the page boundary,
+without any assumption about the loop flag. -/
+def Ready (s : CPU) :=
+  (equal (mask (s.ram 0x71f) 7) 7 = false ∧
+    (s.ram 0x745 = 0 ∨ s.ram 0x726 ≠ 0)) ∨
+  (parserCol s.ram % 2 = 1 ∧
+    ThirdLoop.Path gateRom (fun _ => True) (parserCol s.ram) (s.ram 0x71f).toNat)
+
+theorem ready (s : CPU) (h : Ready s) :
+    equal (mask (s.ram 0x71f) 7) 7 = false ∧
+    (s.ram 0x745 = 0 ∨ s.ram 0x726 ≠ 0) := by
+  rcases h with ok|⟨odd,path⟩
+  · exact ok
+  have task := (ThirdLoop.phase areaCode path).2.1.mp odd
+  have table : ∀ b : Byte, b.toNat ≤ 4 → equal (mask b 7) 7 = false := by decide +kernel
+  refine ⟨table _ task.2,.inr ?_⟩
+  intro eq
+  simp [parserCol,eq] at odd
+  omega
+
+def issued (s : CPU) :=
+  ObjectPage.Find 72 (dry.drop 64) 12 10 (s.ram 0x72a).toNat ∧
+    activateAt s 74 = true
+
+theorem issueColumn (s : CPU) (h : issued s) : parserCol s.ram = 221 := by
+  have loc : ObjectPage.locations 72 (dry.drop 64) 12 64 = [(74,13)] := by decide +kernel
+  have page := h.1.sound 64
+  rw [loc] at page
+  have code : activateAt s 74 =
+      choose (equal (s.ram 0x72a) (s.ram 0x725))
+        (choose (equal (s.ram 0x728) 0)
+          (choose (inv (equal 13 (s.ram 0x726))) false true) false)
+        (choose (inv (equal 13 14)) false
+          (choose (inv (equal (s.ram 0x728) 0)) true false)) := by branch_refl
+  have active := h.2
+  rw [code] at active
+  have both : s.ram 0x72a = s.ram 0x725 ∧ s.ram 0x726 = 13 := by
+    simp [choose,inv,equal] at active
+    grind
+  simp at page
+  simp [parserCol,← both.1,both.2,page]
+
+#print axioms issueColumn
+
+/-- First vacancy among slots 0 to 3. Use index 4 when all four
+are busy. The population bound counts only the lower slots, even
+when a previous traversal left an arbitrary occupant in slot 5. -/
+def Early (log : List (Fin 6)) :=
+  ∃ used n, ∃ (i : Fin 6) (s : CPU),
+    BeforeLaunch used n ∧ i.val ≤ n ∧
+    (∀ col ∈ used, col ≤ parserCol s.ram) ∧
+    (∃ start, issued start ∧ parserCol s.ram ≤ parserCol start.ram + 6) ∧
+    (i.val < 4 → vacant s i ∧ s.ram 0x6cd = 20 ∧
+      Ready s ∧
+      (launch s i = true → i ∈ log))
+
+theorem lower (path : BeforeLaunch used n) (past : ∀ col ∈ used, col ≤ c)
+    (early : c ≤ 221+6) : n < 4 := by
+  obtain ⟨once,subset,count⟩ := population path
+  have small : ∀ col ∈ used, col ∈ [195,204,212] := by
+    intro col member
+    have := past col member
+    specialize subset col member
+    rw [sites.1] at subset
+    simp at subset ⊢
+    omega
+  have := List.Nodup.length_le_of_subset once small
+  change used.length ≤ 3 at this
+  omega
+
+private theorem three : BeforeLaunch [212,204,195] 3 := by
+  have a : BeforeLaunch [195] 1 :=
+    .plant .start (by rw [sites.1]; decide) (by decide)
+  have b : BeforeLaunch [204,195] 2 :=
+    .plant a (by rw [sites.1]; decide) (by decide)
+  have c : BeforeLaunch [212,204,195] 3 :=
+    .plant b (by rw [sites.1]; decide) (by decide)
+  exact c
+
+/-- The population argument stops exactly at the fourth site. -/
+theorem boundary : BeforeLaunch [228,212,204,195] 4 ∧
+    (∀ col ∈ [228,212,204,195], col ≤ 228) := by
+  exact ⟨.plant three (by rw [sites.1]; decide) (by decide),by decide⟩
+
+/-- A real queue write and consumption in the projection, with
+three distinct plants, a free slot 3 and a busy slot 5 on task 3. -/
+theorem exampleEarly : Fish.History 76 [] 0 [3] ∧ Early [3] := by
+  let busy := (((Fish.seed.store 15 1).store 16 1).store 17 1).store 20 1
+  let s := (((busy.store 0x725 13).store 0x726 13).store 0x71f 3).store 0x6cd 20
+  refine ⟨Fish.anySlot 3,_,_,3,s,three,by decide,?_,?_,?_⟩
+  · unfold s busy
+    decide +kernel
+  · let start := s.store 0x72a 13
+    refine ⟨start,⟨?_,?_⟩,?_⟩
+    · obtain ⟨off,eq,found⟩ := ObjectPage.Find.exists_of_mem
+        (code := 72) (data := dry.drop 64) (p := 12) (start := 64)
+        (cursor := 74) (result := 13) (by decide +kernel)
+      rw [show off = 10 by omega] at found
+      exact found
+    · unfold start s busy
+      decide +kernel
+    · unfold start s busy
+      decide +kernel
+  · intro _
+    refine ⟨by unfold vacant; rfl,?_,.inl ⟨?_,.inl ?_⟩,fun _ => by simp⟩ <;> unfold s busy <;> decide +kernel
+
+#print axioms exampleEarly
+
+theorem servedEarly (h : Early log) : ∃ i ∈ log, i.val < 4 := by
+  obtain ⟨used,n,i,s,path,count,past,early,first⟩ := h
+  obtain ⟨start,issue,early⟩ := early
+  rw [issueColumn start issue] at early
+  have small : i.val < 4 := Nat.lt_of_le_of_lt count (lower path past early)
+  obtain ⟨empty,queue,ok,record⟩ := first small
+  obtain ⟨task,bypass⟩ := ready s ok
+  refine ⟨i,record ?_,small⟩
+  unfold launch
+  rw [dispatchGuard s i empty]
+  let post := fun m => Fish.take {s with ram := m} i
+    (fun q kind live => q == 0 && kind == 20 && live == 1)
+  refine (guard s (BitVec.ofNat 8 i.val) (fun m => atLoop {s with ram := m} i post) task).trans ?_
+  refine (through s i post bypass).trans ?_
+  change Fish.take s i _ = true
+  rw [Fish.consume,queue]
+  decide +kernel
+
+/-- The condition on the first dispatch is only needed when a
+queued fish would otherwise explain the live byte in slot 4. -/
+def Fourth (b : Byte) :=
+  ∃ cost, Plant.Cause 4 b cost ∧
+    (cost = 1 → ∃ c active q log,
+      Fish.History c active q log ∧ Early log ∧ 4 ∈ log)
+
+theorem fourthFree (h : Fourth b) : b = 0 := by
+  obtain ⟨cost,cause,account⟩ := h
+  apply Classical.byContradiction
+  intro live
+  obtain ⟨_,_,_,log,history,early,four⟩ :=
+    account (Plant.charged cause (by decide) live)
+  obtain ⟨i,mem,small⟩ := servedEarly early
+  have short := Fish.single history
+  cases log with
+  | nil => simp at four
+  | cons x xs =>
+    have : xs = [] := by simpa using short
+    simp [this] at mem four
+    rw [mem,four.symm] at small
+    exact (by decide : ¬ ((4 : Fin 6).val < 4)) small
+
+#print axioms servedEarly
+#print axioms fourthFree
+
 /-- An observed vacancy in any slot suffices. Alternatively the
 allocation history can establish slot 5 is still available or
-both upper slots can have their writers traced to one passage. -/
+both upper slots can have their writers traced to one passage.
+Early queue service needs no slot 5 history. -/
 def Opening (states : Fin 6 → CPU) :=
   opportunity states ∨ Writers ((states 4).ram 0x13) ((states 5).ram 0x14) ∨
-    ∃ i, vacant (states i) i
+    Fourth ((states 4).ram 0x13) ∨ ∃ i, vacant (states i) i
 
 theorem availableAt (h : Opening states) :
     ∃ i : Fin 6, Scheduled i.val ∧ vacant (states i) i := by
-  rcases h with h|plant|⟨i,empty⟩
+  rcases h with h|plant|early|⟨i,empty⟩
   · exact available h
   · rcases Plant.opening (budget plant) with fourth|fifth
     · exact ⟨4,scheduled 4,fourth⟩
     exact ⟨5,scheduled 5,fifth⟩
+  · exact ⟨4,scheduled 4,fourthFree early⟩
   exact ⟨i,scheduled i,empty⟩
 
 /-- A completed sweep without a rewind at page 16, column zero.
@@ -76,13 +259,6 @@ def Sweep (t : Nat) (states : Fin 6 → CPU) :=
       parsed 16 (s.ram 0x745) ∧ Player s ∧ service s i = false
 
 def Miss (t : Nat) := ∃ states, Opening states ∧ Sweep t states
-
-private theorem guard (s : CPU) (x : Byte) (test : RAM → Bool)
-    (ok : equal (mask (s.ram 0x71f) 7) 7 = false) :
-    execute CastleCode.rom (.before 0xc0cc) (fun u => test u.ram) 6 0xc053 s x [] = test s.ram := by
-  change choose (equal (mask (s.ram 0x71f) 7) 7) false (test s.ram) = _
-  rw [ok]
-  simp [choose]
 
 theorem blocked (task : t = 0 ∨ t = 6 ∨ t = 5) : ¬ Miss t := by
   rintro ⟨states,opening,miss⟩
@@ -119,7 +295,7 @@ theorem bypass (log : Nat → Fin 6 → CPU)
     rcases task with rfl|rfl|rfl <;> assumption
   obtain ⟨k,clock,miss⟩ := seen
   have busy (i : Fin 6) : ¬ vacant (log k i) i :=
-    fun empty => blocked task ⟨log k,.inr (.inr ⟨i,empty⟩),miss⟩
+    fun empty => blocked task ⟨log k,.inr (.inr (.inr ⟨i,empty⟩)),miss⟩
   refine ⟨k,fun i => ⟨clock i,busy i⟩,?_⟩
   intro i j left right
   rw [Plant.charged left (by decide) (busy 4), Plant.charged right (by decide) (busy 5)]

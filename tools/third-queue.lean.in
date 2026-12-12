@@ -244,7 +244,7 @@ theorem single (h : History c active q log) : log.length ≤ 1 := by
 in this projection. No lower-slot population constraints here. -/
 def startState := ((seed.store 0x72c 74).store 0x730 255)
 
-theorem last : History 76 [] 0 [5] := by
+theorem anySlot (i : Fin 6) : History 76 [] 0 [i] := by
   have queued : History 76 [] 20 [] := by
     have atCmd : Command 37 8 := by unfold Command; decide +kernel
     have h := History.fresh (i := 37) (next := 76) (saved := 74) (v := 20) (b := 255)
@@ -254,8 +254,10 @@ theorem last : History 76 [] 0 [5] := by
       (fun test => by rw [(untouched _ _ _).1]; branch_refl)
     exact h
   let s := seed.store 0x6cd 20
-  exact History.dispatch (s := s) (kind := 20) (live := 1) queued 5
+  exact History.dispatch (s := s) (kind := 20) (live := 1) queued i
     (fun test => by rw [consume]; branch_refl)
+
+theorem last : History 76 [] 0 [5] := anySlot 5
 
 #print axioms last
 

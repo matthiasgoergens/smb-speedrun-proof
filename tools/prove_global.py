@@ -105,7 +105,9 @@ def prove(prg, directory):
           ["GlobalRun.Fish.fall", "GlobalRun.Fish.result", "GlobalRun.Fish.single", "GlobalRun.Fish.last"])
     third = Path(__file__).with_name("third-loop.lean.in").read_text()
     check(directory, "ThirdCode", third,
-          ["GlobalRun.Third.budget", "GlobalRun.Third.bypass",
+          ["GlobalRun.Third.issueColumn", "GlobalRun.Third.exampleEarly",
+           "GlobalRun.Third.servedEarly", "GlobalRun.Third.fourthFree",
+           "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
     global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
