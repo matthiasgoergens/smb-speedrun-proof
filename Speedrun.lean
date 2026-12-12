@@ -1,3 +1,4 @@
+import Speedrun.Warpless
 import Speedrun.Tunnel
 import Speedrun.Warps
 import Speedrun.WholeRun
