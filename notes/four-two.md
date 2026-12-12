@@ -10,9 +10,9 @@ HappyLee's 588 + 476, all absorbed by the card.
 The model covers two ways of building a camera offset followed by a
 down pipe to the warp room and a fall past the end of its roof.
 It also allows a late warp from the underground room as described
-below. It does not prove every viable route has one of these forms. In particular,
-the vine, alternative ways of manipulating the camera, clips through
-the roof and changes to the load sequence need separate arguments.
+below, along with two projections of the [vine route](#the-vine).
+Other camera manipulations, roof clips and changes to the load
+sequence could fall outside these cases.
 For background on the geometry, see the [warp tables and area
 parser](https://github.com/mrwatts88/smb1-tas/blob/main/docs/warp-model.md).
 
@@ -131,3 +131,63 @@ criteria. Lean checked both unedited openings, 64 updates in total.
 On HappyLee's recorded positions, adding 16 subpixels at main tick
 588 violates the braking check. Subtracting one subpixel at warp
 tick 407 violates clearance. Both synthetic changes were rejected.
+
+## The vine
+
+[Vine.lean](../Speedrun/Vine.lean) measures from underground control
+to entry into the World 8 pipe. We refund all 75 ticks of the
+intermediate pipe and entrance already in the split record, so the
+previous bus allows **1,126 ticks**. Both arguments use disjoint
+intervals. They grant a pixel of initial vine height and any starting
+phase. Growth can advance on phases 2 and 3 of each four-tick cycle.
+The credit function `min(phase, 4 − phase)` gives a lower bound of
+2h − 4 ticks to reach height h, including pauses.
+
+* With a roof crossing, reaching the vine block from X = 40 takes
+  at least 391 ticks even at full speed. Allow eight pixels for the
+  head probe. The two vines need 60 and 188 ticks to reach heights
+  32 and 96. Climbing from Y = 240 to 152 needs 100 ticks even
+  granting a pixel of fraction. From X ≤ 80 to X ≥ 957 and back to
+  X ≤ 812 costs 351 + 58 ticks. Even granting free underground ascent
+  and room transfer, **1,148 ticks** imply at least **1,912 frames**
+  from intro load to 8-1 control, one bus behind the reference.
+* Even direct access to the pipe at X ≥ 804 costs 290 ticks after
+  release. Here assume the ordinary opening fall for 50 ticks, so the
+  approach costs 418. The first climb starts at 8 ≤ Y < 32 and ends
+  at Y ≤ −29. The written row at (96 − h) div 16 must match the
+  lower probe at (Y + 24) div 16. Starting higher saves climbing time
+  but takes more growth. Together they cost at least 122 ticks. Add
+  24 ticks for common loading tasks and the same 188 + 100 ticks upstairs.
+  **1,142 ticks** exclude the earlier bus but allow a tie.
+
+### Code and replay checks
+
+After `lake build`, run the following with the [replay
+inputs](../tools/README.md) and the World NTSC ROM.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_vine.py CORE ROM HAPPY.fm2
+```
+
+The checker generates a temporary Lean file from four PRG slices.
+It checks the growth update at `$B95B` for every frame-counter byte
+including wraparound, the height gates at `$B999` and `$B0AC`, and the
+vertical update at `$B3CF`. With speed bytes `$FF` and `$20` and no
+underflow, the latter subtracts exactly 224 subpixels, including
+carries across the fraction and both position bytes. This uses
+the local instruction semantics in [Selector](../Speedrun/Selector.lean).
+The proof assumes the call sites, frequency, speed setup, initial
+heights, geometry, probe selection and transfer sequence. It does
+not exclude corruption or an alternative entrance.
+
+The controller test follows HappyLee through the block hit at tick
+455, builds steps, grabs the vine and waits 0 through 15 ticks before
+pressing Up. It reuses part of the roof input with a speed correction
+at roof tick 153. With zero wait the selected row first contained
+`$26` at tick 521. Automatic ascent began at tick 715 at Y = 31.
+Spawn, full growth, top and release occurred at 811, 1,002, 1,102
+and 1,127. Mario went from X = 75 to 958 and entered the pipe at
+X = 812 on tick 1,593. Each wait shifted ascent and every subsequent
+milestone by exactly that wait. All 16 schedules reached World 8.
+These are variations of one route. They exercise both sets of
+inequalities and give no evidence that direct access is feasible.

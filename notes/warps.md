@@ -15,6 +15,7 @@ and native PAL timing. The results use progressively stronger assumptions.
   1-2, 4-2 and 8-4 open.
 * [FourTwo](../Speedrun/FourTwo.lean) adds the post-wall condition
   in 1-2 and [two camera-offset patterns and a roof descent](four-two.md)
+  or [two vine projections](four-two.md#the-vine)
   in 4-2. Under these assumptions any faster run must reach the axe
   within 2,643 ticks of 8-4 control. The proof charges 15,221 frames
   for everything before 8-4. The reference uses 2,644 more ticks.
@@ -100,12 +101,27 @@ aggregate must reach the nominal sum less a discount. A shortcut
 in one world can be offset by extra travel in another. No world
 has to meet its individual estimate.
 
-The global model accepts a discount of 474 units, equivalent to
+On detours avoiding World 7 the model accepts 474 units, equal to
 237 pixels or 94.8 frames. At 475 units the relaxation admits a tie
 (`Aggregate.boundary`). Moving 32,900 pixels at the cap takes
 13,160 frames and leaves 4,705 for overhead. This is a mathematical
-witness in the relaxation. Whether every real run satisfies one
-of the three sets of premises remains open.
+witness in the relaxation.
+
+Through World 7 the cheapest detour is 1 → 5 → 6 → 7 → 8.
+Lean removes the World 7 charge, applies the world-order theorem
+and adds back one visit. This gives **18,762 frames** before any
+discount. `Aggregate.adaptive` therefore allows 4,484 units or
+896.8 frames of savings anywhere, including all 834 fixed frames
+in 8-4. At 4,485 units the model admits a tie with 35,630 pixels
+of travel and 3,613 fixed frames (`Aggregate.thresholds`).
+
+The full eight-world order also has an independent way to satisfy
+`AnyPercent.Model`. The distance column alone sums to 49,250 pixels
+or **19,700 frames**, even with Worlds 2 and 6 entirely free.
+`Aggregate.walk_lower` discards every fixed cost and allows 4,587
+pixels of shortcuts in the global theorem. One further pixel admits
+a tie. The choice of bound can vary from run to run. Whether every
+real execution satisfies at least one set of premises remains open.
 
 ### How little do we need for a warpless run?
 
@@ -195,8 +211,8 @@ independence of segment optima is assumed.
   travel to the warp pipes remains open.
 * In 4-2 use two down pipes, the 27-frame warp zone entrance and
   the same intro. The reference uses 588 + 476 movement ticks.
-  Other ways of reaching the warp zone, including the vine, need
-  either this timing projection or their own comparison.
+  The [vine comparison](four-two.md#the-vine) refunds the full
+  intermediate transfer before applying the same bus schedule.
 * In 8-2 the finish after the grab must take at most 96 ticks.
   A bonus detour loses even if the door costs zero. The one-tick
   finish is the important exception to ordinary castle geometry.
