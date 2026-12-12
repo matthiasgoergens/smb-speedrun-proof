@@ -5,7 +5,8 @@
 
 Edit inputs 41 or 9 frames before the original queue write.
 Compare untouched RAM with two synthetic survivors and two occupancy
-controls. Observe the dispatch, before the fish speed test. Check missed queues separately over the same 120-frame horizon.
+controls. Observe the dispatch, before the fish speed test. Check missed
+queues separately over the same 120-frame horizon.
 """
 
 import argparse
@@ -77,9 +78,11 @@ def check(path, core_path, rom, pads):
             for i in range(120):
                 pending.append(pad(i))
                 next(frames)
-                count.value = 0
                 if m[0x6cd] == 20:
+                    issue = [Event(*r) for r in samples[:count.value]]
+                    count.value = 0
                     break
+                count.value = 0
             else:
                 if not miss or 16*m[0x725]+m[0x726] != 220:
                     raise ValueError(("missing command", delay, mask, mode))
@@ -87,6 +90,10 @@ def check(path, core_path, rom, pads):
                 continue
             if miss or (16*m[0x725]+m[0x726], m[0x71f]) != (221, 3):
                 raise ValueError(("queue timing", mask, mode))
+            order = [(e.pc, e.page*16+e.col, e.task) for e in issue
+                     if e.pc in (0xaf6f, 0x973c)]
+            if order != [(0xaf6f, 221, 4), (0x973c, 221, 4)]:
+                raise ValueError(("issue", mask, mode, order))
             seed(m, mode)
             live = list(m[15:21])
             first = live.index(0)
@@ -96,6 +103,13 @@ def check(path, core_path, rom, pads):
             next(frames)
             events = [Event(*r) for r in samples[:count.value]]
             count.value = 0
+            visits = [e for e in events if e.pc in (0xc047, 0xaf10, 0xaf6f)]
+            if ([e.pc for e in visits] != [0xc047]*6 + [0xaf10, 0xaf6f]
+                    or [e.x for e in visits[:6]] != list(range(6))
+                    or any((e.page*16+e.col, e.task) != (221, 3) for e in visits)
+                    or any(e.queue != 20 for e in visits[:first+1])
+                    or any(e.queue != 0 for e in visits[first+1:])):
+                raise ValueError(("sweep", mask, mode, visits))
             hits = [(e.x, e.page*16+e.col, e.task, e.queue) for e in events if e.pc == 0xc138]
             if hits != [(first, 221, 3, 20)] or m[0x6cd] != 0:
                 raise ValueError(("dispatch", mask, mode, hits))
