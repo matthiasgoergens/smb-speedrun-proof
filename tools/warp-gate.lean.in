@@ -1,6 +1,6 @@
 import Lean
 import Speedrun.WorldStore
-import Speedrun.EnemyHead
+import Speedrun.EnemyCPU
 import Speedrun.Trigger
 import Speedrun.WarpCursor
 import Speedrun.Selector
@@ -857,6 +857,34 @@ theorem headTrigger (room : WarpRoom base r stream)
     · exact step
     simp at step
   exact ⟨(Trigger.agrees raw slot).2,.consume p step (some slot) (fun _ => rfl)⟩
+
+/-- From any CPU state at a certified record, recover the actual
+handoff and instruction postcondition. A trigger must consume its
+pair. No page, camera, difficulty or other incoming RAM is fixed. -/
+theorem cpuHead (room : WarpRoom base r stream)
+    (p : Trace loopRom base (reader base) r w col edge f i live n v)
+    (s : CPU) (slot : Fin 6) (ptr : EnemyHead.pointer s.ram = enemyPtr base)
+    (cur : (s.ram 0x739).toNat = i) :
+    ∃ t : EnemyHead.State, ∃ d : CPU,
+      EnemyHead.Reaches parserRom (BitVec.ofNat 8 slot.val) 96 EnemyHead.start s t d ∧
+      (∀ post, execute parserRom (.before t.pc) post 96 0xc144 s
+        (BitVec.ofNat 8 slot.val) [] = post d) ∧
+      EnemyHead.Keeps s.ram d.ram ∧ EnemyHead.Fits t d ∧
+      EnemyHead.matchesRecord (reader base i) t = true ∧
+      (t.pc = 0xc208 → d.a = 52 →
+        Trigger.spawn spawnRom (enemyPtr base) i slot.val = some ((i+2)%256) ∧
+        Trace loopRom base (reader base) r w col edge f ((i+2)%256) (slot::live) n v) := by
+  have safe := loopSafe base (by rcases room with h|h|h <;> simp [h.1])
+  have short : stream.length < 256 := by
+    rcases room with ⟨_,_,rfl⟩|⟨_,_,rfl⟩|⟨_,_,rfl⟩ <;> decide
+  have small : (BitVec.ofNat 8 slot.val).toNat < 6 := by simp; omega
+  obtain ⟨t,d,path,run,ok⟩ :=
+    EnemyHead.fromCursor (roomScan room) safe short p s small ptr cur
+  refine ⟨t,d,run,run.result,run.keep,run.fit,ok,?_⟩
+  intro single id
+  exact headTrigger room p path single (by rw [run.accumulator ok single,id]; rfl) slot
+
+#print axioms cpuHead
 
 #print axioms headAt
 #print axioms headTrigger

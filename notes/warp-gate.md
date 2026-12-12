@@ -378,11 +378,39 @@ into trace advances and identifies the applicable initialiser.
 `headTrigger` joins the single-enemy exit for ID $34 to the full
 spawn check and proves a two-byte advance in any slot.
 
-This assumes the correct pointer and aligned cursor at room load,
-an enemy slot index below six and entry at the checked addresses.
-The abstract instructions still need a simulation proof against
-the CPU. In particular the projection forgets the correspondence
-between a particular camera position and its branch outcome.
+### Does the CPU follow one of those paths?
+
+[EnemyCPU](../Speedrun/EnemyCPU.lean) proves this for the
+[6502 interpreter](../Speedrun/Selector.lean) from $C144 to the
+first exit. Each instruction selects a successor listed by the
+abstract step. If the abstract step has forgotten a flag, either
+outcome is allowed and the concrete interpreter chooses one.
+The proof keeps X fixed and restricts all stores to the scratch
+bytes $06 and $07, coordinate arrays, page state and transfer
+destination. This preserves the pointers, cursor, warp control,
+enemy IDs and live flags throughout this segment.
+
+The local ROM theorem `cpuHead` starts with any cursor in the
+checked trace, its corresponding enemy pointer and X in 0 through
+5. All other initial registers, flags and RAM are arbitrary.
+It returns the interpreter state at a certified exit. If the exit
+is $C208 and A is $34, the trigger check advances two bytes and
+the resulting trace includes the new slot.
+
+`Reaches.first` supplies an instruction count below 96. With that
+many units of fuel, none of the eight exit tests succeeds. One
+more unit permits the interpreter to test the first exit PC and
+return the state there. Conversely,
+[EnemyHead.observed](../Speedrun/EnemyExit.lean) takes the exit
+and count from the interpreter alone and recovers a classified
+path with that exact PC and CPU state. The count measures 6502 instructions.
+Converting to cycles or frames would require a timing model.
+
+We still assume correct room loading and entry at $C144.
+The proof stops before executing the exit instruction. The next
+segments have their own checks and assumptions. The interpreter
+omits interrupt timing, bus effects and the PPU. A proof that
+the whole running game satisfies those assumptions remains open.
 
 ### Can an ordinary spawn create another trigger?
 
@@ -452,8 +480,18 @@ the camera edge. For transfers try matching and mismatching
 worlds. All 14,400 fixtures matched the branch and RAM predictions.
 The set of 171 distinct tuples of pointer, cursor, exit and
 applicable enemy ID was identical in py65 and the executable
-Lean model. These are isolated CPU inputs. The comparison does
-not establish controller reachability or cover every RAM value.
+Lean model.
+
+The [concrete comparison](../tools/enemy-selector.lean.in) runs
+the same 14,400 cases through `Selector.execute`. All matched
+py65 on the first exit, instruction count (5 through 70), A,
+Y, carry, zero, negative and 34 RAM cells. Nine controls change
+one of the five register or flag values, the cursor, the count
+by one in either direction, or the exit from $C24D to $C25B.
+The last control adds the intervening JMP to the count, so the
+registers still match but the first-exit check fails. All nine
+were rejected. These isolated CPU fixtures do not establish
+controller reachability.
 
 Three controls change the first transfer of 1-2. Altering a row
 comparison sent it to $C25B behind the camera or $C208 in range.

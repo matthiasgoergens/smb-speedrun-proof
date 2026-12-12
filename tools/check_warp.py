@@ -141,7 +141,7 @@ def prove(rom, directory):
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
                  "noFirstLoop", "loopSafe", "recordScan", "exitCode", "stallControl", "oneActivation", "rewindControl", "cursorHop",
-                 "headAt", "headTrigger", "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
+                 "headAt", "headTrigger", "cpuHead", "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
                  "queueWrite", "queueEmpty", "queueRead", "fallback",
                  "victory", "storeSound", "storeOptimal"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
