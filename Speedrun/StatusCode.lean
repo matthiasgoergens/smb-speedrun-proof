@@ -101,15 +101,34 @@ def tag (p : Nat) := (tags false (rule p)).1
 def step (r : ROM) : Score.Step := fun p q m s n t =>
   Effect r (q != p+2) m s n t (rule p)
 
+def permitted (p : Nat) (fixed : Bool) :=
+  -- $DE1C ends in a tail jump to the same fixed-offset renderer.
+  let caller := Index.between p 0x8a4d 0x8a60 || Index.between p 0xde1c 0xde22
+  if fixed then caller || Index.between p 0x8a97 0x8b07 else !caller
+
+def modes (test : Bool → Bool) := test false && test true
+
+theorem modeAt (ok : modes test = true) (fixed : Bool) : test fixed = true := by
+  simp [modes] at ok
+  cases fixed
+  · exact ok.1
+  · exact ok.2
+
+def control (p q : Nat) (fixed : Bool) :=
+  !permitted p fixed || (permitted q fixed &&
+    (rule p != .fixedY || fixed) && (rule p != .decY || !fixed))
+
 def link (p q : Nat) :=
   tags (q != p+2) (rule p) == (tag p,tag q)
 
-theorem next (room : used m ≤ 140) (tab : table r = true) (ok : link p q = true) (h : holds (tag p) m s)
+theorem next (enabled : control p q fixed = true) (perm : permitted p fixed = true)
+    (room : used m ≤ 140) (tab : table r = true) (ok : link p q = true) (h : holds fixed (tag p) m s)
     (stable : rule p ≠ .skip → rule p ≠ .cursor → rule p ≠ .storeA → n 0x300 = m 0x300)
-    (eff : step r p q m s n t) : holds (tag q) n t := by
+    (eff : step r p q m s n t) : holds fixed (tag q) n t := by
   have eq := beq_iff_eq.mp ok
-  have result := sound room tab (op := rule p) (taken := q != p+2) (m := m) (s := s)
-    (n := n) (t := t) (by rw [eq]; exact h) stable eff
+  simp [control,perm] at enabled
+  have result := sound room tab (fixed := fixed) (op := rule p) (taken := q != p+2) (m := m) (s := s)
+    (n := n) (t := t) (by grind) (by grind) (by rw [eq]; exact h) stable eff
   rw [eq] at result
   exact result
 
@@ -156,23 +175,32 @@ def validStore (r : ROM) (p a : Nat) : Bool :=
     | .direct => true
     | _ => false
 
-theorem dataBound (k : kind op = .data) (h : holds (tags false op).1 m s) :
+theorem dataBound (k : kind op = .data) (h : holds fixed (tags false op).1 m s) :
     s.x.toNat ≤ used m + 6 := by
-  cases op <;> simp [kind,tags,holds] at k h <;> omega
+  cases op <;> simp [kind,tags,holds,used] at k h ⊢ <;> omega
 
-theorem paintBound (k : kind op = .paint) (h : holds (tags false op).1 m s) :
+theorem paintBound (k : kind op = .paint) (h : holds fixed (tags false op).1 m s) :
     1 ≤ s.y.toNat ∧ s.y.toNat ≤ used m + 1 := by
   cases op <;> simp [kind] at k
-  exact h
+  cases fixed <;> simp [holds,tags,used] at h ⊢ <;> omega
 
 /-- The drawing subroutine returns its restored Y to the caller. -/
 def post (p : Nat) : Tag := if Index.between p 0x8a97 0x8b07 then .draw else .none
 
 def accepts (need haveTag : Tag) := need == .none || need == haveTag
 
-theorem accept (ok : accepts need haveTag = true) (h : holds haveTag m s) :
-    holds need m s := by
+theorem accept (ok : accepts need haveTag = true) (h : holds fixed haveTag m s) :
+    holds fixed need m s := by
   simp [accepts] at ok
   rcases ok with rfl|rfl <;> first | exact h | trivial
+
+/-- Only the coin eraser starts a fixed-offset draw. Its caller
+requires no register postcondition. -/
+def callMode (a : Nat) (fixed : Bool) := fixed || a == 0x8a4d || a == 0xde1c
+
+def enter (p a q : Nat) (fixed : Bool) :=
+  !permitted p fixed ||
+    (permitted a (callMode a fixed) &&
+      (callMode a fixed == fixed || (tag a == .none && tag q == .none)))
 
 end Speedrun.Selector.Graphics.Status

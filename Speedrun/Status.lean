@@ -14,12 +14,13 @@ inductive Tag where
   | saved | loop | incremented | tested | suffixX (extra : Nat)
   deriving DecidableEq
 
-def holds (tag : Tag) (m : RAM) (s : Index.Reg) : Prop :=
+def holds (fixed : Bool) (tag : Tag) (m : RAM) (s : Index.Reg) : Prop :=
   let x := s.x.toNat
   let y := s.y.toNat
   let a := s.a.toNat
   let count := (m 3).toNat
-  let u := used m
+  let u := (m 0x300).toNat
+  let drawLimit := if fixed then used m else u
   match tag with
   | .none => True
   | .compared => s.carry = decide (6 ≤ a)
@@ -34,8 +35,8 @@ def holds (tag : Tag) (m : RAM) (s : Index.Reg) : Prop :=
   | .incremented => 1 ≤ count ∧ x + count ≤ u + 7
   | .tested => s.zero = decide (count = 0) ∧ x + count ≤ u + 6
   | .suffixX k => x ≤ u + k
-  | .draw => 1 ≤ y ∧ y ≤ u + 1
-  | .savedY => 1 ≤ (m 1).toNat ∧ (m 1).toNat ≤ u + 1
+  | .draw => 1 ≤ y ∧ y ≤ drawLimit + 1
+  | .savedY => 1 ≤ (m 1).toNat ∧ (m 1).toNat ≤ drawLimit + 1
   | .baseY => y ≤ u
   | .baseA => a ≤ u
   | .cleared => a ≤ u ∧ s.carry = false
@@ -142,15 +143,18 @@ def Effect (r : ROM) (taken : Bool) (m : RAM) (s : Index.Reg) (n : RAM) (t : Ind
   | .bump _ => t.x = s.x + 1
 
 set_option maxHeartbeats 800000 in
-theorem sound (room : used m ≤ 140) (tab : table r = true) (h : holds (tags taken op).1 m s)
+theorem sound (room : used m ≤ 140) (tab : table r = true)
+    (fix : op = .fixedY → fixed = true) (queue : op = .decY → fixed = false)
+    (h : holds fixed (tags taken op).1 m s)
     (stable : op ≠ .skip → op ≠ .cursor → op ≠ .storeA → n 0x300 = m 0x300)
-    (eff : Effect r taken m s n t op) : holds (tags taken op).2 n t := by
+    (eff : Effect r taken m s n t op) : holds fixed (tags taken op).2 n t := by
   have lookup (y : Nat) (hi : y ≤ 10) (even : y % 2 = 0) :
       1 ≤ (lengthAt r y).toNat ∧ (lengthAt r y).toNat ≤ 6 := by
     simp only [table,List.all_eq_true,List.mem_range,Bool.and_eq_true,decide_eq_true_eq] at tab
     simpa only [show 2 * (y / 2) = y by omega] using tab (y / 2) (by omega)
   unfold used at room
-  cases op <;> simp [Effect,tags,holds,used] at h stable eff ⊢
+  cases op <;> simp [Effect,tags,holds,used] at h stable eff fix queue ⊢
+  case incY => cases fixed <;> simp_all [BitVec.toNat_add] <;> omega
   case bcs => cases taken <;> simp_all <;> omega
   case leading =>
     constructor

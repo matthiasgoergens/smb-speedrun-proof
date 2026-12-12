@@ -63,8 +63,8 @@ inductive Execution (r : ROM) : List Event → RAM → RAM → Prop where
 
 private theorem block {r : ROM} (code : Code r bg hs pcs)
     (entry : a = 0xbced ∨ a = 0xde05)
-    (ready : Score.Ready a m) (run : ∃ s t, Run r a m s n t) (room : used m + cost a ≤ 140) :
-    Score.invoke r a m n ∧ used n ≤ used m + cost a := by
+    (ready : Score.Ready a m) (run : ∃ s t, Run r a m s n t) (room : (m 0x300).toNat + cost a ≤ 140) :
+    Score.invoke r a m n ∧ (n 0x300).toNat ≤ (m 0x300).toNat + cost a := by
   have h := code.index.blocks
   simp only [BlockWrites.checked,Bool.and_eq_true,List.contains_iff_mem] at h
   have mem : a ∈ pcs := by
@@ -74,18 +74,19 @@ private theorem block {r : ROM} (code : Code r bg hs pcs)
   have ind := code.index.index
   simp only [Index.checked,Bool.and_eq_true,beq_iff_eq] at ind
   obtain ⟨s,t,tr⟩ := run
-  have initial : Status.holds (Status.tag a) m s := by
+  have initial : Status.holds false (Status.tag a) m s := by
     rcases entry with rfl|rfl <;> trivial
   have marks : Score.holds (Score.mark a) s := by rcases entry with rfl|rfl <;> trivial
+  have perm : Status.permitted a false = true := by rcases entry with rfl|rfl <;> decide
   obtain ⟨sub,growth,_⟩ := project code.index.blocks code.score code.widths code.draws ind.1
-    code.index.jump tr mem ready marks initial room
+    code.index.jump tr mem ready marks perm initial room
   refine ⟨?_,growth⟩
   rcases entry with rfl|rfl <;> exact ⟨s,t,sub⟩
 
 private theorem ordinary {r : ROM} (code : Code r bg hs pcs)
     (edge : Score.edge p (e,q) = true) (start : Score.At p m)
-    (ok : quiet e = true) (run : action r m n e) (room : used m + price e ≤ 140) :
-    Score.action r m n e ∧ used n ≤ used m + price e := by
+    (ok : quiet e = true) (run : action r m n e) (room : (m 0x300).toNat + price e ≤ 140) :
+    Score.action r m n e ∧ (n 0x300).toNat ≤ (m 0x300).toNat + price e := by
   cases e with
   | pass =>
     change n = m at run
@@ -97,7 +98,7 @@ private theorem ordinary {r : ROM} (code : Code r bg hs pcs)
     obtain ⟨b,rfl⟩ := run
     simp [quiet] at ok
     have ne : 0x300 ≠ a % 2048 := by grind
-    simp [used,write,ne,price]
+    simp [write,ne,price]
   | call a =>
     by_cases head : a = 0xbced
     · subst a
@@ -115,7 +116,6 @@ private theorem ordinary {r : ROM} (code : Code r bg hs pcs)
     have mem := cover.1 _ ok
     have ret := (Probe.project code.buffer code.index.calls code.probes run mem).1
     have eq := preserves_cell code.index.calls ret mem 0x300 rfl
-    unfold used
     rw [← eq]
     exact Nat.le_add_right _ _
 
@@ -123,14 +123,13 @@ theorem through {r : ROM} (code : Code r bg hs pcs)
     (path : Path r 0xdc64 es) (normal : OrdinaryOrCoin es)
     (entry : Score.At 0xdc64 m) (cursor : (m 0x300).toNat ≤ 76) (run : Execution r es m n) :
     Score.Execution r es m n := by
-  have room : used m + total es ≤ 140 := by
+  have room : (m 0x300).toNat + total es ≤ 140 := by
     have := budget code path normal
-    unfold used
     omega
   have flow := code.index.background
   simp only [certificate,Bool.and_eq_true,List.all_eq_true,List.contains_iff_mem] at flow
   suffices ∀ p xs, Path r p xs → (outside p = false → decode r p ≠ .ret → p ∈ bg) →
-      OrdinaryOrCoin xs → Safe xs → ∀ b, Score.At p b → used b + total xs ≤ 140 →
+      OrdinaryOrCoin xs → Safe xs → ∀ b, Score.At p b → (b 0x300).toNat + total xs ≤ 140 →
       Execution r xs b n → Score.Execution r xs b n from
     this _ _ path (fun _ _ => flow.1) normal (safe code.index.background path) _ entry room run
   intro p xs tr
