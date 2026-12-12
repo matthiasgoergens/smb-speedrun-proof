@@ -1,0 +1,127 @@
+# When can the NTSC 1-1 castle walk take 125 ticks?
+
+The [joint timing bound](world11-exit.md) gives the last room and
+castle walk at most 355 ticks after subtracting timer drops, assuming
+at least 111 movement ticks in the bonus room. A universal 126-tick
+walk assumption would miss a case.
+
+[Castle.improvement_cases](../Speedrun/Castle.lean) gives two
+possibilities for an improvement with an ordinary dismount.
+
+* The last room takes at most 239 ticks.
+* The first room takes 368, the bonus room 111, the last room 240
+  **or 241**, and the castle walk takes 125. At 241 the displayed
+  timer drops an extra unit. Both lengths cost 230 net ticks.
+
+The result excludes neither a castle skip nor a faster bonus room.
+It assumes the ordinary sequence in `History.atDoor`. It does not
+certify the ROM transition for arbitrary grabs.
+
+## Dismount and acceleration
+
+At the reference grab, horizontal speed and force reset. The pole
+snaps X to 3161 while retaining the subpixel byte. Right is forced.
+Two 24-tick waits for `ClimbSideTimer` move Mario by 14 and then
+4 pixels to X = 3179 facing left. The walk then begins on the ground.
+At the door the right side probe at X + 13 first reaches the solid
+tile at 3280 when X reaches 3267. This is the pre-correction position.
+The one-pixel push and clearing of collision bit 0 happen in the same
+tick as the star-flag task starts.
+
+The projected walk assumes this geometry, no earlier collision, an
+expired running timer and ordinary automatic right input. Friction
+uses facing and moving directions before the animation update.
+The first adder is 208 if running was set or the recorded absolute
+speed was at least 33, and 152 otherwise. A mismatch doubles it.
+If moving left, the first tick gives zero whole speed and a skid
+clears the fractional force on the following tick. The next adder
+uses the updated running flag. By tick four, the adder is 152 and
+the walking cap is 24. The model computes the resulting displacement
+without modelling the rest of the CPU.
+
+Lean checks the 76- and 77-tick displacements for all eight adder
+and direction combinations. Even with the maximum fraction, 76
+walking ticks cannot reach the door. For 77 walking ticks (125 total)
+all of the following must hold, and together they suffice in the model.
+
+* Moving direction (`$45`) differs from 2.
+* Running (`$0703`) is nonzero or absolute speed (`$0700`) is at least 33.
+* The fraction (`$0400`) is at least 48 if absolute speed is at least 28
+  or running is set and direction differs from 1. Otherwise the
+  fraction must be at least 176.
+
+## Pole approach
+
+[PoleHop.lean](../Speedrun/PoleHop.lean) models a small player rising
+beside the solid base at Y = 172 and 168 before grabbing at Y = 164.
+With integer speed zero or negative and launch X below 3158.75, the
+two side checks leave negative velocity on any successful approach.
+The final step either retains leftward direction or moves right with
+a freshly recorded low speed and too little fraction for 125 ticks.
+`slow_hop_deadline` therefore rules out the second timing case for
+this launch region. The reference launches at X = 3158.5.
+
+For a two-tick fast hop (Y = 171 then 166), `fast_hop_depth` requires
+launch X at least 3156.375, or at least 3158 with nonpositive integer
+speed. A grab there could bypass the usual dismount. The proof still
+needs to exclude such launches with the required fast jump class.
+The collision hypotheses use the small-player side probe, the
+one-pixel correction and the 456 packed acceleration bound. See
+the [earlier pole investigation](https://github.com/mrwatts88/smb1-tas/blob/f64848d9a9419161930ef735e66d3024da7722ac/docs/experiments/N3-flag-skip.md)
+for the geometric argument and
+[annotated disassembly](https://www.6502disassembly.com/nes-smb/SuperMarioBros.html)
+for the movement routines.
+
+## QuickNES checks
+
+Each synthetic trial replays to an immediate 1-1 flag glitch and
+changes only the four history bytes in emulator RAM at that instant.
+It compares the first four packed velocities and the time to task 2
+with executable Lean. The unmodified replay calibrates the timing.
+The first sweep used directions 1 and 2. The expanded sweep covers
+all four direction values, speeds 0, 11, 28 and 33, running 0 or 40
+and every fraction on the 1/16 pixel grid. All 512 cases per replay
+matched on HappyLee and Maru. Each produced 179 walks of 125 ticks,
+253 of 126, 70 of 127 and 10 of 128. These RAM changes probe model
+sensitivity. They cannot establish that an input sequence reaches
+those states.
+
+```sh
+nice ionice lake build
+nice ionice lake env lean --run tools/castle-model.lean > /tmp/castle-lean.txt
+nice ionice uv run --no-project tools/castle_samples.py \
+  /path/to/quicknes_libretro.so 'Super Mario Bros. (World).zip' \
+  /path/to/happylee-supermariobros,warped.fm2 > /tmp/castle-happy.txt
+nice ionice uv run --no-project tools/castle_samples.py \
+  /path/to/quicknes_libretro.so 'Super Mario Bros. (World).zip' \
+  /path/to/maru-rtarules.fm2 --grab 1291 > /tmp/castle-maru.txt
+cmp /tmp/castle-lean.txt /tmp/castle-happy.txt
+cmp /tmp/castle-lean.txt /tmp/castle-maru.txt
+```
+
+A separate search uses controller inputs only from HappyLee's
+post-frame 1283 state. It verifies RAM on each restore and compares
+the reference before and after the search to a fresh replay. Each
+CSV row gives the four-bit masks (A, B, Left, Right from low to high),
+whether this is the reference, grab details and task timing. A miss
+means no grab within the input window. On a miss the recorded RAM
+fields refer to the last tested frame.
+
+```sh
+nice ionice uv run --no-project tools/hop_search.py \
+  --core /path/to/quicknes_libretro.so --rom 'Super Mario Bros. (World).zip' \
+  --movie /path/to/happylee-supermariobros,warped.fm2 --length 4 > /tmp/hops.csv
+```
+
+The three-tick run (omit `--length 4`) gave 512 immediate grabs out
+of 4096 sequences. Extending to four ticks tested 65,536 distinct
+sequences. The 11,392 grabs all retained moving direction 2.
+
+| Grab frame | 126 ticks | 127 ticks |
+| --- | ---: | ---: |
+| 1286 | 6144 | 2048 |
+| 1287 | 896 | 2304 |
+
+The earliest task 2 was frame 1412. The other 54,144 sequences did
+not grab by 1287. This search covers one launch state and input
+alphabet. It leaves earlier changes to the run-up open.

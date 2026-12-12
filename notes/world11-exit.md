@@ -178,3 +178,8 @@ sequence. The HappyLee bonus fork still loads on 1942 with 21 extra
 neutral frames because the stage timer drops from 370 to 369. At
 22 extra frames the load moves to 1963. The experiment tests timing
 laws on the observed paths and does not establish universal coverage.
+
+The [castle analysis](castle.md) extends the target to last-room
+lengths 240 and 241 when the retained horizontal history allows a
+125-tick walk. The 126-tick value in the delay experiment cannot be
+assumed for all grabs.

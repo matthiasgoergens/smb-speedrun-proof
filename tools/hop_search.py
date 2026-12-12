@@ -1,4 +1,4 @@
-"""Exhaust three frames of A, B, Left and Right at HappyLee's NTSC flagpole."""
+"""Exhaust three or four frames of A, B, Left and Right at HappyLee's NTSC flagpole."""
 
 import argparse
 from collections import Counter, deque
@@ -15,7 +15,6 @@ from replay import read_movie, read_rom, replay
 
 
 ROOT = 1283
-BRANCH_LENGTH = 3
 HORIZON = 1600
 # Masks in the CSV use bits 0–3 for A, B, Left and Right respectively.
 KEYS = (1 << 8, 1 << 0, 1 << 6, 1 << 7)
@@ -55,7 +54,7 @@ def state_api(path):
 def branch(samples, pending, masks, tail, observe):
     pending.extend((PADS[mask], 0) for mask in masks)
     first_pole = None
-    for frame in range(ROOT + 1, ROOT + BRANCH_LENGTH + 1):
+    for frame in range(ROOT + 1, ROOT + len(masks) + 1):
         next(samples)
         current = observe()
         if first_pole is None and current.engine in (4, 5):
@@ -69,7 +68,7 @@ def branch(samples, pending, masks, tail, observe):
     if current.task == 2:
         raise ValueError("star-flag task 2 occurred before the end of the hop window")
     pending.extend(tail)
-    for frame in range(ROOT + BRANCH_LENGTH + 1, HORIZON + 1):
+    for frame in range(ROOT + len(masks) + 1, HORIZON + 1):
         next(samples)
         if observe().task == 2:
             pending.clear()
@@ -77,16 +76,16 @@ def branch(samples, pending, masks, tail, observe):
     return grab, sample, None
 
 
-def search(core_path, rom_path, rom, movie, writer):
+def search(core_path, rom_path, rom, movie, writer, length):
     core = state_api(core_path)
     prefix = movie[:ROOT]
     reference = tuple(
         PADS.index(left) if right == 0 else -1
-        for left, right in movie[ROOT:ROOT + BRANCH_LENGTH]
+        for left, right in movie[ROOT:ROOT + length]
     )
-    if len(reference) != BRANCH_LENGTH or -1 in reference:
+    if len(reference) != length or -1 in reference:
         raise ValueError("reference hop is outside the four-button search alphabet")
-    tail = movie[ROOT + BRANCH_LENGTH:HORIZON]
+    tail = movie[ROOT + length:HORIZON]
 
     ram = None
 
@@ -145,11 +144,11 @@ def search(core_path, rom_path, rom, movie, writer):
                 raise ValueError("could not restore hop root")
 
         # Exercise a state round trip before the search and again after all branches.
-        for masks in (reference, *product(range(16), repeat=BRANCH_LENGTH), reference):
+        for masks in (reference, *product(range(16), repeat=length), reference):
             restore()
             index = counts["trials"]
             grab, sample, task2 = trial = branch(samples, pending, masks, tail, observe)
-            is_check = index == 0 or index == 16**BRANCH_LENGTH + 1
+            is_check = index == 0 or index == 16**length + 1
             if is_check or masks == reference:
                 if trial != fresh_trial:
                     raise ValueError(f"restored reference diverged at trial {index}: {trial}")
@@ -171,19 +170,21 @@ def main():
     parser.add_argument("--core", type=Path, required=True)
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--movie", type=Path, required=True)
+    parser.add_argument("--length", type=int, choices=(3, 4), default=3)
     args = parser.parse_args()
     rom = read_rom(args.rom)
     inputs = read_movie(args.movie, rom)
     if len(inputs) < HORIZON + 2 or any(left or right for left, right in inputs[:2]):
         parser.error("expected a full movie starting with two neutral rows")
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(("mask_1284", "mask_1285", "mask_1286", "reference", "outcome", "grab_frame",
+    columns = [f"mask_{ROOT + k + 1}" for k in range(args.length)]
+    writer.writerow((*columns, "reference", "outcome", "grab_frame",
                      *Observation.__dataclass_fields__, "task2_frame", "grab_to_task2"))
     try:
         with tempfile.TemporaryDirectory(prefix="smb-hop-search-") as directory:
             path = Path(directory) / "game.nes"
             path.write_bytes(rom)
-            reference, counts, durations = search(args.core, path, rom, inputs[2:], writer)
+            reference, counts, durations = search(args.core, path, rom, inputs[2:], writer, args.length)
     except ValueError as error:
         parser.exit(1, f"{error}\n")
     print(f"reference masks {reference}, counts {dict(counts)}, "
