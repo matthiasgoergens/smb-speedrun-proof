@@ -443,9 +443,10 @@ a sweep. If the two upper live bytes each have a cause as modelled
 below, they must both be charged as queued allocations on each
 of those sweeps. One allocation can persist across several sweeps.
 
-There are three ways to establish the vacancy. Observe any free
+There are four ways to establish the vacancy. Observe any free
 slot at its dispatch, use the slot 5 allocation argument below,
-or account for the last writers of slots 4 and 5 with
+prove slot 4 free by early queue service, or account for the
+last writers of slots 4 and 5 with
 [Plant.opening](../tools/third-plant.lean.in). The last option
 allows a surviving queued launch in **either** slot. Lean bounds
 the number of launches using a forward pass through the object
@@ -551,6 +552,67 @@ vacancies rewound. The six one-sweep vacancies on task 7 crossed
 and the other 48 rewound. A task 5 rewind ended at column 193,
 including the same-frame increment. These interventions share
 one checkpoint. No input-only bypass was demonstrated.
+
+### Can a fish left in slot 5 survive indefinitely?
+
+For [Third.fourthFree](../tools/third-loop.lean.in) it may.
+The proof imposes no motion or cleanup rule on that occupant.
+It checks the cause of the live byte in slot 4 alone. As above,
+an ordinary allocation cannot keep it busy at the checkpoint.
+A queued launch would have to appear in the current passage's log.
+
+* `issueColumn` follows the dry object stream from offset 64 on
+  page 12. The page latch places the fish command at offset 74
+  on page 13. The activation test at $961D requires low column 13,
+  giving **221**.
+* Allow up to six more columns before a sweep services the queue.
+  Under the pre-launch assumptions below, only sites 195, 204 and
+  212 can have added occupants. Lean proves at most three. At
+  column 228 the fourth site becomes available. The theorem
+  `boundary` admits four allocations there.
+* Sample the first four slots individually at $C047. Charge each
+  occupied dispatch before the first vacancy against the population
+  bound. This assumes no refill or duplication that would make the
+  prefix count exceed that bound. Later dispatches are unrestricted.
+  Lean derives a first vacancy in slots 0 through 3.
+* Assume the pending byte there is 20. On odd columns the projected
+  parser phase excludes task 7 and the loop test cannot rewind.
+  Alternatively supply the task and loop guards directly.
+  Lean checks the path through $C053, $C0CC and $C12F to the live
+  byte write and queue clear. Record that launch in the same
+  forward history used by `Fish.single`. That leaves no second
+  launch for slot 4.
+
+The sweep timing, population accounting, queue history and plant
+removal remain projections. In particular this does not establish
+that every possible input supplies such a sweep. The lifetime
+argument above remains available when early service is unknown.
+
+Run the CPU grid with the World ROM and the replay with the
+instrumented QuickNES build described under Instruction traces.
+
+```sh
+uv run tools/check_early_queue.py "$rom"
+uv run tools/check_early_replay.py "$traced/quicknes_libretro.so" "$rom" "$happy"
+```
+
+The CPU grid crosses 64 occupancy masks with seven columns, two
+loop flags and tasks 1, 5 and 7. Tasks 1 and 5 consumed the command
+at the first vacancy in slots 0 to 3 in 840 of 896 cases each.
+The other 56 had all four occupied. Task 7 skipped all 896.
+With three lower slots busy and the flag set, all 256 slot 5 byte
+values gave a launch at column 224 and a rewind first at 256.
+
+QuickNES starts from frame 16,393 of the repeat replay. Try each
+A/B/Left/Right mask starting there or 32 frames later for up to
+12 frames. Ten early edits ended the 120-frame window at column
+220. The other 22 edits and the unedited continuation reached
+column 221, queued on frames 16,434–16,437 and launched on task 3
+in slot 0 on the next frame. Repeat those 23 cases with synthetic
+slot 5 occupants. Rising and defeated states preserved the launch
+index. Forcing three or four busy lower slots changed it to 3 or
+4 respectively. These interventions share a checkpoint and do not
+establish that those RAM contents are reachable through inputs.
 
 ### Can enemies fill all six slots?
 
