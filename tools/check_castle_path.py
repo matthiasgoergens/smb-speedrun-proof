@@ -13,7 +13,8 @@ from py65.devices.mpu6502 import MPU
 
 from check_loop import reach
 from prove_accel import PRG_DIGEST
-from replay import read_rom
+from replay import read_movie, read_rom, replay
+from check_warp import sample
 
 
 def generate(prg):
@@ -65,15 +66,93 @@ def exercise(prg):
         print(page, count, "rewinds out of 65536, plus three controls")
 
 
+def play(core, rom, movie):
+    pads = read_movie(movie, rom)[2:]
+    # Run through the second and third loops without entering a pipe.
+    second = pads[:16181] + [(385, 0)] + [(129, 0)]*78
+    third = (pads[:16488] + [(129, 0)]*33 + [(385, 0)]*30 + [(129, 0)]*35
+             + [(385, 0)]*32 + [(129, 0)]*89)
+    # Brake one tick earlier, keep the old pipe destination and enter it.
+    retry = (pads[:16487] + [(64, 0)] + pads[16488:16530] + pads[16531:16540]
+             + [(32, 0)]*9 + [(0, 0)]*170)
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "game.nes"
+        path.write_bytes(rom)
+
+        def collect(inputs):
+            rows = {}
+
+            def capture(frame, r):
+                if frame >= 15221:
+                    edge, _, col, *_ = sample(r)
+                    rows[frame] = (edge, col, r[0x745], r[0x750] % 128, r[0x751],
+                                   256*r[109]+r[134], r[14], r[0x772], r[206], r[29])
+
+            for _ in replay(core, path, rom, inputs, after_frame=capture):
+                pass
+            return rows
+
+        def inspect(rows, start, end, page, rewind=None):
+            lag = 0
+            events = []
+            for tick in range(start, end+1):
+                edge, col, flag, _, _, _, _, task, y, state = rows[tick]
+                lag = max(lag, edge+384-16*col)
+                if task != 3 or lag > 127 or col > 16*page:
+                    raise ValueError(("parser", tick, rows[tick]))
+                if tick == end:
+                    continue
+                change = rows[tick+1][1] - col
+                if change == -64:
+                    if col != 16*page or not flag or (y, state) == (240, 0):
+                        raise ValueError(("loop guard", tick, rows[tick]))
+                    events.append(tick+1)
+                    print("rewind", page, tick+1, edge, rows[tick+1][0], flag, y, state)
+                elif change not in (0, 1):
+                    raise ValueError(("column jump", tick, change))
+            if events != ([] if rewind is None else [rewind]):
+                raise ValueError(("missing or extra loop", page, events))
+            print("prefix", start, end, "peak", max(rows[i][0] for i in range(start, end+1)),
+                  "max lag", lag)
+
+        original = collect(pads[:17865])
+        for start, end, page, target, x in (
+                (15221, 15745, 6, (101, 7), 1328),
+                (15915, 16182, 11, (101, 12), 2544),
+                (16352, 16547, 16, (2, 0), 3648),
+                (16717, 17413, None, (101, 16), 1056)):
+            if page:
+                inspect(original, start, end, page, 15739 if page == 6 else None)
+            peak = max(original[i][0] for i in range(start, end+1))
+            if original[end][3:5] != target or peak+303 < x:
+                raise ValueError(("destination", end, original[end], peak))
+        if original[17865][0]+640 < 4816 or original[17865][5] < 4804:
+            raise ValueError("axe position")
+        inspect(collect(second), 15915, 16260, 11, 16260)
+        inspect(collect(third), 16352, 16707, 16, 16707)
+        wrong = collect(retry)
+        inspect(wrong, 16352, 16548, 16)
+        first = next(i for i in range(16549, 16719) if wrong[i][6:8] == (8, 3))
+        if (wrong[16548][3:7] != (101, 1, 3403, 3) or first != 16718
+                or wrong[first][5] != 312):
+            raise ValueError(("retry", wrong[16548], first, wrong[first]))
+        print("retry", first-16548, wrong[first][5])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
+    parser.add_argument("--replay", type=Path, nargs=2, metavar=("CORE", "HAPPY"))
     args = parser.parse_args()
-    prg = read_rom(args.rom)[16:32784]
+    rom = read_rom(args.rom)
+    prg = rom[16:32784]
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected World NTSC")
     prove(prg)
     exercise(prg)
+    if args.replay:
+        play(args.replay[0], rom, args.replay[1])
 
 
 if __name__ == "__main__":
