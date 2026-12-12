@@ -1,3 +1,4 @@
+import Speedrun.Intro
 import Speedrun.Wall
 import Speedrun.FourTwo
 
@@ -55,7 +56,7 @@ def Interval.price : Interval → Charge
 /-- Use the enabled part of the card witness. The lag allowance
 must be backed by separate masked loads in this interval. -/
 def ticket (x : Charge) (phase lag before : Nat) :=
-  Clears lag x.missed ∧ Card phase lag before (x.ticks + lag)
+  Clears lag x.missed ∧ Intro.Loading phase lag before x.ticks
 
 /-- A surface opening has no mandatory underground loads. Even giving
 it free castle movement leaves too many active ticks to tie. -/
@@ -78,7 +79,7 @@ theorem outside_late (path : outside ticks) : 1748 < ticks := by
   omega
 
 def Project (x : Charge) : Interval → Prop
-  | boot => 188 ≤ x.ticks ∧ 3 ≤ x.missed
+  | boot => Intro.Boot x.ticks x.missed
   | one => outside x.ticks ∨
       (Clears 2 x.missed ∧ ∃ load, NormalRoute load ∧ load ≤ 194 + x.ticks + 2)
   | tunnel => ∃ n, Wall.Tunnel n ∧ ticket x 19 3 (542+n+48)
@@ -91,26 +92,29 @@ def Project (x : Charge) : Interval → Prop
 theorem price_bound (h : Project x stage) :
     x.pays stage.price ∨ stage.price.ticks + stage.price.missed < x.ticks := by
   cases stage <;> simp only [Project,Charge.pays,Interval.price] at *
-  · exact .inl h
+  · exact .inl (Intro.bound h)
   · rcases h with path | ⟨clears,n,route,time⟩
     · exact .inr (outside_late path)
     have := normal_optimal.2 _ route
     exact .inl ⟨by omega,lost clears⟩
   · obtain ⟨n,path,clears,card⟩ := h
-    have := Wall.split path card
+    have := Wall.split path (Intro.card card)
     exact .inl ⟨by omega,lost clears⟩
   · obtain ⟨n,path,time⟩ := h
     exact .inl ⟨Nat.le_trans (four_one path) time,Nat.zero_le _⟩
   · obtain ⟨n,path,clears,card⟩ := h
-    have := FourTwo.split path card
+    have := FourTwo.split path (Intro.card card)
     exact .inl ⟨by omega,lost clears⟩
-  · obtain ⟨n,path,clears,_,grid,lo,hi⟩ := h
+  · obtain ⟨n,path,clears,visit⟩ := h
+    obtain ⟨_,grid,lo,hi⟩ := Intro.card visit
     have := eight_one path
     exact .inl ⟨by omega,lost clears⟩
-  · obtain ⟨_,_,_,path,clears,_,grid,lo,hi⟩ := h
+  · obtain ⟨_,_,_,path,clears,visit⟩ := h
+    obtain ⟨_,grid,lo,hi⟩ := Intro.card visit
     have := Bullet.lower path
     exact .inl ⟨by omega,lost clears⟩
-  · obtain ⟨_,_,_,path,finish,clears,_,grid,lo,hi⟩ := h
+  · obtain ⟨_,_,_,path,finish,clears,visit⟩ := h
+    obtain ⟨_,grid,lo,hi⟩ := Intro.card visit
     have := Hammer.no_improvement path finish
     exact .inl ⟨by omega,lost clears⟩
 
@@ -164,15 +168,20 @@ theorem budget (h : Ledger e m) :
 
 theorem witness : Ledger 15203 15 := by
   refine ⟨course.map Interval.price,?_,rfl⟩
-  exact .cons ⟨by decide,by decide⟩
+  exact .cons Intro.reference
     (.cons (.inr ⟨exactClears 2,_,normal_optimal.1,by decide⟩)
-    (.cons ⟨_,.inl Wall.reference,exactClears 3,referenceSplits.toFour⟩
+    (.cons ⟨_,.inl Wall.reference,exactClears 3,
+      1868,by decide,7,13,140,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
     (.cons ⟨_,four_one_optimal.1,by decide⟩
-    (.cons ⟨_,FourTwo.tight.1,exactClears 4,FourTwo.tight.2⟩
-    (.cons ⟨_,eight_one_optimal.1,exactClears 1,3045,by decide,by decide,by decide⟩
-    (.cons ⟨_,_,_,Bullet.reference,exactClears 1,2142,by decide,by decide,by decide⟩
+    (.cons ⟨1064,FourTwo.attainable (by decide),exactClears 4,
+      1726,by decide,7,8,135,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
+    (.cons ⟨_,eight_one_optimal.1,exactClears 1,
+      2880,by decide,7,12,139,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
+    (.cons ⟨_,_,_,Bullet.reference,exactClears 1,
+      1977,by decide,7,12,139,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
     (.cons ⟨_,_,1935,Hammer.reference,⟨1817,0,by decide,Route.prompt 1817⟩,
-      exactClears 1,2100,by decide,by decide,by decide⟩ .nil)))))))
+      exactClears 1,
+      1935,by decide,7,12,139,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩ .nil)))))))
 
 end Speedrun.Warps.DrawClock
 #print axioms Speedrun.Warps.DrawClock.audit
