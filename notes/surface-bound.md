@@ -53,3 +53,36 @@ rows with a side collision bit cleared. No net step exceeded
 640 units. All 5,858 integrator comparisons matched, including
 negative displacement. The later root exercised the full cap,
 as shown in the [per-seed observations](surface-observations.txt).
+
+## From three RAM bytes to one displacement
+
+The player wrapper and movement routine occupy the same 68 bytes
+at NTSC `$bf09` and PAL `$bf0e`. When `$070e` is nonzero the wrapper
+returns immediately. Otherwise it sets X to zero. The movement code
+splits `$57` into a fractional increment and a signed pixel increment.
+It saves the carry from adding to `$0400` with ROL and PHA, restores
+it with ROR, adds to `$86`, then propagates that carry into `$6d`.
+PLA retrieves the fractional carry for computing the return value.
+
+`PlayerX.move_correct` proves that the projected byte operations agree
+with the integrator modulo 2²⁴ for all four input bytes. It also checks
+the signed pixel change returned in A. `PlayerX.playerMove_cap` includes
+the wrapper and assumes speed ≤ 40 and no borrow through page zero.
+The translation from instructions to Lean is manual.
+
+To check that translation, run each supplied routine in py65 with
+decimal mode off. Each case compares the three output bytes and A
+with Lean. All 65,536 speed and fraction pairs use page and pixel 255
+for nonnegative speeds and zero for negative speeds. Incoming carry
+alternates with fraction parity. Another 256 calls exercise the bypass
+with `$070e = 255`. All 65,792 calls matched on each cartridge. Changing
+CLC to SEC before the fractional addition increased the zero-speed
+control by one subpixel on each. The CSV preserves each input and
+expected result. This checks isolated calls, leaving frame scheduling
+and other RAM writes outside the comparison.
+
+```sh
+nice ionice lake env lean --run tools/player-move.lean > /tmp/smb-player.csv
+nice ionice uv run tools/check_player_move.py /tmp/smb-player.csv \
+  'Super Mario Bros. (World).zip' 'Super Mario Bros. (Europe).zip'
+```
