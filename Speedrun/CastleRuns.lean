@@ -72,24 +72,25 @@ theorem loop_ref : Loop 524 :=
   ⟨30,70*256,4800,.inl ⟨rfl,stretch_iff.mpr (by decide)⟩,
     stretch_iff.mpr (by decide),by decide,by decide⟩
 
-/-- After a side hit, lose one more pixel and one stationary
-update. Permit 456 then 416 acceleration up to walking speed. -/
-def climb (i : Nat) : Int := min 24 ((255+456+416*(i : Int))/256)
+/-- Four updates after landing, the right side probe (X+13)
+must still be left of the wall at 2432. Permit acceleration from
+a full fractional byte by 456 once and 416 thereafter. -/
+def climb (i : Nat) : Int := min 24 ((255+456+416*((i : Int)+2))/256)
 
 def Clip (n : Nat) :=
-  ∃ k x d, Run k (x - 1848*256) ∧ 2419*256 ≤ x ∧ x < 2419*256+192 ∧
-    Stretch 18 climb d ∧ k+20 ≤ n ∧
-    2436*256 ≤ x - 256 + d + 640*((n : Int)-k-20)
+  ∃ k x d, Run k (x - 1848*256) ∧ 2419*256 ≤ x ∧
+    ∃ y, y < 2419*256 ∧ Stretch 16 climb d ∧ k+20 ≤ n ∧
+    2436*256 ≤ y + d + 640*((n : Int)-k-20)
 
 theorem clip_lower (h : Clip n) : 267 ≤ n := by
-  obtain ⟨k,x,d,run,lo,hi,w,time,pipe⟩ := h
+  obtain ⟨k,x,d,run,lo,y,hi,w,time,pipe⟩ := h
   have := run_bound run
-  rw [stretch_iff,show span 18 climb = 4416 by decide] at w
+  rw [stretch_iff,show span 16 climb = 4320 by decide] at w
   omega
 
 theorem clip_ref : Clip 267 :=
-  ⟨246,2419*256+48,4416,run_ok (by decide) (by decide) (by decide),
-    by decide,by decide,stretch_iff.mpr (by decide),by decide,by decide⟩
+  ⟨246,2419*256+48,4320,run_ok (by decide) (by decide) (by decide),
+    by decide,2418*256+144,by decide,stretch_iff.mpr (by decide),by decide,by decide⟩
 
 def Axe (n : Nat) := Run n ((4804-4152)*256)
 

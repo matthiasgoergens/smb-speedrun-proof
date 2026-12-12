@@ -67,9 +67,9 @@ def check(room, rows):
         return "landing", n, x[26], x[30]
     elif room == 2:
         for k in range(32, n-19):
-            if (2419*256 <= x[k] < 2419*256+192 and max(dx[:k]) <= 640
-                    and x[k+2] <= x[k]-256 and x[n] >= 2436*256
-                    and window(k+2, 18, lambda i: min(24, (711+416*i)//256))
+            if (2419*256 <= x[k] and max(dx[:k]) <= 640
+                    and x[k+4] < 2419*256 and x[n] >= 2436*256
+                    and window(k+4, 16, lambda i: min(24, (711+416*(i+2))//256))
                     and all(a <= 640 for a in dx[k+20:])):
                 return "exit", n, "clip", k, x[k], x[n]
         return "clip", n, x[n], [(i, a) for i, a in enumerate(x[:n]) if a//256 == 2419]
