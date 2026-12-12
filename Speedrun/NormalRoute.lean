@@ -2,6 +2,7 @@ import Speedrun.BonusSprint
 import Speedrun.BonusDetour
 import Speedrun.ReturnWitness
 import Speedrun.Slide
+import Speedrun.PoleTail
 
 namespace Speedrun.World11.Bonus
 
@@ -102,6 +103,11 @@ inductive NormalRoute (load : Nat) : Prop where
       (route : Route.PipeRoute first bonus last walk load)
       (underground : Bonus.Exit bonus)
       (high : Castle.Slide.HighGrab last walk)
+  | tail (first bonus last walk : Nat) (h : Castle.History)
+      (route : Route.PipeRoute first bonus last walk load)
+      (underground : Bonus.Exit bonus)
+      (room : Castle.TailRoom last h)
+      (door : h.atDoor walk)
 
 theorem normal_optimal : NormalRoute 1942 ∧ ∀ load, NormalRoute load → 1942 ≤ load := by
   constructor
@@ -115,6 +121,8 @@ theorem normal_optimal : NormalRoute 1942 ∧ ∀ load, NormalRoute load → 194
       exact Castle.pipe_no_improvement timing (Bonus.exit_time underground) room door
     | slide _ _ _ _ timing underground high =>
       exact Castle.Slide.no_improvement timing (Bonus.exit_time underground) high
+    | tail _ _ _ _ _ timing underground room door =>
+      exact Castle.tail_no_improvement timing (Bonus.exit_time underground) room door
 
 end Speedrun.World11
 
