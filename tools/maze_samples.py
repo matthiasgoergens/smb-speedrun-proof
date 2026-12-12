@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from late_samples import MOVIE_DIGEST
+from late_samples import MOVIE_DIGEST, check_steps
 from prove_accel import PRG_DIGEST
 from replay import read_movie, read_rom, replay
 
@@ -82,17 +82,23 @@ def check_rewind(before, after, group):
     # Report the sampled cursor rather than expecting to see the transient zero.
 
 
-def observe(core, path, rom, inputs):
+def observe(core, path, rom, inputs, rows):
+    fraction = extra = 0
     previous = None
     rewinds = []
     checkpoints = []
     outcome = None
 
     def capture(tick, ram):
-        nonlocal previous, outcome
+        nonlocal previous, outcome, fraction, extra
         if tick < START:
             return
         frame = Frame.read(tick, ram)
+        if previous:
+            extra += max(0, 256 * (frame.camera - previous.camera) + ram[0x400] - fraction - 640)
+        fraction = ram[0x400]
+        rows.append(f"{tick - START} {frame.camera} {ram[0x73D]} {frame.column} "
+                    f"{frame.parser_task} {fraction} {extra}")
         if tick == START:
             verify((ram[0x075F], ram[0x075C], ram[0x0750], frame.mode, frame.task, frame.engine)
                    == (6, 3, 0x64, 1, 3, 8), "incorrect replay alignment", frame)
@@ -137,7 +143,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="smb-maze-samples-") as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
-        baseline = observe(args.core, path, rom, pads[:REFERENCE_END])
+        rows = []
+        baseline = observe(args.core, path, rom, pads[:REFERENCE_END], rows)
         report("negative control: reference inputs", baseline)
         verify(not baseline[0] and baseline[2][0] == "axe"
                and [(col, correct, passed) for _, col, correct, passed in baseline[1]]
@@ -150,11 +157,15 @@ def main():
             prefix = pads[:cut] + jump + pads[cut + 3:rewind]
             for name, source in (("unchanged continuation", rewind), ("retry splice", splice)):
                 inputs = prefix + pads[source:source + 2000]
-                result = observe(args.core, path, rom, inputs)
+                result = observe(args.core, path, rom, inputs, rows)
                 report(f"positive control: maze {number}, {name}", result,
                        {"add_A_after": cut, "ticks": 3, "resume_from": source})
                 verify(bool(result[0]), "expected a rewind", number, name, result)
                 check_rewind(*result[0][0], group)
+        trace = Path(directory) / "snapshots.txt"
+        trace.write_text("\n".join(rows) + "\n")
+        count = 1 + 2 * len(GROUPS)
+        print(json.dumps({"projection": check_steps(trace, count, len(rows) - count)}))
 
 
 if __name__ == "__main__":

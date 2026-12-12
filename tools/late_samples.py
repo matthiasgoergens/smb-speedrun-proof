@@ -94,6 +94,16 @@ def run_stage(core, path, rom, pads, stage, delay, trace):
     return name, extra, ticks
 
 
+def check_steps(rows, runs, expected):
+    checker = Path(__file__).with_name("late-traces.lean")
+    check = subprocess.run(["nice", "ionice", "-c", "3", "lake", "env", "lean",
+                            "--run", str(checker), str(rows)],
+                           check=True, stdout=subprocess.PIPE, text=True)
+    if check.stdout.strip() != f"{runs} runs, {expected} checked steps":
+        raise ValueError(("incomplete Lean check", check.stdout))
+    return check.stdout.strip()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
@@ -119,14 +129,7 @@ def main():
                 for delay in DELAYS:
                     results[(*stage[:2], delay)] = run_stage(
                         args.core, path, rom, pads, stage, delay, trace)
-        checker = Path(__file__).with_name("late-traces.lean")
-        check = subprocess.run(["nice", "ionice", "-c", "3", "lake", "env", "lean",
-                                "--run", str(checker), str(rows)],
-                               check=True, stdout=subprocess.PIPE, text=True)
-        expected = sum(entry[2] for entry in results.values())
-        if check.stdout.strip() != f"{len(results)} runs, {expected} checked steps":
-            raise ValueError(("incomplete Lean check", check.stdout))
-        print(check.stdout, end="")
+        print(check_steps(rows, len(results), sum(entry[2] for entry in results.values())))
 
     print("world delay complete_pair credit_subpixels limit_subpixels")
     over = False

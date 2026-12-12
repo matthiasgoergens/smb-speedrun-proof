@@ -20,19 +20,27 @@ def Row.phase (s : Row) := min s.task 7
 
 def Row.ok (s : Row) := Meter s.edge s.rem s.col s.phase
 
-def Scroll (a b : Row) :=
+def Forward (a b : Row) :=
   a.edge ≤ b.edge ∧
     ((a.phase = b.phase ∧ b.col = a.col ∧ b.rem + a.edge ≤ a.rem + b.edge) ∨
      (a.phase = 0 ∧ b.phase = 7 ∧ b.col = a.col ∧ b.rem + 32 + a.edge ≤ a.rem + b.edge) ∨
      (a.phase = b.phase+1 ∧ b.col = (if b.phase%4 = 0 then a.col+1 else a.col) ∧
        b.rem + a.edge ≤ a.rem + b.edge))
 
+/-- A snapshot can include ordinary scrolling followed by the
+four-page castle rewind. Restore the pre-rewind coordinates to
+check the parser step and use net movement for the camera bound. -/
+def undo (b : Row) := {b with edge := b.edge+1024, col := b.col+64}
+
+def Scroll (a b : Row) :=
+  Forward a b ∨ (b.edge < a.edge ∧ Forward a (undo b))
+
 def check (a b : Row) : Bool :=
   decide (Scroll a b ∧ WorldThree.Step a.frame b.frame) (self := by
-    unfold Scroll WorldThree.Step
+    unfold Scroll Forward WorldThree.Step
     infer_instance)
 
-theorem preserve (h : a.ok) (s : Scroll a b) : b.ok := by
+private theorem forward (h : a.ok) (s : Forward a b) : b.ok := by
   unfold Row.ok at *
   obtain ⟨forward,move⟩ := s
   have scroll {u : Nat} (paid : u + a.edge ≤ a.rem + b.edge) :
@@ -51,6 +59,11 @@ theorem preserve (h : a.ok) (s : Scroll a b) : b.ok := by
     rw [col]
     exact .tick m
 
+theorem preserve (h : a.ok) (s : Scroll a b) : b.ok := by
+  rcases s with step | ⟨_,step⟩
+  · exact forward h step
+  exact Meter.rewind (n := 4) (forward h step)
+
 def start (x : Nat) : Row := ⟨0,0,24,0,x,0⟩
 
 theorem sound (path : Runs (fun a b => check a b = true) n (start x) s) :
@@ -62,7 +75,7 @@ theorem sound (path : Runs (fun a b => check a b = true) n (start x) s) :
     | zero => cases h; exact ⟨.load,.zero _⟩
     | tick _ step ih =>
       obtain ⟨ok,run⟩ := ih h
-      unfold check Scroll WorldThree.Step at step
+      unfold check Scroll Forward WorldThree.Step at step
       obtain ⟨meter,move⟩ := @of_decide_eq_true _ _ step
       exact ⟨preserve ok meter,.tick run move⟩
   exact ⟨fun task => ⟨_,_,both.1,by unfold Row.phase; omega⟩,_,_,both.2⟩
@@ -75,6 +88,11 @@ example :
     let c : Row := ⟨352,0,44,7,0,0⟩
     check a b ∧ check b c ∧ check a c ∧
     ¬check a {b with rem := 32} ∧ ¬check a {c with rem := 32} := by decide
+
+example :
+    let a : Row := ⟨1169,17,96,0,0,0⟩
+    let b : Row := ⟨148,20,32,0,0,0⟩
+    check a b ∧ ¬check a {b with col := 33} ∧ ¬check a {b with rem := 21} := by decide
 
 end Speedrun.Warps.Snapshot
 #print axioms Speedrun.Warps.Snapshot.sound

@@ -260,8 +260,8 @@ Both exceed the 9,184 needed for the overall detour bound.
 This reasoning assumes that each room still requires its marker,
 that the marker uses its decoded column, and that the entry screens
 and camera travel are disjoint. The parser allows the camera and
-column to rewind together by whole pages. It grants all successful
-7-4 loop tests for free. A glitch that moves the object cursor to
+column to rewind together by whole pages. The maze check below
+accounts for the restored object cursor. A glitch that moves the object cursor to
 the axe early without restoring the matching column would require
 a separate argument.
 
@@ -303,6 +303,62 @@ was half a pixel. The frame projection permits 254 pixels plus
 two starting fractions. Deaths and timeouts test only prefixes.
 The checks do not establish universal coverage of camera effects,
 card timing or marker necessity.
+
+#### Can a failed maze bring the 7-4 axe closer?
+
+[Maze.invariant](../Speedrun/Maze.lean) proves that any axe left
+in the object stream still decodes at column **205** after any
+number of ordinary record advances and modelled maze rewinds.
+The chronological proof uses this result in the late-stage branch.
+
+Grant failure at any of the eleven table entries whose world
+comparison at $C0DB matches World 7. This drops the height,
+grounding, page and counter conditions. Lean runs the rewind
+routine at $C08C on arbitrary registers and RAM. It subtracts four
+from the camera and parser page bytes modulo 256, clears the
+object page latch and restores the cursor from $9BF8,Y.
+Only offsets 14 and 50 are possible. The first record at either
+offset assigns an absolute page. The intervening object page
+therefore cannot affect the axe column.
+
+The separate `Markers.mazePages` check executes the first fresh
+slot from $9511 through the cursor advance at $9589 with the
+7-4 pointer installed. From offset 14 it reaches offset 16 on
+page 2. From offset 50 it reaches offset 52 on page 6. Both clear
+the latch. A calibration starts at offset 52 on stale page zero.
+That would put the axe at column 109. No route to that state has
+been established.
+
+This still assumes an in-range search index, the matching index
+at the rewind call, ordinary record boundaries and the correct
+room pointer. The byte subtraction alone does not rule out camera
+underflow. The movement projection admits rewinds by whole pages
+within the room. It also assumes that finishing requires an axe
+record and that its decoded column is used for dispatch. Stale
+active objects and unrelated writes could violate these premises.
+
+Run the following after building, with the same warpless movie.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/maze_samples.py "$rom" "$core" "$warpless"
+```
+
+Adding jump for three frames after each cut gives the following
+QuickNES snapshots. The unchanged input passes all six tests and
+reaches the axe at frame 56,463. The camera advances three pixels
+on the same frame as the 1,024-pixel rewind.
+
+| Cut | Rewind | Camera X | Parser column | Object cursor |
+| ---: | ---: | --- | --- | --- |
+| 55,652 | 55,656 | 1,169 → 148 | 96 → 32 | 52 → 14 |
+| 56,080 | 56,084 | 2,194 → 1,173 | 160 → 96 | 102 → 50 |
+
+For each cut the script continues with the original inputs or
+splices in inputs from an earlier visit. Both first-maze trials
+timed out at 57,656. The second-maze trials died at 57,555 and
+56,495 respectively. The Lean step checker accepted 10,115
+steps across all five runs. These are prefix tests. Neither
+edited branch demonstrates a complete run after a rewind.
 
 ### Can a checkpoint save time?
 

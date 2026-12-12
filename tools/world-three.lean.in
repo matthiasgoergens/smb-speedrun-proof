@@ -157,3 +157,8 @@ theorem mazePages (s : CPU) (test : Byte → Byte → Byte → Bool) :
   constructor <;> maze_refl
 
 #print axioms mazePages
+
+-- Skipping the page-six assignment on a stale page zero would
+-- genuinely defeat the argument, moving the axe six pages earlier.
+example : columns 66 (late.seven.castle.objects.drop 52) 0 = [109] := by
+  decide +kernel
