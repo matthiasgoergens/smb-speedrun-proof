@@ -1,0 +1,118 @@
+# Last necessary input in the NTSC movement model
+
+[`FirstHop.optimal`](../Speedrun/FirstHop.lean) proves a minimum
+last active frame of **17,844** using the [axe model](world84.md)
+and additional ending assumptions. QuickNES counts from one, after
+skipping two initial neutral FM2 rows. The corresponding FM2 input
+row is 17,846. These are different clocks from the axe comparison.
+
+| Movie | Last active QuickNES frame | Last active FM2 row | Axe frame |
+| --- | ---: | ---: | ---: |
+| HappyLee | 17,847 | 17,849 | 17,865 |
+| [N1](../tools/README.md#full-game-timing-control) | 17,844 | 17,846 | 17,866 |
+
+N1 is an existing candidate from the prior investigation. This
+result makes no claim about publication or obsoletion rules.
+
+## Why only one earlier input needs a collision argument
+
+[Coast](../Speedrun/Coast.lean) starts the final jump at Y = 128,
+with both fractional bytes cleared. It integrates packed Y and
+velocity in units of 1/256 pixel. The three distinct land profiles
+use initial velocities −4, −4 and −5 pixels per update, rising
+forces 32, 30 and 40 and falling forces 112, 96 and 144. Releasing
+A switches to falling force. The velocity clamp tests the fractional
+byte after the update.
+
+Assume an uninterrupted jump and a foot contact in the axe row,
+96 ≤ Y < 112. The last active frame must be at least as late as
+the end of the initial A hold. The model even allows the hit on
+the way up. Lean checks holds 1 through 35 for each profile and
+proves all longer holds give the same vertical trajectory as 35.
+Once the trajectory descends past the axe row, it cannot return.
+
+The maximum coast is 22 ticks. Equality requires the fast profile,
+22 ticks of A and axe contact on jump tick 44. Since the earliest
+axe is 17,865, the only remaining way to beat N1 in this model is
+to release after frame 17,843 and hit the axe on 17,865.
+[`without_guard`](../Speedrun/LastInput.lean) checks that the
+movement projection alone admits precisely that combination.
+
+## The critical collision
+
+On that schedule the first jump update is frame 17,822. At frame
+17,831, ten updates into the jump, Mario is at Y = 85. Reaching
+X = 4804 in the remaining 34 ticks requires X ≥ 4719. The dash
+bound after 244 ticks from X = 4152 gives X ≤ 4720.1875.
+The small player's collision box extends from X + 3 to X + 13 and
+Y + 20 to Y + 32. [LastInput](../Speedrun/LastInput.lean) excludes
+survival for a live front enemy box with origin anywhere in
+[4707, 4732] × [84, 115] and offsets [0, 16] × [2, 21].
+
+[FirstHop](../Speedrun/FirstHop.lean) derives a tighter position
+under the following assumptions for the earliest schedule.
+
+* The last room starts on frame 17,587. The screen reaches the
+  spawn threshold when Mario first reaches X = 4529, using a lead
+  of 112 pixels. There is no extra parser delay. The dash bound
+  excludes tick 167 or earlier. The remaining distance to the axe
+  forces the crossing by tick 168.
+* The front enemy occupies slot 1. The first range draw uses the
+  second random byte four updates after spawn. The random register
+  starts with high bytes A5 00 at frame 3 and skips exactly 19
+  updates through the draw. [Draw](../Speedrun/Draw.lean) proves
+  that 17,737 shifts give byte 198. The two low bits select range
+  17. Only the first two bytes feed the register's feedback taps.
+* The first hop proceeds uninterrupted, moving horizontally every
+  fourth frame. The model starts at (4720, 128) with horizontal
+  step +2 and reverses to −1 at the range limit. On update 31
+  the enemy rises one pixel and launches at −2 with gravity 15.
+  For every initial fractional Y byte, after 76 updates the origin
+  is (4728, 95) or (4728, 96). Assume an active lethal collision
+  check with no invulnerability or prior enemy defeat.
+
+Delaying the final room one tick changes the random byte to 99,
+selecting range 49. The measured origin 76 updates after spawn
+is then (4758, 95). The theorem only needs the collision condition
+on the earliest axe schedule. Its N1 witness grants one extra
+elapsed frame in 8-4 and uses the 22-tick hold. Projection witnesses
+do not establish input reachability. Replay supplies separate
+evidence for the candidate.
+
+These hypotheses still need coverage proofs. In particular, a
+different way to launch or bounce into the axe, a change in slot
+allocation or the random clock, a nonstandard camera lead or a
+way to bypass the collision could invalidate the argument.
+The code paths used for the projection are `InitJS`, `JumpSwimSub`,
+`ImposeGravity`, `RotPRandomBit`, `BowserControl` and
+`PlayerEnemyCollision` in the [annotated disassembly](https://www.6502disassembly.com/nes-smb/SuperMarioBros.html).
+
+## Reproduction
+
+Use the [pinned movies and QuickNES setup](../tools/README.md).
+
+```sh
+nice ionice -c 3 lake build --quiet
+nice ionice -c 3 uv run --no-project tools/check_coast.py \
+  "$core" "$rom" "$happy" "$n1" /tmp/coast-open.txt /tmp/hop-enemy.txt \
+  > /tmp/coast.txt
+nice ionice -c 3 lake env lean --run tools/coast.lean /tmp/coast-open.txt
+nice ionice -c 3 lake env lean --run tools/first_hop.lean /tmp/hop-enemy.txt
+```
+
+Both movies reached the expected axe frame after replacing the
+suffix with neutral input. Removing the last active input from
+either failed to reach the axe within 180 more frames. Both
+random traces followed the two-byte recurrence with 19 pauses.
+All 154 enemy states matched the predicted integer positions and
+frame counters, including the draw, range and hop fractions where
+applicable.
+
+For a separate controlled test, restore HappyLee's frame 17,821,
+place Mario on the bridge and vary the speed class and A hold.
+With the injury timer set, 105 synthetic jumps gave 4,189 airborne
+updates before landing or contact. All matched Lean's packed
+position and velocity. With the original injury timer the critical
+jump instead entered the death routine on frame 17,831. The
+invulnerable control reached the axe on 17,865. These RAM edits
+test the projection and are excluded from the controller witnesses.

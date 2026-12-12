@@ -9,8 +9,14 @@ Run `lake build` with the pinned toolchain.
 This is conditional on the route, geometry, movement and timing
 assumptions. The main open problem is proving that every legal
 cartridge execution is covered, including other glitches and
-hardware inputs. Last-input timing and the European PAL Rev A
-publication remain separate targets.
+hardware inputs. The European PAL Rev A publication remains a
+separate target.
+
+For [last-input timing](notes/last-input.md), Lean proves a minimum
+of 17,844 QuickNES frames (FM2 row 17,846) under additional final
+jump and enemy assumptions. The prior N1 candidate attains this
+time in replay and reaches the axe one frame later than HappyLee.
+
 [NTSC movie](https://tasvideos.org/1715M) · [PAL movie](https://tasvideos.org/6622M)
 
 The [world-order proof](notes/warps.md) rules out detours even
