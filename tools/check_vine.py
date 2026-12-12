@@ -1,10 +1,13 @@
 """Replay the 4-2 vine route and check both Lean projections from power-on."""
 
 import argparse
+import hashlib
+import subprocess
 from pathlib import Path
 import tempfile
 from typing import NamedTuple
 
+from prove_accel import PRG_DIGEST
 from replay import read_movie, read_rom, replay
 
 
@@ -120,6 +123,23 @@ def check(rows):
     return write, auto, y, high, spawn, grown, top, free, start, peak, apex, end, pipe
 
 
+def prove(rom, directory):
+    prg = rom[16:32784]
+    if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
+        raise ValueError("expected the World NTSC PRG")
+    source = directory / "VineCode.lean"
+    source.write_text(Path(__file__).with_name("vine.lean.in").read_text().format(
+        growth=list(prg[0x395b:0x396a]), entry=list(prg[0x30ac:0x30b3]),
+        tile=list(prg[0x3999:0x39a0]), climb=list(prg[0x33cf:0x33ec])))
+    result = subprocess.run(["nice", "ionice", "-c", "3", "lake", "env", "lean", str(source)],
+                            text=True, stdout=subprocess.PIPE)
+    print(result.stdout, end="")
+    result.check_returncode()
+    for name in ("growthCode", "entryCode", "tileCode", "climbCode"):
+        if f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]" not in result.stdout:
+            raise ValueError(("missing proof", name))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "rom", "happy"):
@@ -127,8 +147,9 @@ def main():
     args = parser.parse_args()
     rom = read_rom(args.rom)
     pads = read_movie(args.happy, rom)[2:]
-    print("wait write auto y high spawn grown top free startX peak peakX entry pipeX")
     with tempfile.TemporaryDirectory() as directory:
+        prove(rom, Path(directory))
+        print("wait write auto y high spawn grown top free startX peak peakX entry pipeX")
         path = Path(directory)/"game.nes"
         path.write_bytes(rom)
         for wait in range(16):

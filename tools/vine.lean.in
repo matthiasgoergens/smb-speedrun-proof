@@ -1,0 +1,119 @@
+import Speedrun.Vine
+import Speedrun.Selector
+
+open Speedrun.Warps.Vine Speedrun.Selector
+
+def rom (pc : Nat) :=
+  if 0xb95b ≤ pc ∧ pc < 0xb96a then (#{growth} : Array Nat)[pc-0xb95b]!
+  else if 0xb0ac ≤ pc ∧ pc < 0xb0b3 then (#{entry} : Array Nat)[pc-0xb0ac]!
+  else if 0xb999 ≤ pc ∧ pc < 0xb9a0 then (#{tile} : Array Nat)[pc-0xb999]!
+  else if 0xb3cf ≤ pc ∧ pc < 0xb3ec then (#{climb} : Array Nat)[pc-0xb3cf]!
+  else 256
+
+def phase (frame : Byte) : Fin 4 := ⟨frame.toNat%4, by omega⟩
+
+private theorem phaseFacts (x : Byte) :
+    (phase (x+1)).val = ((phase x).val+1)%4 ∧
+    ((x >>> 1).getLsbD 0 = true ↔ 2 ≤ (phase x).val) := by
+  revert x
+  decide +kernel
+
+/-- At most one growth call in this counter phase. A missed call
+is allowed by the Step relation too. -/
+theorem growthCode (s : CPU) :
+    ∃ h : Byte, Step ⟨phase (s.ram 9), (s.ram 0x399).toNat⟩
+                     ⟨phase (s.ram 9+1), h.toNat⟩ ∧
+      ∀ test : Byte → Bool, run rom (.before 0xb96a) (fun m => test (m 0x399))
+        9 0xb95b s = test h := by
+  obtain ⟨next,bit⟩ := phaseFacts (s.ram 9)
+  have exec (test : Byte → Bool) :
+      run rom (.before 0xb96a) (fun m => test (m 0x399)) 9 0xb95b s =
+        choose (inv (((s.ram 9) >>> 1).getLsbD 0)) (test (s.ram 0x399))
+          (test (BitVec.ofNat 8 ((s.ram 0x399).toNat+1))) := by rfl
+  by_cases hi : 2 ≤ (phase (s.ram 9)).val
+  · refine ⟨BitVec.ofNat 8 ((s.ram 0x399).toNat+1),.inr ⟨next,?_⟩,?_⟩
+    · simp [hi]
+      omega
+    · intro test
+      rw [exec,bit.mpr hi]
+      simp [choose,inv]
+  · refine ⟨s.ram 0x399,.inr ⟨next,by simp⟩,?_⟩
+    intro test
+    have off : ((s.ram 9) >>> 1).getLsbD 0 = false := by rw [← Bool.not_eq_true,bit]; exact hi
+    rw [exec,off]
+    simp [choose,inv]
+
+/-- Falling through to player movement requires height 96.
+The other branch must reach the exit RTS. -/
+theorem entryCode (s : CPU) :
+    run rom (.before 0xb0b3) (fun _ => true) 4 0xb0ac s = (s.ram 0x399 == 96) ∧
+    run rom (.before 0xb0e5) (fun _ => true) 4 0xb0ac s = (s.ram 0x399 != 96) := by
+  change choose (inv (equal (s.ram 0x399) 96)) false true = _ ∧
+    choose (inv (equal (s.ram 0x399) 96)) true false = _
+  simp [choose,equal,inv]
+  generalize s.ram 0x399 = h
+  revert h
+  decide +kernel
+
+theorem tileCode (s : CPU) :
+    run rom (.before 0xb9a0) (fun _ => true) 4 0xb999 s = decide (32 ≤ (s.ram 0x399).toNat) ∧
+    run rom (.before 0xb9b7) (fun _ => true) 4 0xb999 s = decide ((s.ram 0x399).toNat < 32) := by
+  change choose (inv (ge (s.ram 0x399) 32)) false true = _ ∧
+    choose (inv (ge (s.ram 0x399) 32)) true false = _
+  simp [choose,ge,inv,BitVec.le_def]
+  generalize s.ram 0x399 = h
+  revert h
+  decide +kernel
+
+#print axioms growthCode
+#print axioms entryCode
+#print axioms tileCode
+
+
+private theorem carry (x y : Byte) (c : Bool) :
+    (arithmetic x y true c).1.toNat + 256*(arithmetic x y true c).2.toNat =
+    x.toNat + y.toNat + c.toNat := by
+  have := x.isLt
+  have := y.isLt
+  cases c <;> simp [arithmetic,Bool.toNat] <;> split <;> omega
+
+def position (m : RAM) :=
+  (m 0x416).toNat + 256*(m 0xce).toNat + 65536*(m 0xb5).toNat
+
+private theorem fraction (s : CPU) (n : Nat) (post : RAM → Bool) :
+    run rom (.before 0xb3ec) post (n+4) 0xb3cf s =
+    let a := arithmetic (s.ram 0x416) (s.ram 0x433) true false
+    run rom (.before 0xb3ec) post n 0xb3d9
+      ⟨(s.store 0x416 a.1).ram,a.1,s.y,equal a.1 0,a.2,a.1.msb⟩ := by rfl
+
+/-- Execute the vertical update with the upward climbing speed.
+Position includes the high byte and fractional accumulator. -/
+theorem climbCode (s : CPU) (enough : 224 ≤ position s.ram) (test : Nat → Bool) :
+    run rom (.before 0xb3ec) (fun m => test (position m)) 15 0xb3cf
+      ((s.store 0x433 32).store 0x9f 255) = test (position s.ram - 224) := by
+  let a := arithmetic (s.ram 0x416) 32 true false
+  let b := arithmetic 255 (s.ram 0xce) true a.2
+  let c := arithmetic (s.ram 0xb5) 255 true b.2
+  rw [show 15 = 11+4 by decide, fraction]
+  dsimp only
+  change choose _ _ _ = _
+  have pick (z x y : Bool) (h : z = true) : choose (inv z) x y = y := by simp [h,choose,inv]
+  rw [pick _ _ _ (by
+    simp [CPU.lda, CPU.ldy, CPU.store, show rom (46041+2+1) = 159 by decide +kernel]
+    decide +kernel)]
+  change test (a.1.toNat + 256*b.1.toNat + 65536*c.1.toNat) = _
+  apply congrArg test
+  have aa : a.1.toNat + 256*a.2.toNat = (s.ram 0x416).toNat + 32 :=
+    carry (s.ram 0x416) 32 false
+  have bb : b.1.toNat + 256*b.2.toNat = 255 + (s.ram 0xce).toNat + a.2.toNat :=
+    carry 255 (s.ram 0xce) a.2
+  have cc : c.1.toNat + 256*c.2.toNat = (s.ram 0xb5).toNat + 255 + b.2.toNat :=
+    carry (s.ram 0xb5) 255 b.2
+  have := a.1.isLt
+  have := b.1.isLt
+  have := c.1.isLt
+  have upper : c.2.toNat ≤ 1 := by cases c.2 <;> decide
+  unfold position at *
+  omega
+
+#print axioms climbCode
