@@ -101,4 +101,141 @@ theorem finish (safe : Retry.Code rom) (lower : ∀ t, castle t → 2644 ≤ t)
   have base : 6544 ≤ n := paid_lower pay
   omega
 
+
+/-- The indices after the accounts are the two players' unspent
+frames, total elapsed time and the number of losses charged by
+completed schedules. Saving records a world, never unspent time. -/
+inductive Play (rom : ROM) (layout : WorldThree.Layout) (step : Nat → Nat → Nat → Prop) :
+    Slots Account → Nat → Nat → Nat → Nat → Prop where
+  | boot : Play rom layout step ⟨fresh,fresh,fresh⟩ 0 0 0 0
+  | spend (prev : Play rom layout step v a b t k) (n : Nat) :
+      Play rom layout step v (a+n) b (t+n) k
+  | reset (prev : Play rom layout step v a b t k) :
+      Play rom layout step ⟨fresh,fresh,v.saved⟩ 0 0 t k
+  | clear (prev : Play rom layout step v a b t k) :
+      Play rom layout step ⟨v.player,v.other,fresh⟩ a b t k
+  | progress (prev : Play rom layout step v a b t k) (id : Byte)
+      (event : step v.player.world (id.toNat+1) e)
+      (leg : Leg rom layout v.player.world v.player.worlds (id.toNat+1) a j) :
+      Play rom layout step ⟨v.player.advance id e,v.other,v.saved⟩ 0 b t (k+j)
+  | move (prev : Play rom layout step v a b t k) (op : Op) (s : CPU) (out : Slots Byte)
+      (cpu : ∀ test, executeOp rom op (fill s (ids v)) test = test out) :
+      Play rom layout step (retag (copy op s v) out)
+        (copy op s ⟨a,b,0⟩).player (copy op s ⟨a,b,0⟩).other t k
+  | unlock (prev : Play rom layout step v a b t k) (s : CPU) (early : v.player.world ≠ 8)
+      (exit : v.player.world = 36 → MinusExit rom s)
+      (won : endGame rom s v.player.id = true) : Play rom layout step any x y z j
+  | select (prev : Play rom layout step v a b t k) (s : CPU) (gate : selectGate rom s = true) :
+      Play rom layout step any x y z j
+
+variable {step : Nat → Nat → Nat → Prop}
+
+theorem erase (p : Play rom layout step v a b t k) : Run rom step v := by
+  induction p with
+  | boot => exact .boot
+  | spend _ _ ih => exact ih
+  | reset _ ih => exact .reset ih
+  | clear _ ih => exact .clear ih
+  | progress _ id event _ ih => exact .progress ih id event
+  | move _ op s out cpu ih => exact .move ih op s out cpu
+  | unlock _ s early exit won ih => exact .unlock ih s early exit won
+  | select _ s gate ih => exact .select ih s gate
+
+/-- Every stored prefix has enough time even after reserving both
+players' unfinished episodes and *all* billed retry margins. -/
+def Enough (a : Account) (used t : Nat) :=
+  (a.world = 1 → a.worlds = []) ∧ reserve a.world a.worlds + used ≤ t
+
+theorem initial (h : used ≤ t) : Enough fresh used t := ⟨fun _ => rfl,by simpa [fresh,Account.world,reserve]⟩
+
+theorem reduce (h : Enough x used t) (le : n ≤ used) : Enough x n t :=
+  ⟨h.1, Nat.le_trans (Nat.add_le_add_left le _) h.2⟩
+
+private theorem noReturn (h : Hop w v) : v ≠ 1 := by
+  cases h with
+  | one h | four h => simp at h; omega
+  | _ => decide
+
+private theorem charged (safe : Retry.Code rom) (leg : Leg rom layout w past dest a j) : 13*j ≤ a := by
+  unfold Leg at leg
+  split at leg
+  · split at leg
+    · obtain ⟨n,path,time⟩ := leg
+      have := Retry.bound safe path
+      omega
+    · simp [leg.1]
+  · simp [leg.1]
+  · split at leg
+    · obtain ⟨n,path,time⟩ := leg
+      have := Retry.bound safe path
+      omega
+    · simp [leg.1]
+  · simp [leg.1]
+  · simp [leg]
+
+theorem funded (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
+    (code : Continue.Code rom) (ok : Sound step) (p : Play rom layout step v a b t k) :
+    Enough v.player (a+b+13*k) t ∧ Enough v.other (a+b+13*k) t ∧ Enough v.saved (a+b+13*k) t := by
+  induction p with
+  | boot => exact ⟨initial (by decide),initial (by decide),initial (by decide)⟩
+  | spend _ n ih =>
+    simp only [Enough] at *
+    exact ⟨⟨ih.1.1,by omega⟩,⟨ih.2.1.1,by omega⟩,ih.2.2.1,by omega⟩
+  | reset _ ih =>
+    have := ih.1.2
+    exact ⟨initial (by omega),initial (by omega),reduce ih.2.2 (by omega)⟩
+  | clear _ ih =>
+    have := ih.1.2
+    exact ⟨ih.1,ih.2.1,initial (by omega)⟩
+  | progress _ id event leg ih =>
+    have hop := (ok event).1
+    have price := advance safe markers ih.1.1 hop leg
+    have := ih.1.2
+    have := charged safe leg
+    refine ⟨⟨fun bad => (noReturn hop bad).elim,?_⟩,reduce ih.2.1 (by omega),reduce ih.2.2 (by omega)⟩
+    · change reserve (id.toNat+1) _ + _ ≤ _
+      simp only [Account.advance]
+      omega
+  | unlock prev s early exit won _ =>
+    have lower := code.final s _ won
+    have upper := (valid ok code (erase prev)).1.1
+    unfold Account.world at upper early
+    exact (code.waterClosed s (exit (by unfold Account.world; omega))).elim
+  | select _ s gate _ => rw [code.locked] at gate; contradiction
+  | move _ op s out cpu ih =>
+    have h := cpu (fun x => decide (x = out))
+    rw [code.transfer] at h
+    simp at h
+    subst out
+    rw [retag_copy]
+    cases op with
+    | save => exact ⟨ih.1,ih.2.1,ih.1⟩
+    | resume => exact ⟨reduce ih.2.2 (by simp [copy]),
+        reduce ih.2.2 (by simp [copy]),reduce ih.2.2 (by simp [copy])⟩
+    | swap =>
+      simp only [copy]
+      split
+      · simp only [Nat.add_comm]
+        exact ⟨ih.2.1,ih.1,ih.2.2⟩
+      exact ih
+
+
+def Model (rom : ROM) (layout : WorldThree.Layout) (step : Nat → Nat → Nat → Prop)
+    (castle : Nat → Prop) (ws es : List Nat) (frames losses : Nat) :=
+  ∃ v a b k j, Play rom layout step v a b frames k ∧
+    v.player.world = 8 ∧ ws = v.player.worlds ++ [8] ∧ es = v.player.scroll ∧
+    Last rom castle v.player.worlds a j ∧ losses = k+j
+
+theorem minimum (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
+    (code : Continue.Code rom) (ok : Sound step) (lower : ∀ t, castle t → 2644 ≤ t)
+    (run : Model rom layout step castle ws es frames losses) :
+    Log step 1 ws es ∧ (if ws = target then 17865 else 18372) + 13*losses ≤ frames := by
+  obtain ⟨v,a,b,k,j,p,last,rfl,rfl,leg,rfl⟩ := run
+  have h := (funded safe markers code ok p).1.2
+  rw [last] at h
+  have price := finish safe lower leg
+  refine ⟨Continue.project ok code ⟨v,erase p,last,rfl,rfl⟩,?_⟩
+  simp only [show target = [1,4] ++ [8] by rfl,List.append_cancel_right_eq]
+  omega
+
 end Speedrun.Warps.Chronology

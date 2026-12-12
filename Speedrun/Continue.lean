@@ -126,7 +126,7 @@ theorem extend (sound : Sound step) (ok : Valid step a) (event : step a.world (b
   have h := ok.2 _ _ (.via event suffix)
   simpa [Account.advance] using h
 
-private theorem retag_copy (op : Op) (s : CPU) (v : Slots Account) :
+theorem retag_copy (op : Op) (s : CPU) (v : Slots Account) :
     retag (copy op s v) (copy op (fill s (ids v)) (read (fill s (ids v)).ram)) =
     copy op s v := by
   cases op with
