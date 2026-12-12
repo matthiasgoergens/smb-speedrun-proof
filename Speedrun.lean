@@ -3,7 +3,7 @@ import Speedrun.AutoCode
 import Speedrun.DecTimers
 import Speedrun.DrawClock
 import Speedrun.RaisedLanding
-import Speedrun.RaisedWall
+import Speedrun.RaisedModes
 import Speedrun.RaisedAscent
 import Speedrun.RewindPage
 import Speedrun.ObjectPage
