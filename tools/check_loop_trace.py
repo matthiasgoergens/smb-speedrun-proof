@@ -42,6 +42,8 @@ class Event(NamedTuple):
     acc: int
     zp0: int
     indirect_y: int
+    object_page: int
+    page_selected: int
 
 
 def streams(pads):
@@ -51,6 +53,10 @@ def streams(pads):
     yield "axe-run", pads[:17760] + [(129, 0)]*105, [6]
     yield "second", second, [6, 11]
     yield "third", third, [6, 16]
+    # Run back to the page 16 guard a second time after its four-page reset.
+    repeat = (third + [(129, 0)]*93 + [(385, 0)]*26 + [(129, 0)]*29
+              + [(385, 0)]*22 + [(129, 0)]*33 + third[16450:] + [(129, 0)]*2)
+    yield "repeat", repeat, [6, 16, 16]
     yield "far", far, [6]
     yield "retry", retry, [6]
     yield "fall", pads[:16488] + [(129, 0)]*170, [6]
@@ -245,6 +251,62 @@ class SlotTrace:
             self.sweep.clear()
 
 
+class ObjectPages:
+    """Compare prepared pairs with WorldThree.columns on the dry stream."""
+
+    def __init__(self, rom):
+        self.expected = {}
+        data = rom[16+0x23fc:16+0x23fc+111]
+        page = 0
+        for offset in range(0, len(data)-1, 2):
+            a, b = data[offset:offset+2]
+            if a == 0xfd:
+                break
+            select = a % 16 == 13 and b < 64
+            if b >= 128:
+                page = (page+1) % 256
+            elif select:
+                page = b % 32
+            self.expected[offset] = (page, int(b >= 128 or select))
+        self.cursor = self.reads = self.advances = 0
+        self.rewinds = []
+
+    def observe(self, label, frame, events):
+        pending = None
+        for e in events:
+            if e.base != 0xa3fc or e.pc not in (0x961d, 0x9589, 0x9594, 0xc08c, 0xc0cb):
+                continue
+            state = (e.page, e.cursor, e.object_page, e.page_selected)
+            if pending:
+                if (e.pc, state) != pending:
+                    raise ValueError(("object return", frame, pending, e))
+                self.cursor = e.cursor
+                pending = None
+            elif e.pc == 0xc08c:
+                reset = {6: (34, 6, 1, 10), 11: (60, 11, 0, 38), 16: (86, 16, 1, 64)}
+                if (e.page not in reset or state[1:] != reset[e.page][:3]
+                        or e.cursor != self.cursor or e.col):
+                    raise ValueError(("object rewind", frame, e))
+                target = (e.page-4, reset[e.page][3], e.object_page-4, 0)
+                pending = (0xc0cb, target)
+                self.rewinds.append(e.page)
+                print("object-reset", label, frame, *state, *target)
+            elif e.pc in (0x961d, 0x9589):
+                if e.cursor == 0 and e.pc == 0x9589 and not e.col:
+                    self.cursor = 0
+                if e.cursor != self.cursor or state[2:] != self.expected.get(e.cursor):
+                    raise ValueError(("object page", frame, self.cursor, self.expected.get(e.cursor), e))
+                if e.pc == 0x9589:
+                    pending = (0x9594, (e.page, e.cursor+2, e.object_page, 0))
+                    self.advances += 1
+                else:
+                    self.reads += 1
+            else:
+                raise ValueError(("unmatched object return", frame, e))
+        if pending:
+            raise ValueError(("missing object return", frame, pending))
+
+
 class AxeTrace:
     """Check the draw and collision sequences on these particular paths."""
 
@@ -378,6 +440,7 @@ def main():
             slots = SlotTrace()
             camera = Camera()
             axe = AxeTrace()
+            pages = ObjectPages(rom)
 
             frame_count = 0
 
@@ -388,6 +451,7 @@ def main():
                     raise ValueError(("trace mismatch or overflow", label, frame))
                 events = [Event(*r) for r in samples[:count.value]]
                 axe.observe(frame, ram, events)
+                pages.observe(label, frame, events)
                 camera.observe(frame, ram, events)
                 if events:
                     inspect(label, frame, events,
@@ -404,6 +468,9 @@ def main():
                 raise ValueError(("truncated replay", label, len(reference), frame_count))
             if not camera.calls or camera.rewinds != len(loops):
                 raise ValueError(("camera coverage", label, vars(camera)))
+            if not pages.reads or not pages.advances or pages.rewinds != expected:
+                raise ValueError(("object coverage", label, vars(pages)))
+            print("object-pages", label, pages.reads, pages.advances)
             expected_draw = 17771 if label in ("original", "axe-run") else None
             expected_hit = 17865 if label == "original" else None
             if (axe.draw, axe.hit) != (expected_draw, expected_hit):

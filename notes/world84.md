@@ -404,14 +404,27 @@ checks object offset 105 in column 301, staging row 6, the write
 to $056D and the collision read there before the mode change.
 No other stream drew the axe. These tests share prefixes.
 
-All 40 streams completed. All 676,520 frame comparisons matched
-across 2 KiB of RAM. There were 121 active early returns and 51,857
+The repeat control reaches the page 16 rewind twice, on ticks
+16,707 and 17,169. Across all paths the dry-area checker compared
+27,183 visits to $961D and 3,969 advances at $9589 with the expected
+object page and latch. It checked that each advance moved the cursor
+two bytes and cleared the latch at $9594. The following states were
+observed at $C08C and $C0CB, in cursor, page and latch order.
+
+| Rewind | Before | After | Count |
+| --- | --- | --- | ---: |
+| 6 | 34, 6, 1 | 10, 2, 0 | 41 |
+| 11 | 60, 11, 0 | 38, 7, 0 | 1 |
+| 16 | 86, 16, 1 | 64, 12, 0 | 19 |
+
+All 41 streams completed. All 693,689 frame comparisons matched
+across 2 KiB of RAM. There were 121 active early returns and 53,465
 tile entries. The fall control reached Y = 240 on frames 16,557 and
 16,621 in movement state 2, away from the checkpoint.
 
-The camera checker followed 62,991 active castle frames across
-the 40 paths. All 62,868 gate calls saw the reset value and all
-58 rewinds preserved the balance. Every path had maximum scroll
+The camera checker followed 64,892 active castle frames across
+the 41 paths. All 64,766 gate calls saw the reset value and all
+61 rewinds preserved the balance. Every path had maximum scroll
 3, maximum remainder 31, maximum excess 39 and zero charged
 exceptions. A synthetic control starts a batch after accumulating
 31 pixels, serves three tasks at four pixels each and alternates
@@ -419,16 +432,16 @@ missing gates with secondary queue selections. It reaches excess
 127 after 21 exceptions. The checker rejects the 22nd. These
 artificial states test the accounting independently of reachability.
 
-Before parser page 12 the trace checked 236,928 dispatches,
-280 ordinary spawns, 120 group allocations and 281 plant allocations.
-Slot 5 stayed clear. At that slot the filter rejected 11,321 reads
-and admitted 25,964 row-14 reads. The counts include shared prefixes.
+Before parser page 12 the trace checked 242,832 dispatches,
+287 ordinary spawns, 123 group allocations and 288 plant allocations.
+Slot 5 stayed clear. At that slot the filter rejected 11,604 reads
+and admitted 26,610 row-14 reads. The counts include shared prefixes.
 
 The turnaround slot trace starts at the first plant in the room
-and stops at the first rewind or exit. Of 40 paths, 39 reached
-the queued launch. Across 18,907 complete sweeps before a rewind
-or exit, 762 reached the last dispatch with all five lower slots
-occupied. There were 3,383 fish routine entries on slot 5.
+and stops at the first rewind or exit. Of 41 paths, 40 reached
+the queued launch. Across 19,358 complete sweeps before a rewind
+or exit, 774 reached the last dispatch with all five lower slots
+occupied. There were 3,462 fish routine entries on slot 5.
 The checker saw no occupied slot 5 in that window. These figures
 count repeated prefixes and do not estimate the likelihood of
 bypassing a checkpoint.
@@ -440,8 +453,8 @@ the target. The reference path increments the flag twice on
 column 51 and once on 52. It also increments 11 times over columns
 122–126 and 12 times over columns 223–227 before taking pipes.
 
-At the loop instruction itself all 58 checks rewound, including
-40 on page 6, one on page 11 and 17 on page 16. On page 6 Y was
+At the loop instruction itself all 61 checks rewound, including
+41 on page 6, one on page 11 and 19 on page 16. On page 6 Y was
 102 by the time of the check, three pixels above the pre-frame
 position in the table. The traces test the collision and dispatch
 assumptions on these paths only.
