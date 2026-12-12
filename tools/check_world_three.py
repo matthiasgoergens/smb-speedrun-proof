@@ -49,11 +49,12 @@ def prove(rom, directory):
 def run_stage(core, path, rom, pads, stage, delay):
     level, start, area, column, row, tile = stage
     offset = 0x500 + column//16 % 2 * 208 + row*16 + column % 16
+    fraction = extra = 0
     prev = None
     outcome = None
 
     def capture(frame, ram):
-        nonlocal prev, outcome
+        nonlocal prev, outcome, fraction, extra
         if frame < start or outcome:
             return
         current = sample(ram)
@@ -66,10 +67,12 @@ def run_stage(core, path, rom, pads, stage, delay):
         else:
             event = check_meter(prev, current)
             edge, _, col, _ = current[:4]
+            extra += max(0, 256*(edge-prev[0]) + ram[0x400] - fraction - 640)
             if event == "core" and col == column:
                 if ram[offset] != tile or 16*(col+1) > edge+384 or 2*edge > 5*(frame-start):
                     raise ValueError(("marker", level, frame, current, ram[offset]))
                 outcome = ("marker", frame-start, edge, col)
+        fraction = ram[0x400]
         prev = current
 
     inputs = pads[:start] + [(0, 0)]*delay + pads[start:start+1500]
@@ -80,7 +83,8 @@ def run_stage(core, path, rom, pads, stage, delay):
         outcome = ("timeout", 1500+delay, prev[0], prev[2])
     if not delay and outcome[0] != "marker":
         raise ValueError(("baseline", level, outcome))
-    print(level, delay, *outcome, flush=True)
+    print(level, delay, *outcome, extra, flush=True)
+    return extra
 
 
 def main():
@@ -99,10 +103,15 @@ def main():
             pads = read_movie(movie, rom)[2:]
             path = Path(directory) / "game.nes"
             path.write_bytes(rom)
-            print("level delay outcome ticks edge column")
+            print("level delay outcome ticks edge column extraSubpixels")
+            total = 0
             for stage in STAGES:
                 for delay in (0, 1, 7, 21):
-                    run_stage(core, path, rom, pads, stage, delay)
+                    extra = run_stage(core, path, rom, pads, stage, delay)
+                    if delay == 0:
+                        total += extra
+            if total > 71*256:
+                raise ValueError(("camera credit exceeded", total))
 
 
 if __name__ == "__main__":

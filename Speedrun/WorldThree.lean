@@ -76,6 +76,61 @@ theorem boundary (ok : Valid l) : Visit l 75 3469 := by
   · simp [ok.2.1.1]
   · simp [ok.2.2.1]
 
+/-- Per-frame camera motion. A correction can leave the camera
+ahead of Mario. Charge its excess in subpixels. Offscreen or
+locked movement places no restriction on player speed. -/
+structure Frame where
+  x : Int
+  edge : Nat
+  extra : Nat
+
+def Step (a b : Frame) :=
+  a.extra ≤ b.extra ∧
+  (b.edge ≤ a.edge ∨
+    (b.edge : Int)*256 + b.x%256 ≤ a.edge*256 + a.x%256 + 640 +
+      (b.extra : Int) - a.extra)
+
+/-- Ordinary forward scrolling needs no extra credit. -/
+theorem ordinary (speed : b.x - a.x ≤ 640)
+    (scroll : (b.edge : Int) - a.edge ≤ max 0 (b.x/256 - a.x/256))
+    (same : a.extra = b.extra) : Step a b := by
+  unfold Step
+  omega
+
+/-- A three-pixel update can be free or cost half a pixel,
+depending on the entering fraction. -/
+example : Step ⟨128,0,0⟩ ⟨768,3,0⟩ ∧
+    ¬ Step ⟨0,0,0⟩ ⟨768,3,127⟩ ∧ Step ⟨0,0,0⟩ ⟨768,3,128⟩ := by
+  unfold Step
+  decide
+
+def Track (edge ticks credit : Nat) :=
+  ∃ x y, Runs Step ticks ⟨x,0,0⟩ ⟨y,edge,credit⟩
+
+private theorem track_bound (h : Track edge ticks credit) :
+    256*edge ≤ 640*ticks + credit + 255 := by
+  have amortised {a b : Frame} {n} (p : Runs Step n a b) :
+      (b.edge : Int)*256 + b.x%256 + a.extra ≤
+        a.edge*256 + a.x%256 + 640*n + b.extra := by
+    induction p with
+    | zero => simp
+    | tick _ step ih => unfold Step at step; omega
+  obtain ⟨x,y,p⟩ := h
+  have := amortised p
+  simp only at this
+  omega
+
+/-- Pool corrections across the three stages. Reserve up to 255
+subpixels per stage for the unknown starting fractions. -/
+theorem from_frames (x : Clear l.second 65 a) (y : Clear l.third 65 b)
+    (z : Clear l.castle 66 c) (first : Track a i e) (second : Track b j f)
+    (third : Track c k g) (budget : e+f+g ≤ 71*256)
+    (clock : i+j+k+3*154+2*136 ≤ frames) : Visit l 74 frames := by
+  have := track_bound first
+  have := track_bound second
+  have := track_bound third
+  exact ⟨a,b,c,a+b+c-74,i+j+k,x,y,z,by omega,cruise (by omega),clock⟩
+
 /-- Restore 8-4 with running speed allowed underwater. -/
 def stages (w : Nat) :=
   if w = 8 then freeCastle 8 ++ [⟨3260,0,154+680,0⟩] else freeCastle w
@@ -104,5 +159,6 @@ theorem detour (run : Path Charge 1 ws frames) (other : ws ≠ target) :
   exact Nat.le_trans (by decide +kernel) (other_bound cost bound run other)
 
 end Speedrun.Warps.WorldThree
+#print axioms Speedrun.Warps.WorldThree.from_frames
 #print axioms Speedrun.Warps.WorldThree.visit_bound
 #print axioms Speedrun.Warps.WorldThree.detour
