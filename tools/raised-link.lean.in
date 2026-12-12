@@ -1,0 +1,105 @@
+
+namespace GlobalRun
+open Speedrun.Selector Speedrun.Warps.Raised CastleCode.ScreenCode.PipeTile
+
+/-- Each CPU observation projects the same column journey. Other
+edits and scroll writes may differ at each observation. -/
+abbrev Resident (slots : Nat → Fin 6) (s : CPU) :=
+  Render.History CastleCode.Renderer.code slots s.ram
+
+theorem cells (h : Resident slots s) :
+    s.ram 0x637 = 0 ∧ s.ram 0x647 = 0 ∧ s.ram 0x618 = 16 ∧
+    s.ram 0x628 = 20 ∧ s.ram 0x638 = 20 ∧ s.ram 0x648 = 98 := by
+  have eq := (CastleCode.Renderer.layout slots).symm.trans h.stable
+  simp [Render.image,Render.addresses] at eq
+  repeat' first | constructor | apply BitVec.eq_of_toNat_eq; simp; omega
+
+private theorem storeSame (s : CPU) (a : Nat) (v : Byte) (h : s.ram a = v) :
+    s.store a v = s := by
+  subst v
+  have eq : (fun i => if i = a then s.ram a else s.ram i) = s.ram := by
+    funext i
+    split <;> simp_all
+  unfold CPU.store
+  rw [eq]
+
+def rawSite (s : CPU) (x y : Nat) (state : Byte) :=
+  let pos := ((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+x))).store 0xce (BitVec.ofNat 8 y)
+  {((pos.store 0 1).store 29 state) with y := 19}
+
+theorem site_eq (h : Resident slots s) (x y : Nat) (state : Byte) :
+    siteAt s x y state = rawSite s x y state := by
+  obtain ⟨_,_,lip,body,lower,_⟩ := cells h
+  unfold siteAt rawSite
+  dsimp only
+  rw [storeSame _ 0x618 16,storeSame _ 0x628 20,storeSame _ 0x638 20]
+  all_goals first | exact lip | exact body | exact lower
+
+def rawFeet (s : CPU) (i h row : Nat) :=
+  (((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+i))).store
+    0xce (BitVec.ofNat 8 (96+16*row+h))).store 0xeb 14
+
+theorem feet_eq (ok : Resident slots s) (i h row : Nat) :
+    approach s i h row = rawFeet s i h row := by
+  obtain ⟨a,b,_⟩ := cells ok
+  unfold approach rawFeet
+  rw [storeSame _ 0x637 0,storeSame _ 0x647 0]
+  all_goals first | exact a | exact b
+
+def Land (slots : Nat → Fin 6) (arc : Ascent) (a : Speedrun.World11.Accel.State) (b : Bool) :=
+  ∃ (s : CPU) (i h face row : Nat), Resident slots s ∧
+    row < 2 ∧ arc.y 0 / 256 = 96 + 16*(row : Int) ∧
+    i < 5 ∧ h < 5 ∧ face < 4 ∧
+    s.ram 29 ≠ 0 ∧ missedFloor (rawFeet s i h row) (fun state => state != 0) = false ∧
+    0 ≤ (velocity s.ram).units ∧
+    ∀ test, toWall ((rawSite s i (96+16*row) 0).store 0x33 (BitVec.ofNat 8 face))
+      (response s test) = test a.x a.v b
+
+theorem landTouch (h : Land slots arc a b) : Touch arc a b := by
+  obtain ⟨s,i,j,f,r,ok,hr,hy,hx,hj,hf,air,miss,v,e⟩ := h
+  refine ⟨s,i,j,f,r,hr,hy,hx,hj,hf,air,?_,v,?_⟩
+  · rw [feet_eq ok]; exact miss
+  · unfold grounded
+    rw [site_eq ok]
+    exact e
+
+def MoveAt (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
+    (s : Speedrun.World11.Accel.State) (b : Bool)
+    (t : Speedrun.World11.Accel.State) (c : Bool) :=
+  ∃ w, Drive s.v b t.air w ∧
+    let x := s.x+16*(w/256)
+    (x < 2419*256 ∧ t.x = x ∧ t.v = w) ∨
+      let y := (arc.y tick / 256).toNat
+      ∃ (p : CPU) (i : Nat) (state : Byte), Resident slots p ∧
+        i < 5 ∧ (state = 1 ∨ state = 2) ∧
+        coord (rawSite p i y state).ram = x ∧ (velocity p.ram).units = w ∧
+        ∀ test, toWall (rawSite p i y state) (response p test) = test t.x t.v c
+
+theorem fromMap (h : MoveAt slots arc tick s b t c) : TileStep arc tick s b t c := by
+  obtain ⟨w,d,out⟩ := h
+  refine ⟨w,d,?_⟩
+  rcases out with free | ⟨p,i,state,ok,hx,air,pos,v,e⟩
+  · exact .inl free
+  refine .inr ⟨p,i,state,hx,air,?_,v,?_⟩
+  · rw [site_eq ok]; exact pos
+  · rw [site_eq ok]; exact e
+
+theorem raisedFromMap (slots : Nat → Fin 6) (arc : Ascent)
+    {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
+    (run : CastleRuns.Run k (a.x - 1848*256)) (touch : Land slots arc a b)
+    (one : MoveAt slots arc 1 a b s c) (two : MoveAt slots arc 2 s c t d)
+    (three : MoveAt slots arc 3 t d u e) (four : MoveAt slots arc 4 u e v f)
+    (five : MoveAt slots arc 5 v f (p 0) g)
+    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (steps : Moves p buttons j)
+    (land : j = 15 → LandedWith missing falling p)
+    (down : j = 15 → (p j).air = false →
+      ∃ s t : CPU, s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ s.ram 0x1d = 0 ∧ enter s t (buttons 14))
+    (pipe : 2436*256 ≤ (p j).x) :
+    CastleRuns.Clip (k+5+j) ∧ 267 ≤ k+5+j :=
+  raisedFromLanding arc run (landTouch touch) (fromMap one) (fromMap two) (fromMap three)
+    (fromMap four) (fromMap five) air rise last steps land down pipe
+
+#print axioms cells
+#print axioms raisedFromMap
+end GlobalRun

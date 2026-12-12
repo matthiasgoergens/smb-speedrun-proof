@@ -1,0 +1,23 @@
+import Speedrun.RaisedCells
+
+namespace Renderer
+set_option Elab.async false
+open Speedrun.ColumnCPU Speedrun.Warps.Raised Speedrun.Warps.Raised.Render
+
+def code (pc : Nat) : Nat :=
+{columnCode}
+  256
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 5000000
+
+{columnProof}
+
+theorem layout (slots : Nat → Fin 6) :
+    tiles code slots = some [1,1,17,21,21,99] := by
+  unfold tiles
+  rw [prefix41]
+  rfl
+
+#print axioms layout
+end Renderer

@@ -12,6 +12,7 @@ import tempfile
 
 from py65.devices.mpu6502 import MPU
 
+import raised_render
 from check_loop import reach
 from prove_accel import PRG_DIGEST
 from replay import read_movie, read_rom, replay
@@ -20,10 +21,14 @@ from check_warp import sample
 
 def generate(prg):
     template = Path(__file__).with_name("castle-path.lean.in").read_text()
+    renderer = Path(__file__).with_name("raised-render.lean.in").read_text()
+    imports, body = renderer.split("\n\n", 1)
+    template = imports + "\n" + template + "\n" + body
     template += Path(__file__).with_name("intro.lean.in").read_text()
     template += Path(__file__).with_name("random-clock.lean.in").read_text()
     template += Path(__file__).with_name("final-collision.lean.in").read_text()
     return template.format(
+        columnCode=raised_render.program(prg), columnProof=raised_render.certificate(prg),
         landingSign=list(prg[0x5d22:0x5d26]),
         landingPad=list(prg[0x30e9:0x312e]), downGate=list(prg[0x5ee8:0x5efa]),
         feetStart=list(prg[0x5cf6:0x5d15]),
@@ -75,6 +80,8 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
+        if "'Renderer.layout' depends on axioms: [propext]" not in result.stdout.splitlines():
+            raise ValueError("missing column proof or unexpected axioms")
         for name in ("ScreenCode.PipeTile.boundary", "ScreenCode.PipeTile.fifthStart",
                      "ScreenCode.PipeTile.raisedEntry",
                      "ScreenCode.PipeTile.wallMove",

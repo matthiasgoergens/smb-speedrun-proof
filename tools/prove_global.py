@@ -69,8 +69,10 @@ def prove(prg, directory):
            "CastleCode.ScreenCode.PipeTile.raisedFromLanding",
            "CastleCode.raisedOther", "CastleCode.rewindRaised",
            "CastleCode.rewindTurn", "CastleCode.free_iff", "CastleCode.Critical.impossible"])
-    check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),
-          ["GlobalRun.chronological", "GlobalRun.chronologicalInput",
+    global_run = Path(__file__).with_name("global-run.lean.in").read_text()
+    global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
+    check(directory, "GlobalRun", global_run,
+          ["GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.chronological", "GlobalRun.chronologicalInput",
            "GlobalRun.retryBound", "GlobalRun.noRetry",
            "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
 
