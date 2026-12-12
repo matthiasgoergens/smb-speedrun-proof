@@ -34,7 +34,18 @@ RAM_FIELDS = {
     "pause_status": 0x0776,
     "event_music": 0x07B1,
     **{f"enemy_interval_{slot}": 0x0796 + slot for slot in range(6)},
+    "x_speed": 0x0057,
+    "x_fraction": 0x0400,
+    "collision_bits": 0x0490,
 }
+POLL_FIELDS = (
+    "writes_4016",
+    "rises_4016",
+    "falls_4016",
+    "reads_4016",
+    "reads_4017",
+    "reads_strobe_high",
+)
 
 
 class GameInfo(c.Structure):
@@ -113,8 +124,16 @@ def read_movie(path, rom, region="NTSC"):
     return frames
 
 
-def replay(core_path, rom_path, rom, frames, region="NTSC"):
+def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False):
     core = c.CDLL(str(core_path.resolve()))
+    poll_counters = ()
+    if polls:
+        try:
+            poll_counters = tuple(
+                c.c_uint.in_dll(core, f"quicknes_poll_{name}") for name in POLL_FIELDS
+            )
+        except ValueError as error:
+            raise ValueError("--polls requires the instrumented QuickNES core") from error
     pads = (0, 0)
     region_option = region.encode("ascii")
 
@@ -186,7 +205,10 @@ def replay(core_path, rom_path, rom, frames, region="NTSC"):
             ram = (c.c_uint8 * 0x800).from_address(pointer)
             for pads in frames:
                 core.retro_run()
-                yield tuple(ram[address] for address in RAM_FIELDS.values())
+                yield (
+                    *(ram[address] for address in RAM_FIELDS.values()),
+                    *(counter.value for counter in poll_counters),
+                )
         finally:
             core.retro_unload_game()
     finally:
@@ -199,6 +221,7 @@ def main():
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--movie", type=Path, required=True)
     parser.add_argument("--region", choices=("NTSC", "PAL"), default="NTSC")
+    parser.add_argument("--polls", action="store_true", help="include instrumented QuickNES counters")
     parser.add_argument("--input-skip", type=int, default=0,
                         help="skip this many leading neutral FM2 rows")
     parser.add_argument("--frames", type=int, help="emit the first N emulator frames")
@@ -223,12 +246,13 @@ def main():
             raise ValueError("--coast must be nonnegative")
         frames.extend([(0, 0)] * args.coast)
         writer = csv.writer(sys.stdout, lineterminator="\n")
-        writer.writerow(("emulator_frame", "movie_input_row", *RAM_FIELDS))
+        poll_fields = POLL_FIELDS if args.polls else ()
+        writer.writerow(("emulator_frame", "movie_input_row", *RAM_FIELDS, *poll_fields))
         with tempfile.TemporaryDirectory(prefix="smb-replay-") as directory:
             # FCEUmm may require a physical path even if given an in-memory ROM.
             rom_path = Path(directory) / "game.nes"
             rom_path.write_bytes(rom)
-            samples = replay(args.core, rom_path, rom, frames, args.region)
+            samples = replay(args.core, rom_path, rom, frames, args.region, polls=args.polls)
             for row, values in enumerate(samples, start=1):
                 writer.writerow((row, row + args.input_skip, *values))
     except (OSError, ValueError, zipfile.BadZipFile) as error:

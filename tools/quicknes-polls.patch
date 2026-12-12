@@ -1,0 +1,71 @@
+diff --git a/link.T b/link.T
+index b0c262d..486e4fc 100644
+--- a/link.T
++++ b/link.T
+@@ -1,5 +1,5 @@
+ {
+-   global: retro_*;
++   global: retro_*; quicknes_poll_*;
+    local: *;
+ };
+ 
+diff --git a/nes_emu/Nes_Core.cpp b/nes_emu/Nes_Core.cpp
+index d39d1ee..d266a01 100644
+--- a/nes_emu/Nes_Core.cpp
++++ b/nes_emu/Nes_Core.cpp
+@@ -22,6 +22,15 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA */
+ 
+ extern const char unsupported_mapper [] = "Unsupported mapper";
+ 
++extern "C" {
++	unsigned quicknes_poll_writes_4016;
++	unsigned quicknes_poll_rises_4016;
++	unsigned quicknes_poll_falls_4016;
++	unsigned quicknes_poll_reads_4016;
++	unsigned quicknes_poll_reads_4017;
++	unsigned quicknes_poll_reads_strobe_high;
++}
++
+ bool const wait_states_enabled = true;
+ bool const single_instruction_mode = false; // for debugging irq/nmi timing issues
+ 
+@@ -245,9 +254,13 @@ void Nes_Core::write_io( nes_addr_t addr, int data )
+ 	// joypad strobe
+ 	if ( addr == 0x4016 )
+ 	{
++		quicknes_poll_writes_4016++;
++		if ( data & 1 & ~joypad.w4016 )
++			quicknes_poll_rises_4016++;
+ 		// if strobe goes low, latch data
+ 		if ( joypad.w4016 & 1 & ~data )
+ 		{
++			quicknes_poll_falls_4016++;
+ 			joypad_read_count++;
+ 			joypad.joypad_latches [0] = current_joypad [0];
+ 			joypad.joypad_latches [1] = current_joypad [1];
+@@ -276,6 +289,12 @@ int Nes_Core::read_io( nes_addr_t addr )
+ {
+ 	if ( (addr & 0xFFFE) == 0x4016 )
+ 	{
++		if ( addr & 1 )
++			quicknes_poll_reads_4017++;
++		else
++			quicknes_poll_reads_4016++;
++		if ( joypad.w4016 & 1 )
++			quicknes_poll_reads_strobe_high++;
+ 		// to do: to aid with recording, doesn't emulate transparent latch,
+ 		// so a game that held strobe at 1 and read $4016 or $4017 would not get
+ 		// the current A status as occurs on a NES
+@@ -489,6 +508,12 @@ nes_time_t Nes_Core::emulate_frame_()
+ 
+ nes_time_t Nes_Core::emulate_frame()
+ {
++	quicknes_poll_writes_4016 = 0;
++	quicknes_poll_rises_4016 = 0;
++	quicknes_poll_falls_4016 = 0;
++	quicknes_poll_reads_4016 = 0;
++	quicknes_poll_reads_4017 = 0;
++	quicknes_poll_reads_strobe_high = 0;
+ 	joypad_read_count = 0;
+ 	
+ 	cpu_time_offset = ppu.begin_frame( nes.timestamp ) - 1;

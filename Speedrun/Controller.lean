@@ -40,3 +40,76 @@ theorem poll_constant (input : Nat → Pad × Pad) (latchCycle : Nat) (acc : Pad
 end Speedrun.NES
 
 #print axioms Speedrun.NES.poll_constant
+
+namespace Speedrun.NES
+
+/-- JoypadBitMask state from a previous poll and the current decoded button byte. -/
+def filterStartSelect (previous raw : Pad) : Pad × Pad :=
+  if raw &&& previous &&& 0x30 == 0 then (raw, raw)
+  else (raw &&& 0xcf, previous)
+
+def filterPoll (previous raw : Pad × Pad) : (Pad × Pad) × (Pad × Pad) :=
+  let port1 := filterStartSelect previous.1 raw.1
+  let port2 := filterStartSelect previous.2 raw.2
+  ((port1.1, port2.1), (port1.2, port2.2))
+
+/-- Single clean polls have exactly the same successor possibilities with a
+cycle-level input history as with one pair of controller bytes. Any timing
+effects, additional polls and reads outside the controller routine must be
+handled by the surrounding machine model. -/
+theorem subframe_poll_step_iff (update : State → ((Pad × Pad) × (Pad × Pad)) → State)
+    (state next : State) (cycle : Nat) (previous accumulator : Pad × Pad) :
+    (∃ history : Nat → Pad × Pad,
+      update state (filterPoll previous (poll history cycle accumulator)) = next) ↔
+    (∃ pads : Pad × Pad, update state (filterPoll previous pads) = next) := by
+  simp only [poll_eq]
+  constructor
+  · rintro ⟨history, edge⟩
+    exact ⟨history cycle, edge⟩
+  · rintro ⟨pads, edge⟩
+    exact ⟨fun _ ↦ pads, edge⟩
+
+end Speedrun.NES
+
+#print axioms Speedrun.NES.subframe_poll_step_iff
+
+namespace Speedrun.NES
+
+/-- The carry from the controller loop's LSR, OR with the original value, LSR. -/
+def portButton (bus : BitVec 8) : Bool :=
+  ((bus >>> 1) ||| bus).getLsbD 0
+
+theorem portButton_eq (bus : BitVec 8) :
+    portButton bus = (bus.getLsbD 1 || bus.getLsbD 0) := by
+  simp [portButton, BitVec.getLsbD_eq_getElem]
+
+/-- Famicom expansion D1 can add buttons to the D0 mask. Changes confined
+to the Zapper or microphone lines cannot change the decoded bit. -/
+theorem portButton_eq_of_low_lines (a b : BitVec 8)
+    (d0 : a.getLsbD 0 = b.getLsbD 0) (d1 : a.getLsbD 1 = b.getLsbD 1) :
+    portButton a = portButton b := by
+  rw [portButton_eq, portButton_eq, d0, d1]
+
+/-- One clean adapter port stream. The initial byte is the primary pad,
+followed by the secondary pad and the adapter signature. -/
+def adapterBit (primary secondary signature : Pad) (index : Nat) : Bool :=
+  if index < 8 then primary.getMsbD index
+  else if index < 16 then secondary.getMsbD (index - 8)
+  else signature.getMsbD (index - 16)
+
+def readAdapterPort (primary secondary signature acc : Pad) : Pad :=
+  ([0, 1, 2, 3, 4, 5, 6, 7] : List Nat).foldl
+    (fun value index ↦ (value.concat (adapterBit primary secondary signature index)).setWidth 8)
+    acc
+
+/-- Eight clean reads of a Four Score or Satellite port do not reach the
+additional controller byte or the signature. -/
+theorem readAdapterPort_eq (primary secondary signature acc : Pad) :
+    readAdapterPort primary secondary signature acc = primary := by
+  rw [← readPort_eq primary acc]
+  simp [readAdapterPort, adapterBit, readPort, readBit]
+
+end Speedrun.NES
+
+#print axioms Speedrun.NES.portButton_eq_of_low_lines
+#print axioms Speedrun.NES.readAdapterPort_eq
