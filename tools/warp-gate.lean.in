@@ -8,6 +8,10 @@ def prg (pc : Nat) : Nat :=
   else if 0x87f2 ≤ pc ∧ pc ≤ 0x8800 then (#{numbers} : Array Nat)[pc-0x87f2]!
   else if 0xaf6f ≤ pc ∧ pc < 0xaf93 then (#{gate} : Array Nat)[pc-0xaf6f]!
   else if 0x92db ≤ pc ∧ pc < 0x92f7 then (#{column} : Array Nat)[pc-0x92db]!
+  else if 0x98dd ≤ pc ∧ pc < 0x9930 then (#{draw} : Array Nat)[pc-0x98dd]!
+  else if 0x94d6 ≤ pc ∧ pc < 0x9508 then (#{rows} : Array Nat)[pc-0x94d6]!
+  else if 0xbd02 ≤ pc ∧ pc < 0xbd0f then (#{save} : Array Nat)[pc-0xbd02]!
+  else if 0xbee2 ≤ pc ∧ pc < 0xbef6 then (#{restore} : Array Nat)[pc-0xbee2]!
   else 256
 
 example : table = {numbers} := by decide +kernel
@@ -193,3 +197,74 @@ theorem contact (s : CPU) (c : Byte) (warp : branch c s = false)
   exact Mouth.band feet (pos ▸ onlyLeft s c warp)
 
 #print axioms contact
+
+/-- The final pipe store at $992C, for an arbitrary staging row. -/
+theorem drawLip (s : CPU) (x : Byte) (test : Nat → Bool)
+    (enterable first : Bool) (index : s.y = BitVec.ofNat 8
+      ((if enterable then 0 else 4) + first.toNat)) :
+    execute prg (.before 0x992f)
+      (fun t => test (t.ram ((0x6a1+x.toNat)%65536)).toNat)
+      3 0x9929 s x [] = test (Lip.top enterable first) := by
+  have raw : execute prg (.before 0x992f)
+      (fun t => test (t.ram ((0x6a1+x.toNat)%65536)).toNat)
+      3 0x9929 s x [] = test (BitVec.ofNat 8 (prg (0x98dd+s.y.toNat))).toNat := by
+    let a := (0x6a1+x.toNat)%65536
+    change test (if a = a then BitVec.ofNat 8 (prg (0x98dd+s.y.toNat)) else s.ram a).toNat = _
+    rw [ite_eq_left rfl]
+  rw [raw,index]
+  cases enterable <;> cases first <;> rfl
+
+def paletteIndex (v : Byte) :=
+  let a := mask v 192
+  let b := a <<< 1
+  let c := BitVec.ofNat 8 (2*b.toNat + a.msb.toNat)
+  BitVec.ofNat 8 (2*c.toNat + b.msb.toNat)
+
+def comparison (v : Byte) :=
+  ge v (BitVec.ofNat 8 (prg (0x9504 + (paletteIndex v).toNat)))
+
+theorem stage (s : CPU) (x : Byte) (test : Nat → Byte → Bool) :
+    execute prg (.before 0x94f7) (fun t => test t.a.toNat t.y) 16 0x94e0 s x [] =
+      test (Lip.filtered (s.ram (0x6a1+x.toNat)).toNat) s.y := by
+  let a := (0x6a1+x.toNat)%65536
+  let v := (s.store 0 s.y).ram a
+  have tree : execute prg (.before 0x94f7) (fun t => test t.a.toNat t.y) 16 0x94e0 s x [] =
+      choose (comparison v) (test v.toNat s.y) (test 0 s.y) := by rfl
+  have compare : ∀ b : Byte, comparison b = decide (Lip.cutoff b.toNat ≤ b.toNat) := by
+    unfold comparison paletteIndex mask ge
+    decide +kernel
+  have addr : a = 0x6a1+x.toNat := by unfold a; omega
+  have eq : v = s.ram (0x6a1+x.toNat) := by
+    simp [v,addr,CPU.store]
+  rw [tree,compare,eq]
+  simp only [choose,decide_eq_true_eq,Lip.filtered]
+  split <;> split <;> first | rfl | omega
+
+#print axioms drawLip
+#print axioms stage
+
+example : prg 0x94f7 = 0x91 ∧ prg 0x94f8 = 6 ∧
+    prg 0xbd0d = 0xb1 ∧ prg 0xbd0e = 6 ∧
+    prg 0xbef4 = 0x91 ∧ prg 0xbef5 = 6 := by decide +kernel
+
+/-- Before LDA ($06),Y the selected slot has saved the row offset
+and low byte of the target. The pointer itself is unchanged. -/
+theorem saveCell (s : CPU) (slot : Fin 2) (test : Byte → Byte → Byte → Byte → Byte → Bool) :
+    execute prg (.before 0xbd0d) (fun t =>
+      test (t.ram (0x3e4+slot.val)) (t.ram (0x3e6+slot.val)) t.y (t.ram 6) (t.ram 7))
+      6 0xbd02 s (BitVec.ofNat 8 slot.val) [] =
+    test (s.ram 2) (s.ram 6) (s.ram 2) (s.ram 6) (s.ram 7) := by
+  match slot with
+  | 0 | 1 => rfl
+
+/-- Reload both coordinates from the same slot and use its byte
+for STA ($06),Y. This obligation does not constrain the payload. -/
+theorem restoreCell (s : CPU) (slot : Fin 2) (test : Byte → Byte → Byte → Byte → Bool) :
+    execute prg (.before 0xbef4) (fun t => test (t.ram 7) (t.ram 6) t.y t.a)
+      9 0xbee2 s (BitVec.ofNat 8 slot.val) [] =
+    test 5 (s.ram (0x3e6+slot.val)) (s.ram (0x3e4+slot.val)) (s.ram (0x3e8+slot.val)) := by
+  match slot with
+  | 0 | 1 => rfl
+
+#print axioms saveCell
+#print axioms restoreCell
