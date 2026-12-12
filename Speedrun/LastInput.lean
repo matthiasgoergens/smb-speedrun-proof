@@ -60,12 +60,12 @@ theorem delayed_axe : AnyPercent.Model target 17866 := by
 
 theorem n1 : Model target 17844 17866 :=
   ⟨delayed_axe,by decide,.run,22,44,
-    ⟨by decide,by decide,by decide,by decide,by decide⟩,
+    ⟨by decide,by decide,by decide,by decide⟩,
     fun h => False.elim ((by decide : 17866 ≠ 17865) h)⟩
 
 theorem happy : Model target 17847 17865 :=
   ⟨AnyPercent.accepts,by decide,.run,6,24,
-    ⟨by decide,by decide,by decide,by decide,by decide⟩,
+    ⟨by decide,by decide,by decide,by decide⟩,
     fun _ h => False.elim ((by decide : ¬ 34 ≤ 24) h)⟩
 
 theorem optimal : Model target 17844 17866 ∧
