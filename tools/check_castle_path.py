@@ -39,7 +39,7 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
-                     "plantLimit", "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "noOrdinary", "plantLimit", "fishLimit", "stopClears", "sites", "reserved", "available",
                      "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
@@ -78,6 +78,17 @@ def exercise_slots(cpu):
         if (end, ram[15+slot], ram[0x6cd], ram[0x6cb]) != (
                 expected, int(queue == 20), 0, 20 if queue == 20 else 0):
             raise ValueError(("queue", queue, slot, timer, hard, end, ram[15+slot]))
+    # Only the final dispatch can rewind. The negative control
+    # fills the sixth slot with a live enemy before the sweep.
+    for last in (0, 1):
+        ram[15:21] = [1]*5 + [last]
+        ram[0x75f], ram[0x725], ram[0x726], ram[0x745] = 7, 16, 0, 12
+        ram[0x71f], ram[0xce], ram[0x1d] = 0, 128, 0
+        for slot in range(6):
+            cpu.pc, cpu.sp, cpu.x = 0xc047, 0xfd, slot
+            stop = reach(cpu, {0xc882, 0xc11c, 0xc12f})
+            if stop != (0xc11c if slot == 5 and not last else 0xc882):
+                raise ValueError(("last dispatch", last, slot, stop))
     print("plants", 64, "fish", 6*256, "queue", 48)
 
 
@@ -166,6 +177,7 @@ def exercise(prg):
 
     # Run the two comparison blocks with a latched row-14 position.
     records = (896, 1328, 2128, 2544, 3392, 3648, 4592, 1056)
+    ordinary = (944, 1120, 2048, 2080, 2224, 2256, 2480, 2512, 4624, 4720, 4944, 4976, 5264)
     for slot in range(6):
         first = {}
         for edge in range(5001):
@@ -174,7 +186,8 @@ def exercise(prg):
             reach(cpu, {0xc175})
             if ram[6]*256+ram[7] != (edge+303)//16*16:
                 raise ValueError(("lookahead", slot, edge))
-            for record in records:
+            check_ordinary = 3072 <= edge+255 <= 4094 or edge+255 in (2512, 4576)
+            for record in records + (ordinary if check_ordinary else ()):
                 ram[0x6e+slot], ram[0x87+slot] = divmod(record, 256)
                 cpu.pc, cpu.a = 0xc1b6, record % 256
                 stop = reach(cpu, {0xc1c0, 0xc1d5, 0xc216})
@@ -182,6 +195,8 @@ def exercise(prg):
                             0xc1d5 if record <= edge+303 else 0xc216)
                 if stop != expected:
                     raise ValueError(("gate", edge, slot, record, stop, expected))
+                if record in ordinary and stop == 0xc1d5 and 3072 <= edge+255 <= 4094:
+                    raise ValueError(("ordinary enemy admitted", slot, edge, record))
                 if stop != 0xc216:
                     first.setdefault(record, edge)
         print("first", slot, [first[x] for x in records])

@@ -429,6 +429,106 @@ theorem serviced (s : CPU) (slot : Fin 6) (empty : vacant s slot)
       (rewind 0 s world armed col page (playerGuard player))
 
 #print axioms serviced
+def pair (hi lo : Byte) := 256*hi.toNat + lo.toNat
+
+def right (s : CPU) := pair (s.ram 0x71b) (s.ram 0x71d)
+def ahead (s : CPU) := pair (s.ram 6) (s.ram 7)
+def record (s : CPU) (x : Byte) :=
+  pair (s.ram ((0x6e+x.toNat)%256)) (s.ram ((0x87+x.toNat)%256))
+
+theorem credit (s : CPU) (test : Nat → Bool)
+    (h : ∀ k, k ≤ right s + 48 → test k = true) :
+    run rom (.before 0xc175) (fun m => test (pair (m 6) (m 7))) 9 0xc164 s = true := by
+  let lo := arithmetic (s.ram 0x71d) 48 true false
+  let hi := arithmetic (s.ram 0x71b) 0 true lo.2
+  change test (pair hi.1 (mask lo.1 240)) = true
+  apply h
+  have rounded : ∀ b : Byte, (mask b 240).toNat ≤ b.toNat := by
+    unfold mask
+    decide +kernel
+  have := rounded lo.1
+  have := (s.ram 0x71b).isLt
+  have := (s.ram 0x71d).isLt
+  unfold right pair
+  simp [lo,hi,arithmetic,Bool.toNat] at *
+  split <;> omega
+
+def subtract (a b c d : Byte) := (arithmetic a c false (ge b d)).2
+
+theorem comparison (a b c d : Byte) :
+    subtract a b c d = true ↔ pair c d ≤ pair a b := by
+  have := a.isLt
+  have := b.isLt
+  have := c.isLt
+  have := d.isLt
+  simp [subtract,arithmetic,ge,BitVec.le_def,pair,Bool.toNat]
+  split <;> omega
+
+def behind (s : CPU) (x : Byte) :=
+  execute rom (.before 0xc1c0) (fun _ => true) 5 0xc1b6 s x []
+
+def near (s : CPU) (x : Byte) :=
+  execute rom (.before 0xc1d5) (fun _ => true) 6 0xc1cb s x []
+
+theorem radius (s : CPU) (x : Byte) (low : s.a = s.ram ((0x87+x.toNat)%256))
+    (tmp : ahead s ≤ right s + 48) (accepted : behind s x = true ∨ near s x = true) :
+    record s x ≤ right s + 48 := by
+  rcases accepted with h|h
+  · change choose (subtract (s.ram ((0x6e+x.toNat)%256)) s.a
+      (s.ram 0x71b) (s.ram 0x71d)) false true = true at h
+    rw [low] at h
+    simp [choose,comparison] at h
+    unfold record right
+    omega
+  · change choose (inv (subtract (s.ram 6) (s.ram 7)
+      (s.ram ((0x6e+x.toNat)%256)) (s.ram ((0x87+x.toNat)%256)))) false true = true at h
+    simp [choose,inv,comparison] at h
+    exact Nat.le_trans h tmp
+
+#print axioms credit
+#print axioms radius
+/-- Positions of ordinary enemy records, including grouped spawns.
+Page selectors and transfer records do not themselves allocate enemies. -/
+def enemyPositions : List Nat → Nat → List Nat
+  | a :: b :: rest, page =>
+    if a = 255 then [] else
+    let next := if 128 ≤ b then (page+1)%256 else page
+    if a%16 = 14 then
+      match rest with
+      | [] => []
+      | _ :: tail => enemyPositions tail next
+    else if a%16 = 15 then enemyPositions rest (b%64)
+    else (256*next+16*(a/16)) :: enemyPositions rest next
+  | _, _ => []
+
+structure Ordinary (s : CPU) (x : Byte) : Prop where
+  member : record s x ∈ enemyPositions {enemies} 0
+  low : s.a = s.ram ((0x87+x.toNat)%256)
+  loaded : 3072 ≤ right s
+  lag : right s + 129 ≤ 16*256+127
+  tmp : ahead s ≤ right s + 48
+  present : behind s x = false
+  close : near s x = true
+
+theorem noOrdinary (h : Ordinary s x) : False := by
+  have positions : enemyPositions {enemies} 0 =
+      [944,1120,2048,2080,2224,2256,2480,2512,4624,4720,4944,4976,5264] := by
+    decide +kernel
+  have far := radius s x h.low h.tmp (.inr h.close)
+  have past := h.present
+  change choose (subtract (s.ram ((0x6e+x.toNat)%256)) s.a
+    (s.ram 0x71b) (s.ram 0x71d)) false true = false at past
+  rw [h.low] at past
+  have lo : right s ≤ record s x := by simpa [choose,comparison,record,right] using past
+  have mem := h.member
+  rw [positions] at mem
+  simp at mem
+  have := h.loaded
+  have := h.lag
+  omega
+
+#print axioms noOrdinary
+
 def spawnRom (pc : Nat) :=
   if 0x994a ≤ pc ∧ pc < 0x9957 then (#{plant} : Array Nat)[pc-0x994a]!
   else if 0xc4bc ≤ pc ∧ pc < 0xc4ca then (#{fish} : Array Nat)[pc-0xc4bc]!
@@ -496,6 +596,7 @@ theorem sites : plantSites = [195,204,212,228] ∧
 a fresh plant site. Despawns may reduce the population arbitrarily. -/
 inductive BeforeLaunch : List Nat → Nat → Prop where
   | start : BeforeLaunch [] 0
+  | enemy (prev : BeforeLaunch used n) (hit : Ordinary s x) : BeforeLaunch used (n+1)
   | plant (prev : BeforeLaunch used n) (site : col ∈ plantSites)
       (fresh : col ∉ used) : BeforeLaunch (col :: used) (n+1)
   | drop (prev : BeforeLaunch used n) (le : m ≤ n) : BeforeLaunch used m
@@ -504,6 +605,7 @@ theorem population (h : BeforeLaunch used n) :
     used.Nodup ∧ (∀ col ∈ used, col ∈ plantSites) ∧ n ≤ used.length := by
   induction h with
   | start => simp
+  | enemy _ hit _ => exact (noOrdinary hit).elim
   | plant _ site fresh ih =>
     obtain ⟨once,ok,count⟩ := ih
     simp [fresh,once,site,count]
@@ -527,6 +629,7 @@ may affect the first five slots arbitrarily after launch. The
 queued launch may set a live bit even when the fish cap rejects it. -/
 inductive LastSlot : Byte → Prop where
   | empty : LastSlot 0
+  | enemy (prev : LastSlot b) (hit : Ordinary s x) : LastSlot c
   | plant (prev : LastSlot b) (slot : Fin 6) (found : Search slot.val) :
       LastSlot (if slot.val = 5 then 1 else b)
   | launch (prev : LastSlot b) (slot : Fin 6) (first : Launch slot) :
@@ -538,6 +641,7 @@ inductive LastSlot : Byte → Prop where
 theorem reserved (h : LastSlot b) : b = 0 := by
   induction h with
   | empty => rfl
+  | enemy _ hit _ => exact (noOrdinary hit).elim
   | plant _ slot found ih =>
     have := plantLimit found
     rw [ite_eq_right (by omega : slot.val ≠ 5), ih]
@@ -608,64 +712,6 @@ theorem fence (h : Speedrun.Runs (step (page r)) n first col)
     omega
 
 #print axioms fence
-def pair (hi lo : Byte) := 256*hi.toNat + lo.toNat
-
-def right (s : CPU) := pair (s.ram 0x71b) (s.ram 0x71d)
-def ahead (s : CPU) := pair (s.ram 6) (s.ram 7)
-def record (s : CPU) (x : Byte) :=
-  pair (s.ram ((0x6e+x.toNat)%256)) (s.ram ((0x87+x.toNat)%256))
-
-theorem credit (s : CPU) (test : Nat → Bool)
-    (h : ∀ k, k ≤ right s + 48 → test k = true) :
-    run rom (.before 0xc175) (fun m => test (pair (m 6) (m 7))) 9 0xc164 s = true := by
-  let lo := arithmetic (s.ram 0x71d) 48 true false
-  let hi := arithmetic (s.ram 0x71b) 0 true lo.2
-  change test (pair hi.1 (mask lo.1 240)) = true
-  apply h
-  have rounded : ∀ b : Byte, (mask b 240).toNat ≤ b.toNat := by
-    unfold mask
-    decide +kernel
-  have := rounded lo.1
-  have := (s.ram 0x71b).isLt
-  have := (s.ram 0x71d).isLt
-  unfold right pair
-  simp [lo,hi,arithmetic,Bool.toNat] at *
-  split <;> omega
-
-def subtract (a b c d : Byte) := (arithmetic a c false (ge b d)).2
-
-theorem comparison (a b c d : Byte) :
-    subtract a b c d = true ↔ pair c d ≤ pair a b := by
-  have := a.isLt
-  have := b.isLt
-  have := c.isLt
-  have := d.isLt
-  simp [subtract,arithmetic,ge,BitVec.le_def,pair,Bool.toNat]
-  split <;> omega
-
-def behind (s : CPU) (x : Byte) :=
-  execute rom (.before 0xc1c0) (fun _ => true) 5 0xc1b6 s x []
-
-def near (s : CPU) (x : Byte) :=
-  execute rom (.before 0xc1d5) (fun _ => true) 6 0xc1cb s x []
-
-theorem radius (s : CPU) (x : Byte) (low : s.a = s.ram ((0x87+x.toNat)%256))
-    (tmp : ahead s ≤ right s + 48) (accepted : behind s x = true ∨ near s x = true) :
-    record s x ≤ right s + 48 := by
-  rcases accepted with h|h
-  · change choose (subtract (s.ram ((0x6e+x.toNat)%256)) s.a
-      (s.ram 0x71b) (s.ram 0x71d)) false true = true at h
-    rw [low] at h
-    simp [choose,comparison] at h
-    unfold record right
-    omega
-  · change choose (inv (subtract (s.ram 6) (s.ram 7)
-      (s.ram ((0x6e+x.toNat)%256)) (s.ram ((0x87+x.toNat)%256)))) false true = true at h
-    simp [choose,inv,comparison] at h
-    exact Nat.le_trans h tmp
-
-#print axioms credit
-#print axioms radius
 theorem selected (r dest : CastlePath.Room) (start s : CPU) (x : Byte)
     (low : s.a = s.ram ((0x87+x.toNat)%256))
     (setup : ∀ test : Nat → Bool, run rom (.before 0xc175)
