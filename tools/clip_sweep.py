@@ -34,7 +34,7 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
         vy = ((view[0x9f]+128) % 256-128)*256 + view[0x433]
         rows.append((*project(view), view[206], view[0x490], vy, view[0x618],
                      view[0x45], view[0x703], view[0x783], view[13], view[0x70e], view[0x6fc],
-                     view[0x416]))
+                     view[0x416], view[0x637], view[0x638]))
 
     def motion(row):
         return (*row[:3], *row[11:14], row[3])
@@ -101,7 +101,8 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
                     next(frames)
                 x, _, _, state, engine, *_ = rows[-1]
                 print(movie.name, edit-69, mask, rows[69][0]-2419*256, rows[69][1],
-                      rows[74][0]-2419*256, rows[74][1], x-2436*256, rows[-1][7], state, engine)
+                      rows[74][0]-2419*256, rows[74][1], x-2436*256, rows[-1][7], state, engine,
+                      rows[69][7], rows[69][3], rows[69][8], rows[69][18], rows[69][19])
                 counts[engine, state, x >= 2436*256] += 1
                 if any(r[4] == 3 and r[0] >= 2436*256 for r in rows):
                     raise ValueError(("early entry", movie, edit, mask))
