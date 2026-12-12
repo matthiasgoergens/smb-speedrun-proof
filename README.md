@@ -51,6 +51,10 @@ The [castle route proof](notes/world84.md) requires another 2,644
 frames and forces the five-room sequence for a tie. It allows wrong
 pipes, [other raised-room entrances](notes/world84.md#alternatives-to-clipping-the-raised-pipe),
 the later water pipe and walking past both early loops.
+The [third-loop proof](notes/world84.md#what-would-it-take-to-skip-the-third-loop)
+requires a rewind opportunity on just one of three parser tasks.
+Synthetic enemy allocations can bypass it in QuickNES. Whether
+legal inputs can do so remains open.
 The [raised-pipe climb](notes/world84.md#running-on-the-raised-pipe)
 allows running on the pipe after an input edit broke the earlier
 walking-speed assumption. The [final landing argument](notes/world84.md#can-mario-land-at-running-speed-on-tick-20)

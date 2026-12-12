@@ -406,6 +406,102 @@ column and neither can cross the checkpoint at 96, 176 or 256.
 This excludes a premature axe even if Mario gets far ahead of
 the parser. The final room still uses the movement bound below.
 
+### What would it take to skip the third loop?
+
+The [mapped route proof](../tools/third-loop.lean.in) uses only
+page 16 to rule out an early axe. It allows both earlier loop
+checks to fail completely. It still uses the axe record, rewind
+cursor, buffer origin and victory assumptions above. A fresh
+activation outside the last room would need column 285 or 301.
+
+[ThirdLoop.crossing](../Speedrun/ThirdLoop.lean) starts with an
+even cursor at or before 256 and task zero. The two increments
+in each eight-task batch preserve column parity relative to the
+pending task, even after a 64-column rewind. At column 256 the
+parser must run tasks **0, 7, 6, 5** before reaching 257. Stalls
+can insert more frames. Task 7 skips the loop check. A crossing
+requires misses on all three other tasks. The synthetic theorem
+`boundary` reaches 257 from 254 if all three misses are granted.
+
+For each putative early axe source, `Third.Reached` selects one
+of 0, 6 or 5. When the parser runs that task at 256 without
+rewinding, require the preceding sweep with the same task,
+world, page and column, the player and flag evidence above, and
+a vacancy at dispatch. All other sweeps may fail arbitrarily.
+Lean checks that the selected sweep would have called the rewind
+instead. This includes a rewind on task 5 followed by a column
+increment in the same frame. The proof still needs the selected
+sweep assumptions to hold for all relevant executions.
+
+The diagnostic theorem `Third.bypass` drops the vacancy requirement.
+Assume recorded sweeps with the task byte preserved and the same
+flag, player and dispatch checks at any vacancy. A crossing then
+requires a sweep for **each** of tasks 0, 6 and 5 with all six
+live bytes nonzero at their respective dispatches. This gives 18
+occupied dispatches. A single RAM snapshot can miss changes during
+a sweep. If the two upper live bytes each have a cause as modelled
+below, they must both be charged as queued allocations on each
+of those sweeps. One allocation can persist across several sweeps.
+
+There are three ways to establish the vacancy. Observe any free
+slot at its dispatch, use the slot 5 allocation argument below,
+or account for the last writers of slots 4 and 5 with
+[Plant.opening](../tools/third-plant.lean.in). The last option
+allows a surviving queued launch in **either** slot. Assume at
+most one such launch contributes to those two live bytes. The
+ordinary fish cap excludes both slots. Other ordinary records
+must meet the stream and screen restrictions below. A plant can
+use slot 4 but cannot use slot 5.
+
+For a plant in slot 4, the ROM helper at $9BCB and the addition
+at $9907 place it eight pixels into its column. The last of the
+four sites is column 228, hence X at most 3656. Assume the plant
+does not move right. At camera origins **3673–3782** the left
+cutoff at $D67A is the origin minus 16. Lean checks the branch
+and the clear at $C998. The upper endpoint matters. At 3783 the
+low-byte addition carries and the cutoff becomes the origin
+minus 271. The last plant survives there.
+
+`Plant.Trail` starts by camera 3672 after the last plant allocation.
+Allow clears, ordinary spawn checks and fish attempts. Assume
+an occupied slot still follows the plant path at sampled checks,
+with no other live-byte changes. Successive samples can advance
+up to 110 pixels. The scroll balance at column 256 implies an
+origin of at least 3712, with no fixed stall budget. Require a
+last sample at most 39 pixels behind this camera. The trail must
+then have passed through the removal interval. This assumption
+excludes skipped cleanup over the whole interval and late refills.
+Two independent surviving launches also defeat this argument.
+
+Run the following checks with the same NTSC inputs used below.
+
+```sh
+uv run tools/check_third_loop.py "$rom"
+uv run tools/check_third_replay.py "$core" "$rom" "$happy"
+```
+
+The py65 check varied all 64 masks on each of the four tasks,
+with and without a queued stop. It ran the slot sweep, gate and
+task dispatch and omitted non-column task bodies. Of 512 isolated
+mask edits, 134 crossed. With the edit retained, only the eight
+all-live controls crossed. All 6,112 placement and cleanup cases
+matched, including every possible slot 5 live byte at the four
+camera boundaries.
+
+The QuickNES checkpoint uses the input edit that runs past the
+water pipe. At frame 16,706 the camera is 3729 with credit 17
+and all six slots empty. The input-only control rewinds on
+16,707. Injecting six on-screen type $0D enemies once allows
+column 257 on 16,715. Putting slot 4 at the real last pipe
+instead clears it on 16,707 and forces a rewind on 16,708.
+Setting live bytes and types alone also fails on 16,708.
+
+Across nine sweeps and six choices of slot, all 54 persistent
+vacancies rewound. The six one-sweep vacancies on task 7 crossed
+and the other 48 rewound. A task 5 rewind ended at column 193,
+including the same-frame increment. These interventions share
+one checkpoint. No input-only bypass was demonstrated.
+
 ### Can enemies fill all six slots?
 
 The ROM visits slots 0 through 5 at $AF01–$AF0F. The local theorem
