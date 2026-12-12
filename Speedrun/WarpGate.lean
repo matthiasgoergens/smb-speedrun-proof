@@ -171,13 +171,14 @@ theorem batches (n : Nat) : Meter (32*n) 0 (24+2*n) 0 := by
     have finish := start.tick.tick.tick.tick.tick.tick.tick
     simpa [Nat.mul_succ, Nat.add_assoc] using finish
 
-theorem exact_edge : Entry layout 2816 := by
+theorem at_edge : Origin layout 1 2816 4 := by
   have toggle : Parsed 2496 178 := by
     exact ⟨0,7,.batch (.scroll (d := 32) (batches 77) (by decide)),.inl rfl⟩
   have text : Parsed 2816 198 := by
     exact ⟨0,7,.batch (.scroll (d := 32) (batches 87) (by decide)),.inl rfl⟩
-  exact ⟨4,44,.inl ⟨[],true,.write (.bump (.toggle .load (by decide) toggle)) (by decide) text⟩,
-    by decide⟩
+  exact .inl ⟨[],true,.write (.bump (.toggle .load (by decide) toggle)) (by decide) text⟩
+
+theorem exact_edge : Entry layout 2816 := ⟨4,44,at_edge,by decide⟩
 
 end Speedrun.Warps.WarpGate
 #print axioms Speedrun.Warps.WarpGate.threshold
