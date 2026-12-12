@@ -22,30 +22,60 @@ private theorem less (h : a < b) : ge a b = false := by
 private theorem more (h : b ≤ a) : ge a b = true := by simp [ge,h]
 
 
-def axis (l r a b : Byte) :=
+def axis (l r a b : Byte) (hit : Bool) :=
   choose (ge a l)
-    (choose (equal a l) true
-      (choose (inv (ge a r)) true
-        (choose (equal a r) true
+    (choose (equal a l) hit
+      (choose (inv (ge a r)) hit
+        (choose (equal a r) hit
           (choose (inv (ge a b)) false
-            (choose (equal a b) false (choose (ge b l) true false))))))
+            (choose (equal a b) false (choose (ge b l) hit false))))))
     (choose (inv (ge a r))
-      (choose (inv (ge r l)) true (choose (ge b l) true false))
-      (choose (equal a r) true
-        (choose (inv (ge b a)) true (choose (ge b l) true false))))
+      (choose (inv (ge r l)) hit (choose (ge b l) hit false))
+      (choose (equal a r) hit
+        (choose (inv (ge b a)) hit (choose (ge b l) hit false))))
 
-def across (s : CPU) := execute code (.before 0xe37e) (fun _ => true) 20 0xe325 (s.ldy 8) 1 []
-def down (s : CPU) := execute code (.before 0xe37e) (fun _ => true) 16 0xe32d (s.ldy 9) 1 []
+-- Each successful comparison stops immediately before INX. Continue
+-- with the actual RAM and Y from that branch. X is 0 in the first
+-- comparison and 1 in the second.
+def across (s : CPU) (test : RAM → Byte → Bool) :=
+  execute code (.before 0xe37e) (fun t => test t.ram t.y) 20 0xe325 (s.ldy 8) 1 []
 
-theorem xCode (s : CPU) :
-    across s = axis (s.ram 0x4ac) (s.ram 0x4ae) (s.ram 0x4b4) (s.ram 0x4b6) := by
-  branch_refl
+def down (s : CPU) (test : RAM → Byte → Bool) :=
+  execute code (.before 0xe37e) (fun t => test t.ram t.y) 16 0xe32d (s.ldy 9) 1 []
 
-theorem yCode (s : CPU) :
-    down s = axis (s.ram 0x4ad) (s.ram 0x4af) (s.ram 0x4b5) (s.ram 0x4b7) := by
-  branch_refl
+def saved (s : CPU) := (s.store 6 8).store 7 1
 
-def overlap (s : CPU) := across s && down s
+theorem xCode (s : CPU) (test : RAM → Byte → Bool) :
+    across s test = axis (s.ram 0x4ac) (s.ram 0x4ae) (s.ram 0x4b4) (s.ram 0x4b6)
+      (test (saved s).ram 8) := by branch_refl
+
+theorem yCode (s : CPU) (test : RAM → Byte → Bool) :
+    down s test = axis (s.ram 0x4ad) (s.ram 0x4af) (s.ram 0x4b5) (s.ram 0x4b7)
+      (test s.ram 9) := by branch_refl
+
+def finishAxis (m : RAM) (y : Byte) :=
+  execute code .rts (fun t => t.carry && t.y == 8) 8 0xe37e ⟨m,0,y,false,false,false⟩ 1 []
+
+def turnAxis (m : RAM) (y : Byte) :=
+  execute code (.before 0xe32d) (fun t => t.y == 9 && down t finishAxis)
+    5 0xe37e ⟨m,0,y,false,false,false⟩ 0 []
+
+def overlap (s : CPU) := across s turnAxis
+
+theorem axisSwitch (s : CPU) :
+    overlap s =
+      axis (s.ram 0x4ac) (s.ram 0x4ae) (s.ram 0x4b4) (s.ram 0x4b6)
+        (axis (s.ram 0x4ad) (s.ram 0x4af) (s.ram 0x4b5) (s.ram 0x4b7) true) := by
+  let t : CPU := ⟨((saved s).store 7 0).ram,0,9,false,false,false⟩
+  have turn : turnAxis (saved s).ram 8 = choose (inv (0 : Byte).msb)
+      (true && down t finishAxis) false := by branch_refl
+  have done : finishAxis t.ram 9 = choose (inv (255 : Byte).msb) false true := by branch_refl
+  rw [overlap,xCode,turn,yCode,done]
+  rw [show inv (0 : Byte).msb = true by decide +kernel,
+      show inv (255 : Byte).msb = false by decide +kernel]
+  simp only [show ∀ a b, choose true a b = a by simp [choose],
+    show ∀ a b, choose false a b = b by simp [choose], Bool.true_and]
+  rfl
 
 theorem boxHit (s : CPU) (c : Cross s.ram) : overlap s = true := by
   have xl : ge (s.ram 0x4b4) (s.ram 0x4ac) = true := more (BitVec.le_of_lt c.left)
@@ -60,7 +90,7 @@ theorem boxHit (s : CPU) (c : Cross s.ram) : overlap s = true := by
     have hh := c.height
     simp only [BitVec.lt_def,BitVec.le_def] at *
     omega
-  simp only [overlap,xCode,yCode,axis,xl,xne,less c.right,less c.top,less under,
+  simp only [axisSwitch,axis,xl,xne,less c.right,less c.top,less under,
     more c.height,more c.bottom,inv,choose]
   rfl
 
@@ -93,8 +123,8 @@ def Built (s : CPU) (x y u v : Byte) :=
   build s true u v (matchesBox s.ram 0x4b4) = true
 
 theorem cross (s : CPU) (x y u v : Byte) (boxes : Built s x y u v)
-    (dx : x.toNat + 8 ≤ u.toNat) (near : u.toNat ≤ x.toNat + 9)
-    (fit : u.toNat ≤ 239) (py : y = 85) (byPos : v = 95 ∨ v = 96) :
+    (dx : x.toNat + 6 ≤ u.toNat) (near : u.toNat ≤ x.toNat + 9)
+    (fit : u.toNat ≤ 239) (py : y = 85 ∨ y = 81) (byPos : v = 95 ∨ v = 96) :
     Cross s.ram := by
   obtain ⟨player,enemy⟩ := boxes
   rw [(buildCode s x y _).1] at player
@@ -102,7 +132,6 @@ theorem cross (s : CPU) (x y u v : Byte) (boxes : Built s x y u v)
   simp only [matchesBox,Bool.and_eq_true,beq_iff_eq] at player enemy
   obtain ⟨⟨⟨l,t⟩,r⟩,b⟩ := player
   obtain ⟨⟨⟨a,c⟩,_⟩,d⟩ := enemy
-  subst y
   constructor
   · rw [l,a,BitVec.lt_def]
     simp [plus,arithmetic]
@@ -113,26 +142,15 @@ theorem cross (s : CPU) (x y u v : Byte) (boxes : Built s x y u v)
     omega
   · change s.ram (0x4b4+1) < s.ram (0x4ac+1)
     rw [c,t]
-    rcases byPos with rfl|rfl <;> decide +kernel
+    rcases py with rfl|rfl <;> rcases byPos with rfl|rfl <;> decide +kernel
   · change s.ram (0x4ac+1) ≤ s.ram (0x4ac+3)
     rw [t,b]
-    decide +kernel
+    rcases py with rfl|rfl <;> decide +kernel
   · change s.ram (0x4ac+1) ≤ s.ram (0x4b4+3)
     rw [t,d]
-    rcases byPos with rfl|rfl <;> decide +kernel
+    rcases py with rfl|rfl <;> rcases byPos with rfl|rfl <;> decide +kernel
 
 #print axioms cross
-
--- The comparison crosses $E37E twice. The first pass increments X
--- and Y to the vertical indices. The second returns carry set.
-def axes :=
-  let s : CPU := ⟨fun _ => 0,0,8,false,false,false⟩
-  execute code (.before 0xe32d) (fun t => t.y == 9 && t.ram 7 == 0)
-    5 0xe37e (s.store 7 1) 0 [] &&
-  execute code .rts (fun t => t.carry && t.y == 8)
-    8 0xe37e ((s.ldy 9).store 6 8) 1 []
-
-theorem axisSwitch : axes = true := by decide +kernel
 
 def allowed (s : CPU) :=
   execute code (.call 0xd858 0xdc41) (fun _ => true) 4 0xd853 s 1 [] &&
@@ -148,10 +166,9 @@ def injury (s : CPU) :=
 
 structure Live (m : RAM) : Prop where
   slot : m 8 = 1
-  even : (m 9).getLsbD 0 = false
   shown : m 0x3d0 < 240
   level : m 0xb5 = 1
-  height : m 0xce = 85
+  height : m 0xce < 208
   visible : m 0x3d9 = 0
   engine : m 14 = 8
   normal : m 0x1f = 0
@@ -161,7 +178,7 @@ structure Live (m : RAM) : Prop where
   hurt : m 0x79e = 0
   small : m 0x756 = 0
 
-theorem activeCheck (s : CPU) (h : Live s.ram) : allowed s = true := by
+theorem activeCheck (s : CPU) (h : Live s.ram) (even : (s.ram 9).getLsbD 0 = false) : allowed s = true := by
   have introCode : allowed s =
       (choose ((s.ram 9).getLsbD 0) false true &&
       choose (ge (s.ram 0x3d0) 240) (inv (ge (s.ram 0x3d0) 240))
@@ -173,7 +190,7 @@ theorem activeCheck (s : CPU) (h : Live s.ram) : allowed s = true := by
             (choose (inv (equal (mask (s.ram 0x1f) 32) 0)) false true))) &&
       ((arithmetic ((s.ram 8 <<< 1) <<< 1) 4 true false).1 == 8) && true) := by
     branch_refl
-  rw [introCode,h.even,less h.shown,h.level,h.height,h.visible,h.engine,h.normal,h.slot]
+  rw [introCode,even,less h.shown,h.level,less h.height,h.visible,h.engine,h.normal,h.slot]
   decide +kernel
 #print axioms activeCheck
 
@@ -197,20 +214,35 @@ theorem injuryCheck (s : CPU) (h : Live s.ram) : injury s = true := by
 
 #print axioms injuryCheck
 
-def lethal (s : CPU) := allowed s && overlap s && axes && injury s
+def lethal (s : CPU) := allowed s && overlap s && injury s
 
 /-- Require the ordinary collision path only at the candidate jump
 height. Use a common horizontal screen origin and unclipped boxes. -/
-def survival (x y u v : Int) :=
-  y = 85 → ∃ s : CPU, ∃ left : Int, 0 ≤ x-left ∧ u-left ≤ 239 ∧
-    Live s.ram ∧ Built s (BitVec.ofInt 8 (x-left)) (BitVec.ofInt 8 y)
+def survival (counter : Byte) (x y u v : Int) :=
+  (y = 85 ∨ y = 81) → ∃ s : CPU, ∃ left : Int, 0 ≤ x-left ∧ u-left ≤ 239 ∧
+    s.ram 9 = counter ∧ Live s.ram ∧ Built s (BitVec.ofInt 8 (x-left)) (BitVec.ofInt 8 y)
       (BitVec.ofInt 8 (u-left)) (BitVec.ofInt 8 v) ∧ lethal s = false
 
-theorem impossible (scene : FirstHop.SceneWith survival 17865 .run 22 44) : False := by
-  obtain ⟨d,y,run,pace,top,bottom,safe⟩ := FirstHop.predicted scene rfl (by decide)
+def Scene (axe : Nat) (a : Coast.Arc) (h n : Nat) :=
+  ∃ counter : Byte, ∀ i : Nat, i ≤ 1 →
+    let phase := counter + BitVec.ofNat 8 i
+    phase.getLsbD 0 = false → FirstHop.SceneAt i (survival phase) axe a h n
+
+theorem impossible (scene : Scene 17865 .run 22 44) : False := by
+  obtain ⟨counter,checks⟩ := scene
+  have two : ∀ b : Byte, ∃ i : Fin 2, (b + BitVec.ofNat 8 i.val).getLsbD 0 = false :=
+    by decide +kernel
+  obtain ⟨i,even⟩ := two counter
+  have choice : i.val = 0 ∨ i.val = 1 := by omega
+  obtain ⟨d,y,run,pace,top,bottom,safe⟩ :=
+    FirstHop.predictedAt choice (checks i.val (by omega) even) rfl (by decide)
   have := CastleRuns.run_bound run
-  rw [show (Coast.atTick .run 22 (44-34)).y/256 = 85 by decide +kernel] at safe
-  obtain ⟨s,left,lo,hi,live,boxes,miss⟩ := safe rfl
+  let py := (Coast.atTick .run 22 (44-(34-i.val))).y/256
+  have height : py = 85 ∨ py = 81 := by
+    unfold py
+    rcases choice with h|h <;> rw [h] <;> decide +kernel
+  have pos : 4719 ≤ 4152+d/256 ∧ 4152+d/256 ≤ 4722 := by omega
+  obtain ⟨s,left,lo,hi,phase,live,boxes,miss⟩ := safe height
   have crossHit : Cross s.ram := by
     apply cross s _ _ _ _ boxes
     · simp [BitVec.toNat_ofInt]
@@ -219,20 +251,21 @@ theorem impossible (scene : FirstHop.SceneWith survival 17865 .run 22 44) : Fals
       omega
     · simp [BitVec.toNat_ofInt]
       omega
-    · decide +kernel
+    · change BitVec.ofInt 8 py = 85 ∨ BitVec.ofInt 8 py = 81
+      rcases height with h|h <;> rw [h] <;> decide +kernel
     rcases (show y = 95 ∨ y = 96 by omega) with rfl|rfl <;> decide +kernel
-  rw [lethal,activeCheck s live,boxHit s crossHit,axisSwitch,injuryCheck s live] at miss
+  rw [lethal,activeCheck s live (by rw [phase]; exact even),boxHit s crossHit,injuryCheck s live] at miss
   contradiction
 
 def Input (ws : List Nat) (last axe : Nat) :=
   FreeRun ws axe ∧ last ≤ axe ∧
-    ∃ a h n, Coast.Jump last axe a h n ∧ FirstHop.SceneWith survival axe a h n
+    ∃ a h n, Coast.Jump last axe a h n ∧ Scene axe a h n
 
 theorem optimal : Input Speedrun.Warps.target 17844 17866 ∧
     ∀ ws last axe, Input ws last axe → 17844 ≤ last := by
   constructor
-  · exact ⟨freeInputOptimal.1.1,by decide,.run,22,44,
-      ⟨by decide,by decide,by decide,by decide⟩,fun bad => by contradiction⟩
+  · exact ⟨(free_iff _ _).mpr LastInput.delayed_axe,by decide,.run,22,44,
+      ⟨by decide,by decide,by decide,by decide⟩,0,fun _ _ _ bad => by contradiction⟩
   rintro ws last axe ⟨route,_,a,h,n,jump,scene⟩
   have := (freeOptimal.2 ws axe route).1
   obtain ⟨limit,eq⟩ := Coast.cutoff jump

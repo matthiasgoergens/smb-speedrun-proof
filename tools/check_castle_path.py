@@ -179,12 +179,12 @@ def exercise_slots(cpu):
 def exercise_collision(cpu):
     ram = cpu.memory
 
-    def trial(x, u, v, change=None):
+    def trial(x, u, v, change=None, y=85):
         ram[:0x800] = [0]*0x800
         ram[8], ram[9], ram[14], ram[23] = 1, 108, 8, 45
-        ram[0xb5], ram[0xce] = 1, 85
+        ram[0xb5], ram[0xce] = 1, y
         for ix, iy, kind, left, top, box in (
-                (0, 0, 1, x, 85, [x+3, 105, x+13, 117]),
+                (0, 0, 1, x, y, [x+3, y+20, x+13, y+32]),
                 (2, 1, 10, u, v, [u, v+2, u+16, v+21])):
             ram[0x3ad+iy], ram[0x3b8+iy], ram[0x499+ix] = left, top, kind
             cpu.pc, cpu.x, cpu.y, cpu.sp = 0xe29c, ix, iy, 0xfd
@@ -199,11 +199,11 @@ def exercise_collision(cpu):
         return stop, ram[14], ram[0x492]
 
     count = 0
-    for dx, y in product((8, 9), (95, 96)):
+    for dx, y, v in product((6, 7, 8, 9), (81, 85), (95, 96)):
         for x in range(240-dx):
-            result = trial(x, x+dx, y)
+            result = trial(x, x+dx, v, y=y)
             if result != (0xd955, 11, 1):
-                raise ValueError(("critical", x, dx, y, result))
+                raise ValueError(("critical", x, dx, y, v, result))
             count += 1
     for addr, value, stop in ((9, 109, 0xd84c), (0x79f, 1, 0xd795),
                               (0x79e, 1, 0xd955), (0x492, 1, 0xd8f8),

@@ -47,13 +47,15 @@ def observe(frames, ram):
         if t == LAUNCH:
             row.update(jump_state=ram[29], jump_y=ram[206], jump_v=ram[159])
         if t == CHECK-1:
-            row.update(prior_engine=ram[14], prior_collision=ram[0x492],
+            row.update(prior_engine=ram[14], prior_counter=ram[9], prior_collision=ram[0x492],
                        prior_status=ram[0x756], prior_size=ram[0x754])
         if t == CHECK:
             row.update(engine=ram[14], state=ram[29], x=256*ram[109]+ram[134],
                        x_frac=ram[0x400], y=ram[206], y_frac=ram[0x416],
                        counter=ram[9], left=256*ram[0x71a]+ram[0x71c],
-                       injury=ram[0x79e], star=ram[0x79f],
+                       injury=ram[0x79e], star=ram[0x79f], player_high=ram[0xb5],
+                       player_offscreen=ram[0x3d0], player_shape=ram[0x499],
+                       enemy_shape=ram[0x49b],
                        enemy_live=ram[16], enemy_id=ram[23], enemy_state=ram[31],
                        enemy_x=256*ram[111]+ram[136], enemy_y=ram[208],
                        enemy_collision=ram[0x492], enemy_offscreen=ram[0x3d9],
@@ -150,6 +152,11 @@ def search(core_path, path, rom, happy, n1):
     ref = fast_rows[0][2]
     if any(row != ref for _, _, row in fast_rows):
         raise ValueError("fast approach observations diverged")
+    if (ref["prior_status"], ref["prior_size"], ref["player_shape"], ref["enemy_shape"],
+            ref["player_high"], ref["player_offscreen"], ref["enemy_offscreen"],
+            ref["injury"], ref["star"], ref["enemy_state"], ref["prior_counter"],
+            ref["counter"]) != (0, 1, 1, 10, 1, 0, 0, 0, 0, 0, 107, 108):
+        raise ValueError(("changed collision gates", ref))
     if (ref["prior_engine"], ref["prior_collision"], ref["engine"], ref["enemy_collision"],
             ref["enemy_live"], ref["enemy_id"], ref["enemy_x"], ref["enemy_y"],
             ref["player_box"], ref["enemy_box"]) != (8, 0, 11, 1, 1, 45, 4728, 95, "87699175", "8c619c74"):

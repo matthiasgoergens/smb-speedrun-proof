@@ -71,38 +71,43 @@ theorem spawn_ref : Spawn 168 := by
     omega
 
 /-- Assume the first hop proceeds uninterrupted, using slot 1
-and the ordinary random clock, and the body collision is active on room tick 244. -/
-def SceneWith (survives : Int → Int → Int → Int → Prop) (axe : Nat) (a : Arc) (h n : Nat) :=
+and the ordinary random clock. Check survival on room tick 244 + i. -/
+def SceneAt (i : Nat) (survives : Int → Int → Int → Int → Prop) (axe : Nat) (a : Arc) (h n : Nat) :=
   axe = 17865 → 34 ≤ n →
     ∃ tick draw frac d, Spawn tick ∧ draw = Draw.draw (17587+tick+4) ∧
-      0 ≤ frac ∧ frac < 256 ∧ CastleRuns.Run 244 d ∧
-      4804*256 ≤ 4152*256+d+34*640 ∧
-      survives (4152+d/256) ((atTick a h (n-34)).y/256)
-        (enemyX draw (244-tick)) (enemyY frac (244-tick))
+      0 ≤ frac ∧ frac < 256 ∧ CastleRuns.Run (244+i) d ∧
+      4804*256 ≤ 4152*256+d+((34-i : Nat) : Int)*640 ∧
+      survives (4152+d/256) ((atTick a h (n-(34-i))).y/256)
+        (enemyX draw (244+i-tick)) (enemyY frac (244+i-tick))
 
+abbrev SceneWith := SceneAt 0
 abbrev Scene := SceneWith Clear
 
-theorem predicted (scene : SceneWith survives axe a h n) (early : axe = 17865)
+theorem predictedAt (choice : i = 0 ∨ i = 1) (scene : SceneAt i survives axe a h n) (early : axe = 17865)
     (long : 34 ≤ n) :
-    ∃ d y : Int, CastleRuns.Run 244 d ∧ 4804*256 ≤ 4152*256+d+34*640 ∧
-      95 ≤ y ∧ y ≤ 96 ∧ survives (4152+d/256) ((atTick a h (n-34)).y/256) 4728 y := by
+    ∃ d y : Int, CastleRuns.Run (244+i) d ∧ 4804*256 ≤ 4152*256+d+((34-i : Nat) : Int)*640 ∧
+      95 ≤ y ∧ y ≤ 96 ∧ survives (4152+d/256) ((atTick a h (n-(34-i))).y/256) 4728 y := by
   obtain ⟨tick,draw,frac,d,spawn,range,lo,hi,run,pace,clear⟩ := scene early long
   have eq := spawn_time spawn
   subst tick
-  have x : enemyX draw (244-168) = 4728 := by
+  have x : enemyX draw (244+i-168) = 4728 := by
     unfold enemyX extent
     rw [range,show 17587+168+4 = 17759 by decide,Draw.first]
-    decide
-  have y : 95 ≤ enemyY frac (244-168) ∧ enemyY frac (244-168) ≤ 96 := by
-    change 95 ≤ (hop frac 45).1/256 ∧ (hop frac 45).1/256 ≤ 96
-    rw [(hop_offset frac 45).1,show (hop 0 45).1 = 24322 by decide +kernel]
+    rcases choice with rfl|rfl <;> decide
+  have y : 95 ≤ enemyY frac (244+i-168) ∧ enemyY frac (244+i-168) ≤ 96 := by
+    rcases choice with rfl|rfl
+    · change 95 ≤ (hop frac 45).1/256 ∧ (hop frac 45).1/256 ≤ 96
+      rw [(hop_offset frac 45).1,show (hop 0 45).1 = 24322 by decide +kernel]
+      omega
+    change 95 ≤ (hop frac 46).1/256 ∧ (hop frac 46).1/256 ≤ 96
+    rw [(hop_offset frac 46).1,show (hop 0 46).1 = 24485 by decide +kernel]
     omega
   rw [x] at clear
   exact ⟨d,_,run,pace,y.1,y.2,clear⟩
 
 theorem guard (scene : Scene axe a h n) : Guard axe a h n := by
   intro early long
-  obtain ⟨d,y,run,pace,top,bottom,clear⟩ := predicted scene early long
+  obtain ⟨d,y,run,pace,top,bottom,clear⟩ := predictedAt (.inl rfl) scene early long
   exact ⟨d,4728,y,run,pace,by decide,by decide,by omega,by omega,clear⟩
 
 def Model (ws : List Nat) (last axe : Nat) :=
