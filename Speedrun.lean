@@ -1,5 +1,5 @@
 import Speedrun.Runs
-import Speedrun.PoleContact
+import Speedrun.Return
 import Speedrun.RouteWitness
 import Std
 import Speedrun.DashWitness
