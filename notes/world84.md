@@ -639,6 +639,94 @@ whenever the horizontal bounds hold.
   X = 4802.6875. The model does not optimise the last necessary
   controller input.
 
+### Drawing the raised pipe
+
+The generated `GlobalRun.raisedFromMap` theorem supplies the same
+267-tick minimum from CPU states reading the rendered level. It
+links the column parser, support checks, side collisions and climb.
+The full-run theorem still takes a projected castle path as input.
+The new result supplies its `CastleRuns.Clip` condition for paths
+meeting these hypotheses.
+
+[ColumnCPU](../Speedrun/ColumnCPU.lean) executes the instructions
+used by the column renderer. It models A, X, Y, carry, negative,
+zero, the program counter, a local stack and selected RAM bytes.
+A read of absent data, unsupported instruction, or exhausted fuel
+fails the calculation. Store each byte plus one so an unwritten
+cell can be distinguished from a written zero. The stack models
+balanced calls and the jump table's consumption of return addresses.
+Assume sufficient stack space and no interference from interrupts.
+There is no timing, device or DMA model in this calculation.
+
+[The parser projection](../Speedrun/RaisedRender.lean) starts
+at column 112 on page seven with the castle header settings,
+no active objects and an initial skip of seven pages. It runs
+$93FC then $92DB through their returns for each of 41 columns.
+Between columns carry the 19 listed cursor and scenery bytes
+and the last writes to six monitored cells. Other scratch RAM
+starts unspecified. Registers and flags start cleared. Assume this
+projection, the dry area pointer $A3FC and the world and level
+numbers. The plant scan can independently find the first free
+slot at any of indices 0–4 or find all occupied at each of
+columns 115, 122, 132, 142 and 152. Occupied flags use the
+representative value 1. Other flags are omitted after the first
+free slot. No flags are supplied for the other columns.
+
+[The generator](../tools/raised_render.py) uses py65 to propose
+the intermediate cursor and tile states. Lean checks each using
+the local PRG and `decide +kernel`. The caller may choose different
+slots at every pipe. `Renderer.layout` checks the final six writes.
+
+| Cell | Column | Row | Value |
+| --- | ---: | ---: | ---: |
+| $0637 | 151 | 6 | 0 |
+| $0647 | 151 | 7 | 0 |
+| $0618 | 152 | 4 | 16 |
+| $0628 | 152 | 5 | 20 |
+| $0638 | 152 | 6 | 20 |
+| $0648 | 152 | 7 | 98 |
+
+[History.stable](../Speedrun/RaisedCells.lean) permits arbitrary
+scroll writes in columns 153–182, other edits elsewhere and
+same-address restores of values saved since the draw. It excludes
+stale block restores and unrelated edits to the monitored cells.
+Column 183 aliases column 151. A rewind can reuse the same cells
+earlier. Such a path needs a new history before the proof applies.
+
+Run the following with the local World ROM and replay inputs.
+The joint proof uses the same generator as the collision checks.
+
+```sh
+nice ionice -c 3 lake build
+nice ionice -c 3 uv run tools/prove_global.py "$rom"
+nice ionice -c 3 uv run tools/check_column_cpu.py "$rom"
+nice ionice -c 3 uv run tools/check_raised_draw.py "$rom"
+nice ionice -c 3 uv run tools/check_column_replay.py \
+  "$core" "$rom" "$happy" "$maru" > /tmp/draw-replay.txt
+```
+
+The independent py65 trace comparison covered 66 column and slot
+cases. All 63,388 instruction observations matched in PC, registers,
+C/N/Z and local stack depth. The 5,332 writes changing projected
+memory also matched. Initialising an unknown cell to zero counts
+as a change. In a separate two-column test, vary all 64 occupancy
+masks and three RAM and register patterns. Terrain 2 left both
+neighbours empty in all 192 trials. Changing terrain to 5 at
+column 151 filled both with 98 in all 192 controls. The pipe
+survived in both cases.
+
+QuickNES exposes pairs of columns per frame during area setup.
+Compare the visible cursor states from 112 to 136, then each new
+cursor through 153. From each movie at first control, replace
+16 inputs with a fixed movement mask starting at offset 0, 40,
+80 or 120. Test all 16 masks and keep the unedited control.
+Observe 266 frames per trial. All 1,374 post-control cursor
+observations on edited paths matched. Of 64 edits per movie,
+24 HappyLee and 38 Maru edits reached cursor 153. All 6,330
+frames from that point matched the six cells. The controls added
+34 cursor observations and 215 frames after drawing. Repeated
+prefixes and consecutive frames are dependent observations.
+
 ### Running on the raised pipe
 
 The earlier model assumed walking speed throughout the climb.
@@ -694,8 +782,8 @@ at $DFB0 must return X = 0 for the indexed tile classification.
 projected outputs of $DF4B. This lets Lean check the wall
 response without expanding the probe's scratch writes again.
 
-The earlier left probes, the landing and the pipe cells
-remain assumptions. Below X = 2419 assume free motion. A wall
+The earlier left probes and the landing remain assumptions.
+The map proof above supplies the pipe cells. Below X = 2419 assume free motion. A wall
 push masks Right for the next move. If Mario pulls away instead,
 any recovery to a positive speed byte on move two covers the lost
 distance and meets the wall again. Either way speed after two
