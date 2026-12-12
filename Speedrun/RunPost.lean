@@ -19,8 +19,7 @@ theorem execute_mono (rom : ROM) (exit : Exit) (p q : CPU → Bool)
       | exact ih _ _ _ _
       | exact id
       | (cases stack <;> first | exact id | exact ih _ _ _ _)
-      | (split <;> first | exact weaken _ | exact id | exact ih _ _ _ _ |
-            (split <;> first | exact id | exact ih _ _ _ _))
+      | (repeat' first | exact weaken _ | exact id | exact ih _ _ _ _ | split)
 
 theorem run_mono (rom : ROM) (exit : Exit) (p q : RAM → Bool)
     (weaken : ∀ m, p m = true → q m = true)

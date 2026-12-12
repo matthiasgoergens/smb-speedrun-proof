@@ -780,7 +780,7 @@ theorem scrollGate (s : CPU) (test : Bool → Nat → Bool) (small : (s.ram 0x73
 -- This avoids expanding the untaken branches of the parser.
 elab "branch_refl" : tactic => Lean.Elab.Tactic.withMainContext do
     let g ← Lean.Elab.Tactic.getMainGoal
-    let some (_, _, rhs) := (← g.getType).cleanupAnnotations.eq? | throwError "expected equality"
+    let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq? | throwError "expected equality"
     g.assign (← Lean.Meta.mkEqRefl rhs)
 
 set_option maxHeartbeats 800000 in

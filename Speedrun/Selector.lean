@@ -160,7 +160,8 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0xb9 | 0xd9 =>
       let effective := (addr + s.y.toNat) % 65536
       let read := fun v => next (pc+3) (if rom pc = 0xb9 then s.lda v else s.cmp v)
-      if effective ≥ 0x8000 then read (BitVec.ofNat 8 (rom effective))
+      if 0x8000 ≤ addr ∧ addr ≤ 0xff00 then read (BitVec.ofNat 8 (rom (addr + s.y.toNat)))
+      else if effective ≥ 0x8000 then read (BitVec.ofNat 8 (rom effective))
       else if effective < 0x800 then read (s.ram effective)
       else false
     | 0xdd | 0x1d =>

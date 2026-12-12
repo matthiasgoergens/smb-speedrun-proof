@@ -20,7 +20,12 @@ from check_warp import sample
 
 def generate(prg):
     template = Path(__file__).with_name("castle-path.lean.in").read_text()
-    return template.format(table=list(prg[0x1cb4:0x1d70]),
+    template += Path(__file__).with_name("final-collision.lean.in").read_text()
+    return template.format(
+        boxes=list(prg[0x6325:0x6388]), buildBox=list(prg[0x629c:0x62de]),
+        bounds=list(prg[0x61fd:0x6229]), body=list(prg[0x5853:0x58bb]),
+        damage=list(prg[0x592c:0x5965]), screen=list(prg[0x5c41:0x5c62]),
+        table=list(prg[0x1cb4:0x1d70]),
         enemies=list(prg[0x1e1f:0x1e1f+58]), pool=list(prg[0x219b:0x219b+20]),
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
@@ -49,7 +54,9 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
+        for name in ("Critical.boxHit", "Critical.cross", "Critical.activeCheck",
+                     "Critical.injuryCheck", "Critical.axisSwitch", "Critical.impossible",
+                     "Critical.optimal", "rewind", "shift", "air", "playerGuard", "fence", "serviced",
                      "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
                      "fishLimit", "stopClears", "sites", "reserved", "available",
                      "zeroCode", "behindRetries", "lastOpportunity",
@@ -169,6 +176,46 @@ def exercise_slots(cpu):
     print("plants", 64, "fish", 6*256, "queue", 48)
 
 
+def exercise_collision(cpu):
+    ram = cpu.memory
+
+    def trial(x, u, v, change=None):
+        ram[:0x800] = [0]*0x800
+        ram[8], ram[9], ram[14], ram[23] = 1, 108, 8, 45
+        ram[0xb5], ram[0xce] = 1, 85
+        for ix, iy, kind, left, top, box in (
+                (0, 0, 1, x, 85, [x+3, 105, x+13, 117]),
+                (2, 1, 10, u, v, [u, v+2, u+16, v+21])):
+            ram[0x3ad+iy], ram[0x3b8+iy], ram[0x499+ix] = left, top, kind
+            cpu.pc, cpu.x, cpu.y, cpu.sp = 0xe29c, ix, iy, 0xfd
+            reach(cpu, {0xe2dd})
+            addr = 0x4ac + 4*ix
+            if ram[addr:addr+4] != box:
+                raise ValueError(("box", ix, x, u, v, ram[addr:addr+4]))
+        if change:
+            ram[change[0]] = change[1]
+        cpu.pc, cpu.x, cpu.y = 0xd853, 1, 0
+        stop = reach(cpu, {0xd84c, 0xd880, 0xd8f8, 0xd795, 0xd955})
+        return stop, ram[14], ram[0x492]
+
+    count = 0
+    for dx, y in product((8, 9), (95, 96)):
+        for x in range(240-dx):
+            result = trial(x, x+dx, y)
+            if result != (0xd955, 11, 1):
+                raise ValueError(("critical", x, dx, y, result))
+            count += 1
+    for addr, value, stop in ((9, 109, 0xd84c), (0x79f, 1, 0xd795),
+                              (0x79e, 1, 0xd955), (0x492, 1, 0xd8f8),
+                              (0x3d9, 1, 0xd880), (31, 32, 0xd880)):
+        result = trial(132, 140, 95, (addr, value))
+        if result[:2] != (stop, 8):
+            raise ValueError(("disabled collision", addr, result))
+    if trial(132, 146, 95) != (0xd880, 8, 0) or trial(132, 140, 83) != (0xd880, 8, 0):
+        raise ValueError("separated boxes")
+    print("critical collisions", count)
+
+
 def exercise_pages(cpu):
     ram = cpu.memory
     for index, page in product((8, 9, 10), range(256)):
@@ -244,6 +291,7 @@ def exercise(prg):
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    exercise_collision(cpu)
     exercise_pages(cpu)
     exercise_axe(cpu)
     exercise_camera(cpu)
