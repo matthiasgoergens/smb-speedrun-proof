@@ -71,6 +71,32 @@ under the following assumptions for the earliest schedule.
   is (4728, 95) or (4728, 96). Assume an active lethal collision
   check with no invulnerability or prior enemy defeat.
 
+The corrected [castle page latch](world84.md#which-pipes-can-win)
+places the front enemy at stream offset 53. The ROM theorem
+`frontRecord` checks the slot 1 comparison at X = 4720 starting
+from offset 53, page 18 and a clear latch. This is conditional on
+reaching that parser state and on the choice of slot.
+
+The [QuickNES test](../tools/check_castle.py) records the first
+active enemy of type 45 and the preceding changes of cursor,
+page and latch. The two unedited endings and 64 late edits showed
+the sequence (49,17,0), (51,18,1), (53,18,0), (55,19,1). All
+spawned at X = 4720 in slot 1 on tick 168 for HappyLee and 172
+for Maru. Those edits start after the spawn, so they give only
+two distinct approaches.
+
+For an exploratory check from each room-entry state the harness
+also replaces the entire input suffix. None of the 64 random
+40-frame openings followed by 250 running frames reached the
+spawn. Neither did 64 trials with one jump, or 64 more with two
+jumps separated by 20–51 running frames. Extending that gap to
+52–83 produced nine spawns in 64 trials. All occurred on tick
+194 in slot 1 at X = 4720. With zero-based seed 4, both starting
+states reached the spawn. Maru seeds 25–31 also reached it.
+The test retains all outcomes and requires the seed 4 controls
+to reach the record. These probes do not establish the slot or
+timing for every possible earliest approach.
+
 Delaying the final room one tick changes the random byte to 99,
 selecting range 49. The measured origin 76 updates after spawn
 is then (4758, 95). The theorem only needs the collision condition

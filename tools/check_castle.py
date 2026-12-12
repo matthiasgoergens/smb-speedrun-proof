@@ -159,7 +159,20 @@ def check_camera(room, rows, edges):
     return "prefix", len(rows)-1, peak
 
 
+def corrections(room, rows, edges, end):
+    """Minimum subpixel credit for Lookahead.update through the selected prefix."""
+    cap = 384 if room == 4 else 640
+    return sum(max(0, 256*(edges[i]-edges[i-1]) + rows[i][0]%256 - rows[i-1][0]%256 - cap)
+               for i in range(1, end+1) if edges[i] > edges[i-1])
+
+
 def camera_controls(room, rows, edges):
+    # A three-pixel step on land or two in water needs half a pixel
+    # unless the incoming fraction already accounts for it.
+    probe = [0, 2 if room == 4 else 3]
+    if (corrections(room, [(0,), (0,)], probe, 1),
+            corrections(room, [(128,), (0,)], probe, 1)) != (128, 0):
+        raise ValueError(("camera credit", room))
     # Equality after two frames must pass. One extra pixel must fail.
     limit = edges[0] + (3 if room == 4 else 5)
     trial = [edges[0], edges[0], limit]
@@ -174,6 +187,30 @@ def camera_controls(room, rows, edges):
         raise ValueError(("missed camera violation", room))
 
 
+def final_events(records, *, complete=True):
+    """Check the first front-enemy spawn. Short trials may never reach it."""
+    events = []
+    for i, (cursor, page, latch, active) in enumerate(records):
+        if not events or cursor != events[-1][1]:
+            events.append((i, cursor, page, latch))
+        if active:
+            if active != [(1, 4720)] or [row[1:] for row in events] != [
+                    (49, 17, 0), (51, 18, 1), (53, 18, 0), (55, 19, 1)]:
+                raise ValueError(("front enemy", i, events, active))
+            return events, active
+    if complete:
+        raise ValueError(("missing front enemy", events))
+    return events, []
+
+
+def jump_trials(seed):
+    """Generate 250 frames from room entry with one or two 40-frame jumps."""
+    run, jump = [(129, 0)], [(385, 0)]*40
+    yield "jump", run*seed + jump + run*(210-seed)
+    for label, gap in (("double", 20+seed), ("late", 52+seed)):
+        yield label, run*21 + jump + run*gap + jump + run*(149-gap)
+
+
 def run(core_path, path, rom, movie, index, room, output):
     core = state_api(core_path)
     start, end = BOUNDARIES[index][room-1:room+1]
@@ -182,6 +219,7 @@ def run(core_path, path, rom, movie, index, room, output):
     pads = pads[:end+24]
     rows = []
     edges = []
+    records = []
     ram = None
 
     def capture(frame, view):
@@ -190,6 +228,10 @@ def run(core_path, path, rom, movie, index, room, output):
         if frame >= start:
             rows.append(project(view))
             edges.append(256*view[0x71A]+view[0x71C])
+            if room == 5:
+                active = [(j, 256*view[0x6E+j]+view[0x87+j]) for j in range(6)
+                          if view[15+j] == 1 and view[22+j] == 45]
+                records.append((*view[0x739:0x73C], active))
 
     for _ in replay(core_path, path, rom, pads, after_frame=capture):
         pass
@@ -197,6 +239,8 @@ def run(core_path, path, rom, movie, index, room, output):
     expected_edges = edges.copy()
     rows.clear()
     edges.clear()
+    expected_records = records.copy()
+    records.clear()
     pending = deque(pads[:start])
 
     def schedule():
@@ -229,9 +273,10 @@ def run(core_path, path, rom, movie, index, room, output):
             pending.extend(suffix)
             del rows[1:]
             del edges[1:]
+            del records[1:]
             for _ in suffix:
                 next(frames)
-            if seed < 0 and (rows != expected or edges != expected_edges):
+            if seed < 0 and (rows != expected or edges != expected_edges or records != expected_records):
                 raise ValueError("replay divergence")
             if room < 5:
                 sample = check_camera(room, rows, edges)
@@ -240,6 +285,12 @@ def run(core_path, path, rom, movie, index, room, output):
                 if seed < 0:
                     camera_controls(room, rows, edges)
                 print("camera", index, room, seed, *sample, file=sys.stderr)
+                credit = corrections(room, rows, edges, sample[1])
+                print("credit", index, room, seed, credit, file=sys.stderr)
+                if credit > 3*256:
+                    raise ValueError(("camera corrections", index, room, seed, credit))
+            elif seed < 0 or seed >= 32:
+                print("front", index, seed, final_events(records), file=sys.stderr)
             if seed < 32:
                 air = False
                 for i, (x, v, face, state, *_) in enumerate(rows[:41]):
@@ -247,6 +298,25 @@ def run(core_path, path, rom, movie, index, room, output):
                     air = bool(state)
                     print(index, room, seed, i, x, v, kind, file=output)
             if 0 <= seed < 32:
+                if room == 5:
+                    # Follow each generated opening with 250 running frames.
+                    pending.extend([(129, 0)]*250)
+                    for _ in range(250):
+                        next(frames)
+                    print("early", index, seed, final_events(records, complete=False),
+                          file=sys.stderr)
+                    for label, trial in jump_trials(seed):
+                        if not core.retro_unserialize(saved, size) or project(ram) != expected[0]:
+                            raise ValueError("jump restore failed")
+                        del rows[1:]
+                        del edges[1:]
+                        del records[1:]
+                        pending.extend(trial)
+                        for _ in trial:
+                            next(frames)
+                        require_spawn = label == 'late' and seed == 4
+                        print(label, index, seed, final_events(records, complete=require_spawn),
+                              file=sys.stderr)
                 continue
             result = check(room, rows)
             print(index, room, seed, *edit, *result)
