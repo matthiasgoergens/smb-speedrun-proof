@@ -1,0 +1,200 @@
+import FishCode
+import Speedrun.PairPage
+
+namespace GlobalRun.Pipe
+open Speedrun.Selector Speedrun.Warps CastleCode
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+def rom (pc : Nat) :=
+  if 0x98e5 ≤ pc ∧ pc < 0x994a then (#{pipe} : Array Nat)[pc-0x98e5]!
+  else if 0x9baf ≤ pc ∧ pc < 0x9bbb then (#{init} : Array Nat)[pc-0x9baf]!
+  else if 0x9573 ≤ pc ∧ pc < 0x957b then (#{finish} : Array Nat)[pc-0x9573]!
+  else 256
+
+/-- On entry the pipe draws one column, then a cached draw can
+complete the second column. Observe the timer after initialisation,
+the test before the slot search, and the caller's final decrement.
+Allow the world check or a failed search to suppress any allocation. -/
+def initialise (s : CPU) (slot : Fish.Slot) (test : Byte → Bool) :=
+  let x := BitVec.ofNat 8 slot.val
+  execute rom (.call 0x98e5 0x9939) (fun t =>
+    execute rom (.call 0x993b 0x9baf) (fun u =>
+      execute rom .rts (fun v => test (v.ram (Fish.timer slot))) 8 0x9baf u x [])
+      3 0x9939 t x []) 1 0x98e5 s x []
+
+def search (s : CPU) (slot : Fish.Slot) :=
+  execute rom (.call 0x98ff 0x994a) (fun _ => true) 3 0x98fa s (BitVec.ofNat 8 slot.val) []
+
+def finish (s : CPU) (slot : Fish.Slot) (test : Byte → Bool) :=
+  execute rom (.before 0x957b) (fun t => test (t.ram (Fish.timer slot)))
+    5 0x9573 s (BitVec.ofNat 8 slot.val) []
+
+theorem timerCode (s : CPU) (slot : Fish.Slot) (test : Byte → Bool) :
+    let b := s.ram (Fish.timer slot)
+    initialise s slot test = choose (inv b.msb) (test b) (test 1) ∧
+    search s slot = choose (equal b 0) false true ∧
+    finish s slot test = choose b.msb (test b) (test (b-1)) := by
+  match slot with
+  | 0 | 1 | 2 => exact ⟨by branch_refl,by branch_refl,by branch_refl⟩
+
+def Draw (slot : Fish.Slot) (before after : Byte) (hit : Option (Fin 6)) :=
+  ∃ s u : CPU, s.ram (Fish.timer slot) = before ∧
+    (∀ test, initialise s slot test = test (u.ram (Fish.timer slot))) ∧
+    (hit ≠ none → search u slot = true) ∧
+    (∀ test, finish u slot test = test after)
+
+theorem fresh (h : Draw slot b a hit) (free : b.msb = true) : a = 0 := by
+  obtain ⟨s,u,eq,start,_,done⟩ := h
+  have init := start (fun t => t == 1)
+  rw [(timerCode s slot _).1,eq,free] at init
+  have one : u.ram (Fish.timer slot) = 1 := by simpa [choose,inv] using init.symm
+  have endEq := done (fun t => t == 0)
+  rw [(timerCode u slot _).2.2,one] at endEq
+  simpa [choose] using endEq.symm
+
+theorem cached (h : Draw slot 0 a hit) : hit = none ∧ a = 255 := by
+  obtain ⟨s,u,eq,start,alloc,done⟩ := h
+  have init := start (fun t => t == 0)
+  rw [(timerCode s slot _).1,eq] at init
+  have zero : u.ram (Fish.timer slot) = 0 := by simpa [choose,inv] using init.symm
+  have endEq := done (fun t => t == 255)
+  rw [(timerCode u slot _).2.2,zero] at endEq
+  refine ⟨?_,by simpa [choose] using endEq.symm⟩
+  apply Classical.byContradiction
+  intro ne
+  have := alloc ne
+  rw [(timerCode u slot (fun _ => true)).2.1,zero] at this
+  simp [choose,equal] at this
+
+#print axioms fresh
+#print axioms cached
+
+def vertical (off : Nat) := Fish.dispatch off (fun addr _ => addr == 0x98e5)
+
+theorem locations :
+    ((ObjectPage.pages (dry.drop 64) 12 64).filter (fun pair => vertical pair.1)) =
+      [(64,12),(68,12),(70,13),(80,14),(86,16),(88,16)] := by decide +kernel
+
+def row (off : Nat) := BitVec.ofNat 8 (Fish.rom (0xa3fc+off)/16)
+
+def Site (s : CPU) (i : Fish.Record) :=
+  (∃ off, 64+off = 2*i.val ∧ ObjectPage.AtPair (dry.drop 64) 12 off (s.ram 0x72a).toNat) ∧
+  vertical (2*i.val) = true ∧ activateAt s (BitVec.ofNat 8 (2*i.val)) = true
+
+private theorem activation (s : CPU) (off : Nat)
+    (pipe : off = 64 ∨ off = 68 ∨ off = 70 ∨ off = 80 ∨ off = 86 ∨ off = 88)
+    (hit : activateAt s (BitVec.ofNat 8 off) = true) :
+    s.ram 0x72a = s.ram 0x725 ∧ s.ram 0x726 = row off := by
+  have code : activateAt s (BitVec.ofNat 8 off) =
+      choose (equal (s.ram 0x72a) (s.ram 0x725))
+        (choose (equal (s.ram 0x728) 0)
+          (choose (inv (equal (row off) (s.ram 0x726))) false true) false)
+        (choose (inv (equal (BitVec.ofNat 8 (Fish.rom (0xa3fc+off)%16)) 14)) false
+          (choose (inv (equal (s.ram 0x728) 0)) true false)) := by
+    rcases pipe with rfl|rfl|rfl|rfl|rfl|rfl <;> branch_refl
+  have no : inv (equal (BitVec.ofNat 8 (Fish.rom (0xa3fc+off)%16)) 14) = true := by
+    rcases pipe with rfl|rfl|rfl|rfl|rfl|rfl <;> decide +kernel
+  rw [code,no] at hit
+  simp [choose,inv,equal] at hit
+  grind
+
+def offset (c : Nat) := if c = 195 then 64 else if c = 204 then 68 else
+  if c = 212 then 70 else 80
+
+theorem position (h : Site s i) (early : parserCol s.ram < 256) :
+    parserCol s.ram ∈ plantSites ∧ offset (parserCol s.ram) = 2*i.val := by
+  obtain ⟨⟨off,eq,found⟩,dispatch,hit⟩ := h
+  have mem := found.sound 64
+  rw [eq] at mem
+  have both : (2*i.val,(s.ram 0x72a).toNat) ∈
+      ((ObjectPage.pages (dry.drop 64) 12 64).filter (fun pair => vertical pair.1)) :=
+    List.mem_filter.mpr ⟨mem,dispatch⟩
+  rw [locations] at both
+  simp at both
+  obtain ⟨page,col⟩ := activation s _ (by omega) hit
+  rw [sites.1]
+  simp only [parserCol,← page,col] at early ⊢
+  rcases both with h|h|h|h|h|h <;> rw [h.1,h.2] at early ⊢ <;>
+    first | decide +kernel | exact (by revert early; decide +kernel)
+
+#print axioms position
+
+/-- Count every slot written, even if cleared immediately. Other
+records may advance the cursor arbitrarily. Reusable timers include
+all previous pipe results, even if their slots have since changed
+hands. Busy non-pipe records must keep their own handlers. -/
+inductive Passage (limit : Nat) : Nat → List Byte → List (Fin 6) → Prop where
+  | start : Passage limit 64 [] []
+  | skip (prev : Passage limit c timers writes) (forward : c ≤ d) :
+      Passage limit d timers writes
+  | enemy (prev : Passage limit c timers writes) (hit : Ordinary s i) :
+      Passage limit c timers (j::writes)
+  | new {{i : Fish.Record}} {{hit : Option (Fin 6)}} (prev : Passage limit (2*i.val) timers writes)
+      (s : CPU) (slot : Fish.Slot) (pipe : Site s i)
+      (seen : parserCol s.ram ≤ limit) (here : (s.ram 0x72c).toNat = 2*i.val)
+      (free : (s.ram (Fish.timer slot)).msb = true)
+      (step : ∀ test, Fish.advance s slot test = test next saved before)
+      (effect : Draw slot before after hit) :
+      Passage limit next.toNat (after::timers) (hit.toList ++ writes)
+  | reuse {{hit : Option (Fin 6)}} (prev : Passage limit c timers writes) (used : b ∈ timers)
+      (busy : b.msb = false) (effect : Draw slot b a hit) :
+      Passage limit c (a::timers) (hit.toList ++ writes)
+
+theorem accounting (path : Passage limit c timers writes) (early : limit < 256) :
+    (∀ b ∈ timers, b = 0 ∨ b = 255) ∧
+    ∃ used, BeforeLaunch used writes.length ∧
+      ∀ col ∈ used, col ≤ limit ∧ offset col < c := by
+  induction path with
+  | start => exact ⟨by simp,[],.start,by simp⟩
+  | skip prev forward ih =>
+    obtain ⟨ok,used,pop,h⟩ := ih
+    exact ⟨ok,used,pop,fun col mem => ⟨(h col mem).1,Nat.lt_of_lt_of_le (h col mem).2 forward⟩⟩
+  | enemy prev hit ih => exact (noOrdinary hit).elim
+  | reuse prev used busy effect ih =>
+    obtain ⟨ok,other⟩ := ih
+    rcases ok _ used with rfl|rfl
+    · obtain ⟨rfl,rfl⟩ := cached effect
+      exact ⟨List.forall_mem_cons.mpr ⟨.inr rfl,ok⟩,other⟩
+    contradiction
+  | @new timers writes next saved before after i hit prev s slot pipe seen here free step effect ih =>
+    obtain ⟨ok,used,pop,h⟩ := ih
+    obtain ⟨advance,_,same⟩ := Fish.cursor s slot i here step
+    have zero := fresh effect (by rw [same,free])
+    refine ⟨List.forall_mem_cons.mpr ⟨.inl zero,ok⟩,?_⟩
+    have old (col : Nat) (mem : col ∈ used) : col ≤ limit ∧ offset col < next.toNat := by
+      have := h col mem
+      omega
+    cases hit with
+    | none => exact ⟨used,pop,old⟩
+    | some j =>
+      obtain ⟨site,pos⟩ := position pipe (by omega)
+      have unique : parserCol s.ram ∉ used := by
+        intro mem
+        have := h _ mem
+        omega
+      refine ⟨parserCol s.ram::used,.plant pop site unique,?_⟩
+      exact List.forall_mem_cons.mpr ⟨⟨seen,by omega⟩,old⟩
+
+#print axioms accounting
+
+/-- A hand-set positive timer on a cached pipe could reach the
+allocator. This value is excluded by the decrement invariant. -/
+theorem injected : Draw 0 1 0 (some 3) := by
+  let s := Fish.seed.store 0x730 1
+  have one : s.ram (Fish.timer 0) = 1 := rfl
+  refine ⟨s,s,rfl,?_,?_,?_⟩
+  · intro test
+    rw [(timerCode _ _ _).1]
+    simp [one,choose,inv]
+  · intro _
+    unfold s
+    decide +kernel
+  intro test
+  rw [(timerCode _ _ _).2.2]
+  simp [one,choose]
+
+#print axioms injected
+
+end GlobalRun.Pipe
