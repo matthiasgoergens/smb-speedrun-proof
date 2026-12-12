@@ -1,3 +1,4 @@
+import Speedrun.RewindPage
 import Speedrun.ObjectPage
 import Lean
 import Speedrun.CastleMeter
@@ -1292,6 +1293,7 @@ theorem stopped (cp : p = 6 ∨ p = 11 ∨ p = 16) (h : Columns p c t) :
 
 def pageRom (pc : Nat) :=
   if 0x961d ≤ pc ∧ pc < 0x9656 then (#{axePage} : Array Nat)[pc-0x961d]!
+  else if 0x955d ≤ pc ∧ pc < 0x9571 then (#{skipPair} : Array Nat)[pc-0x955d]!
   else markRom pc
 
 def activateAt (s : CPU) (cursor : Byte) :=
@@ -1314,12 +1316,112 @@ theorem axePage (s : CPU) : activate s = true ↔
 
 #print axioms axePage
 
-def freshCursor (r : CastlePath.Room) (start p : Nat) :=
+def skipPair (s : CPU) :=
+  run pageRom (.before 0x956e) (fun _ => true) 5 0x955d s
+
+theorem skipped (s : CPU) :
+    skipPair s = true ↔ (s.ram 0x72a).toNat < (s.ram 0x725).toNat := by
+  change choose (inv (ge (s.ram 0x72a) (s.ram 0x725))) true false = true ↔ _
+  simp [choose,inv,ge,BitVec.lt_def]
+
+theorem rejectAhead (s : CPU) (cursor : Byte) (normal : s.ram 0x728 = 0)
+    (different : s.ram 0x72a ≠ s.ram 0x725) : activateAt s cursor = false := by
+  have off : equal (s.ram 0x72a) (s.ram 0x725) = false := by simp [equal,different]
+  change choose (equal (s.ram 0x72a) (s.ram 0x725)) _ _ = false
+  refine noBranch off ?_
+  have hi : (0xa3fc+cursor.toNat)%65536 ≥ 0x8000 := by
+    have := BitVec.isLt cursor
+    omega
+  change (if (0xa3fc+cursor.toNat)%65536 ≥ 0x8000 then _ else _) = false
+  rw [ite_eq_left hi]
+  let a := BitVec.ofNat 8 (pageRom ((0xa3fc+cursor.toNat)%65536))
+  change choose (inv (equal (mask a 15) 14)) false
+    (choose (inv (equal (s.ram 0x728) 0)) true false) = false
+  simp [choose,inv,equal,normal]
+
+def dry : List Nat := {objects}
+def bump (i : Nat) := if 128 ≤ dry[81+2*i]?.getD 0 then 1 else 0
+
+theorem tailData (i : Nat) (valid : i < 15) (p : Nat) (small : p ≤ 15) :
+    ObjectPage.prepare (dry[80+2*i]?.getD 0) (dry[81+2*i]?.getD 0) p false =
+    (p + bump i, decide (bump i = 1)) := by
+  have check : ∀ j : Fin 15, ¬ ((dry[80+2*j.val]?.getD 0)%16 = 13 ∧
+      dry[81+2*j.val]?.getD 0 < 64) := by decide +kernel
+  have ok := check ⟨i,valid⟩
+  simp only at ok
+  unfold ObjectPage.prepare bump
+  simp [ok,Nat.mod_eq_of_lt (show p+1 < 256 by omega)]
+  split <;> simp_all
+
+def comparePair (i q screen : Nat) (passed : Bool) :=
+  i < 15 ∧ ∃ s : CPU, (s.ram 0x72a).toNat = q ∧ (s.ram 0x725).toNat = screen ∧
+    s.ram 0x728 = 0 ∧
+    (skipPair s = true → passed = true) ∧
+    (passed = true → skipPair s = true ∨ activateAt s (BitVec.ofNat 8 (80+2*i)) = true)
+
+theorem comparisons : RewindPage.Rules bump comparePair := by
+  refine ⟨fun i => by unfold bump; split <;> decide,by decide +kernel,by decide +kernel,?_,?_⟩
+  · rintro i q screen ⟨_,s,rfl,rfl,_,must,_⟩
+    exact Nat.le_of_not_lt fun h => Bool.noConfusion (must ((skipped s).mpr h))
+  rintro i q screen ⟨_,s,rfl,rfl,normal,_,why⟩
+  rcases why rfl with skip|active
+  · exact Nat.le_of_lt ((skipped s).mp skip)
+  by_cases same : s.ram 0x72a = s.ram 0x725
+  · rw [same]
+    exact Nat.le_refl _
+  rw [rejectAhead s _ normal same] at active
+  contradiction
+
+#print axioms skipped
+#print axioms rejectAhead
+#print axioms tailData
+#print axioms comparisons
+
+def Restart (r : CastlePath.Room) (start p : Nat) :=
   (start = 0 ∧ p = 0) ∨
-  (r ≠ .pool ∧ ∃ s : CPU, (s.y = 8 ∨ s.y = 9 ∨ s.y = 10) ∧
-    (s.y = 10 → 14 ≤ (s.ram 0x72a).toNat ∧ (s.ram 0x72a).toNat ≤ 253) ∧
-    run rom .rts (fun m =>
-      (m 0x72c).toNat == start && (m 0x72a).toNat == p && m 0x72b == 0) 12 0xc0ae s = true)
+    (r ≠ .pool ∧ (start = 10 ∨ start = 38 ∨ (start = 64 ∧ (p = 11 ∨ p = 12))))
+
+def beforeReset (start p q : Nat) :=
+  ∃ off base i prev n, start+off = 78 ∧ ObjectPage.Find 75 (dry.drop start) p off base ∧
+    RewindPage.Tail bump comparePair base i prev q n ∧ 4 ≤ n
+
+theorem preRange (init : Restart r start p) (path : beforeReset start p q) :
+    15 ≤ q ∧ q ≤ 16 := by
+  obtain ⟨off,base,i,prev,n,eq,find,tail,enough⟩ := path
+  have mem := find.sound start
+  rw [eq] at mem
+  have bound : 13 ≤ base ∧ base ≤ 15 := by
+    rcases init with ⟨rfl,rfl⟩|⟨_,rfl|rfl|⟨rfl,rfl|rfl⟩⟩
+    · rw [show ObjectPage.locations 75 (dry.drop 0) 0 0 =
+        [(18,3),(42,7),(78,14)] by decide +kernel] at mem
+      simp at mem
+      omega
+    · rw [show ObjectPage.locations 75 (dry.drop 10) p 10 =
+        [(18,3),(42,7),(78,14)] by rfl] at mem
+      simp at mem
+      omega
+    · rw [show ObjectPage.locations 75 (dry.drop 38) p 38 =
+        [(42,p),(78,14)] by rfl] at mem
+      simp at mem
+      omega
+    · rw [show ObjectPage.locations 75 (dry.drop 64) 11 64 =
+        [(78,13)] by decide +kernel] at mem
+      simp at mem
+      omega
+    · rw [show ObjectPage.locations 75 (dry.drop 64) 12 64 =
+        [(78,14)] by decide +kernel] at mem
+      simp at mem
+      omega
+  exact RewindPage.bounds comparisons bound.1 bound.2 tail enough
+
+inductive freshCursor (r : CastlePath.Room) : Nat → Nat → Prop where
+  | load : freshCursor r 0 0
+  | rewind (prev : freshCursor r old prior) (land : r ≠ .pool) (s : CPU)
+      (idx : s.y = 8 ∨ s.y = 9 ∨ s.y = 10)
+      (tail : s.y = 10 → beforeReset old prior (s.ram 0x72a).toNat)
+      (reset : run rom .rts (fun m =>
+        (m 0x72c).toNat == start && (m 0x72a).toNat == p && m 0x72b == 0) 12 0xc0ae s = true) :
+      freshCursor r start p
 
 theorem resetCursor (s : CPU) (test : Byte → Byte → Byte → Bool) :
     run rom .rts (fun m => test (m 0x72c) (m 0x72a) (m 0x72b)) 12 0xc0ae s =
@@ -1327,30 +1429,31 @@ theorem resetCursor (s : CPU) (test : Byte → Byte → Byte → Bool) :
         (BitVec.ofNat 8 ((s.ram 0x72a).toNat+252)) 0 := by
   branch_refl
 
-theorem resetRange (h : freshCursor r start p) :
-    (start = 0 ∧ p = 0) ∨
-    (r ≠ .pool ∧ (start = 10 ∨ start = 38 ∨ (start = 64 ∧ 10 ≤ p ∧ p ≤ 249))) := by
-  rcases h with load|⟨land,s,idx,pre,reset⟩
-  · exact .inl load
-  refine .inr ⟨land,?_⟩
-  have eq := resetCursor s (fun a b c => a.toNat == start && b.toNat == p && c == 0)
-  have ok := eq.symm.trans reset
-  simp only [Bool.and_eq_true,beq_iff_eq] at ok
-  obtain ⟨⟨off,page⟩,_⟩ := ok
-  rw [← off,← page]
-  rcases idx with a|a|a
-  · rw [a]
-    left
-    decide +kernel
-  · rw [a]
-    right
-    left
-    decide +kernel
-  · rw [a]
-    refine .inr (.inr ⟨by decide +kernel,?_⟩)
-    have := pre a
-    simp only [BitVec.toNat_ofNat]
-    omega
+theorem resetRange (h : freshCursor r start p) : Restart r start p := by
+  induction h with
+  | load => exact .inl ⟨rfl,rfl⟩
+  | @rewind old prior start p prev land s idx pre reset ih =>
+    refine .inr ⟨land,?_⟩
+    have eq := resetCursor s (fun a b c => a.toNat == start && b.toNat == p && c == 0)
+    have ok := eq.symm.trans reset
+    simp only [Bool.and_eq_true,beq_iff_eq] at ok
+    obtain ⟨⟨off,page⟩,_⟩ := ok
+    rw [← off,← page]
+    rcases idx with a|a|a
+    · rw [a]
+      left
+      decide +kernel
+    · rw [a]
+      right
+      left
+      decide +kernel
+    · rw [a]
+      refine .inr (.inr ⟨by decide +kernel,?_⟩)
+      have := preRange ih (pre a)
+      simp only [BitVec.toNat_ofNat]
+      omega
+
+#print axioms resetRange
 
 def areaData (r : CastlePath.Room) : List Nat :=
   if r = .pool then {wet} else {objects}
@@ -1366,7 +1469,7 @@ theorem suffix (p : Nat) :
   simp [Nat.mod_add_mod]
 
 theorem axeRecordBound (h : axeRecord r cursor obj) :
-    r ≠ .pool ∧ cursor = 104 ∧ obj ≥ 16 := by
+    r ≠ .pool ∧ cursor = 104 ∧ (obj = 17 ∨ obj = 18) := by
   obtain ⟨start,p,off,reset,rfl,path⟩ := h
   have recd := path.sound start
   unfold areaData at recd
@@ -1378,7 +1481,7 @@ theorem axeRecordBound (h : axeRecord r cursor obj) :
     exact (land wet).elim
   rename_i land
   refine ⟨land,?_⟩
-  rcases resetRange reset with ⟨rfl,rfl⟩|⟨_,rfl|rfl|⟨rfl,lo,hi⟩⟩
+  rcases resetRange reset with ⟨rfl,rfl⟩|⟨_,rfl|rfl|⟨rfl,pages⟩⟩
   · rw [show ObjectPage.locations 66 (List.drop 0 {objects}) 0 0 =
       [(104,18)] by decide +kernel] at recd
     simp at recd
@@ -1461,7 +1564,7 @@ theorem canFinish : finish .final := by
     have mem : (104,18) ∈ ObjectPage.locations 66 ((areaData .final).drop 0) 0 0 := by
       decide +kernel
     obtain ⟨off,eq,path⟩ := ObjectPage.Find.exists_of_mem mem
-    exact ⟨0,0,off,.inl ⟨rfl,rfl⟩,eq,path⟩
+    exact ⟨0,0,off,.load,eq,path⟩
   exact ⟨_,109,s,.draw .clear 109 src,rfl,(hitAxe s).mpr rfl⟩
 
 #print axioms finalOnly

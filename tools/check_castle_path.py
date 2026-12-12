@@ -26,6 +26,7 @@ def generate(prg):
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
         axeDraw=list(prg[0x19f9:0x1a25]), axeTest=list(prg[0x5d26:0x5d2d]),
+        skipPair=list(prg[0x155d:0x1571]),
         prep=list(prg[0x1522:0x1554]), advance=list(prg[0x1589:0x1595]),
         axePage=list(prg[0x161d:0x1656]),
         axeWin=list(prg[0x5e0e:0x5e18]),
@@ -50,6 +51,7 @@ def prove(prg):
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
                      "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
                      "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "skipped", "rejectAhead", "tailData", "comparisons", "resetRange",
                      "resetBoundary", "resetCursor", "axeRecordBound",
                      "highStep", "selectStep", "nextPair", "pageUpdate", "axePage", "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
                      "free_iff", "freeOptimal", "freeInputOptimal",
@@ -174,6 +176,17 @@ def exercise_pages(cpu):
         if ram[0x72a:0x72d] != [(page-4) % 256, 0, (10, 38, 64)[index-8]]:
             raise ValueError(("object reset", index, page, ram[0x72a:0x72d]))
     ram[0xe7], ram[0xe8] = 0xfc, 0xa3
+    # Unequal pages at the normal comparison, including behind
+    # cases absent from the 19 replay windows.
+    for cursor, page, low, carry in product(range(80, 110, 2), (13, 14, 16), range(16), (0, 1)):
+        cpu.pc, cpu.x, cpu.y, cpu.sp = 0x955d, 0, cursor, 0xfd
+        cpu.p = (cpu.p & ~1) | carry
+        ram[8], ram[0x730] = 0, 255
+        ram[0x725], ram[0x726], ram[0x728], ram[0x729] = 15, low, 0, 0
+        ram[0x72a:0x72d] = [page, 1, cursor]
+        reach(cpu, {0x9571})
+        if (ram[0x72c], ram[0x729]) != (cursor + 2*(page < 15), int(page < 15)):
+            raise ValueError(("page decision", cursor, page, low, carry))
     for offset, page, latch in product(range(0, 110, 2), (0, 12, 255), (0, 1, 255)):
         a, b = ram[0xa3fc+offset:0xa3fe+offset]
         cpu.pc, cpu.y, cpu.a = 0x9522, offset+1, b

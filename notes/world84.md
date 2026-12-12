@@ -267,14 +267,30 @@ prepared, and no other writes change these fields between steps.
 For the last rewind, `resetCursor` executes $C0AE with Y equal to
 8, 9 or 10. The first two restart at bytes 10 and 38. A page
 selector in the remaining stream makes the incoming page irrelevant.
-The third restarts at byte 64. Assume the object page immediately
-before this reset lies in 14–253. The rewind subtracts four and the
-remaining records add six. Lean derives axe cursor 104 and page at
-least 16. In `resetBoundary` synthetic starting pages 13 and 254
-instead yield axe pages 15 and 0. These examples show where the
-argument breaks, without demonstrating reachable shortcuts.
-The py65 checks exercise all 768 index and page combinations and
-495 trials of the page logic and cursor advance across 55 records.
+The third restarts at byte 64. The rewind subtracts four and the
+remaining records add six. In `resetBoundary` synthetic starting
+pages 13 and 254 yield axe pages 15 and 0. The following argument
+rules out both starting pages under the parser assumptions.
+
+[RewindPage](../Speedrun/RewindPage.lean) starts after the loop
+marker at byte 78. Assume the cursor consumed this marker, the
+remaining free-slot comparisons use normal mode ($0728 zero),
+and they happen no later than parser page 15. The ROM branches
+at $955D and $961D force the cursor past a record on an earlier
+page and prevent it advancing past a later one. Allow either
+outcome on equal pages. Require four such comparisons on page 15.
+If the object page stays below 15, each comparison consumes a
+pair. Offsets 84 and 86 each increment the page, so four visits
+from byte 80 raise even a starting page of 13 to 15. A record on
+page 16 cannot be consumed. Repeated reads leave the page unchanged.
+
+By induction over any number of rewinds, `resetRange` proves the
+page before the third type of rewind is 15 or 16. It restarts at
+11 or 12, placing the next loop marker at 13 or 14. The axe is
+at cursor 104 on page 17 or 18. The py65 checks exercise all 768
+reset index and page combinations, 495 trials of page preparation
+and cursor advance, and 1,440 unequal-page comparisons across
+15 offsets with both incoming carry values.
 
 Lean executes $961D up to $9656. It proves that activation requires
 the parser page to match the object page, column 13 within that
@@ -441,6 +457,13 @@ observed at $C08C and $C0CB, in cursor, page and latch order.
 | 6 | 34, 6, 1 | 10, 2, 0 | 41 |
 | 11 | 60, 11, 0 | 38, 7, 0 | 1 |
 | 16 | 86, 16, 1 | 64, 12, 0 | 19 |
+
+All 19 page 16 rewinds had 48 normal comparisons on page 15
+after the marker. There were 46 at cursor 84 on object page 15
+and two at cursor 86 on object page 16 in each window. None
+covered the earlier-page branch. The separate CPU tests include
+that case. These windows share inputs and do not prove that every
+play has four qualifying comparisons.
 
 All 41 streams completed. All 693,689 frame comparisons matched
 across 2 KiB of RAM. There were 121 active early returns and 53,465
