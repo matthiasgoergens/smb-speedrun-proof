@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from check_warp import sample
+from check_warp import check_meter, sample
 from prove_accel import PRG_DIGEST
 from replay import read_movie, read_rom, replay
 
@@ -44,3 +44,66 @@ def prove(rom, directory):
                 " does not depend on any axioms", " depends on axioms: [propext, Quot.sound]",
                 " depends on axioms: [propext]"):
             raise ValueError(("missing or unexpected proof", name, lines))
+
+
+def run_stage(core, path, rom, pads, stage, delay):
+    level, start, area, column, row, tile = stage
+    offset = 0x500 + column//16 % 2 * 208 + row*16 + column % 16
+    prev = None
+    outcome = None
+
+    def capture(frame, ram):
+        nonlocal prev, outcome
+        if frame < start or outcome:
+            return
+        current = sample(ram)
+        if frame == start:
+            if ((ram[0x75f], ram[0x75c], ram[0x750], ram[14]) != (2, level-1, area, 8)
+                    or current[:4] != (0, 0, 24, 0)):
+                raise ValueError(("alignment", level, frame, current))
+        elif ram[0x772] != 3 or ram[14] in (6, 11):
+            outcome = ("interrupted", frame-start, prev[0], prev[2])
+        else:
+            event = check_meter(prev, current)
+            edge, _, col, _ = current[:4]
+            if event == "core" and col == column:
+                if ram[offset] != tile or 16*(col+1) > edge+384 or 2*edge > 5*(frame-start):
+                    raise ValueError(("marker", level, frame, current, ram[offset]))
+                outcome = ("marker", frame-start, edge, col)
+        prev = current
+
+    inputs = pads[:start] + [(0, 0)]*delay + pads[start:start+1500]
+    for _ in replay(core, path, rom, inputs, after_frame=capture):
+        if outcome:
+            break
+    if not outcome:
+        outcome = ("timeout", 1500+delay, prev[0], prev[2])
+    if not delay and outcome[0] != "marker":
+        raise ValueError(("baseline", level, outcome))
+    print(level, delay, *outcome, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rom", type=Path)
+    parser.add_argument("--replay", nargs=2, type=Path, metavar=("CORE", "WARPLESS"))
+    args = parser.parse_args()
+    rom = read_rom(args.rom)
+    with tempfile.TemporaryDirectory() as directory:
+        prove(rom, Path(directory))
+        if args.replay:
+            core, movie = args.replay
+            if hashlib.sha256(movie.read_bytes()).hexdigest() != (
+                    "a9a3403b639cd30bd06d721ebb44449555ac64f979d95b3ce1c77642bc4ba423"):
+                raise ValueError("expected TASVideos 3728M")
+            pads = read_movie(movie, rom)[2:]
+            path = Path(directory) / "game.nes"
+            path.write_bytes(rom)
+            print("level delay outcome ticks edge column")
+            for stage in STAGES:
+                for delay in (0, 1, 7, 21):
+                    run_stage(core, path, rom, pads, stage, delay)
+
+
+if __name__ == "__main__":
+    main()

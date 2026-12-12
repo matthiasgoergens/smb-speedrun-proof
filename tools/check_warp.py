@@ -121,9 +121,9 @@ def check_lips(r):
         i = data.find(b"\x10", i+1)
 
 
-def check(prev, row):
-    edge, rem, col, task, lock, value, offset = row
-    old, credit, column, count, locked, ctrl, _ = prev
+def check_meter(prev, row):
+    edge, rem, col, task = row[:4]
+    old, credit, column, count = prev[:4]
     if edge < old:
         raise ValueError("screen origin decreased")
     balance = (credit+edge-old) % 256
@@ -140,6 +140,13 @@ def check(prev, row):
         event = "core" if task in (7, 3) else "tick"
     if (rem, col) != (balance, column):
         raise ValueError("scroll accounting")
+    return event
+
+
+def check(prev, row):
+    event = check_meter(prev, row)
+    _, _, col, _, lock, value, offset = row
+    locked, ctrl = prev[4:6]
     if (lock, value) == (locked, ctrl):
         return event
     if locked == 1 and (lock, value) == (0, ctrl+1):
