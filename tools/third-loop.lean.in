@@ -123,17 +123,47 @@ theorem issueColumn (s : CPU) (h : issued s) : parserCol s.ram = 221 := by
 
 #print axioms issueColumn
 
-/-- First vacancy among slots 0 to 3. Use index 4 when all four
-are busy. The population bound counts only the lower slots, even
-when a previous traversal left an arbitrary occupant in slot 5. -/
+def First (states : Fin 6 → CPU) (i : Fin 6) :=
+  i.val < 4 ∧ vacant (states i) i ∧ ∀ j : Fin 6, j.val < i.val → ¬ vacant (states j) j
+
+/-- Record earlier occupied dispatches even if an enemy goes away
+before slot 3 is visited. Only the first vacancy needs queue data. -/
 def Early (log : List (Fin 6)) :=
-  ∃ used n, ∃ (i : Fin 6) (s : CPU),
-    BeforeLaunch used n ∧ i.val ≤ n ∧
-    (∀ col ∈ used, col ≤ parserCol s.ram) ∧
-    (∃ start, issued start ∧ parserCol s.ram ≤ parserCol start.ram + 6) ∧
-    (i.val < 4 → vacant s i ∧ s.ram 0x6cd = 20 ∧
-      Ready s ∧
-      (launch s i = true → i ∈ log))
+  ∃ used n c, ∃ (busy : List (Fin 6)) (states : Fin 6 → CPU),
+    BeforeLaunch used n ∧ busy.length ≤ n ∧
+    (∀ col ∈ used, col ≤ c) ∧
+    (∃ start, issued start ∧ c ≤ parserCol start.ram + 6) ∧
+    (∀ i : Fin 6, i.val < 4 →
+      (∀ j : Fin 6, j.val ≤ i.val → ¬ vacant (states j) j) → i ∈ busy) ∧
+    (∀ i, First states i → parserCol (states i).ram = c ∧
+      (states i).ram 0x6cd = 20 ∧ Ready (states i) ∧
+      (launch (states i) i = true → i ∈ log))
+
+private theorem firstFree (states : Fin 6 → CPU) (busy : List (Fin 6))
+    (short : busy.length < 4)
+    (cover : ∀ i : Fin 6, i.val < 4 →
+      (∀ j : Fin 6, j.val ≤ i.val → ¬ vacant (states j) j) → i ∈ busy) :
+    ∃ i, First states i := by
+  by_cases a : vacant (states 0) 0
+  · exact ⟨0,by decide,a,fun j hj => by omega⟩
+  by_cases b : vacant (states 1) 1
+  · exact ⟨1,by decide,b,fun j hj => by rw [show j = 0 by omega]; exact a⟩
+  by_cases d : vacant (states 2) 2
+  · refine ⟨2,by decide,d,?_⟩
+    intro j hj
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl|rfl <;> assumption
+  by_cases e : vacant (states 3) 3
+  · refine ⟨3,by decide,e,?_⟩
+    intro j hj
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 by omega) with rfl|rfl|rfl <;> assumption
+  have sub : [0,1,2,3] ⊆ busy := by
+    intro i mem
+    simp at mem
+    have small : i.val < 4 := by omega
+    apply cover i small
+    intro j hj
+    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 by omega) with rfl|rfl|rfl|rfl <;> assumption
+  exact (Nat.not_le.mpr short (List.Nodup.length_le_of_subset (by decide) sub)).elim
 
 theorem lower (path : BeforeLaunch used n) (past : ∀ col ∈ used, col ≤ c)
     (early : c ≤ 221+6) : n < 4 := by
@@ -168,9 +198,7 @@ three distinct plants, a free slot 3 and a busy slot 5 on task 3. -/
 theorem exampleEarly : Fish.History 76 [] 0 [3] ∧ Early [3] := by
   let busy := (((Fish.seed.store 15 1).store 16 1).store 17 1).store 20 1
   let s := (((busy.store 0x725 13).store 0x726 13).store 0x71f 3).store 0x6cd 20
-  refine ⟨Fish.anySlot 3,_,_,3,s,three,by decide,?_,?_,?_⟩
-  · unfold s busy
-    decide +kernel
+  refine ⟨Fish.anySlot 3,_,_,221,[0,1,2],fun _ => s,three,by decide,by decide,?_,?_,?_⟩
   · let start := s.store 0x72a 13
     refine ⟨start,⟨?_,?_⟩,?_⟩
     · obtain ⟨off,eq,found⟩ := ObjectPage.Find.exists_of_mem
@@ -182,27 +210,43 @@ theorem exampleEarly : Fish.History 76 [] 0 [3] ∧ Early [3] := by
       decide +kernel
     · unfold start s busy
       decide +kernel
-  · intro _
-    refine ⟨by unfold vacant; rfl,?_,.inl ⟨?_,.inl ?_⟩,fun _ => by simp⟩ <;> unfold s busy <;> decide +kernel
+  · intro i small occupied
+    have ne : i ≠ 3 := by rintro rfl; exact occupied 3 (by decide) rfl
+    simp
+    omega
+  · intro i first
+    have eq : i = 3 := by
+      have small := first.1
+      apply Classical.byContradiction
+      intro ne
+      have v := first.2.1
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl|rfl|rfl <;>
+        exact (by decide : ¬ ((1 : Byte) = 0)) v
+    subst i
+    refine ⟨rfl,rfl,.inl ⟨?_,.inl ?_⟩,fun _ => by simp⟩ <;> unfold s busy <;> decide +kernel
 
 #print axioms exampleEarly
 
 theorem servedEarly (h : Early log) : ∃ i ∈ log, i.val < 4 := by
-  obtain ⟨used,n,i,s,path,count,past,early,first⟩ := h
+  obtain ⟨used,n,col,busy,states,path,count,past,early,cover,first⟩ := h
   obtain ⟨start,issue,early⟩ := early
   rw [issueColumn start issue] at early
-  have small : i.val < 4 := Nat.lt_of_le_of_lt count (lower path past early)
-  obtain ⟨empty,queue,ok,record⟩ := first small
+  obtain ⟨i,found⟩ := firstFree states busy (Nat.lt_of_le_of_lt count (lower path past early)) cover
+  let s := states i
+  obtain ⟨_,queue,ok,record⟩ := first i found
+  obtain ⟨small,empty,_⟩ := found
   obtain ⟨task,bypass⟩ := ready s ok
   refine ⟨i,record ?_,small⟩
   unfold launch
-  rw [dispatchGuard s i empty]
+  rw [dispatchGuard (states i) i empty]
   let post := fun m => Fish.take {s with ram := m} i
     (fun q kind live => q == 0 && kind == 20 && live == 1)
   refine (guard s (BitVec.ofNat 8 i.val) (fun m => atLoop {s with ram := m} i post) task).trans ?_
   refine (through s i post bypass).trans ?_
   change Fish.take s i _ = true
-  rw [Fish.consume,queue]
+  rw [Fish.consume]
+  unfold s
+  rw [queue]
   decide +kernel
 
 /-- The condition on the first dispatch is only needed when a
@@ -273,7 +317,7 @@ theorem blocked (task : t = 0 ∨ t = 6 ∨ t = 5) : ¬ Miss t := by
     rcases task with rfl|rfl|rfl <;> decide +kernel
   have checked : service s i = true := by
     unfold service
-    rw [dispatchGuard s i empty]
+    rw [dispatchGuard (states i) i empty]
     exact (guard s (BitVec.ofNat 8 i.val) (fun m => request 39 0xc0cc {s with ram := m})
       allowed).trans (rewind 0 s world (armedFlag (.inr (.inr rfl)) parsedAt) col
         (.inr (.inr page)) (playerGuard player))
