@@ -38,3 +38,10 @@ strobe and read structure. A whole-frame refinement must establish that
 all relevant ROM execution obeys those assumptions, including what
 happens on lag frames.
 [Annotated disassembly](https://www.6502disassembly.com/nes-smb/SuperMarioBros.html)
+
+The [replay harness](tools/README.md) identifies a concrete alternate
+witness. Maru's route reaches the same World 1-2 transition frame in
+QuickNES using zero opposing-direction inputs through the split. The
+two replays have different game frame bytes at the transition.
+[The pipe search notes](notes/pipe-search.md) record the independent
+367-step reproduction and its remaining proof obligations.
