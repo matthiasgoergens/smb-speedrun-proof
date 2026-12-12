@@ -94,8 +94,11 @@ def measure(core_path, path, rom, label, root, expected_root, movie):
                 raise ValueError(f"{label}: in-search reference mismatch")
             name = label + "-" + "".join(map(str, directions))
             landing = None
-            for tick, row in enumerate(map(sample, frames)):
-                print(name, tick, *row)
+            for tick, ram_view in enumerate(frames):
+                row = sample(ram_view)
+                print(name, tick, *row, ram_view[0x490] & 3,
+                      ram_view[0x450], ram_view[0x456],
+                      ram_view[0x701] * 256 + ram_view[0x702])
                 x, _, absolute, _, _, _, state = row
                 if absolute >= 25 and (high_absolute_x is None or x > high_absolute_x):
                     high_absolute_x = x
