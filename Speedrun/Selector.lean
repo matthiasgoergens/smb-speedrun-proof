@@ -132,7 +132,9 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0xb5 => next (pc+2) (s.lda (s.ram ((arg + x.toNat) % 256)))
     | 0xbd =>
       let effective := (addr + x.toNat) % 65536
-      if 0x8000 ≤ addr ∧ addr ≤ 0xff00 then
+      -- A base up to $0700 stays in RAM even with an arbitrary byte X.
+      if addr ≤ 0x700 then next (pc+3) (s.lda (s.ram effective))
+      else if 0x8000 ≤ addr ∧ addr ≤ 0xff00 then
         next (pc+3) (s.lda (BitVec.ofNat 8 (rom (addr + x.toNat))))
       else if effective ≥ 0x8000 then next (pc+3) (s.lda (BitVec.ofNat 8 (rom effective)))
       else if effective < 0x800 then next (pc+3) (s.lda (s.ram effective))
