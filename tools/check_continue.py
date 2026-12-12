@@ -112,8 +112,24 @@ def world_select(cpu, flag, cursor, mask, title=1, debounce=0):
            24 if eligible and title else title, 16 if selected else debounce))
 
 
+def minus(cpu):
+    memory = cpu.memory
+    # Exercise both early outer pipes all the way through area selection.
+    for x in (44, 176):
+        memory[0x86], memory[0x6D6], memory[0x750] = x, 1, 0xFF
+        memory[WORLD] = 0
+        run(cpu, 0xDF0C, {0xDF32})
+        check("Minus World warp", (memory[WORLD], memory[0x750]), (35, 1))
+    # Force the saved world through the loader, not just the title JSR.
+    continue_game(cpu, 35, 0x90, 1)
+    memory[0x750] = 0xFF
+    run(cpu, LOAD_POINTER, {RETURN})
+    check("Minus World continue", (memory[WORLD], memory[0x750], memory[0x74E]), (35, 1, 0))
+
+
 def mutations(cpu):
     for address, replacement, label, check_case in (
+        (0x9CB4 + 35, 0, "Minus World offset", lambda: minus(cpu)),
         (0x928B, 0x10, "swap other player lives", lambda: swap(cpu, 1, 0xFF)),
         (0x9255, 0xFC, "continue save address", lambda: save(cpu, 4)),
         (0x82DE, 0xB0, "continue A guard", lambda: continue_game(cpu, 4, 0x80, 1)),
@@ -155,6 +171,7 @@ def main():
                     world_select(cpu, value, cursor, mask, title, debounce)
     print("checked 512 player swaps, 256 saves, 256 restores, 3072 continue cases, "
           "and 24576 world-select cases")
+    minus(cpu)
     mutations(cpu)
 
 

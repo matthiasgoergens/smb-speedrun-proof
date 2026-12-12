@@ -20,8 +20,10 @@ time in replay and reaches the axe one frame later than HappyLee.
 [NTSC movie](https://tasvideos.org/1715M) · [PAL movie](https://tasvideos.org/6622M)
 
 The [combined ROM proof](notes/warps.md#deriving-world-order-from-writes-to-075f)
-derives the world order from modelled writes to the world byte and
-joins it to the castle and final collision checks. Run
+derives the finishing route from modelled world-byte writes and
+joins it to the castle and final collision checks. It allows
+[continues and player swaps](notes/warps.md#can-a-continue-or-a-player-swap-skip-worlds)
+assuming the timing bounds hold for the retained route. Run
 `uv run --no-project tools/prove_global.py "$rom"` after the build.
 
 The [startup and entry proof](notes/intro.md) derives frame 194

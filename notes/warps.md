@@ -41,19 +41,22 @@ Run from the repository root with the pinned Lean toolchain.
 nice ionice -c 3 lake build --quiet
 nice ionice -c 3 uv run --no-project tools/prove_global.py "$rom"
 nice ionice -c 3 uv run --no-project tools/check_world_store.py "$rom"
+nice ionice -c 3 uv run --no-project tools/check_continue.py "$rom"
+nice ionice -c 3 uv run --no-project tools/continue_samples.py "$core" "$rom" "$happy"
 ```
 
-The first script checks the PRG digest, generates two temporary
-Lean modules and imports both into a third proof. It checks the
+The first script checks the PRG digest, generates three temporary
+Lean modules and imports them into a fourth proof. It checks the
 reported axioms. The generated files include cartridge data and
 stay in a temporary directory. The Python extraction and the
 correspondence of the instruction model to the NES remain trusted.
 
 [WorldStore](../Speedrun/WorldStore.lean) starts in displayed World 1
-and finishes at the World 8 axe. Each intervening change must be
-one of two kinds of world-byte store. The output byte determines
-the next world. The proof quantifies over every finite log of
-these changes, with no list of allowed destinations in the input.
+and finishes at the World 8 axe. Each advance in the
+finishing route must be one of two kinds of world-byte store.
+The output byte determines the next world. The proof covers every
+finite log of these changes, with no list of allowed destinations
+in the input.
 
 * For an ordinary castle, execute from $8461 to the call to $9C03.
   The timer must be zero and the old world byte below seven.
@@ -91,15 +94,67 @@ discount of 4,587 pixels admits an axe time of 17,866. This is
 a deliberately optimistic cost for checking that the proof
 includes non-warp routes.
 
-The proof assumes that the stores cover every world change.
-It omits same-world activity from the log and assumes the
-movement and time charges survive such activity. It does not
-rule out a title continue, a player swap, unintended RAM writes
-or another way to finish. The independent py65 test checks all
+The independent py65 test of these two stores checks all
 65,536 combinations of world and timer bytes and all 256 X bytes
 for each of six control values. Injecting control 2 reaches
 World 8 from the left pipe. Four mutations test sensitivity to
 the final-world guard, pipe boundary and both store addresses.
+
+### Can a continue or a player swap skip worlds?
+
+[Continue.iff_log](../Speedrun/Continue.lean) proves that the
+possible finishing routes in the extended model are exactly
+the routes in the world-store model. A route here is the chain
+of advances that produced the finishing player's world byte.
+It omits visits that the other player made on a different chain.
+A tie constrains that chain, not the chronological list of all
+visits in a two-player game.
+
+The proof starts with three zero bytes for the active player,
+the other player and the saved world. Each byte carries its
+own route. The [ROM checks](../tools/continue.lean.in) execute
+the following copies with arbitrary unrelated RAM and registers.
+
+* At $9251 game over saves the active player's world to $07FD.
+* At $82E0 the continue branch loads that byte. The call to
+  $830E sets both players' world bytes. The model permits this
+  at any time, even without A+Start.
+* At $9282, if two-player mode is on and the other player has
+  lives left, seven iterations exchange both records. Otherwise
+  the routine leaves the worlds alone.
+
+The model allows resets, repeated copies and arbitrary intervening
+ordinary advances or warp stores. When a byte is copied, the route
+that produced it follows it. This explains why taking a warp and
+then continuing from the resulting world cannot remove that warp
+from the finishing route. The proof grants copies for free. We
+still assume the movement and timing charges for the retained
+route, including after changes of player or a restart.
+
+The title world selector would break the argument. The model
+starts with $07FC clear and allows an arbitrary selection if the
+test at $826C passes or if the victory routine reaches $8487.
+The latter requires a displayed world of at least 8. We assume
+World 8 victory requires the final axe. The only other reachable
+candidate is Minus World. With world byte 35, both the warp
+lookup and the area-zero continue lookup load water area $01.
+The decoded room has neither a flagpole nor an axe or warp
+source. Its transfers are tagged for Worlds 2, 3 and 7. The proof
+assumes the ordinary room data, no unmodelled goal or transfer
+and no other way to set the selector flag. It does not cover
+a previously unlocked cartridge state or stray writes to RAM.
+
+The py65 check covers 512 swap cases, all 256 save and restore
+values, 3,072 continue cases and 24,576 menu cases. It also checks
+both early outer pipes and a continue into Minus World. Six mutations
+test sensitivity to changed branch conditions, addresses and offsets.
+The QuickNES check compares Start and A+Start from power-on in
+three paired scenarios. After a World 4 warp followed by generated
+inputs, the one-player game saved World 4 and resumed it on frame
+8,952. In the two-player game the last player was in World 1,
+which was restored on frame 10,803. The generated-only two-player
+pair restarted on frame 3,952. Plain Start always began in World 1.
+These runs share inputs and are checks of specific histories.
 
 ## World order without assuming optimal splits
 
@@ -109,8 +164,8 @@ World. From 4-2 allow Worlds 5, 6, 7, 8 and even another edge to
 Minus World. The latter has only a self loop, so induction on finite
 finishing trips excludes it. The [local ROM proof](warp-gate.md#which-warps-can-change-the-world)
 checks the active warp edges under room and register assumptions.
-An unexpected cross-world edge, a way out of Minus World, a title
-continue to a later world, memory corruption or completion outside
+An unexpected cross-world edge, a way out of Minus World, an unmodelled
+world selection, memory corruption or completion outside
 8-4 could invalidate it. The model assumes detours, deaths and
 restarts still pay the listed minimum travel and timing costs.
 
