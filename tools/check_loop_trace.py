@@ -32,6 +32,10 @@ class Event(NamedTuple):
     offset: int
     cursor: int
     base: int
+    queue: int
+    frenzy: int
+    enemy: int
+    occupied: int
 
 
 def streams(pads):
@@ -83,12 +87,68 @@ def check_history(events, guard):
         raise ValueError(("guard history", cursor, flag, guard))
 
 
-def inspect(label, tick, events, counts, loops, history, rom):
+class SlotTrace:
+    """Watch the page 12 entrance through the first rewind or exit."""
+
+    def __init__(self):
+        self.plants = set()
+        self.launched = False
+        self.finished = False
+        self.sweep = []
+        self.sweeps = self.full_lower = self.fish = 0
+
+    def observe(self, e):
+        col = e.page*16 + e.col
+        if self.finished or e.base != 0xa3fc or not 192 <= col <= 256:
+            return
+        if not self.plants and e.pc != 0x9917:
+            return
+        if e.pc == 0xc11c:
+            self.finished = True
+            return
+        if e.occupied & 32:
+            raise ValueError(("sixth slot live", e))
+        if not self.launched and e.occupied.bit_count() > len(self.plants):
+            raise ValueError(("pre-launch population", e))
+        if e.pc == 0x9917:
+            if col not in (195, 204, 212, 228) or col in self.plants or e.x >= 5:
+                raise ValueError(("plant", e))
+            self.plants.add(col)
+        elif e.pc == 0xc138:
+            if e.queue == 20 and not self.launched:
+                if e.x > e.occupied.bit_count() or e.occupied & ((1 << e.x)-1) != (1 << e.x)-1:
+                    raise ValueError(("queue passed free slot", e))
+                self.launched = True
+            elif e.queue != 24:
+                raise ValueError(("unexpected queue entry", e))
+        elif e.pc == 0xc20c:
+            raise ValueError(("ordinary spawn in turnaround", e))
+        elif e.pc == 0xc540 and (not self.launched or e.x >= 4):
+            raise ValueError(("fish", e))
+        elif e.pc == 0xc4a8 and e.x == 5:
+            self.fish += 1
+        elif e.pc == 0xc047:
+            self.sweep.append(e.x)
+            if e.x == 5 and e.occupied == 31:
+                self.full_lower += 1
+        elif e.pc == 0xaf10:
+            if self.sweep != list(range(6)):
+                raise ValueError(("incomplete sweep", self.sweep, e))
+            self.sweeps += 1
+            self.sweep.clear()
+
+
+def inspect(label, tick, events, counts, loops, history, rom, slots):
     def at(pc):
         return next((e for e in events if e.pc == pc), None)
 
     record = None
     for e in events:
+        slots.observe(e)
+        if e.base == 0xa3fc and 12 <= e.page <= 16 and e.pc in (
+                0xc138, 0xc20c, 0xc540, 0x9917, 0x973c, 0xc7ce, 0xc11c):
+            print("slot", label, tick, hex(e.pc), e.x, 16*e.page+e.col,
+                  e.queue, e.frenzy, e.enemy, e.occupied)
         if e.pc == 0x959d:
             record = e
         if e.pc == 0x95d2 and e.base == 0xa3fc:
@@ -146,7 +206,7 @@ def main():
     rom = read_rom(args.rom)
     core = c.CDLL(str(args.traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_loop_count")
-    samples = ((c.c_uint * 16) * 512).in_dll(core, "retro_loop_samples")
+    samples = ((c.c_uint * 20) * 512).in_dll(core, "retro_loop_samples")
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
@@ -155,6 +215,7 @@ def main():
             counts = Counter()
             loops = []
             history = []
+            slots = SlotTrace()
 
             frame_count = 0
 
@@ -165,7 +226,7 @@ def main():
                     raise ValueError(("trace mismatch or overflow", label, frame))
                 if count.value:
                     inspect(label, frame, [Event(*r) for r in samples[:count.value]],
-                            counts, loops, history, rom)
+                            counts, loops, history, rom, slots)
                 count.value = 0
 
             for _ in replay(args.stock, path, rom, pads,
@@ -178,6 +239,9 @@ def main():
                 raise ValueError(("truncated replay", label, len(reference), frame_count))
             if label == "fall" and counts["y240"] != 2:
                 raise ValueError(("fall control", counts))
+            if slots.launched != (label != "second") or slots.finished != (16 in expected):
+                raise ValueError(("slot coverage", label, vars(slots)))
+            print("sweeps", label, slots.sweeps, slots.full_lower, slots.fish)
             if loops != expected:
                 raise ValueError(("loops", label, loops, expected))
             print("total", label, len(reference), counts["early"], counts["tiles"],
