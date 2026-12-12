@@ -12,7 +12,7 @@ inductive Traversal : Nat → Prop where
     (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e))
     (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f))
     (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g))
-    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (modes : Turns.Modes u v (p 0))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
     (down : j = 15 → (p j).air = false →
@@ -23,8 +23,8 @@ inductive Traversal : Nat → Prop where
 
 theorem Traversal.work (h : Traversal n) : Work .raised .turn edge n := by
   cases h with
-  | climb slots arc run touch one two three four five air rise last steps land down pipe =>
-    exact (raisedWork slots arc run touch one two three four five air rise last
+  | climb slots arc run touch one two three four five modes steps land down pipe =>
+    exact (raisedWork slots arc run touch one two three four five modes
       steps land down pipe).1
 
 /-- Replace the direct climb on every visit, including revisits.
@@ -190,12 +190,29 @@ theorem rebound (slots : Nat → Fin 6) :
   rw [wallReads,siteHit _ _ _ (by decide) (by decide) _ (.inl rfl)]
   with_unfolding_all rfl
 
+/-- Keep the saved speed byte and running flag on the airborne
+approach. Both selector calls choose doubled walking friction. -/
+def selector (v : Byte) :=
+  ((((cpu v).store 0x45 1).store 0x700 v).store 0x703 40).store 0x74e 3
+
+theorem controls : Turns.Modes (pos (-176) 704) (pos (-112) 1120) (p 0) := by
+  right
+  constructor
+  · intro _ _ _
+    refine ⟨selector 2,416,rfl,rfl,by decide,by decide,?_,by decide⟩
+    intro test
+    branch_refl
+  · intro _ _ _
+    refine ⟨selector 4,416,rfl,rfl,by decide,by decide,?_,by decide⟩
+    intro test
+    branch_refl
+
 theorem climb (slots : Nat → Fin 6) : Traversal 267 := by
   refine .climb (k := 246) (j := 16) (p := p) (buttons := buttons)
     (t := pos (-208) 248) (u := pos (-176) 704) (v := pos (-112) 1120)
     (d := false) (e := false) (f := false) (g := false) slots arc
     (run_ok (by decide) (by decide) ?_) (observe (touch slots)) (observe (rebound slots))
-    (observe ?_) (observe ?_) (observe ?_) (observe ?_) (fun _ => rfl) rfl rfl
+    (observe ?_) (observe ?_) (observe ?_) (observe ?_) controls
     steps (fun h => by contradiction) (fun h => by contradiction) pipe
   · decide
   · exact ⟨248,.coast,.inl (by decide)⟩

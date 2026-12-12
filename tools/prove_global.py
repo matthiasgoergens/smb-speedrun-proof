@@ -75,7 +75,11 @@ def prove(prg, directory):
     left = Path(__file__).with_name("raised-left.lean.in").read_text().format(
         entry=list(prg[0x5d5e:0x5d76]))
     check(directory, "LeftCode", left, ["GlobalRun.Left.probes"])
-    global_run = "import LeftCode\nimport FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
+    turns = Path(__file__).with_name("raised-turns.lean.in").read_text().format(
+        selector=list(prg[0x351c:0x358c]), face=list(prg[0x335d:0x3366]),
+        table=list(prg[0x3440:0x344a]))
+    check(directory, "TurnCode", turns, ["GlobalRun.Turns.directed", "GlobalRun.Turns.release"])
+    global_run = "import TurnCode\nimport LeftCode\nimport FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-run.lean.in").read_text()
     check(directory, "GlobalRun", global_run,

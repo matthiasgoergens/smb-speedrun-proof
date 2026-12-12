@@ -1,0 +1,86 @@
+import Speedrun.RaisedModes
+import CastleCode
+
+namespace GlobalRun.Turns
+open Speedrun.Selector Speedrun.World11.Accel Speedrun.Warps.Raised
+
+def rom (pc : Nat) :=
+  if 0xb51c ≤ pc ∧ pc < 0xb58c then (#{selector} : Array Nat)[pc-0xb51c]!
+  else if 0xb35d ≤ pc ∧ pc < 0xb366 then (#{face} : Array Nat)[pc-0xb35d]!
+  else if 0xb440 ≤ pc ∧ pc < 0xb44a then (#{table} : Array Nat)[pc-0xb440]!
+  else 256
+
+def adder (s : CPU) (post : Nat → Bool) :=
+  check rom (fun m => post (256*(m 0x701).toNat + (m 0x702).toNat)) 48 0xb51c s
+
+def direction (s : CPU) (post : Nat → Bool) :=
+  run rom (.call 0xb363 0xb5cc) (fun m => post (m 0x33).toNat) 4 0xb35d s
+
+private theorem facing (s : CPU) (post : Nat → Bool) :
+    direction s post = choose (equal (s.ram 12) 0)
+      (post (s.ram 0x33).toNat) (post (s.ram 12).toNat) := by branch_refl
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 3000000 in
+private theorem selection (s : CPU) (post : Nat → Bool) :
+    adder s post =
+    let m := s.ram
+    let push := fun n =>
+      let p := choose (equal (m 0x33) (m 0x45)) (post n) (post (2*n))
+      choose (inv (equal (m 14) 7)) p p
+    let walk := choose (inv (equal (m 0x703) 0)) (push 208)
+      (choose (inv (ge (m 0x700) 33)) (push 152) (push 208))
+    let ground := choose (equal (m 0x74e) 0) walk
+      (choose (inv (equal (m 12) (m 0x45))) walk
+        (choose (inv (equal (mask (m 10) 64) 0)) (push 228)
+          (choose (inv (equal (m 0x783) 0)) (push 228) walk)))
+    choose (equal (m 29) 0) ground
+      (choose (ge (m 0x700) 25) (push 228) (choose (inv (ge (m 0x700) 25)) walk ground)) := by
+  branch_refl
+
+
+/-- Only a high output from a positive, sub-running input needs
+evidence. Keep the saved magnitude distinct from the speed byte.
+Allow all masks after the ground routine updates facing. -/
+def Control (s t : State) :=
+  256 ≤ s.v → s.v < 6400 → 711 < t.v →
+    ∃ (r : CPU) (n : Nat), r.ram 0x45 = 1 ∧ (r.ram 0x33).toNat = s.face ∧
+      r.ram 0x700 < 25 ∧
+      (r.ram 29 = 0 → direction r (fun f => decide (f = t.face)) = true) ∧
+      (∀ test, adder r test = test n) ∧ t.v ≤ s.v + n
+
+theorem directed (h : Control s t) : Directed s t := by
+  intro lo hi
+  by_cases small : t.v ≤ 711
+  · omega
+  obtain ⟨r,n,moving,face,mag,ground,run,gain⟩ := h lo hi (by omega)
+  have turn : equal (r.ram 0x33) (r.ram 0x45) = right s := by
+    apply Bool.eq_iff_iff.mpr
+    simp [equal,right,moving,← face,← BitVec.toNat_inj]
+  have low : ge (r.ram 0x700) 25 = false := by simpa [ge] using mag
+  have command : equal (r.ram 29) 0 = true →
+      inv (equal (r.ram 12) (r.ram 0x45)) = false → right t = true := by
+    simp [equal,inv,moving]
+    intro air pad
+    specialize ground air
+    rw [facing] at ground
+    simp [choose,equal,pad] at ground
+    simp [right,← ground]
+  let cap := if right s then 228 else if right t then 456 else 416
+  have ok := run (fun k => decide (k ≤ cap))
+  rw [selection] at ok
+  have lim : n ≤ cap := by
+    simp only [low,turn] at ok
+    cases f : right s <;> cases g : right t <;>
+      simp [cap,f,g,inv,choose] at ok command <;> grind
+  cases f : right s <;> cases g : right t <;> simp [cap,f,g] at lim ⊢ <;> omega
+
+def Modes (u v z : State) :=
+  (v.air = true ∧ z.air = true) ∨ (Control u v ∧ Control v z)
+
+theorem release (h : Modes u v z) : Release u v z :=
+  h.imp_right fun ⟨a,b⟩ => ⟨directed a,directed b⟩
+
+#print axioms directed
+#print axioms release
+end GlobalRun.Turns

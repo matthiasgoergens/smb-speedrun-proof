@@ -123,22 +123,28 @@ theorem fromMap (lt : tick ≤ 5) (h : MoveAt slots arc tick s b t c) : TileStep
     rw [site_eq ok,← viaLeft_eq ok hx (by omega) (by omega) state reg test]
     exact e test
 
+theorem movement (lt : tick ≤ 5) (h : MoveAt slots arc tick s b t c) : Move s b t c :=
+  wallMove (fromTile lt (fromMap lt h))
+
 theorem raisedFromMap (slots : Nat → Fin 6) (arc : Ascent)
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
     (run : CastleRuns.Run k (a.x - 1848*256)) (touch : Land slots arc a b)
     (one : MoveAt slots arc 1 a b s c) (two : MoveAt slots arc 2 s c t d)
     (three : MoveAt slots arc 3 t d u e) (four : MoveAt slots arc 4 u e v f)
     (five : MoveAt slots arc 5 v f (p 0) g)
-    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (modes : Turns.Modes u v (p 0))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith missing falling p)
     (down : j = 15 → (p j).air = false →
       ∃ s t : CPU, s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ s.ram 0x1d = 0 ∧ enter s t (buttons 14))
     (pipe : 2436*256 ≤ (p j).x) :
     CastleRuns.Clip (k+5+j) ∧ 267 ≤ k+5+j :=
-  raisedFromLanding arc run (landTouch touch) (fromMap (by decide) one) (fromMap (by decide) two)
-    (fromMap (by decide) three) (fromMap (by decide) four) (fromMap (by decide) five)
-    air rise last steps land down pipe
+  by
+    obtain ⟨contact,near,forward,stopped,_⟩ := touchBounds (landTouch touch)
+    have start := fiveModes contact near forward stopped (movement (by decide) one)
+      (movement (by decide) two) (movement (by decide) three) (movement (by decide) four)
+      (movement (by decide) five) (Turns.release modes)
+    exact raisedEntry run contact start steps land down pipe
 
 #print axioms cells
 #print axioms viaLeft_eq
@@ -182,7 +188,7 @@ theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
     (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e))
     (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f))
     (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g))
-    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (modes : Turns.Modes u v (p 0))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
     (down : j = 15 → (p j).air = false →
@@ -195,7 +201,7 @@ theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
     exact ⟨.inr late,by omega⟩
   have here {P : Prop} (obs : ByWall (k+5+j) P) := (window obs).resolve_right late
   obtain ⟨clip,cost⟩ := raisedFromMap slots arc run (here touch) (here one) (here two)
-    (here three) (here four) (here five) air rise last steps land down pipe
+    (here three) (here four) (here five) modes steps land down pipe
   exact ⟨.inl clip,cost⟩
 
 #print axioms window
