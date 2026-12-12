@@ -25,12 +25,17 @@ def project(r):
     return x, v, r[0x33], r[29], r[14], r[0x770], r[0x772]
 
 
+def released(x, v, face):
+    """Raised.Start allows a larger gain on a ground turn to the right."""
+    return ((x < 2419*256 and v <= (1583 if face == 1 else 1543))
+            or (x < 2423*256 and v <= 255))
+
+
 def climb(rows, k, n):
     """Check Raised.Start and Step from the fifth tick through pipe entry."""
     if n < k+5:
         return False
-    x, v = rows[k+5][:2]
-    if not ((x < 2419*256 and v <= 1543) or (x < 2423*256 and v <= 255)):
+    if not released(*rows[k+5][:3]):
         return False
     for j in range(k+5, n):
         x, v, face = rows[j][:3]

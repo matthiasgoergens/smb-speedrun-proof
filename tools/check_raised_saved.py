@@ -20,7 +20,7 @@ import random
 import sys
 import tempfile
 
-from check_castle import BOUNDARIES, project
+from check_castle import BOUNDARIES, project, released
 from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
 
@@ -63,6 +63,8 @@ def fixture(core_path, path, rom, movie, index, height):
         print(*row)
         if (engine, mode, task) != (8, 1, 3):
             raise ValueError(("not playing", row))
+        if tick == 5 and not released(x, v, face):
+            raise ValueError(("release", row))
         if v >= 256:
             if (saved, moving) != (v//256, 1):
                 raise ValueError(("invariant", row))
