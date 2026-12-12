@@ -20,7 +20,7 @@ structure Code (r : ROM) : Prop where
       let t := {s.store 0x77f p with zero := equal p 0, negative := p.msb}
       choose (inv p.msb) (loop r post (fuel+3) t 20)
         (loop r post fuel {(t.lda 20).store 0x77f 20 with zero := equal 35 0, negative := (35 : Byte).msb} 35)
-  step : ∀ fuel s x post,
+  step : ∀ fuel s (x : Byte) post, x.toNat ≤ 35 →
     loop r post (fuel+6) s x =
       let i := index x
       let b := s.ram i
@@ -49,13 +49,13 @@ private theorem iter {r : ROM} (code : Code r) (post : NES.IntervalTimer → Boo
   | zero =>
     have hx : x = 0 := BitVec.eq_of_toNat_eq eq
     subst x
-    rw [show fuel = (fuel-6)+6 by omega, code.step]
+    rw [show fuel = (fuel-6)+6 by omega, code.step _ _ _ _ (by omega)]
     simp only [choose,show inv ((0 : Byte)-1).msb = false by decide +kernel,
       Bool.false_eq_true,↓reduceIte]
     split <;> rfl
   | succ n ih =>
     have ⟨branch,sub⟩ := previous x (by omega)
-    rw [show fuel = (fuel-6)+6 by omega, code.step]
+    rw [show fuel = (fuel-6)+6 by omega, code.step _ _ _ _ (by omega)]
     have idx : index x = 0x780+(n+1) := by
       unfold index
       rw [eq,Nat.mod_eq_of_lt (by omega)]

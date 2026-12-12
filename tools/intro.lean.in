@@ -73,7 +73,10 @@ theorem timerLoop : DecTimers.Code code := by
   · intro fuel s post
     rw [show fuel+6 = (fuel+3)+3 by rfl,phaseStep]
     simp only [reload]
-  · intro fuel s x post
+  · intro fuel s x post bound
+    have small : DecTimers.index x < 0x800 := by unfold DecTimers.index; omega
+    change (if DecTimers.index x ≥ 0x8000 then _ else if DecTimers.index x < 0x800 then _ else false) = _
+    rw [ite_eq_right (show ¬ DecTimers.index x ≥ 0x8000 by omega),ite_eq_left small]
     branch_refl
 
 theorem timer (s : CPU) (ok : (DecTimers.sample s).phase ≤ 20)
