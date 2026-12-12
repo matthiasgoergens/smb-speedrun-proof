@@ -26,7 +26,7 @@ def generate(prg):
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
         axeDraw=list(prg[0x19f9:0x1a25]), axeTest=list(prg[0x5d26:0x5d2d]),
-        skipPair=list(prg[0x155d:0x1571]),
+        skipPair=list(prg[0x155d:0x1589]),
         prep=list(prg[0x1522:0x1554]), advance=list(prg[0x1589:0x1595]),
         axePage=list(prg[0x161d:0x1656]),
         axeWin=list(prg[0x5e0e:0x5e18]),
@@ -51,6 +51,7 @@ def prove(prg):
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
                      "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
                      "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "zeroCode", "behindRetries", "lastOpportunity",
                      "skipped", "rejectAhead", "tailData", "comparisons", "resetRange",
                      "resetBoundary", "resetCursor", "axeRecordBound",
                      "highStep", "selectStep", "nextPair", "pageUpdate", "axePage", "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
@@ -176,6 +177,13 @@ def exercise_pages(cpu):
         if ram[0x72a:0x72d] != [(page-4) % 256, 0, (10, 38, 64)[index-8]]:
             raise ValueError(("object reset", index, page, ram[0x72a:0x72d]))
     ram[0xe7], ram[0xe8] = 0xfc, 0xa3
+    for timer, skipped in product(range(256), (0, 1)):
+        ram[8], ram[0x728], ram[0x729], ram[0x730] = 0, 0, skipped, timer
+        cpu.pc, cpu.x = 0x9571, 2
+        stop = reach(cpu, {0x9508, 0x9588})
+        expected = timer if timer >= 128 else (timer-1) % 256
+        if ram[0x730] != expected or (stop == 0x9508) != bool(skipped):
+            raise ValueError(("slot zero", timer, skipped, stop, ram[0x730]))
     # Unequal pages at the normal comparison, including behind
     # cases absent from the 19 replay windows.
     for cursor, page, low, carry in product(range(80, 110, 2), (13, 14, 16), range(16), (0, 1)):

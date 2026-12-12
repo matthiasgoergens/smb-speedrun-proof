@@ -278,11 +278,26 @@ remaining free-slot comparisons use normal mode ($0728 zero),
 and they happen no later than parser page 15. The ROM branches
 at $955D and $961D force the cursor past a record on an earlier
 page and prevent it advancing past a later one. Allow either
-outcome on equal pages. Require four such comparisons on page 15.
+outcome on equal pages. Four such comparisons on page 15 suffice.
 If the object page stays below 15, each comparison consumes a
 pair. Offsets 84 and 86 each increment the page, so four visits
 from byte 80 raise even a starting page of 13 to 15. A record on
 page 16 cannot be consumed. Repeated reads leave the page unchanged.
+
+Alternatively, `lastOpportunity` uses the last slot of the three
+area objects, slot zero. Assume the marker was consumed by the
+start of page 15 and the slot has fewer than 16 occupied ticks
+remaining at that point. Account for completed columns until its
+first free final visit. Busy visits decrement $0730 as in $9571.
+A free slot in normal mode compares the current pair. Skipping a
+behind record increments $0729 from zero. Assume the cursor helper
+preserves this byte and the slot stays free across the skip. The
+ROM then branches back to $9508 for another sweep. A completed
+free visit must therefore have reached at least page 15. Lean
+checks the countdown and proves the object page never decreases
+over these visits. This argument assumes every completed column
+includes the final slot and that no other timer writes intervene.
+The CPU test varies all 256 timer bytes and both skip outcomes.
 
 By induction over any number of rewinds, `resetRange` proves the
 page before the third type of rewind is 15 or 16. It restarts at

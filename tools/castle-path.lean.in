@@ -1293,7 +1293,7 @@ theorem stopped (cp : p = 6 ∨ p = 11 ∨ p = 16) (h : Columns p c t) :
 
 def pageRom (pc : Nat) :=
   if 0x961d ≤ pc ∧ pc < 0x9656 then (#{axePage} : Array Nat)[pc-0x961d]!
-  else if 0x955d ≤ pc ∧ pc < 0x9571 then (#{skipPair} : Array Nat)[pc-0x955d]!
+  else if 0x955d ≤ pc ∧ pc < 0x9589 then (#{skipPair} : Array Nat)[pc-0x955d]!
   else markRom pc
 
 def activateAt (s : CPU) (cursor : Byte) :=
@@ -1377,13 +1377,80 @@ theorem comparisons : RewindPage.Rules bump comparePair := by
 #print axioms tailData
 #print axioms comparisons
 
+def slotZero (s : CPU) (timer : Byte) := ((s.store 8 0).store 0x730 timer)
+
+def tickZero (s : CPU) (timer : Byte) (test : Byte → Bool) :=
+  run pageRom (.before 0x957b) (fun m => test (m 0x730)) 5 0x9571 (slotZero s timer)
+
+theorem zeroCode (s : CPU) (timer : Byte) (test : Byte → Bool) :
+    tickZero s timer test = choose timer.msb (test timer) (test (timer-1)) := by
+  branch_refl
+
+-- Carry $0729 from the comparison across the cursor advance.
+-- The last slot has no later slot to clear the skip before $957E.
+def repeatZero (s : CPU) (timer : Byte) :=
+  run pageRom (.before 0x956e) (fun m =>
+    run pageRom (.before 0x9508) (fun _ => true) 9 0x9571
+      ((slotZero s timer).store 0x729 (m 0x729))) 5 0x955d (s.store 0x729 0)
+
+theorem behindRetries (s : CPU) (timer : Byte) (free : timer.msb = true)
+    (behind : (s.ram 0x72a).toNat < (s.ram 0x725).toNat) :
+    repeatZero s timer = true := by
+  have code : repeatZero s timer =
+      choose (inv (ge (s.ram 0x72a) (s.ram 0x725)))
+        (choose timer.msb true true) false := by
+    let exit := choose (inv (255 : Byte).msb) false (choose (inv (equal 1 0)) true false)
+    have eq : repeatZero s timer =
+        choose (inv (ge (s.ram 0x72a) (s.ram 0x725)))
+          (choose timer.msb exit exit) false := by branch_refl
+    have ok : exit = true := by decide +kernel
+    rw [ok] at eq
+    exact eq
+  rw [code]
+  simp [inv,ge,choose,free,BitVec.le_def,behind]
+
+/-- Count completed columns from the beginning of page 15. The first
+free final slot has to complete a normal comparison. Earlier retries
+do not consume a column. -/
+inductive LastSweep (seen : List Nat) : Nat → Byte → Prop where
+  | endPage : LastSweep seen 0 t
+  | busy (s : CPU) (occupied : t.msb = false)
+      (tick : tickZero s t (fun v => v == u) = true)
+      (rest : LastSweep seen n u) : LastSweep seen (n+1) t
+  | done (s : CPU) (free : t.msb = true) (here : (s.ram 0x725).toNat = 15)
+      (record : (s.ram 0x72a).toNat ∈ seen) (exit : repeatZero s t = false) :
+      LastSweep seen (n+1) t
+
+def occupiedTicks (b : Byte) := if b.msb then 0 else b.toNat+1
+
+theorem lastOpportunity (h : LastSweep seen n t) (time : occupiedTicks t < n) :
+    ∃ a ∈ seen, 15 ≤ a := by
+  induction h with
+  | endPage => omega
+  | @busy t u n s occ tick _ ih =>
+    rw [zeroCode] at tick
+    have eq : t-1 = u := by simpa [choose,occ] using tick
+    have dec : occupiedTicks (t-1) + 1 = occupiedTicks t :=
+      (show ∀ b : Byte, b.msb = false → occupiedTicks (b-1)+1 = occupiedTicks b by decide +kernel) t occ
+    rw [eq] at dec
+    exact ih (by omega)
+  | done s free here record exit =>
+    refine ⟨_,record,Nat.le_of_not_lt fun bad => ?_⟩
+    rw [← here] at bad
+    exact Bool.noConfusion (exit.symm.trans (behindRetries s _ free bad))
+
+#print axioms zeroCode
+#print axioms behindRetries
+#print axioms lastOpportunity
+
 def Restart (r : CastlePath.Room) (start p : Nat) :=
   (start = 0 ∧ p = 0) ∨
     (r ≠ .pool ∧ (start = 10 ∨ start = 38 ∨ (start = 64 ∧ (p = 11 ∨ p = 12))))
 
 def beforeReset (start p q : Nat) :=
   ∃ off base i prev n, start+off = 78 ∧ ObjectPage.Find 75 (dry.drop start) p off base ∧
-    RewindPage.Tail bump comparePair base i prev q n ∧ 4 ≤ n
+    RewindPage.Tail bump comparePair base i prev q n ∧
+    (4 ≤ n.length ∨ ∃ t, LastSweep n 16 t ∧ occupiedTicks t < 16)
 
 theorem preRange (init : Restart r start p) (path : beforeReset start p q) :
     15 ≤ q ∧ q ≤ 16 := by
@@ -1412,7 +1479,10 @@ theorem preRange (init : Restart r start p) (path : beforeReset start p q) :
         [(78,14)] by decide +kernel] at mem
       simp at mem
       omega
-  exact RewindPage.bounds comparisons bound.1 bound.2 tail enough
+  apply RewindPage.bounds comparisons bound.1 bound.2 tail
+  rcases enough with count|⟨t,h,time⟩
+  · exact .inl count
+  exact .inr (lastOpportunity h time)
 
 inductive freshCursor (r : CastlePath.Room) : Nat → Nat → Prop where
   | load : freshCursor r 0 0
