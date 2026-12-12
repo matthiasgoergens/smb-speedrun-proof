@@ -1,0 +1,168 @@
+# /// script
+# dependencies = ["py65==1.2.0"]
+# ///
+"""Check the NTSC wall-collision routine against its byte arithmetic."""
+
+import argparse
+from dataclasses import dataclass
+import hashlib
+from itertools import product
+from pathlib import Path
+
+from py65.devices.mpu6502 import MPU
+
+from replay import read_rom
+
+
+PRG_DIGEST = "5374abb64cfb9b5d961856c60166cedc55859164cf2b8867730e144fa2bdd594"
+ENTRY = 0xDF4B
+SPEED, FORCE, ABSOLUTE = 0x57, 0x0705, 0x0700
+PAGE, PIXEL, FRACTION = 0x6D, 0x86, 0x0400
+COLLISION, TIMER = 0x0490, 0x0785
+
+
+class Memory(list):
+    def __init__(self, prg):
+        super().__init__([0] * 0x8000 + list(prg))
+        self.writes = []
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        self.writes.append((key, value))
+
+
+@dataclass(frozen=True)
+class Case:
+    selector: int
+    speed: int
+    page: int
+    pixel: int
+    fraction: int = 0xA5
+    force: int = 0x5A
+    absolute: int = 0xCB
+    collision: int = 0xFF
+    timer: int = 0xEC
+    carry: int = 0
+
+
+def seed(case):
+    return {
+        0: case.selector, SPEED: case.speed, PAGE: case.page, PIXEL: case.pixel,
+        FRACTION: case.fraction, FORCE: case.force, ABSOLUTE: case.absolute,
+        COLLISION: case.collision, TIMER: case.timer,
+    }
+
+
+def observe(cpu, case):
+    ram = cpu.memory
+    initial = seed(case)
+    for address, value in initial.items():
+        ram[address] = value
+    cpu.pc = ENTRY
+    cpu.sp = 0xFD
+    cpu.p = cpu.UNUSED | case.carry
+    cpu.stPushWord(0x7FFF)
+    ram.writes.clear()
+    for _ in range(48):
+        cpu.step()
+        if cpu.pc == 0x8000 and cpu.sp == 0xFD:
+            return (
+                tuple(ram[address] for address in initial),
+                tuple(ram.writes), cpu.a, cpu.x, cpu.y, bool(cpu.p & cpu.CARRY),
+            )
+    raise ValueError("ImpedePlayerMove failed to return")
+
+
+def expected(case):
+    left = case.selector == 1
+    side = 1 if left else 2
+    compare = (case.speed - (0 if left else 1)) % 256
+    # BMI/BPL read N from CPY's wrapped byte subtraction. In the right
+    # branch, $80 yields $7F and therefore skips the push.
+    negative = compare >= 128
+    push = not negative if left else negative
+    collision = case.collision & ~side
+    ram = seed(case)
+    writes = []
+    if push:
+        delta = -1 if left else 1
+        position = case.page * 256 + case.pixel + delta
+        page, pixel = divmod(position % 65536, 256)
+        sign = 255 if left else 0
+        writes.extend(((TIMER, 16), (SPEED, 0), (0, sign), (PIXEL, pixel), (PAGE, page)))
+        y = sign
+        carry = position >= 0 if left else position >= 65536
+    else:
+        y = case.speed
+        carry = case.speed >= (0 if left else 1)
+    writes.append((COLLISION, collision))
+    ram.update(writes)
+    return tuple(ram.values()), tuple(writes), collision, side, y, carry
+
+
+def cases():
+    boundaries = (0, 1, 127, 128, 254, 255)
+    for speed, side, page, pixel in product(range(256), (1, 2), boundaries, boundaries):
+        yield Case(
+            side, speed, page, pixel,
+            fraction=(speed + pixel) % 256, force=(speed + page) % 256,
+            absolute=(speed + page + pixel) % 256,
+            collision=(speed + page + pixel + side) % 256,
+            timer=(speed + pixel + side) % 256, carry=(speed + page) & 1,
+        )
+    for selector, speed, (page, pixel) in product(
+        range(256), range(256), ((0, 0), (255, 255))
+    ):
+        yield Case(selector, speed, page, pixel, carry=speed & 1)
+    for side, speed, collision in product((1, 2), (0, 1, 127, 128, 129, 255), range(256)):
+        yield Case(side, speed, 1, 0, collision=collision)
+
+
+def controls(cpu):
+    trials = (
+        # CPY #0 would push at -128 where CPY #1 does not.
+        (0xDF61, 1, 0, Case(2, 128, 255, 255)),
+        # A set carry adds an extra pixel through the low-byte ADC.
+        (0xDF76, 0x18, 0x38, Case(2, 0, 255, 255)),
+        # INY in place of DEY changes the page sign extension.
+        (0xDF73, 0x88, 0xC8, Case(1, 0, 0, 0)),
+        (0xDF84, 0x2D, 0x0D, Case(1, 255, 0, 0)),
+        (0xDF67, 16, 17, Case(2, 0, 0, 0)),
+    )
+    for address, original, mutation, case in trials:
+        ram = cpu.memory
+        if ram[address] != original or observe(cpu, case) != expected(case):
+            raise ValueError(f"unmodified control differs at 0x{address:04x}")
+        ram[address] = mutation
+        try:
+            result = observe(cpu, case)
+        finally:
+            ram[address] = original
+        if result == expected(case):
+            raise ValueError(f"mutation at 0x{address:04x} went undetected")
+    return len(trials)
+
+
+def check(rom):
+    prg = read_rom(rom)[16:16 + 32768]
+    if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
+        raise ValueError(f"{rom}: unexpected NTSC PRG fingerprint")
+    cpu = MPU(memory=Memory(prg))
+    count = 0
+    for case in cases():
+        actual, model = observe(cpu, case), expected(case)
+        if actual != model:
+            raise ValueError(f"{case}: ROM {actual}, expected {model}")
+        count += 1
+    detected = controls(cpu)
+    print(f"{rom}: {count} ImpedePlayerMove cases matched; {detected} mutations detected")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rom", type=Path)
+    args = parser.parse_args()
+    try:
+        check(args.rom)
+    except ValueError as error:
+        parser.exit(1, f"{error}\n")
