@@ -4,6 +4,7 @@ import Speedrun.WarpRooms
 import Speedrun.Foot
 import Speedrun.WarpMeter
 import Speedrun.CastleMeter
+import Speedrun.CastleUncapped
 import Speedrun.ScrollFrame
 import Speedrun.FirstHop
 import Speedrun.LastInput
