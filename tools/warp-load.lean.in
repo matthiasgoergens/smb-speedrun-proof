@@ -1,0 +1,28 @@
+/- The room header and pointer tables come from the same PRG as
+the object windows and enemy records. Other addresses return the invalid opcode sentinel. -/
+def headerRom (pc : Nat) : Nat :=
+  if 0x9c09 ≤ pc ∧ pc < 0x9d70 then (#{headerCode} : Array Nat)[pc-0x9c09]!
+  else if 0xac35 ≤ pc ∧ pc < 0xac37 then (#{firstHeader} : Array Nat)[pc-0xac35]!
+  else if 0xacd8 ≤ pc ∧ pc < 0xacda then (#{fourthHeader} : Array Nat)[pc-0xacd8]!
+  else if 0xa9ce ≤ pc ∧ pc < 0xa9d0 then (#{upperHeader} : Array Nat)[pc-0xa9ce]!
+  else 256
+
+def header (rom : ROM) (s : CPU) (x : Byte) (post : CPU → Bool) :=
+  execute rom (.call 0x9c25 0x9c09) (fun t =>
+    execute rom .rts (fun u =>
+      execute rom .rts post 100 0x9c28 u x []) 8 0x9c09 t x []) 3 0x9c22 s x []
+
+def slotFlags (m : RAM) := (m 15,m 16,m 17,m 18,m 19,m 20)
+def retained (m : RAM) := (m 0x750,m 0x739,m 0x745,m 0x6d6,slotFlags m)
+def pointers (m : RAM) := ((m 0xe7).toNat + 256*(m 0xe8).toNat,EnemyHead.pointer m)
+
+theorem headerPair (room : WarpRoom base r stream) (s : CPU) (x : Byte)
+    (high : Bool) (test : Nat × Nat → Byte × Byte × Byte × Byte ×
+      (Byte × Byte × Byte × Byte × Byte × Byte) → Bool) :
+    let t := s.store 0x750 (BitVec.ofNat 8 (r.area + 128*high.toNat))
+    header headerRom t x (fun d => test (pointers d.ram) (retained d.ram)) =
+      test (base,enemyPtr base) (retained t.ram) := by
+  dsimp only
+  rcases room with ⟨rfl,rfl,_⟩|⟨rfl,rfl,_⟩|⟨rfl,rfl,_⟩ <;> cases high <;> queue_refl
+
+#print axioms headerPair

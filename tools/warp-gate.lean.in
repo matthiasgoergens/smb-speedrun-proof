@@ -925,6 +925,8 @@ elab "queue_refl" : tactic => Lean.Elab.Tactic.withMainContext do
 
 set_option maxRecDepth 16384
 set_option maxHeartbeats 1600000
+{headerProof}
+
 def queued (s : CPU) := BitVec.ofNat 8 (parserRom (0x9720+(s.ram 0).toNat))
 
 theorem queueWrite (s : CPU) :

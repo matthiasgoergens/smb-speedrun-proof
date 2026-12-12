@@ -101,7 +101,11 @@ def generate(prg):
     earlier = rooms["objects"].copy()
     earlier[-3] -= 32  # Move the last command two columns left.
     template = Path(__file__).with_name("warp-gate.lean.in").read_text()
+    template = template.replace("{headerProof}", Path(__file__).with_name("warp-load.lean.in").read_text())
     return template.format(
+        headerCode=list(prg[0x1c09:0x1d70]),
+        firstHeader=list(prg[0x2c35:0x2c37]), fourthHeader=list(prg[0x2cd8:0x2cda]),
+        upperHeader=list(prg[0x29ce:0x29d0]),
         recordProof=record_proof(rooms),
         code=list(prg[0x5f0c:0x5f29]), numbers=numbers,
         earlier=earlier, starts=starts, catalogue=catalogue,
@@ -141,7 +145,7 @@ def prove(rom, directory):
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
                  "noFirstLoop", "loopSafe", "recordScan", "exitCode", "stallControl", "oneActivation", "rewindControl", "cursorHop",
-                 "headAt", "headTrigger", "cpuHead", "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
+                 "headAt", "headTrigger", "cpuHead", "headerPair", "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
                  "queueWrite", "queueEmpty", "queueRead", "fallback",
                  "victory", "storeSound", "storeOptimal"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
