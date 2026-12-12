@@ -1,4 +1,5 @@
 import Std
+import Speedrun.Dash
 import Speedrun.Controller
 import Speedrun.World11
 import Speedrun.IntervalTimer
