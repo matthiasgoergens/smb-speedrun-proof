@@ -11,6 +11,7 @@ def rom (pc : Nat) :=
   else if 0xf1e3 ≤ pc ∧ pc < 0xf282 then (#{flags} : Array Nat)[pc-0xf1e3]!
   else if 0xf12a ≤ pc ∧ pc < 0xf180 then (#{relative} : Array Nat)[pc-0xf12a]!
   else if 0xefc0 ≤ pc ∧ pc < 0xefc6 then (#{save} : Array Nat)[pc-0xefc0]!
+  else if 0xaf93 ≤ pc ∧ pc < 0xafe2 then (#{scroll} : Array Nat)[pc-0xaf93]!
   else 256
 
 def pair (h l : Byte) := 256*h.toNat + l.toNat
@@ -207,6 +208,64 @@ theorem offset (s : CPU) (ok : saved s = true) (inside : left s ≤ player s) :
   have := (s.ram 0x71c).isLt
   simp [player,left,pair,arithmetic] at inside ⊢
   omega
+
+def delta (s : CPU) := (arithmetic (s.ram 0x6ff) (s.ram 0x3a1) true false).1
+
+def gate (s : CPU) (post : Byte → Bool) :=
+  execute rom (.before 0xafc4) (fun t => post t.y) 24 0xaf93 s 0 []
+
+def selected (screen d : Byte) (post : Byte → Bool) :=
+  let dec := BitVec.ofNat 8 (d.toNat+255)
+  let inc := BitVec.ofNat 8 (dec.toNat+1)
+  let slow := BitVec.ofNat 8 (inc.toNat+255)
+  choose dec.msb false
+    (choose (inv (ge inc 2))
+      (choose (inv (ge screen 112)) (post inc) (post d))
+      (choose (inv (ge screen 112)) (post slow) (post d)))
+
+theorem gateCode (s : CPU) (post : Byte → Bool) :
+    gate s post =
+      choose (inv (equal (s.ram 0x723) 0)) false
+        (choose (inv (ge (s.ram 0x755) 80)) false
+          (choose (inv (equal (s.ram 0x785) 0)) false
+            (selected (s.ram 0x755) (delta s) post))) := by
+  branch_refl
+
+theorem rate (s : CPU) (y : Byte) (cap : (delta s).toNat ≤ 4 ∨ 128 < (delta s).toNat)
+    (ok : gate s (fun v => equal v y) = true) :
+    80 ≤ (s.ram 0x755).toNat ∧ y.toNat ≤ 4 := by
+  rw [gateCode] at ok
+  suffices h : 80 ≤ (s.ram 0x755).toNat ∧
+      selected (s.ram 0x755) (delta s) (fun v => equal v y) = true by
+    refine ⟨h.1,?_⟩
+    have out := h.2
+    simp [selected,choose,inv,ge,equal,BitVec.msb_eq_decide,BitVec.le_def] at out
+    have := (delta s).isLt
+    split at out <;> split at out <;> obtain ⟨_,rfl⟩ := out <;> simp <;> omega
+  simp [choose,inv,ge,BitVec.le_def] at ok
+  exact ⟨ok.2.1,ok.2.2.2⟩
+
+def writeEdge (s : CPU) (y : Byte) (origin : Nat) :=
+  execute rom (.before 0xafe2) (fun t => decide (left t = origin)) 14 0xafc4 {{s with y := y}} 0 []
+
+def Advance (s : CPU) (origin : Nat) :=
+  ((delta s).toNat ≤ 4 ∨ 128 < (delta s).toNat) ∧
+  ∃ y, gate s (fun v => equal v y) = true ∧ writeEdge s y origin = true
+
+theorem advance (s : CPU) (h : Advance s origin) :
+    80 ≤ (s.ram 0x755).toNat ∧ origin ≤ left s + 4 := by
+  obtain ⟨cap,y,ok,write⟩ := h
+  obtain ⟨lead,dy⟩ := rate s y cap ok
+  refine ⟨lead,?_⟩
+  let lo := arithmetic y (s.ram 0x71c) true false
+  let hi := arithmetic (s.ram 0x71a) 0 true lo.2
+  have code : writeEdge s y origin = decide (pair hi.1 lo.1 = origin) := by branch_refl
+  rw [code] at write
+  simp [pair,lo,hi,arithmetic,Bool.toNat] at write
+  unfold left pair
+  split at write <;> omega
+
+#print axioms advance
 
 #print axioms offset
 #print axioms visible

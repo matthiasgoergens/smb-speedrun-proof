@@ -200,7 +200,7 @@ def Approach (origin k : Nat) (d : Int) :=
   32 ≤ k ∧ ∃ p : Nat → Dash.Sample, (p 0).x ≤ 10240 ∧ (p 0).v ≤ 0 ∧
     (∀ i < k, Dash.Step i (p i) (p (i+1))) ∧ d ≤ (p k).x - 10240 ∧
     ∃ (s : CPU) (i : Nat), Camera.saved s = true ∧ Camera.left s ≤ Camera.player s ∧
-      passedLead s ∧ Camera.left s < origin ∧ origin ≤ Camera.left s+4 ∧ i < k ∧
+      Camera.Advance s origin ∧ i < k ∧
       (Camera.player s : Int)*256 ≤ (p i).x + (1848-40+9)*256
 
 theorem Approach.run (h : Approach origin k d) : CastleRuns.Run k d := by
@@ -209,9 +209,9 @@ theorem Approach.run (h : Approach origin k d) : CastleRuns.Run k d := by
 
 theorem Approach.late (h : Approach origin k d) (camera : 2432 ≤ e)
     (advance : e ≤ origin+20) (time : k ≤ n) : RaisedAlternative n := by
-  obtain ⟨lo,p,start,rest,steps,_,s,i,write,inside,pass,_,rate,idx,saved⟩ := h
+  obtain ⟨lo,p,start,rest,steps,_,s,i,write,inside,pass,idx,saved⟩ := h
   have := Camera.offset s write inside
-  have := scrollLead s pass
+  obtain ⟨lead,rate⟩ := Camera.advance s pass
   have pos := (Dash.bound p i start rest (fun j hj => steps j (by omega))).1
   by_cases short : i < 32
   · have coarse (m : Nat) : Dash.reach m ≤ 10240+640*(m : Int) := by
