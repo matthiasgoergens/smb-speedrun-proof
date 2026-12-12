@@ -130,13 +130,79 @@ theorem charge (dest : Selected r s edge) (limit : Fence r edge) (work : Work r 
     simp [remaining,transfer,penalty,next]
     omega
 
+/-- If an earlier loop fails, a runner can reach the next room
+on foot. Ignore terrain. For an early pipe behind the new record
+charge the return from the furthest point. -/
+def highPipe (peak pipe : Nat) :=
+  (2436 ≤ pipe ∨ pipe ≤ 2124) ∧ pipe ≤ peak
+
+def cross (start peak pipe n : Nat) :=
+  ∃ out back, Travel 640 (peak-start) out ∧ Travel 640 (peak-pipe) back ∧ out+back ≤ n
+
+/-- Grant full ground speed after twelve ticks of walking speed
+from the opening drop. Allow the pool record from the camera alone. -/
+def opening (peak pipe n : Nat) :=
+  ∃ x, Travel 384 (x-40) 12 ∧ 12 ≤ n ∧ cross x peak pipe (n-12)
+
+inductive Bypass : Room → Room → Nat → Nat → Prop where
+  | first (lead : edge+48 ≤ peak) (lip : highPipe peak pipe)
+      (run : opening peak pipe n) : Bypass start turn edge n
+  | again (lead : edge+48 ≤ peak) (lip : highPipe peak pipe)
+      (run : cross 312 peak pipe n) : Bypass retry turn edge n
+  | both (ahead : edge ≤ peak) (run : opening peak peak n) : Bypass start pool edge n
+  | againBoth (ahead : edge ≤ peak) (run : Travel 640 (peak-312) n) :
+      Bypass retry pool edge n
+  | second {peak : Nat} (lead : edge+48 ≤ peak) (run : Run n (((peak : Int)-1848)*256)) :
+      Bypass raised pool edge n
+
+private theorem crossed (h : cross x peak pipe n) :
+    2*(peak-x) + 2*(peak-pipe) ≤ 5*n := by
+  obtain ⟨_,_,a,b,t⟩ := h
+  have := travel_bound a
+  have := travel_bound b
+  omega
+
+private theorem opened (h : opening peak pipe n) :
+    2*peak + 2*(peak-pipe) + 24 ≤ 5*n + 80 := by
+  obtain ⟨_,a,_,b⟩ := h
+  have := travel_bound a
+  have := crossed b
+  omega
+
+theorem bypass_cost (dest : Selected r s edge) (b : Bypass r s edge n) :
+    remaining r < n + transfer r + remaining s := by
+  obtain ⟨x,mem,time⟩ := dest
+  cases b with
+  | first lead lip run =>
+    have := opened run
+    simp [land,address,remaining,transfer,highPipe] at mem lip ⊢
+    omega
+  | again lead lip run =>
+    have := crossed run
+    simp [land,address,remaining,transfer,highPipe] at mem lip ⊢
+    omega
+  | both ahead run =>
+    have := opened run
+    simp [land,address,remaining,transfer] at mem ⊢
+    omega
+  | againBoth ahead run =>
+    have := travel_bound run
+    simp [land,address,remaining,transfer] at mem ⊢
+    omega
+  | second lead run =>
+    have := run_bound run
+    simp [land,address,remaining,transfer] at mem ⊢
+    omega
+
 /-- The axe marker at column 301 has to be available before
 contact. Grant a full extra page of camera lookahead. -/
 inductive Journey : Room → Nat → List Room → Prop where
-  | axe (landRoom : r ≠ pool) (limit : Fence r edge)
+  | axe (landRoom : r ≠ pool) (limit : r ≠ final → edge < 3840)
       (marker : 301*16 ≤ edge+384+256) (run : r = final → Axe n) : Journey r n [r]
   | pipe (limit : Fence r edge) (dest : Selected r s edge)
       (work : Work r s n) (rest : Journey s k rooms)
+      (clock : n + transfer r + k ≤ ticks) : Journey r ticks (r::rooms)
+  | skip (dest : Selected r s edge) (b : Bypass r s edge n) (rest : Journey s k rooms)
       (clock : n + transfer r + k ≤ ticks) : Journey r ticks (r::rooms)
 
 theorem lower (j : Journey r ticks rooms) : remaining r ≤ ticks := by
@@ -144,7 +210,10 @@ theorem lower (j : Journey r ticks rooms) : remaining r ≤ ticks := by
   | axe landRoom limit marker run =>
     have := fun h => axe_lower (run h)
     rename_i r _ _
-    cases r <;> simp [Fence,remaining] at limit landRoom this ⊢ <;> omega
+    cases r <;> simp [remaining] at limit landRoom this ⊢ <;> omega
+  | skip dest b _ clock ih =>
+    have := bypass_cost dest b
+    omega
   | pipe limit dest work _ clock ih =>
     have := charge dest limit work
     omega
@@ -160,12 +229,16 @@ def itinerary : Room → List Room
 private theorem extend (h : next r = some s) : itinerary r = r :: itinerary s := by
   cases r <;> simp [next] at h <;> subst s <;> rfl
 
-theorem forced (j : Journey r ticks rooms) (fast : ticks < remaining r + 42) :
+theorem forced (j : Journey r ticks rooms) (fast : ticks ≤ remaining r) :
     rooms = itinerary r := by
   induction j with
   | axe landRoom limit marker run =>
     rename_i r _ _
-    cases r <;> simp [Fence,itinerary] at limit landRoom ⊢ <;> omega
+    cases r <;> simp [itinerary] at limit landRoom ⊢ <;> omega
+  | skip dest b rest clock ih =>
+    have := lower rest
+    have := bypass_cost dest b
+    omega
   | pipe limit dest work rest clock ih =>
     have debt := charge dest limit work
     have := lower rest
@@ -181,7 +254,7 @@ theorem direct (l : Loop a) (c : Clip b) (t : CastleRuns.Turn d)
     (w : Swim.Room e) (z : Axe f)
     (time : a+b+d+e+f+684 ≤ ticks) : Journey start ticks (itinerary start) := by
   have endRoom : Journey final f [final] :=
-    .axe (edge := 4588) (by decide) trivial (by decide) (fun _ => z)
+    .axe (edge := 4588) (by decide) (by simp) (by decide) (fun _ => z)
   have swim : Journey pool (e+174+f) [pool,final] :=
     .pipe (s := final) (n := e) (edge := 896) trivial ⟨1056,by decide,by decide⟩ w endRoom (by simp [transfer])
   have back : Journey turn (d+170+(e+174+f)) [turn,pool,final] :=
@@ -191,6 +264,21 @@ theorem direct (l : Loop a) (c : Clip b) (t : CastleRuns.Turn d)
   exact .pipe (s := raised) (n := a) (edge := 1170) (by change 1170 < 1280; decide) ⟨1328,by decide,by decide⟩ l high
     (by simp [transfer]; omega)
 
+/-- Tight in the relaxation. Run straight past both loops and
+enter the pool the instant the enemy record is eligible. -/
+theorem shortcut : Journey start 2645 [start,pool,final] := by
+  have endRoom : Journey final 278 [final] :=
+    .axe (edge := 4588) (by decide) (by simp) (by decide) (fun _ => axe_ref)
+  have swim : Journey pool 1148 [pool,final] :=
+    .pipe (s := final) (n := 696) (edge := 896) trivial
+      ⟨1056,by decide,by decide⟩ Swim.optimal.1 endRoom (by decide)
+  have run : opening 3345 3345 1327 :=
+    ⟨58,cruise (by decide),by decide,1315,0,cruise (by decide),cruise (by decide),by decide⟩
+  exact .skip (s := pool) (n := 1327) (edge := 3345) ⟨3648,by decide,by decide⟩
+    (.both (by decide) run) swim (by decide)
+
 end Speedrun.Warps.CastlePath
+#print axioms Speedrun.Warps.CastlePath.shortcut
+#print axioms Speedrun.Warps.CastlePath.bypass_cost
 #print axioms Speedrun.Warps.CastlePath.forced
 #print axioms Speedrun.Warps.CastlePath.lower

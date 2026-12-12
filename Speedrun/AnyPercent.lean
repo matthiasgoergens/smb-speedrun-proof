@@ -66,7 +66,7 @@ theorem castle_order (d : Direct axe) (covered : Covered d)
   have := Wall.split tunnel d.toFour
   have := FourTwo.split rooms d.toEight
   apply CastlePath.forced j
-  change d.last < 2644 + 42
+  change d.last ≤ 2644
   omega
 
 theorem minimum (model : Model ws axe) : 17865 ≤ axe ∧ (axe = 17865 → ws = target) := by
