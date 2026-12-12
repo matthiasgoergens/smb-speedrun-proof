@@ -108,6 +108,11 @@ inductive NormalRoute (load : Nat) : Prop where
       (underground : Bonus.Exit bonus)
       (room : Castle.TailRoom last h)
       (door : h.atDoor walk)
+  | behind (first bonus last walk : Nat) (h : Castle.History)
+      (route : Route.PipeRoute first bonus last walk load)
+      (underground : Bonus.Exit bonus)
+      (lost : Castle.LateArrival last)
+      (door : h.atDoor walk)
 
 theorem normal_optimal : NormalRoute 1942 ∧ ∀ load, NormalRoute load → 1942 ≤ load := by
   constructor
@@ -123,6 +128,8 @@ theorem normal_optimal : NormalRoute 1942 ∧ ∀ load, NormalRoute load → 194
       exact Castle.Slide.no_improvement timing (Bonus.exit_time underground) high
     | tail _ _ _ _ _ timing underground room door =>
       exact Castle.tail_no_improvement timing (Bonus.exit_time underground) room door
+    | behind _ _ _ _ _ timing underground lost door =>
+      exact Castle.behind_no_improvement timing (Bonus.exit_time underground) lost door
 
 end Speedrun.World11
 
