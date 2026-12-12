@@ -118,6 +118,8 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0x99 => next (pc+3) (s.store ((addr + s.y.toNat) % 65536) s.a)
     | 0x9d => next (pc+3) (s.store ((addr + x.toNat) % 65536) s.a)
     | 0x09 => next (pc+2) (s.lda (s.a ||| imm))
+    | 0x05 => next (pc+2) (s.lda (s.a ||| s.ram arg))
+    | 0x75 => next (pc+2) (s.calculate (s.ram ((arg + x.toNat) % 256)) true)
     | 0x65 => next (pc+2) (s.calculate (s.ram arg) true)
     | 0x2a =>
       let v := BitVec.ofNat 8 (2 * s.a.toNat + s.carry.toNat)
@@ -156,6 +158,11 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0x8d => next (pc+3) (s.store addr s.a)
     | 0x8c => next (pc+3) (s.store addr s.y)
     | 0x25 => next (pc+2) (s.lda (mask s.a (s.ram arg)))
+    | 0x2c =>
+      if addr < 0x800 then
+        let v := s.ram addr
+        next (pc+3) {s with zero := equal (mask s.a v) 0, negative := v.msb}
+      else false
     | 0x2d => next (pc+3) (s.lda (mask s.a (s.ram addr)))
     | 0x29 => next (pc+2) (s.lda (mask s.a imm))
     | 0xc5 => next (pc+2) (s.cmp (s.ram arg))

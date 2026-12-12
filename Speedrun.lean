@@ -1,3 +1,4 @@
+import Speedrun.Foot
 import Speedrun.WarpMeter
 import Speedrun.ScrollFrame
 import Speedrun.FirstHop
