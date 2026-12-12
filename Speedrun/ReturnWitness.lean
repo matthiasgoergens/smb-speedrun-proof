@@ -31,10 +31,10 @@ private theorem runUp_ok :
     (List.range 233).all (fun k => decide (Dash.Step k (runUp k) (runUp (k+1)))) = true := by
   decide
 
-private def before : Descent := ⟨⟨⟨-528,10320⟩,40,false,false⟩,161⟩
-private def contact₁ : Descent := ⟨⟨⟨-144,80⟩,40,false,false⟩,165⟩
-private def contact₂ : Descent := ⟨⟨⟨96,108⟩,1,true,true⟩,169⟩
-private def contact₃ : Descent := ⟨⟨⟨352,108⟩,1,true,true⟩,173⟩
+private def before : Fall := ⟨⟨-528,10320⟩,40,false,false⟩
+private def contact₁ : Fall := ⟨⟨-144,80⟩,40,false,false⟩
+private def contact₂ : Fall := ⟨⟨96,108⟩,1,true,true⟩
+private def contact₃ : Fall := ⟨⟨352,108⟩,1,true,true⟩
 private def floorState : Fall := ⟨⟨128,12⟩,2,false,false⟩
 def grabHistory : History := ⟨2,1,true,80⟩
 
@@ -62,10 +62,17 @@ theorem return_reference : ReturnRoom 240 grabHistory := by
   · refine ⟨runUp, by decide, by decide, ?_, by decide⟩
     intro k hk
     exact of_decide_eq_true (List.all_eq_true.mp runUp_ok k (List.mem_range.mpr hk))
-  · have a : Descend before contact₁ := ⟨by decide, by decide, by decide, 40, by decide⟩
-    have b : Descend contact₁ contact₂ := ⟨by decide, by decide, by decide, -1, by decide⟩
-    have c : Descend contact₂ contact₃ := ⟨by decide, by decide, by decide, 0, by decide⟩
-    exact .tick (.tick (.tick (.zero _) a) b) c
+  · -- A tap on the staircase at frame 1231. The first deep
+    -- contact is frame 1280, the fiftieth update of that jump.
+    apply Checks.gravity
+    · apply World11.Descent.flight_band .fast 48 1 50 3 (by decide) (by decide) (by decide +kernel)
+      intro j hj
+      have : j = 0 ∨ j = 1 ∨ j = 2 := by omega
+      rcases this with rfl | rfl | rfl <;> decide +kernel
+    · have a : FootContact before contact₁ 40 := by decide
+      have b : FootContact contact₁ contact₂ (-1) := by decide
+      have c : FootContact contact₂ contact₃ 0 := by decide
+      exact .tick (.tick (.tick (.zero _) ⟨40,a⟩) ⟨-1,b⟩) ⟨0,c⟩
   · exact Window.timed final_jump
 
 def ModelledPipe (load : Nat) : Prop :=

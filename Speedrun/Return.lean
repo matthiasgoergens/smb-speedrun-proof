@@ -1,4 +1,5 @@
 import Speedrun.PoleContact
+import Speedrun.JumpFlight
 
 namespace Speedrun.World11.Castle
 
@@ -81,24 +82,50 @@ def TimedRise (s : Fall) (h : History) (ticks : Nat) : Prop :=
   (ticks = 2 ∧ 25 ≤ s.absolute ∧ ∃ b, BaseStep s.toHop b ∧ GrabStep b h) ∨
   (ticks = 3 ∧ ∃ b c, BaseStep s.toHop b ∧ BaseStep b c ∧ GrabStep c h)
 
+/-- The same k ticks project to the vertical foot band and the
+horizontal contact sequence. Allow the older integer drop test
+as an alternative when only integer height samples are available. -/
+inductive Checks (k : Nat) (start finish : Fall) : Prop where
+  | integer (y z : Int) (run : Runs Descend k ⟨start,y⟩ ⟨finish,z⟩)
+  | gravity (band : World11.Descent.Band k)
+      (run : Runs (fun s t => ∃ d, FootContact s t d) k start finish)
+
+theorem Checks.project (checks : Checks k start finish) (outside : start.x < -512) :
+    Runs Foot k start finish ∧ Reset finish ∧ k ≤ 3 := by
+  cases checks with
+  | integer y z run =>
+    obtain ⟨feet,reset,bound⟩ := project_descent run outside
+    exact ⟨feet,reset,by simp only at bound; omega⟩
+  | gravity band run =>
+    have short := World11.Descent.at_most_three band
+    suffices Runs Foot k start finish ∧ Reset finish from ⟨this.1,this.2,short⟩
+    clear band short
+    induction run with
+    | zero => exact ⟨.zero _, fun _ => by omega⟩
+    | tick _ edge ih =>
+      obtain ⟨prev,reset⟩ := ih outside
+      obtain ⟨d,contact⟩ := edge
+      obtain ⟨step,next⟩ := foot_project reset contact
+      exact ⟨.tick prev step,next⟩
+
 def ReturnRoom (last : Nat) (h : History) : Prop :=
   ∃ n k delay rise start finish a b d,
-    Approach n start.player.x ∧ start.player.x < -512 ∧
-    Runs Descend k start finish ∧ SideContact finish.player a d ∧
+    Approach n start.x ∧ start.x < -512 ∧
+    Checks k start finish ∧ SideContact finish a d ∧
     Runs Floor delay a b ∧ TimedRise b h rise ∧ n + k + 1 + delay + rise ≤ last
 
 theorem return_bound (room : ReturnRoom last h) :
     240 ≤ last ∧ ¬ h.fastWalk := by
   obtain ⟨n, k, delay, rise, start, finish, a, b, d,
     approach, outside, descent, side, waits, grab, clock⟩ := room
-  have launch := projected_landing descent outside side waits
+  obtain ⟨feet, reset, short⟩ := descent.project outside
+  have launch := wait_on_floor waits (landing feet outside short (side_project reset side))
   rcases grab with ⟨_, fast, _, one, two⟩ | ⟨rfl, x, y, one, two, three⟩
   · exact False.elim (no_fast_grab launch fast one two)
   refine ⟨?_, no_fast_walk launch one two three⟩
   apply Nat.le_of_not_gt
   intro earlier
-  obtain ⟨feet, reset, height⟩ := project_descent descent outside
-  obtain ⟨m, few, lim⟩ := short_contact approach feet outside (by omega) (by omega)
+  obtain ⟨m, few, lim⟩ := short_contact approach feet outside short (by omega)
   have shallow := shallow_wait waits (shallow_landing lim few (side_project reset side))
   exact (Int.not_le.mpr shallow) (slow_hop_depth _ _ _ _ launch.2.1 one two three)
 
