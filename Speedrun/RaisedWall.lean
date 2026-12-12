@@ -127,7 +127,7 @@ theorem five (contact : 2419*256 ≤ a.x) (near : a.x < 2423*256) (stopped : a.v
   rw [last] at d
   have := (d.flying (by omega)).1
   cases r with
-  | clear => left; omega
+  | clear => left; unfold releaseLimit; split <;> omega
   | away | push => right; omega
 
 end Speedrun.Warps.Raised

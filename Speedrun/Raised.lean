@@ -120,7 +120,7 @@ theorem speed (r : Rule 22 s t m u a p) (exit : last = true → Finish s t m) :
 By move 14, the fastest speed and the largest displacement
 require different histories. -/
 def frontier : Nat → List Bound
-  | 0 => [⟨1543,0,false⟩,⟨1543,0,true⟩,⟨255,64,false⟩,⟨255,64,true⟩]
+  | 0 => [⟨1543,0,false⟩,⟨1583,0,true⟩,⟨255,64,false⟩,⟨255,64,true⟩]
   | 1 => [⟨1959,7,false⟩,⟨1999,7,true⟩,⟨711,66,false⟩,⟨711,66,true⟩]
   | 2 => [⟨2375,16,false⟩,⟨2415,16,true⟩,⟨1127,70,false⟩,⟨1167,70,true⟩]
   | 3 => [⟨2791,26,false⟩,⟨2831,27,true⟩,⟨1543,76,false⟩,⟨1583,76,true⟩]
@@ -153,10 +153,14 @@ private theorem checked :
       (decide (i.val = 15) || (advances i.val b false && advances i.val b true))) = true := by
   decide +kernel
 
+/-- Running on the last move can add 40 extra units, but leaves
+Mario facing right, which reduces the next acceleration. -/
+def releaseLimit (f : Bool) : Int := if f then 1583 else 1543
+
 /-- At the fifth update, either stay left of the side probe
 or allow up to four extra pixels after another speed reset. -/
 def Start (s : State) :=
-  (s.x < 2419*256 ∧ s.v ≤ 1543) ∨ (s.x < 2423*256 ∧ s.v ≤ 255)
+  (s.x < 2419*256 ∧ s.v ≤ releaseLimit (right s)) ∨ (s.x < 2423*256 ∧ s.v ≤ 255)
 
 /-- Two blocked moves leave at most the residual fraction. Even
 granting full running acceleration on release, the next two
@@ -182,7 +186,7 @@ theorem release (first : Rule 22 a b m u d p) (second : Rule 22 b c m' u' d' p')
   have := first.size
   have := air_gain second air (by omega)
   have := air_gain third rise (by omega)
-  exact .inl ⟨clear, by omega⟩
+  exact .inl ⟨clear, by unfold releaseLimit; split <;> omega⟩
 
 def Step (i : Nat) (s t : State) :=
   t.v ≤ cap s.v (right s) (right t) (last i) ∧
@@ -201,7 +205,8 @@ theorem reach (p : Nat → State) (start : Start (p 0))
   induction n with
   | zero =>
     rcases start with ⟨pos,v⟩|⟨pos,v⟩
-    · exact ⟨⟨1543,0,right (p 0)⟩,by cases right (p 0) <;> simp [frontier],rfl,v,by dsimp; omega⟩
+    · exact ⟨⟨releaseLimit (right (p 0)),0,right (p 0)⟩,
+        by cases right (p 0) <;> simp [frontier,releaseLimit],rfl,v,by dsimp; omega⟩
     · exact ⟨⟨255,64,right (p 0)⟩,by cases right (p 0) <;> simp [frontier],rfl,v,by dsimp; omega⟩
   | succ i ih =>
     obtain ⟨b,mem,f,v,d⟩ := ih (fun k lt => steps k (by omega)) (by omega)
