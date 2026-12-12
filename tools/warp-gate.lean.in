@@ -1,3 +1,4 @@
+import Speedrun.WarpRooms
 import Speedrun.Selector
 import Speedrun.WarpMeter
 import Speedrun.Mouth
@@ -308,3 +309,49 @@ theorem warpLookup (s : CPU) (test : Byte → Bool) (c : Byte)
 
 #print axioms textWrite
 #print axioms warpLookup
+
+open Speedrun.Warps.WarpRooms
+
+def catalogue : List Room := [
+  {catalogue}]
+
+def starts : List (Nat × Nat) := {starts}
+
+set_option maxHeartbeats 8000000 in
+theorem catalogueValid : starts.all permitted = true ∧ catalogue.all valid = true :=
+  ⟨by decide +kernel,by decide +kernel⟩
+
+theorem allWarps (r : Room) (load : Load starts catalogue w r.area)
+    (mem : r ∈ catalogue) (active : Active r w edge v) :
+    Speedrun.Warps.Hop w (destination v pixel) :=
+  hop catalogueValid.1 catalogueValid.2 load mem active
+
+#print axioms allWarps
+
+
+theorem hopRange (h : Speedrun.Warps.Hop w k) : 1 ≤ k ∧ k ≤ 36 := by
+  cases h with
+  | one h | four h => simp at h; omega
+  | _ => decide
+
+theorem storedHop (r : Room) (s : CPU) (load : Load starts catalogue w r.area)
+    (mem : r ∈ catalogue) (active : Active r w edge v) :
+    ∃ target : Byte, Speedrun.Warps.Hop w (target.toNat+1) ∧
+      run prg (.before 0xdf29) (fun m => m 0x75f == target) 18 0xdf0c
+        (s.store 0x6d6 (BitVec.ofNat 8 v)) = true := by
+  have src := source catalogueValid.1 catalogueValid.2 load mem active
+  have cases : v = 1 ∨ v = 4 ∨ v = 5 ∨ v = 6 := by omega
+  have allowed : BitVec.ofNat 8 v = 1 ∨ BitVec.ofNat 8 v = 4 ∨
+      BitVec.ofNat 8 v = 5 ∨ BitVec.ofNat 8 v = 6 := by
+    rcases cases with rfl|rfl|rfl|rfl <;> decide
+  let d := destination v (s.ram 0x86).toNat
+  have path : Speedrun.Warps.Hop w d := allWarps r load mem active
+  have range := hopRange path
+  refine ⟨BitVec.ofNat 8 (d-1),?_,?_⟩
+  · rw [show (BitVec.ofNat 8 (d-1)).toNat+1 = d by simp; omega]
+    exact path
+  · rw [warpLookup s (fun t => t == BitVec.ofNat 8 (d-1)) _ allowed]
+    have small : v < 256 := by omega
+    simp [Nat.mod_eq_of_lt small,d]
+
+#print axioms storedHop

@@ -29,8 +29,8 @@ The graph uses displayed world numbers. Ordinary progression goes to
 the next world. From 1-2 allow Worlds 2, 3, 4, 5 and the NES Minus
 World. From 4-2 allow Worlds 5, 6, 7, 8 and even another edge to
 Minus World. The latter has only a self loop, so induction on finite
-finishing trips excludes it. This is a route assumption based on the
-[warp and area tables](https://github.com/mrwatts88/smb1-tas/blob/main/docs/warp-model.md).
+finishing trips excludes it. The [local ROM proof](warp-gate.md#which-warps-can-change-the-world)
+checks the active warp edges under room and register assumptions.
 An unexpected cross-world edge, a way out of Minus World, a title
 continue to a later world, memory corruption or completion outside
 8-4 could invalidate it. The model assumes detours, deaths and

@@ -116,3 +116,46 @@ enemy accounting above. The harness continues checking the meter
 during falls and checks for a World 4 transition after a room reset
 through the horizon. The trials share prefixes and are coverage
 checks, with no claim of independent sampling or exhaustiveness.
+
+## Which warps can change the world?
+
+The same command reads all 36 stage entries and both sets of pointer
+tables for the 34 ordinary rooms. Python extracts streams from the
+digest-checked PRG. [WarpRooms](../Speedrun/WarpRooms.lean) decodes
+the world tags of row-14 enemy records and ignores bit 7 of the area
+pointer. It allows any tagged transfer, even from a room the player
+cannot reach. Lean checks that ordinary starts and transfers can
+load each warp room only in the world shown.
+
+| Area | World | Warp text column | Potential warp enemies |
+| --- | ---: | ---: | ---: |
+| $40 underground | 1 | 198 | 1 |
+| $41 underground | 4 | 230 | 1 |
+| $2F ground | 4 | 70 | 0 |
+
+The other 31 rooms contain neither source in the decoded streams.
+Synthetic controls check that a wrongly tagged transfer, an extra
+text command or an extra enemy invalidates the certificate.
+
+[WarpEdges](../Speedrun/WarpEdges.lean) allows repeated text writes
+and arbitrary scroll locks. With a cleared register and at most one
+activation per potential spawn, the possible non-zero values are
+1, 4 and 5 in World 1, and 1, 5 and 6 in World 4. In particular,
+a second activation before the text in 1-2 could select World 8
+but violates the spawn budget. The separate lock-based proof also
+rules it out when commands are consumed once in order and all locks
+come from those commands.
+
+The local theorem `textWrite` executes $96F2 up to $9705 and
+checks the register write for arbitrary world and area-type bytes.
+The theorem `storedHop` runs the active lookup from $DF0C to $DF29
+for every low X byte. It proves the byte stored at $075F, plus one,
+is a destination allowed by [Hop](../Speedrun/WarpRoute.lean).
+That includes 36, the Minus World. The graph still assumes that
+there is no way back from 36 to a finishing route.
+
+This result assumes ordinary table indexing, correctly tagged loads,
+a matching room type and world at each text write, the modelled
+parser and spawn limits, and no other changes to the register.
+It does not verify the Python extraction, all CPU paths into the
+lookup, the subsequent area load or every write to the world byte.

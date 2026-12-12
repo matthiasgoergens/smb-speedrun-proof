@@ -15,33 +15,61 @@ from replay import read_movie, read_rom, replay
 from wall_sweep import edits
 
 
+def area_streams(prg):
+    """Read all four area types using their two PRG pointer tables."""
+    def pointer(base, area):
+        index = prg[base + area//32] + area%32
+        if index >= 34:
+            raise ValueError(("pointer index", area))
+        low = base + 4 + index
+        address = prg[low] + 256*prg[low+34]
+        if not 0x9d70 <= address < 0xaf00:
+            raise ValueError(("area address", area))
+        return address - 0x8000
+
+    def stream(start, stop):
+        i = start
+        while i < start+256 and prg[i] != stop:
+            i += 3 if stop == 0xff and prg[i] % 16 == 14 else 2
+        if i >= start+256:
+            raise ValueError(("unterminated stream", start))
+        return list(prg[start:i+1])
+
+    areas = [32*t + i for t, count in enumerate((3, 22, 3, 6)) for i in range(count)]
+    offsets = list(prg[0x1cb4:0x1cbc]) + [36]
+    if offsets[0] != 0 or any(b-a not in (4, 5) for a, b in zip(offsets, offsets[1:])):
+        raise ValueError("world offsets")
+    starts = [(w+1, prg[0x1cbc+i] % 128) for w in range(8)
+              for i in range(offsets[w], offsets[w+1])]
+    if any(area not in areas for _, area in starts):
+        raise ValueError("unknown starting room")
+    rooms = {}
+    catalogue = []
+    for area in areas:
+        objects = stream(pointer(0x1d28, area)+2, 0xfd)
+        enemies = stream(pointer(0x1ce0, area), 0xff)
+        catalogue.append(f"decode {area} {objects} {enemies}")
+        if area == 0x40:
+            rooms.update(objects=objects, enemies=enemies)
+        elif area == 0x41:
+            rooms.update(under=objects, under_enemies=enemies)
+        elif area == 0x2f:
+            rooms.update(ground=objects, ground_enemies=enemies)
+    return starts, ",\n  ".join(catalogue), rooms
+
+
 def prove(rom, directory):
     prg = rom[16:32784]
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
-    rooms = {}
-    for room, start, end, first, last in (
-            ("objects", 0x2c37, 0x2cd7, 0x20d8, 0x2104),
-            ("under", 0x2cda, 0x2d78, 0x2105, 0x2132),
-            ("ground", 0x29d0, 0x29fe, 0x1ffa, 0x1ffa)):
-        data = list(prg[start:end+1])
-        if data[-1] != 0xfd or 0xfd in data[:-1:2]:
-            raise ValueError(("object boundary", room))
-        records = list(prg[first:last+1])
-        i = 0
-        while i < len(records) and records[i] != 0xff:
-            i += 3 if records[i] % 16 == 14 else 2
-        if i != len(records)-1 or records[-1] != 0xff:
-            raise ValueError(("enemy boundary", room))
-        rooms[room] = data
-        rooms["enemies" if room == "objects" else room+"_enemies"] = records
+    starts, catalogue, rooms = area_streams(prg)
     numbers = list(prg[0x7f2:0x801])
     earlier = rooms["objects"].copy()
     earlier[-3] -= 32  # Move the last command two columns left.
     source = directory / "Gate.lean"
     template = Path(__file__).with_name("warp-gate.lean.in").read_text()
     source.write_text(template.format(code=list(prg[0x5f0c:0x5f29]), numbers=numbers,
-                                      earlier=earlier,
+                                      earlier=earlier, starts=starts, catalogue=catalogue,
                                       save=list(prg[0x3d02:0x3d0f]),
                                       restore=list(prg[0x3ee2:0x3ef6]),
                                       draw=list(prg[0x18dd:0x1930]),
@@ -56,7 +84,7 @@ def prove(rom, directory):
     print(result.stdout, file=sys.stderr, end="")
     result.check_returncode()
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
-                 "saveCell", "restoreCell", "warpLookup", "textWrite"):
+                 "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
         if expected not in result.stdout.splitlines():
             raise ValueError(f"missing warp proof for {name}")

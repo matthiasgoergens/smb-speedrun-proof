@@ -9,11 +9,27 @@ HappyLee's 588 + 476, all absorbed by the card.
 
 The model covers two ways of building a camera offset followed by a
 down pipe to the warp room and a fall past the end of its roof.
-It does not prove every viable route has this form. In particular,
+It also allows a late warp from the underground room as described
+below. It does not prove every viable route has one of these forms. In particular,
 the vine, alternative ways of manipulating the camera, clips through
 the roof and changes to the load sequence need separate arguments.
 For background on the geometry, see the [warp tables and area
 parser](https://github.com/mrwatts88/smb1-tas/blob/main/docs/warp-model.md).
+
+## Could the underground warp go straight to World 8?
+
+The [room checks](warp-gate.md#which-warps-can-change-the-world)
+allow the warp enemy to activate after the underground text writes
+5. That would give control 6, which can select World 8. We give the
+player any pipe position for this argument. The text command is
+in column 230, so the parser needs at least 3,328 pixels of scroll.
+Assuming a page-zero start and net travel at the ordinary cap for
+all but 40 of those pixels, this takes at least 1,316 ticks. Even
+refunding the intermediate 48 + 27 transfer ticks charged in the
+usual card calculation leaves 1,241 ticks. The preceding bus needs
+at most 1,051. [FourTwo.lower](../Speedrun/FourTwo.lean) includes
+this branch. Re-entry on a later page needs separate travel
+accounting if the net distance assumption fails.
 
 ## Main room
 
