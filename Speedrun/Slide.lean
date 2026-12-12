@@ -18,11 +18,14 @@ def score (player flag : Nat) : State :=
 
 def grab (player dummy : Nat) := score player (48*256 + dummy)
 
-/-- FlagpoleSlide forces Down only while the integer Y is below $9e.
-The climb table supplies speed 1 and force 255. -/
+/-- FlagpoleSlide forces Down below $9e, using speed 1 and force
+255. At Y = 161 the foot check snaps to 160, retaining the fraction. -/
+def climb (y : Nat) : Nat :=
+  if y < 158*256 then y+511 else if 161*256 ≤ y then y-256 else y
+
 def step (s : State) : State :=
   if s.released then s else
-  score (if s.player < 158*256 then s.player+511 else s.player) s.flag
+  score (climb s.player) s.flag
 
 def Tick (s t : State) : Prop := t = s ∨ t = step s
 
@@ -44,12 +47,14 @@ theorem slide_time (run : Runs Tick n (grab y dummy) finish)
       specialize ih init
       rcases edge with rfl | rfl
       · exact ⟨ih.1, by omega, fun h => by have := ih.2.2 h; omega⟩
-      have low : (if s.player < 158*256 then s.player+511 else s.player) < 162*256 := by
-        split <;> omega
+      have low : climb s.player < 162*256 := by
+        unfold climb
+        split
+        · omega
+        · split <;> omega
       unfold step
       split
       · exact ⟨ih.1, by omega, fun h => by have := ih.2.2 h; omega⟩
-      generalize (if s.player < 158*256 then s.player+511 else s.player) = p at low ⊢
       unfold score
       split
       · exact ⟨low, by dsimp; omega, fun _ => by omega⟩
