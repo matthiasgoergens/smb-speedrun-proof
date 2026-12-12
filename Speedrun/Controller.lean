@@ -113,3 +113,43 @@ end Speedrun.NES
 
 #print axioms Speedrun.NES.portButton_eq_of_low_lines
 #print axioms Speedrun.NES.readAdapterPort_eq
+
+namespace Speedrun.NES
+
+/-- Projected execution from PortLoop at $8e6c. Count is Y, initialised to
+eight by ReadPortBits. Each iteration performs one indexed port read,
+rotates its decoded bit into A, decrements Y and branches precisely if
+Y is still nonzero. The caller supplies successive raw port readings. -/
+def romPortLoop (read : Nat → BitVec 8) (offset : Nat) (acc : Pad) : Nat → Pad
+  | 0 => acc
+  | n + 1 =>
+    let next := (acc.concat (portButton (read offset))).setWidth 8
+    romPortLoop read (offset + 1) next n
+
+/-- The loop output is insensitive to any change outside its consumed
+D0 and D1 samples. In particular, neither unconsumed adapter bytes nor
+arbitrarily changing gun lines affect the saved input through this loop. -/
+theorem romPortLoop_congr (a b : Nat → BitVec 8) (offset : Nat) (acc : Pad) (count : Nat)
+    (agree : ∀ i, offset ≤ i → i < offset + count →
+      (a i).getLsbD 0 = (b i).getLsbD 0 ∧ (a i).getLsbD 1 = (b i).getLsbD 1) :
+    romPortLoop a offset acc count = romPortLoop b offset acc count := by
+  induction count generalizing offset acc with
+  | zero => rfl
+  | succ n ih =>
+    obtain ⟨d0, d1⟩ := agree offset (by omega) (by omega)
+    simp only [romPortLoop, portButton_eq_of_low_lines _ _ d0 d1]
+    apply ih
+    intro i lower upper
+    exact agree i (by omega) (by omega)
+
+/-- In the eight-read instance, any differences after the first byte or
+on the upper data lines are invisible to the decoded accumulator. -/
+theorem rom_eight_reads_congr (a b : Nat → BitVec 8) (acc : Pad)
+    (agree : ∀ i < 8, (a i).getLsbD 0 = (b i).getLsbD 0 ∧
+      (a i).getLsbD 1 = (b i).getLsbD 1) :
+    romPortLoop a 0 acc 8 = romPortLoop b 0 acc 8 := by
+  exact romPortLoop_congr a b 0 acc 8 fun i _ upper ↦ agree i upper
+
+end Speedrun.NES
+
+#print axioms Speedrun.NES.rom_eight_reads_congr

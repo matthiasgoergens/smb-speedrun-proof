@@ -124,7 +124,8 @@ def read_movie(path, rom, region="NTSC"):
     return frames
 
 
-def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False):
+def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False, *,
+           devices=(), peripheral_input=None):
     core = c.CDLL(str(core_path.resolve()))
     poll_counters = ()
     if polls:
@@ -135,6 +136,7 @@ def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False):
         except ValueError as error:
             raise ValueError("--polls requires the instrumented QuickNES core") from error
     pads = (0, 0)
+    frame_index = 0
     region_option = region.encode("ascii")
 
     def environment(command, data):
@@ -151,7 +153,7 @@ def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False):
     def input_state(port, device, index, button):
         if port < len(pads) and device == JOYPAD and index == 0 and button < 16:
             return (pads[port] >> button) & 1
-        return 0
+        return peripheral_input(frame_index, port, device, index, button) if peripheral_input else 0
 
     # The core calls these from C. Keep each ctypes callback alive through unload.
     callbacks = (
@@ -187,6 +189,8 @@ def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False):
     core.retro_api_version.restype = c.c_uint
     core.retro_get_region.argtypes = []
     core.retro_get_region.restype = c.c_uint
+    core.retro_set_controller_port_device.argtypes = [c.c_uint, c.c_uint]
+    core.retro_set_controller_port_device.restype = None
     if core.retro_api_version() != 1:
         raise ValueError("unsupported libretro API version")
 
@@ -199,11 +203,13 @@ def replay(core_path, rom_path, rom, frames, region="NTSC", polls=False):
         try:
             if core.retro_get_region() != (1 if region == "PAL" else 0):
                 raise ValueError(f"core did not load the game in {region} mode")
+            for port, device in devices:
+                core.retro_set_controller_port_device(port, device)
             pointer = core.retro_get_memory_data(SYSTEM_RAM)
             if not pointer or core.retro_get_memory_size(SYSTEM_RAM) != 0x800:
                 raise ValueError("expected the core to expose 2 KiB of CPU RAM")
             ram = (c.c_uint8 * 0x800).from_address(pointer)
-            for pads in frames:
+            for frame_index, pads in enumerate(frames):
                 core.retro_run()
                 yield (
                     *(ram[address] for address in RAM_FIELDS.values()),

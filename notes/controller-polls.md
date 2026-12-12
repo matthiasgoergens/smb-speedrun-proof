@@ -155,3 +155,62 @@ run from a cold boot using only the stock SMB1 cartridge. That is a
 search result, not a claim of impossibility.
 [Cartridge demonstration](https://tasvideos.org/8991S)
 [FDS demonstration](https://tasvideos.org/7167M)
+
+## Code-level accessory check
+
+`rom_eight_reads_congr` proves the result directly for the projected
+ROM loop. It starts Y at eight, reads one byte per iteration and rotates
+the OR of D0 and D1 into the accumulator. The loop branch uses the
+decremented Y, so the raw byte cannot influence the read count. For
+all bus traces that agree on D0 and D1 on those reads, the saved
+accumulator agrees. Applying the same Start/Select filter to equal
+bytes and prior masks also agrees.
+
+The loop stores the raw byte in zero-page scratch `$00`. This byte
+can differ at return even when the decoded inputs agree. In the
+normal NMI continuation, neither the pause routine nor the top-score
+routine reads that scratch byte. The countdown code then reaches the
+random generator's store at `$8124`, overwriting it before the main
+game update. The byte-range check anchors the inspected code in both
+supplied ROMs, including the two called routines and the difference
+in interval reload. This is source inspection plus a proof of the
+projected loop, with a full CPU and interrupt refinement still open.
+[Annotated disassembly](https://www.6502disassembly.com/nes-smb/SuperMarioBros.html)
+
+```sh
+nice ionice uv run --no-project tools/check_poll_rom.py --region NTSC \
+  'Super Mario Bros. (World).zip'
+nice ionice uv run --no-project tools/check_poll_rom.py --region PAL \
+  'Super Mario Bros. (Europe).zip'
+```
+
+## FCEUmm accessory trial
+
+The experimental unit is one full replay with each device configuration,
+compared with a standard-pad baseline under FCEUmm at the
+[PAL replay revision](../tools/README.md#europe-rev-a-replay). The
+comparison detects any changed byte in the emitted RAM projection.
+Boot alignment and core device configuration are held fixed. The
+published input keeps port 2 neutral. A second sequence starts from
+power-on, sends Start after 60 neutral rows, and then generates its
+remaining 900 inputs using seed 65. It uses no TAS inputs. For each
+sequence, the Four Score's extra pads vary with seed 64 and the
+Zapper cycles through aim positions and trigger states.
+
+```sh
+nice ionice uv run --no-project tools/check_accessories.py \
+  --core /path/to/fceumm_libretro.so --rom 'Super Mario Bros. (Europe).zip' \
+  --movie /path/to/happylee-supermariobros-europe-warps.fm2
+```
+
+| Primary input | Four Score rows agreeing | Zapper rows agreeing | Game engine rows in each |
+| --- | ---: | ---: | ---: |
+| Published PAL movie | 14,760 of 14,760 | 14,760 of 14,760 | 13,358 |
+| Independently generated from power-on | 961 of 961 | 961 of 961 | 756 |
+
+The original test program checks that the emulator actually applies the
+configuration. On each port's ninth read, D0 changed from 0 with both
+extra pads neutral to 1 with both A buttons pressed. The trigger test
+observed both values of D4 on the Zapper port. These emulator trials
+cover the configurations and inputs above. The proof quantifies over
+all raw byte values for the normal eight-read routine.
