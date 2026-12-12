@@ -1,3 +1,4 @@
+import Speedrun.QueuePipe
 import Speedrun.Palette
 import Speedrun.AreaStreak
 import Speedrun.QueueReset
@@ -591,3 +592,14 @@ theorem paletteCursor {s b} : type_of%
 -- A redirected indexed write into the cursor breaks preservation.
 example : Palette.valid (fun p => if p = 0x89f3 then 0 else rom p) 0x89f2 = false := by
   decide +kernel
+
+private theorem queueCode : Queue.Code rom bgPCs helperPCs blockPCs :=
+  ⟨graphicsCode,resetCode,areaCode,paletteCode,by decide +kernel,by decide +kernel⟩
+
+theorem queueInvariant {n} : type_of% (Queue.invariant (n := n) queueCode) :=
+  Queue.invariant queueCode
+#print axioms queueInvariant
+
+theorem queuePipe {n} : type_of% (Queue.pipe (n := n) setupCode motionCode queueCode) :=
+  Queue.pipe setupCode motionCode queueCode
+#print axioms queuePipe

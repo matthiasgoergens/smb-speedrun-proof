@@ -1,3 +1,4 @@
+import Speedrun.QueuePipe
 import Speedrun.Palette
 import Speedrun.AreaStreak
 import Speedrun.QueueReset
