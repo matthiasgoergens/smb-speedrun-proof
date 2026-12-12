@@ -5,6 +5,20 @@ open Background
 
 def rule (p : Nat) : Rule :=
   match p with
+  | 0x863f => .storeA
+  | 0x8a4d => .fixedY
+  | 0x8a4f | 0x8a51 | 0x8a54 | 0x8a56 | 0x8a58 | 0x8a8c | 0x8a97 => .draw
+  | 0x8a88 => .loadY
+  | 0x8a8b => .incY
+  | 0x8a8f => .decY
+  | 0x8a90 => .copyY
+  | 0x8a91 => .clear
+  | 0x8a92 => .addTen
+  | 0x8a94 => .jumpA
+  | 0x8a99 => .saveY
+  | 0x8acb => .restoreY
+  | 0x8ad0 | 0x8ad6 | 0x8adc | 0x8ae2 | 0x8ae7 | 0x8aed | 0x8af2
+  | 0x8af5 | 0x8afa | 0x8afd | 0x8b02 => .paint
   | 0x8f16 => .cmp
   | 0x8f18 => .bcs
   | 0x8f1a => .pha
@@ -33,7 +47,8 @@ def rule (p : Nat) : Rule :=
   | 0xbc3f => .branch
   | 0xbc41 => .blank
   | 0xbc43 => .replaceZero
-  | _ => .skip
+  | _ => if Index.between p 0x8a9b 0x8ac9 then .scratchY
+         else if Index.between p 0x8acd 0x8b07 then .draw else .skip
 
 def shape (r : ROM) (p : Nat) : Bool :=
   let op := r p
@@ -41,6 +56,20 @@ def shape (r : ROM) (p : Nat) : Bool :=
   let addr := arg + 256 * r (p+2)
   match rule p with
   | .skip => true
+  | .fixedY => op == 0xa0 && arg == 65
+  | .incY => op == 0xc8
+  | .draw => [0xa9,0xae,0xd0,0x20,0x86,0xbd,0xa5,0x18,0x69,0xa6,0x60].contains op
+  | .paint => op == 0x99
+  | .saveY => op == 0x84 && arg == 1
+  | .scratchY => [0x0a,0xaa,0xa0,0xa5,0xc9,0x90,0x29,0xa9,0x18,0x69,0x65].contains op ||
+    ([0x84,0x85,0x26].contains op && arg != 1)
+  | .restoreY => op == 0xa4 && arg == 1
+  | .decY => op == 0x88
+  | .copyY => op == 0x98
+  | .clear => op == 0x18
+  | .addTen => op == 0x69 && arg == 10
+  | .jumpA => op == 0x4c
+  | .storeA => op == 0x8d && addr == 0x300
   | .loadY => op == 0xac && addr == 0x300
   | .leading => op == 0xb9 && addr == 0x2fb
   | .branch => op == 0xd0 && arg != 0
@@ -75,20 +104,22 @@ def step (r : ROM) : Score.Step := fun p q m s n t =>
 def link (p q : Nat) :=
   tags (q != p+2) (rule p) == (tag p,tag q)
 
-theorem next (tab : table r = true) (ok : link p q = true) (h : holds (tag p) m s)
-    (stable : rule p ≠ .skip → rule p ≠ .cursor → n 0x300 = m 0x300)
+theorem next (room : used m ≤ 140) (tab : table r = true) (ok : link p q = true) (h : holds (tag p) m s)
+    (stable : rule p ≠ .skip → rule p ≠ .cursor → rule p ≠ .storeA → n 0x300 = m 0x300)
     (eff : step r p q m s n t) : holds (tag q) n t := by
   have eq := beq_iff_eq.mp ok
-  have result := sound tab (op := rule p) (taken := q != p+2) (m := m) (s := s)
+  have result := sound room tab (op := rule p) (taken := q != p+2) (m := m) (s := s)
     (n := n) (t := t) (by rw [eq]; exact h) stable eff
   rw [eq] at result
   exact result
 
 inductive Kind where
-  | other | data | scratch | cursor | blank
+  | other | data | scratch | cursor | blank | paint | storeA
 
 def kind : Rule → Kind
   | .skip => .other
+  | .paint => .paint
+  | .storeA => .storeA
   | .cursor => .cursor
   | .replaceZero => .blank
   | .prefixXY | .writeLength | .digit | .finish => .data
@@ -98,8 +129,16 @@ def validStore (r : ROM) (p a : Nat) : Bool :=
   match kind (rule p) with
   | .other =>
     match Score.mode r p with
-    | .graphics hi => hi == 141
+    | .graphics _ => false
     | _ => true
+  | .paint => r p == 0x99 && 0x300 ≤ a &&
+    match Score.mode r p with
+    | .graphics hi => hi == 141
+    | _ => false
+  | .storeA => p == 0x863f && a == 0x300 &&
+    match Score.mode r p with
+    | .direct => true
+    | _ => false
   | .blank => p == 0xbc43 && a == 0x2fb && r p == 0x99 &&
     match Score.mode r p with
     | .graphics hi => hi == 156
@@ -120,5 +159,20 @@ def validStore (r : ROM) (p a : Nat) : Bool :=
 theorem dataBound (k : kind op = .data) (h : holds (tags false op).1 m s) :
     s.x.toNat ≤ used m + 6 := by
   cases op <;> simp [kind,tags,holds] at k h <;> omega
+
+theorem paintBound (k : kind op = .paint) (h : holds (tags false op).1 m s) :
+    1 ≤ s.y.toNat ∧ s.y.toNat ≤ used m + 1 := by
+  cases op <;> simp [kind] at k
+  exact h
+
+/-- The drawing subroutine returns its restored Y to the caller. -/
+def post (p : Nat) : Tag := if Index.between p 0x8a97 0x8b07 then .draw else .none
+
+def accepts (need haveTag : Tag) := need == .none || need == haveTag
+
+theorem accept (ok : accepts need haveTag = true) (h : holds haveTag m s) :
+    holds need m s := by
+  simp [accepts] at ok
+  rcases ok with rfl|rfl <;> first | exact h | trivial
 
 end Speedrun.Selector.Graphics.Status

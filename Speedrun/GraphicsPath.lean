@@ -76,7 +76,7 @@ private theorem block {r : ROM} (code : Code r bg hs pcs)
   obtain ⟨s,t,tr⟩ := run
   have initial : Status.holds (Status.tag a) m s := by
     rcases entry with rfl|rfl <;> trivial
-  obtain ⟨sub,growth⟩ := project code.index.blocks code.widths code.draws ind.1
+  obtain ⟨sub,growth,_⟩ := project code.index.blocks code.widths code.draws ind.1
     code.index.jump tr mem initial room
   refine ⟨?_,growth⟩
   rcases entry with rfl|rfl <;> exact ⟨s,t,sub⟩

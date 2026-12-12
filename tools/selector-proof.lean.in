@@ -543,3 +543,9 @@ example : Graphics.valid (fun p => if p = 0x8f52 then 0xfc else rom p) 0x8f51 = 
 -- The leading-zero test must read the same address as the store.
 example : Graphics.valid (fun p => if p = 0xbc3d then 250 else rom p) 0xbc3c = false := by
   decide +kernel
+
+-- A wrong saved-Y reload or a larger increment must invalidate drawing.
+example : Graphics.valid (fun p => if p = 0x8acc then 2 else rom p) 0x8acb = false := by
+  decide +kernel
+example : Graphics.valid (fun p => if p = 0x8a93 then 11 else rom p) 0x8a92 = false := by
+  decide +kernel
