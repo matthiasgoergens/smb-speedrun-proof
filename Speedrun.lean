@@ -8,7 +8,7 @@ import Speedrun.RaisedAscent
 import Speedrun.RewindPage
 import Speedrun.ObjectPage
 import Speedrun.PairPage
-import Speedrun.EnemyHead
+import Speedrun.EnemyCPU
 import Speedrun.TriggerTrace
 import Speedrun.WarpCursor
 import Speedrun.WarpSpawn

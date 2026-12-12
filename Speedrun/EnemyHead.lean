@@ -37,7 +37,7 @@ def branch (s : State) (offset : Nat) (take : Option Bool) :=
 /-- Reject unexpected writes, unknown instructions and missing
 ROM bytes. The indexed stores are confined to slots 0 through 5
 of the coordinate arrays. X itself need never be known. -/
-def step (r : ROM) (ptr i : Nat) (s : State) : List State :=
+def stepCore (r : ROM) (ptr i : Nat) (s : State) : List State :=
   let b := r (s.pc+1)
   let a := b + 256*r (s.pc+2)
   let t := {s with pc := s.pc+2}
@@ -76,6 +76,13 @@ def step (r : ROM) (ptr i : Nat) (s : State) : List State :=
   | 0xf0 => branch s b s.zero
   | 0x4c => [{s with pc := a}]
   | _ => []
+
+/-- Keep relative branches away from address wrap and require
+a byte operand for immediate instructions. -/
+def step (r : ROM) (ptr i : Nat) (s : State) : List State :=
+  if 0xc144 ≤ s.pc ∧ s.pc < 0xc25e ∧ r (s.pc+1) < 256 then
+    stepCore r ptr i s
+  else []
 
 abbrev Record := Option (Nat × Bool)
 
@@ -118,7 +125,7 @@ even at a terminator. -/
 def reader (r : ROM) (ptr : Nat) (raw : WarpRecord.Reader) : WarpRecord.Reader :=
   fun i => if verify r ptr i (raw i) 96 start then raw i else some (0,false)
 
-private theorem verified {raw : WarpRecord.Reader}
+theorem verified {raw : WarpRecord.Reader}
     (ok : WarpRecord.checked (reader r ptr raw) i bytes = true) :
     verify r ptr i (raw i) 96 start = true := by
   by_cases h : verify r ptr i (raw i) 96 start = true
