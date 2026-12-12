@@ -2,6 +2,7 @@ import Speedrun.FourTwo
 import Speedrun.Wall
 import Speedrun.CastleTurn
 import Speedrun.Swim
+import Speedrun.WorldThree
 
 namespace Speedrun.Warps.AnyPercent
 open CastleRuns
@@ -29,7 +30,8 @@ theorem castle_ref : Castle 2644 :=
 support all projections. Other world orders only pay coarse costs. -/
 def Model (ws : List Nat) (axe : Nat) :=
   (Trip 1 ws axe ∨ Path Early 1 ws axe ∨
-    Aggregate.Route ws axe (Aggregate.allowance ws) ∨ Aggregate.Walk ws axe 4587) ∧
+    Aggregate.Route ws axe (Aggregate.allowance ws) ∨ Aggregate.Walk ws axe 4587 ∨
+    Path WorldThree.Charge 1 ws axe) ∧
   (ws = target → ∃ d : Direct axe, Covered d ∧ Wall.Tunnel d.runOne ∧
     FourTwo.Rooms d.runFour ∧ Castle d.last)
 
@@ -52,7 +54,7 @@ theorem minimum (model : Model ws axe) : 17865 ≤ axe ∧ (axe = 17865 → ws =
   by_cases order : ws = target
   · obtain ⟨d,covered,tunnel,rooms,castle⟩ := projection order
     exact ⟨direct_bound d covered tunnel rooms castle,fun _ => order⟩
-  · rcases graph with run | run | run | run
+  · rcases graph with run | run | run | run | run
     · have := detour run order
       omega
     · have := before_castle run order
@@ -60,6 +62,8 @@ theorem minimum (model : Model ws axe) : 17865 ≤ axe ∧ (axe = 17865 → ws =
     · have := Aggregate.adaptive run order
       omega
     · have := Aggregate.walk_lower run
+      omega
+    · have := WorldThree.detour run order
       omega
 
 /-- Global time optimality in the projected model. This theorem
