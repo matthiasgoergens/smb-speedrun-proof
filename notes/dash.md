@@ -76,7 +76,7 @@ build checks the interpreter and the general theorems. Running the
 script also proves their premises for this cartridge. The local
 [template](../tools/selector-proof.lean.in) reduces the instruction
 tree and proves the remaining symbolic tests with `grind`. Lean checks
-the proof against the original interpreter expression. All 36 axiom
+the proof against the original interpreter expression. All 37 axiom
 reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 
 * $B0E9 splits the saved pad into A/B and directional inputs. Down
@@ -295,6 +295,49 @@ on frame 29 and zero at first control on frame 194. Of 51,200 frame
 boundaries, 27,541 had mode 1, task 3, world and level zero and engine
 8. Every such slot was 0 or 1, with 30 changes between consecutive
 qualifying frames. This checks the frame boundary projection only.
+
+### Score and graphics writes
+
+[`scorePipe`](../Speedrun/ScorePipe.lean) derives the same 368-tick
+bound with a more detailed model of collision calls. It requires
+CurrentPlayer ($0753) to be 0 or 1 and the vine count ($0398) to be
+at most 83 at each background entry. The opening, intervening code
+and stack assumptions of `indexedPipe` still apply.
+
+* The [score loop](../Speedrun/Score.lean) reads the player byte
+  and indexes the two ROM tables. Coin indices start at 23 or 29,
+  score indices at 11 or 17. At $8F75, X is at most 5 and
+  X + 6 ≤ Y ≤ 29. The sign flag from DEX prevents another iteration
+  after X wraps. The certificate includes carry and borrow paths.
+* The [background checker](../Speedrun/ScoreBackground.lean) follows
+  the three probe entries through branches to coin and head-hit
+  handlers. It imposes no pointer constraint at background entry.
+  The [probe projection](../Speedrun/ProbeTrace.lean) uses the
+  interpreter's two result bytes at the $E408 call, with arbitrary
+  inputs at $E404. The high byte remains 5 until each indirect store.
+  The item dispatch can reuse $07 after the last such store. Any
+  subsequent coin exit needs a fresh probe.
+* The vine list store uses Y loaded from $0398. The only remaining
+  per-store limits in the [address model](../Speedrun/ScoreStore.lean)
+  are the graphics offsets. To protect the vine count they are now
+  141 for the block writer, 147 for the status writer and 156 at
+  $BC43. Each gives a maximum address of $0397. Proving these limits
+  from buffer allocation and proving the entry assumptions across
+  frames remain open. The index observation check still admits all
+  237 bounded writes and rejects all ten alias controls.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_digits.py \
+  'Super Mario Bros. (World).zip'
+```
+
+The py65 sweep used all 65,536 pairs of uniform digit and modifier
+bytes for each table and player. Each run wrote six descending indices.
+For each of the four combinations, 2,560 runs took neither arithmetic
+path, 29,952 took only carry, 32,512 took only borrow and 512 took
+both. Title mode skipped the writes. Changing the second score offset
+to 128 redirected the first write to $0857. These are synthetic calls
+and the test varies the two repeated bytes, not every mixed array.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
 flags needed here. It checks the modelled JSR destinations and uses a

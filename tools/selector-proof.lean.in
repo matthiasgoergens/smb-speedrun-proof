@@ -1,3 +1,4 @@
+import Speedrun.ScorePipe
 import Speedrun.IndexPipe
 import Speedrun.IndexCap
 import Speedrun.Buffer
@@ -489,3 +490,19 @@ theorem pageCleared : type_of% (Setup.clear_page setupCode) :=
 theorem indexedPipe {n} : type_of% (Index.pipe (n := n) setupCode motionCode indexCode) :=
   Index.pipe setupCode motionCode indexCode
 #print axioms indexedPipe
+
+private theorem scoreCode : Score.Code rom bgPCs helperPCs blockPCs :=
+  ⟨indexCode,by decide +kernel,bufferCode,by decide +kernel,by decide +kernel⟩
+
+theorem scorePipe {n} : type_of% (Score.pipe (n := n) setupCode motionCode scoreCode) :=
+  Score.pipe setupCode motionCode scoreCode
+#print axioms scorePipe
+
+-- An invalid table entry, an extra digit iteration or a helper that
+-- clobbers the block pointer must each break the relevant certificate.
+example : Score.valid (fun p => if p = 0xbbfb then 128 else rom p) 0xbc2a = false := by
+  decide +kernel
+example : Score.valid (fun p => if p = 0x8f67 then 6 else rom p) 0x8f66 = false := by
+  decide +kernel
+example : Probe.valid (fun p => if p = 0xe41e then 7 else rom p) 0xe41d = false := by
+  decide +kernel
