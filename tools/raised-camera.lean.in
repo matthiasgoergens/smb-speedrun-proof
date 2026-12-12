@@ -9,6 +9,8 @@ set_option maxHeartbeats 800000
 def rom (pc : Nat) :=
   if 0xb000 ≤ pc ∧ pc < 0xb04a then (#{clamp} : Array Nat)[pc-0xb000]!
   else if 0xf1e3 ≤ pc ∧ pc < 0xf282 then (#{flags} : Array Nat)[pc-0xf1e3]!
+  else if 0xf12a ≤ pc ∧ pc < 0xf180 then (#{relative} : Array Nat)[pc-0xf12a]!
+  else if 0xefc0 ≤ pc ∧ pc < 0xefc6 then (#{save} : Array Nat)[pc-0xefc0]!
   else 256
 
 def pair (h l : Byte) := 256*h.toNat + l.toNat
@@ -183,6 +185,30 @@ theorem bound (arrival : Arrival origin i) : 2180 ≤ origin := by
   have := visible s _ (edges s (by omega) ok) small step
   omega
 
+/-- Player slot of the relative-coordinate routine, then the
+copy to the byte compared at the next scroll gate. Assume no
+intervening change to the projected coordinates or saved values. -/
+def saved (s : CPU) :=
+  (rom 0xf12a == 0xa2 && rom 0xf12b == 0) &&
+  execute rom (.call 0xf142 0xf171) (fun t =>
+    execute rom .rts (fun u =>
+      execute rom (.before 0xefc6) (fun v => equal (v.ram 0x755) (s.ram 0x755))
+        3 0xefc0 u 0 []) 7 0xf171 t 0 []) 4 0xf12a s 0 []
+
+theorem offset (s : CPU) (ok : saved s = true) (inside : left s ≤ player s) :
+    left s + (s.ram 0x755).toNat ≤ player s := by
+  have code : saved s =
+      equal (arithmetic (s.ram 0x86) (s.ram 0x71c) false true).1 (s.ram 0x755) := by
+    branch_refl
+  rw [code] at ok
+  simp only [equal,beq_iff_eq] at ok
+  rw [← ok]
+  have := (s.ram 0x86).isLt
+  have := (s.ram 0x71c).isLt
+  simp [player,left,pair,arithmetic] at inside ⊢
+  omega
+
+#print axioms offset
 #print axioms visible
 #print axioms bound
 end GlobalRun.Camera

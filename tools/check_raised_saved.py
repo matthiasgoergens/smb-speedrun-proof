@@ -100,7 +100,7 @@ def fixture(core_path, path, rom, movie, index, height):
         _, old, lead, pos = before
         print("last advance", index, height, before, after, file=sys.stderr)
         if not (origin == after[1] <= old+4 and lead >= 80 and
-                (old+lead)*256 <= pos+9*256):
+                0 <= pos//256-old == lead):
             raise ValueError(("last scroll", origin, before, after))
         observe(-1, 0, pads[contact-1][0])
         root = bytes(ram)

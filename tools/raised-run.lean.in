@@ -170,9 +170,12 @@ theorem observe {move : Nat} (h : P) : ByWall 2308 move P := by
   exact ⟨_,166,2308,166,36,0,9,paid 9,by decide,by decide,by omega,fun _ _ => h⟩
 
 theorem approach_ok : Approach 2308 246 (2419*256+48 - 1848*256) := by
+  let q := (((((cpu 0).store 0x71a 9).store 0x71c 1).store 0x6d 9).store
+    0x86 113).store 0x755 112
   refine ⟨by decide,Speedrun.World11.Dash.witness,by decide,by decide,
     fun i hi => Speedrun.World11.Dash.witness_steps i (by omega),by decide,
-    cpu 0,2304,245,by unfold passedLead; decide +kernel,by decide,by decide,by decide,by decide⟩
+    q,245,by decide +kernel,by decide +kernel,by unfold passedLead; decide +kernel,
+    by decide +kernel,by decide +kernel,by decide,by decide +kernel⟩
 
 def pos (delta speed : Int) (air := true) : State :=
   ⟨2419*256+delta,speed,2,1,true,air⟩
