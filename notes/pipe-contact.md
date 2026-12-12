@@ -8,9 +8,11 @@ The coordinate is sampled at contact, before any later side push.
 
 The enterable vertical pipe objects in the 1-2 stream have left
 columns 103, 178, 182 and 186. The two-page block buffer repeats every
-32 columns. Assume a left pipe lip ($10) on the sampled row can only
-come from one of those columns modulo 32. This allows stale tiles
-from earlier pages. No restriction on right-lip locations is needed.
+32 columns. [Lip.column](../Speedrun/Lip.lean) proves that a left
+pipe lip ($10) can only come from one of those columns modulo 32
+under the [write rules](#which-writes-can-create-a-lip). This allows
+stale tiles from earlier pages. No restriction on right-lip locations
+is needed.
 
 * The feet sample X + 3 and X + 12. They must read $10 and $11,
   respectively, on the same row. Different values force different
@@ -39,7 +41,7 @@ also verify the following properties.
 
 [Foot.sampled](../Speedrun/Foot.lean) combines the address and test
 contracts. It still assumes a shared row, the transfer of the two
-samples to $01 and $00, and the restriction on where $10 can occur.
+samples to $01 and $00, and a valid buffer history for that row.
 A write that creates another lip, a different path to the pipe setup
 or a teleport bypassing the net travel charge could matter.
 The [warp activation proof](warp-gate.md) separately addresses the
@@ -82,3 +84,72 @@ was one pixel higher for 104 misses, so the harness retains both
 coordinates. Each output row records the shift in columns, size,
 Down mask, target X, resulting X and Y, expected subroutine and
 zero-based world, then the observed pair.
+
+
+## Which writes can create a lip?
+
+The global model uses [Mouth.Contact](../Speedrun/Mouth.lean).
+Start with clear memory and two empty replacement slots. Allow
+arbitrary writes of bytes other than $10 at any address. For
+renderer writes, allow an enterable pipe at any decoded pipe start
+or a decorative pipe anywhere. The first column of an enterable
+pipe is the only one of these cases that produces $10. The filter
+keeps a tile or clears it. The two banks each hold 13 rows of 16
+bytes, so a store to a different row or column cannot alias the
+target cell within those bounds.
+
+A slot may save any cell and replay it later, including after
+another column has reused that part of the buffer. The slot must
+restore its value to the same address. Lean proves the column
+invariant simultaneously for the live buffer and both saved
+values. It allows an arbitrary number of overwrites and restores.
+
+The local cartridge checks cover four parts of this argument.
+
+* `drawLip` checks the table lookup and staging store at $992C for
+  both columns of both types of vertical pipe.
+* `stage` checks the palette-dependent filter, including the value
+  and row offset passed to the indirect store at $94F7.
+* `bufferOffset` checks the low and high pointer bytes for all 32
+  columns using the ROM address helper.
+* `saveCell` and `restoreCell` check the two slots' address fields
+  at the original read and the delayed replacement.
+
+The open problem is accounting for every possible execution. These
+local checks assume correct dispatch, row and column synchronisation,
+non-pipe sources that do not introduce $10, and no corruption of
+saved addresses or values. The proof does not establish those
+assumptions for all ROM traces.
+
+### Replaying the write audit
+
+Apply the [instrumentation](../tools/quicknes-lip.patch) in a separate
+checkout of the [pinned QuickNES revision](../tools/README.md).
+
+```sh
+nice ionice git apply --unidiff-zero /path/to/tools/quicknes-lip.patch
+nice ionice make --jobs=3
+```
+
+From the proof repository run
+
+```sh
+nice ionice uv run --no-project tools/check_lip.py \
+  /path/to/patched/quicknes_libretro.so 'Super Mario Bros. (World).zip' \
+  /path/to/happylee.fm2 /path/to/maru-rtarules.fm2 > /tmp/lip-writes.txt
+```
+
+The [audit](../tools/check_lip.py) uses the same 67 streams as the
+[warp experiment](warp-gate.md#replay-results). It starts from the
+cleared buffer 35 frames before control. It compares each store's
+old value with the reconstruction, checks staging and address rules
+and compares the full $0500–$06AD range after every frame through
+pipe entry, room reset or the horizon. Synthetic controls reject a
+shifted pipe, an unexpected staging source, a wrong row address and
+a redirected restore. They accept restoring a saved lip in place.
+
+There were 163,904 renderer writes, including 180 left lips, 401
+block saves, 401 replacements and 600 other block-buffer edits.
+The counts include repeated prefixes. No check failed. Running
+`check_warp.py` on the original and instrumented cores gave identical
+per-frame output. This comparison covers the logged parser fields.
