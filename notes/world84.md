@@ -86,7 +86,7 @@ without swimming. The proof still depends on excluding that.
 
 ### Pipe entrances in the turnaround room
 
-The ordinary turnaround uses X = 3,396–3,404. The later pipe starts
+Before a rewind, the ordinary turnaround uses X = 3,396–3,404. The later pipe starts
 at X = 3,648. The ROM shows enterable pipes in columns 212, 228
 and 266 in the suffix from page 12. `bands` uses the two foot probes
 and the [buffer history](../Speedrun/Lip.lean) for these columns.
@@ -96,6 +96,34 @@ no other source of left lips. The earlier aliases require returning
 from a peak at least 96 pixels beyond the water record's minimum
 camera X. This costs at least 204 ticks. The far pipe costs at least
 210 even from a running start. Neither needs the braking argument.
+
+A rewind can change the suffix. Starting at offset 64 on page 11
+gives columns 196, 212 and 250. In a synthetic test, column 250 can
+supply a buffer alias at X = 3,492. Granting this at entry would let
+the separate travel and contact checks pass at 146 ticks
+(`premature_restart`). This is no claim of a playable route.
+
+Instead, `rewindTurn` checks the ROM comparisons at any of the
+eleven maze table indices. World 8 matches columns 96, 176 or 256.
+Assume the parser stays at or beyond its entry column 216 until
+the first rewind. Column 256 requires camera X ≥ 3,712 by the
+parser balance. From X = 3,072, allowing three pixels per tick
+on average through that checkpoint gives **214 ticks**. Even free
+water entry thereafter loses 19 ticks to the 195-tick turnaround.
+The arithmetic relaxation attains 214. The ROM implication assumes
+the comparison and parser snapshots correspond, column low byte
+zero, a metered history with at most 21 exceptions, and the camera
+travel bound. The global route proof accepts this case through
+`RewoundTurn`. It still assumes the room histories cover play.
+
+The replay check holds every combination of A, B, Left and Right
+for 40 frames after frame 16,684 on the loop branch, then holds
+B and Right. These are related tests with a shared prefix. All
+rewound on frames 16,707–16,758 (355–406 ticks after entry).
+Each `turn` line reports the mask or route, exit frame, peak
+camera X before exit, exit column and player mode. The ordinary,
+retry and far branches enter pipes without rewinding. The clean
+lip check ends at the first rewind.
 
 ### Local code and replay checks
 

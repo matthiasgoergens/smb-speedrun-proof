@@ -88,7 +88,7 @@ def prove(prg):
                      "resetBoundary", "resetCursor", "axeRecordBound",
                      "highStep", "selectStep", "nextPair", "pageUpdate", "axePage", "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
                      "free_iff", "freeOptimal", "freeInputOptimal",
-                     "metered", "clockMinimum", "clockInput",
+                     "metered", "rewindTurn", "clockMinimum", "clockInput",
                      "scrollGate", "areaCode", "meterStep", "columnStep",
                      "flow_iff", "pick_iff", "journey_iff", "run_iff", "axeOptimal", "inputOptimal",
                      "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
@@ -507,13 +507,17 @@ def play(core, rom, movie):
 
         def collect(inputs):
             rows = {}
+            rewound = False
 
             def capture(frame, r):
+                nonlocal rewound
                 if frame >= 15221:
                     edge, _, col, *_ = sample(r)
                     if r[0x772] == 3 and edge+255 != r[0x71b]*256+r[0x71d]:
                         raise ValueError(("right edge", frame, edge))
-                    if 16352 <= frame and r[0x772] == 3 and r[14] in (8, 3) and 3072 <= edge < 3840:
+                    if frame > 16352 and rows[frame-1][1]-col == 64:
+                        rewound = True
+                    if not rewound and 16352 <= frame and r[0x772] == 3 and r[14] in (8, 3) and 3072 <= edge < 3840:
                         for addr, value in enumerate(r[0x500:0x6a0]):
                             if value == 16 and 16*(addr//208)+addr%16 not in (20, 4, 10):
                                 raise ValueError(("unexpected pipe lip", frame, addr))
@@ -547,7 +551,31 @@ def play(core, rom, movie):
             print("prefix", start, end, "peak", max(rows[i][0] for i in range(start, end+1)),
                   "max lag", lag)
 
+        def approach(label, rows, *, expect_loop=False):
+            # Stop at the first portal, death or rewind. Keep the last
+            # pre-reset snapshot, since the loop subtracts four pages.
+            peak = 0
+            looped = False
+            for frame in range(16352, max(rows)+1):
+                edge, col, _, _, _, _, mode, task, *_ = rows[frame]
+                if frame == 16352 and (edge, col) != (3072, 216):
+                    raise ValueError(("turn entry", label, rows[frame]))
+                if frame > 16352 and rows[frame-1][1]-col == 64:
+                    looped = True
+                    if rows[frame-1][1] != 256 or frame-1-16352 < 214:
+                        raise ValueError(("turn rewind", label, frame, rows[frame-1]))
+                    break
+                if mode != 8 or task != 3:
+                    break
+                if col < 216 or 16*col > edge+384 or edge-3072 > 3*(frame-16352):
+                    raise ValueError(("turn bound", label, frame, rows[frame]))
+                peak = max(peak, edge)
+            if looped != expect_loop or (not looped and mode != 3):
+                raise ValueError(("unexpected turn exit", label, frame, rows[frame]))
+            print("turn", label, frame, peak, col, mode)
+
         original = collect(pads[:17865])
+        approach("original", original)
         for start, end, page, target, x in (
                 (15221, 15745, 6, (101, 7), 1328),
                 (15915, 16182, 11, (101, 12), 2544),
@@ -561,8 +589,15 @@ def play(core, rom, movie):
         if original[17865][0]+640 < 4816 or original[17865][5] < 4804:
             raise ValueError("axe position")
         inspect(collect(second), 15915, 16260, 11, 16260)
-        inspect(collect(third), 16352, 16707, 16, 16707)
+        loop = collect(third)
+        inspect(loop, 16352, 16707, 16, 16707)
+        approach("loop", loop, expect_loop=True)
+        for bits in product((0, 1), repeat=4):
+            mask = sum(x*y for x, y in zip(bits, (256, 1, 64, 128)))
+            inputs = third[:16684] + [(mask, 0)]*40 + [(129, 0)]*200
+            approach(mask, collect(inputs), expect_loop=True)
         later = collect(far)
+        approach("far", later)
         inspect(later, 16352, 16620, 16)
         first = next(i for i in range(16621, 16791) if later[i][6:8] == (8, 3))
         if (later[16620][3:7] != (2, 0, 3652, 3) or first != 16790
@@ -570,6 +605,7 @@ def play(core, rom, movie):
             raise ValueError(("far pipe", later[16620], first, later[first]))
         print("far", first-16620, later[first][5])
         wrong = collect(retry)
+        approach("retry", wrong)
         inspect(wrong, 16352, 16548, 16)
         first = next(i for i in range(16549, 16719) if wrong[i][6:8] == (8, 3))
         if (wrong[16548][3:7] != (101, 1, 3403, 3) or first != 16718
