@@ -57,6 +57,8 @@ def prove(prg, directory):
           ["Markers.mazeCode", "Markers.mazePages"])
     check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
           ["CastleCode.ScreenCode.PipeTile.fifthStart", "CastleCode.ScreenCode.PipeTile.raisedEntry",
+           "CastleCode.ScreenCode.PipeTile.wallMove",
+           "CastleCode.ScreenCode.PipeTile.raisedFromWall",
            "CastleCode.raisedOther", "CastleCode.rewindRaised",
            "CastleCode.rewindTurn", "CastleCode.free_iff", "CastleCode.Critical.impossible"])
     check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),

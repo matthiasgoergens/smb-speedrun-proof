@@ -74,6 +74,8 @@ def prove(prg):
         result.check_returncode()
         for name in ("ScreenCode.PipeTile.boundary", "ScreenCode.PipeTile.fifthStart",
                      "ScreenCode.PipeTile.raisedEntry",
+                     "ScreenCode.PipeTile.wallMove",
+                     "ScreenCode.PipeTile.raisedFromWall",
                      "ScreenCode.DropCode.setup", "ScreenCode.DropCode.copy",
                      "ScreenCode.DropCode.actual", "ScreenCode.DropCode.exact",
                      "ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",

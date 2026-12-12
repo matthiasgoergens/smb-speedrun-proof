@@ -538,6 +538,54 @@ theorem raisedEntry (run : CastleRuns.Run k (x - 1848*256)) (contact : 2419*256 
 
 #print axioms raisedEntry
 
+/-- A free move below the threshold, or a call to the cartridge's
+right-wall handler. The caller still supplies the dispatch decision. -/
+def WallStep (s : Speedrun.World11.Accel.State) (b : Bool)
+    (t : Speedrun.World11.Accel.State) (c : Bool) :=
+  ∃ w, Raised.Drive s.v b t.air w ∧
+    let x := s.x+16*(w/256)
+    (x < 2419*256 ∧ t.x = x ∧ t.v = w) ∨
+      ∃ r : CPU, coord r.ram = x ∧ 256 ≤ x ∧ x < 16777216 ∧
+        (velocity r.ram).units = w ∧
+        ∀ test : Int → Int → Bool → Bool,
+          check wallRom (fun m => test (coord m) (velocity m).units ((m 0x490 &&& 1) == 0))
+            36 0xdf4b (r.store 0 1) = test t.x t.v c
+
+theorem wallMove (step : WallStep s b t c) : Raised.Move s b t c := by
+  obtain ⟨w,d,out⟩ := step
+  refine ⟨w,d,?_⟩
+  rcases out with ⟨l,x,v⟩ | ⟨r,pos,lo,hi,vel,effect⟩
+  · exact .clear l x v
+  have eq := effect (fun x v k => decide (t.x = x ∧ t.v = v ∧ c = k))
+  rw [right_wall wallCode r (fun x v k => decide (t.x = x ∧ t.v = v ∧ c = k))] at eq
+  simp only [pos,vel,decide_true,and_self] at eq
+  split at eq
+  · have h := of_decide_eq_true eq
+    exact .away (by assumption) h.1 h.2.1
+  · obtain ⟨x,v,k⟩ := of_decide_eq_true eq
+    rw [Int.emod_eq_of_lt (by omega) (by omega)] at x
+    exact .push (by omega) x (by omega) k
+
+#print axioms wallMove
+
+theorem raisedFromWall {{a : Speedrun.World11.Accel.State}} {{p : Nat → Speedrun.World11.Accel.State}}
+    (run : CastleRuns.Run k (a.x - 1848*256))
+    (contact : 2419*256 ≤ a.x) (near : a.x < 2423*256) (stopped : a.v ≤ 255)
+    (one : WallStep a b s c) (two : WallStep s c t d) (three : WallStep t d u e)
+    (four : WallStep u e v f) (five : WallStep v f (p 0) g)
+    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (steps : Raised.Moves p buttons j)
+    (land : j = 15 → Raised.LandedWith missing falling p)
+    (down : j = 15 → (p j).air = false →
+      ∃ s t : CPU, s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ s.ram 0x1d = 0 ∧ enter s t (buttons 14))
+    (pipe : 2436*256 ≤ (p j).x) :
+    CastleRuns.Clip (k+5+j) ∧ 267 ≤ k+5+j :=
+  raisedEntry run contact (Raised.five contact near stopped (wallMove one)
+    (wallMove two) (wallMove three) (wallMove four) (wallMove five) air rise last)
+    steps land down pipe
+
+#print axioms raisedFromWall
+
 end PipeTile
 
 end ScreenCode
