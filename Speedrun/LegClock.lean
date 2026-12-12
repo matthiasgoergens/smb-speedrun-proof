@@ -1,4 +1,4 @@
-import Speedrun.PipeIntro
+import Speedrun.AutoPipe
 import Speedrun.Wall
 import Speedrun.FourTwo
 
@@ -78,20 +78,22 @@ theorem outside_late (path : outside ticks) : 1748 < ticks := by
   simp [NES.FlagExit.remaining,NES.IntervalTimer.wait] at delay
   omega
 
+def UndergroundEntry (n : Nat) := Intro.Auto.Path n ∨ Intro.Pipe.Path n
+
 def Project (x : Charge) : Interval → Prop
   | boot => Intro.Boot x.ticks x.missed
   | one => outside x.ticks ∨
       (Clears 2 x.missed ∧ ∃ load, NormalRoute load ∧ load ≤ 194 + x.ticks + 2)
-  | tunnel => ∃ a n, Intro.Pipe.Path a ∧ Wall.Tunnel n ∧ ticket x 19 3 (a+n+48)
+  | tunnel => ∃ a n, UndergroundEntry a ∧ Wall.Tunnel n ∧ ticket x 19 3 (a+n+48)
   | four => ∃ n, SmallCastle 3584 3000 401 n ∧ n ≤ x.ticks
-  | roof => ∃ a n, Intro.Pipe.Path a ∧ FourTwo.Rooms n ∧ ticket x 19 4 (a+n+48+27+48)
+  | roof => ∃ a n, UndergroundEntry a ∧ FourTwo.Rooms n ∧ ticket x 19 4 (a+n+48+27+48)
   | eight => ∃ n, SmallCastle 6000 5700 301 n ∧ ticket x 1 1 n
   | bullet => ∃ grab door n, Bullet.End grab door n ∧ ticket x 1 1 n
   | hammer => ∃ grab door n, Hammer.End grab door ∧ Finish 301 grab door n ∧ ticket x 1 1 n
 
-private theorem reduceIntro (introPath : Intro.Pipe.Path a)
+private theorem reduceIntro (introPath : UndergroundEntry a)
     (h : Intro.Loading p lag (a+rest) ticks) : Card p lag (542+rest) (ticks+lag) := by
-  have := Intro.Pipe.lower introPath
+  have : 542 ≤ a := introPath.elim Intro.Auto.lower Intro.Pipe.lower
   obtain ⟨bus,g,lo,hi⟩ := Intro.card h
   exact ⟨bus,g,by omega,hi⟩
 
@@ -178,10 +180,10 @@ theorem witness : Ledger 15203 15 := by
   refine ⟨course.map Interval.price,?_,rfl⟩
   exact .cons Intro.reference
     (.cons (.inr ⟨exactClears 2,_,normal_optimal.1,by decide⟩)
-    (.cons ⟨542,_,Intro.Pipe.reference,.inl Wall.reference,exactClears 3,
+    (.cons ⟨542,_,.inl Intro.Auto.reference,.inl Wall.reference,exactClears 3,
       1868,by decide,7,13,140,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
     (.cons ⟨_,four_one_optimal.1,by decide⟩
-    (.cons ⟨542,1064,Intro.Pipe.reference,FourTwo.attainable (by decide),exactClears 4,
+    (.cons ⟨542,1064,.inl Intro.Auto.reference,FourTwo.attainable (by decide),exactClears 4,
       1726,by decide,7,8,135,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
     (.cons ⟨_,eight_one_optimal.1,exactClears 1,
       2880,by decide,7,12,139,19,rfl,by decide,by decide,Intro.expires.mpr (by decide),rfl,by decide⟩
