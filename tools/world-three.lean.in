@@ -136,3 +136,24 @@ theorem mazeCode : Code mazeRom late.seven.castle := by
     decide +kernel
 
 #print axioms mazeCode
+
+-- The first fresh object slot after a rewind. X starts at zero.
+-- Start at the cursor load with the castle data pointer installed.
+def pageRom (pc : Nat) :=
+  if 0x9511 ≤ pc ∧ pc < 0x9595 then (#{pageCode} : Array Nat)[pc-0x9511]!
+  else if 0xa371 ≤ pc ∧ pc < 0xa371+137 then late.seven.castle.objects[pc-0xa371]!
+  else 256
+
+def parseRestart (s : CPU) (offset : Byte) (test : Byte → Byte → Byte → Bool) :=
+  let initial := ((((s.store 0xe7 0x71).store 0xe8 0xa3).store 0x730 0xff).store
+    0x72b 0).store 0x72c offset
+  execute pageRom (.call 0x956e 0x9589)
+    (fun u => check pageRom (fun m => test (m 0x72c) (m 0x72a) (m 0x72b)) 5 0x9589 u)
+    30 0x9511 initial 0 []
+
+theorem mazePages (s : CPU) (test : Byte → Byte → Byte → Bool) :
+    parseRestart s 14 test = test 16 2 0 ∧
+    parseRestart s 50 test = test 52 6 0 := by
+  constructor <;> maze_refl
+
+#print axioms mazePages

@@ -53,7 +53,8 @@ def prove(prg, directory):
           ["WorldCode.storeOptimal", "WorldCode.storeSound"])
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
           ["ResumeCode.checkpoints", "ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
-    check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"), [])
+    check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"),
+          ["Markers.mazeCode", "Markers.mazePages"])
     check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
           ["CastleCode.free_iff", "CastleCode.Critical.impossible"])
     check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),

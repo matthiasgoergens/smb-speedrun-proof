@@ -28,6 +28,7 @@ def generate(prg):
 
     template = Path(__file__).with_name("world-three.lean.in").read_text()
     return template.format(
+        pageCode=list(prg[0x1511:0x1595]),
         guard=list(prg[0x406b:0x40eb]), offsets=list(prg[0x1bf8:0x1c03]),
         table=list(prg[0x1cb4:0x1d70]),
         o2=stream(0xac04, 49, 253), e2=stream(0xa0b3, 37, 255),
@@ -48,8 +49,10 @@ def prove(rom, directory):
                             text=True, stdout=subprocess.PIPE)
     print(result.stdout, end="")
     result.check_returncode()
-    if "'mazeCode' depends on axioms: [propext, Classical.choice, Quot.sound]" not in result.stdout.splitlines():
-        raise ValueError("missing or unexpected proof for the maze rewind")
+    for name in ("mazeCode", "mazePages"):
+        expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
+        if expected not in result.stdout.splitlines():
+            raise ValueError(("missing or unexpected maze proof", name))
     for name in ("locations", "verified", "timing", "calibration", "lateAddresses", "lateValid"):
         lines = [line for line in result.stdout.splitlines() if line.startswith(f"'{name}' ")]
         if len(lines) != 1 or lines[0].split("'", 2)[2] not in (
