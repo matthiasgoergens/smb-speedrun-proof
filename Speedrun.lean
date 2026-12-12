@@ -1,3 +1,4 @@
+import Speedrun.Detour
 import Speedrun.ClearCPU
 import Speedrun.RaisedCells
 import Speedrun.AutoCode
