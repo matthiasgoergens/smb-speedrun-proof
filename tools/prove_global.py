@@ -1,0 +1,59 @@
+# /// script
+# dependencies = ["py65==1.2.0"]
+# ///
+"""Join the checked NTSC world stores, castle route and final collision."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+import check_castle_path
+import check_warp
+from replay import read_rom
+
+
+def scoped(text, namespace):
+    imports, body = text.split("\n\n", 1)
+    if not all(line.startswith("import ") for line in imports.splitlines()):
+        raise ValueError("unexpected proof imports")
+    return f"{imports}\n\nnamespace {namespace}\n{body}\nend {namespace}\n"
+
+
+def check(directory, name, text, required, *, export=True):
+    source = directory / f"{name}.lean"
+    source.write_text(text)
+    args = ["nice", "ionice", "-c", "3", "lake", "env", "lean", f"--root={directory}"]
+    if export:
+        args.extend(["-o", str(directory / f"{name}.olean")])
+    env = os.environ.copy()
+    env["LEAN_PATH"] = os.pathsep.join(filter(None, [str(directory), env.get("LEAN_PATH")]))
+    result = subprocess.run([*args, str(source)], env=env, stdout=subprocess.PIPE, text=True)
+    print(result.stdout, end="", flush=True)
+    result.check_returncode()
+    for theorem in required:
+        expected = f"'{theorem}' depends on axioms: [propext, Classical.choice, Quot.sound]"
+        if expected not in result.stdout.splitlines():
+            raise ValueError(f"missing proof or unexpected axioms for {theorem}")
+
+
+def prove(prg, directory):
+    check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
+          ["WorldCode.storeOptimal", "WorldCode.storeSound"])
+    check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
+          ["CastleCode.free_iff", "CastleCode.Critical.impossible"])
+    check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),
+          ["GlobalRun.axeOptimal", "GlobalRun.inputOptimal"], export=False)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rom", type=Path, help="local NTSC .nes image or ZIP")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as directory:
+        prove(read_rom(args.rom)[16:32784], Path(directory))
+
+
+if __name__ == "__main__":
+    main()

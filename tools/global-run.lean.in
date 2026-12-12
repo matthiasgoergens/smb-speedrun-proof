@@ -1,0 +1,83 @@
+import WorldCode
+import CastleCode
+
+open Speedrun.Warps WorldCode CastleCode
+
+namespace GlobalRun
+
+/-- For the target order, require the interval ledger and a journey
+using the cartridge castle parser, including the axe tile test. -/
+def Model (ws es : List Nat) (frames : Nat) :=
+  WorldStore.Log storeStep 1 ws es ∧
+  (ws ≠ target → WorldStore.Charge ws frames ∨ Aggregate.Walk ws frames 4587) ∧
+  (ws = target → AnyPercent.Intervals FreeCastle frames)
+
+theorem castle : FreeCastle = AnyPercent.CastleRoute := by
+  funext n
+  apply propext
+  constructor
+  · rintro ⟨rooms,path⟩
+    exact ⟨rooms,path.project finalOnly (fun a b c => (pick_iff a b c).mp)⟩
+  rintro ⟨rooms,path⟩
+  exact ⟨rooms,CastlePath.uncapped_of_journey path canFinish (fun a b c => (pick_iff a b c).mpr)⟩
+
+theorem same (ws es : List Nat) (frames : Nat) :
+    Model ws es frames ↔ WorldStore.Model storeStep ws es frames := by
+  unfold Model
+  rw [castle]
+  rfl
+
+theorem axeOptimal :
+    Model target [2816,768] 17865 ∧
+    ∀ ws es frames, Model ws es frames → 17865 ≤ frames ∧
+      (frames = 17865 → ws = target ∧ ∃ a b, es = [a,b] ∧ 2816 ≤ a ∧ 768 ≤ b) :=
+  ⟨(same _ _ _).mpr storeOptimal.1,
+    fun ws es frames h => storeOptimal.2 ws es frames ((same _ _ _).mp h)⟩
+
+/-- Calibration for a run without warps. The distance-only relaxation
+admits this one frame after the axe minimum. -/
+theorem walk : Model Aggregate.longOrder [0,0,0,0,0,0,0] 17866 := by
+  have next (n : Nat) (bound : n < 7) : storeStep (n+1) (n+2) 0 := by
+    let s := leftPipe.store 0x75f (BitVec.ofNat 8 n)
+    have h : WorldStore.Result prg (.call 0x847b 0x9c03) 11 0x8461 s
+        (BitVec.ofNat 8 (n+1)) := by
+      intro test
+      rw [WorldCode.victory s test]
+      simp [s,leftPipe,Speedrun.Selector.CPU.store,Nat.mod_eq_of_lt (show n < 256 by omega),bound]
+    have event := WorldStore.Change.castle (source := controlSource) s _ h
+    simpa [s,Speedrun.Selector.CPU.store,Nat.mod_eq_of_lt (show n < 256 by omega),
+      Nat.mod_eq_of_lt (show n+1 < 256 by omega)] using event
+  refine ⟨.via (next 0 (by decide)) (.via (next 1 (by decide))
+    (.via (next 2 (by decide)) (.via (next 3 (by decide))
+    (.via (next 4 (by decide)) (.via (next 5 (by decide))
+    (.via (next 6 (by decide)) .axe)))))),fun _ => ?_,?_⟩
+  · exact .inr ⟨rfl,44663,cruise (by decide),by decide +kernel⟩
+  · intro order
+    exact ((by decide : Aggregate.longOrder ≠ target) order).elim
+
+#print axioms walk
+
+def Input (ws es : List Nat) (last axe : Nat) :=
+  Model ws es axe ∧ last ≤ axe ∧
+    ∃ a h n, Coast.Jump last axe a h n ∧ Critical.Scene axe a h n
+
+theorem inputOptimal : Input target [2816,768] 17844 17866 ∧
+    ∀ ws es last axe, Input ws es last axe → 17844 ≤ last := by
+  constructor
+  · obtain ⟨log,_,direct⟩ := GlobalRun.axeOptimal.1
+    obtain ⟨e,m,n,legs,journey,time⟩ := direct rfl
+    exact ⟨⟨log,fun other => (other rfl).elim,
+      fun _ => ⟨e,m,n,legs,journey,by omega⟩⟩,Critical.optimal.1.2⟩
+  rintro ws es last axe ⟨path,_,a,h,n,jump,scene⟩
+  have := (GlobalRun.axeOptimal.2 ws es axe path).1
+  obtain ⟨limit,eq⟩ := Coast.cutoff jump
+  by_cases early : last < 17844
+  · obtain ⟨rfl,rfl,rfl⟩ := eq (by omega)
+    have : axe = 17865 := by omega
+    subst axe
+    exact (Critical.impossible scene).elim
+  omega
+
+end GlobalRun
+#print axioms GlobalRun.axeOptimal
+#print axioms GlobalRun.inputOptimal
