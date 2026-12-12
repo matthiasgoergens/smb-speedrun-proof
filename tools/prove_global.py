@@ -63,6 +63,10 @@ def prove(prg, directory):
            "CastleCode.ScreenCode.PipeTile.siteHit",
            "CastleCode.ScreenCode.PipeTile.fromTile",
            "CastleCode.ScreenCode.PipeTile.raisedFromTile",
+           "CastleCode.ScreenCode.PipeTile.shortFoot",
+           "CastleCode.ScreenCode.PipeTile.bodyHit",
+           "CastleCode.ScreenCode.PipeTile.touchBounds",
+           "CastleCode.ScreenCode.PipeTile.raisedFromLanding",
            "CastleCode.raisedOther", "CastleCode.rewindRaised",
            "CastleCode.rewindTurn", "CastleCode.free_iff", "CastleCode.Critical.impossible"])
     check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),

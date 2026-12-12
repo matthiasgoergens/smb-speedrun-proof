@@ -596,7 +596,7 @@ def dispatchRom (pc : Nat) :=
 Both calls to $DF9A group the tile by its top two bits. -/
 def dispatch (s : CPU) (post : RAM → Bool) :=
   let go := fun pc site dest f (t : CPU) =>
-    execute dispatchRom (.call site dest) f 10 pc t 0 []
+    execute dispatchRom (.call site dest) f 13 pc t 0 []
   let sub := fun pc f (t : CPU) => execute dispatchRom (.rtsX 0) f 10 pc t 0 []
   let group := fun f => go 0xdf9a 0xdf9a 0xdfb0 (sub 0xdfb0 (sub 0xdf9d f))
   go 0xdd76 0xdd80 0xdf9a (group (
@@ -739,6 +739,126 @@ theorem raisedFromTile (arc : Raised.Ascent) {{a : Speedrun.World11.Accel.State}
     (fromTile (by decide) four) (fromTile (by decide) five) air rise last steps land down pipe
 
 #print axioms raisedFromTile
+
+def floorRom (pc : Nat) :=
+  if 0xdcf6 ≤ pc ∧ pc < 0xdd15 then (#{feetStart} : Array Nat)[pc-0xdcf6]!
+  else dispatchRom pc
+
+/-- Both foot probes start at $E3E8. The second runs above a saved
+left tile. Return the player state at the start of side collision. -/
+def missedFloor (s : CPU) (test : Byte → Bool) :=
+  let footCall := fun f (t : CPU) =>
+    execute prg (.call 0xe408 0x9be1) (fun u =>
+      execute prg .rts (fun v =>
+        execute prg .rts f 20 0xe40b v 0 [0])
+        16 0x9be1 u 0 []) 22 0xe3e8 t 0 []
+  execute floorRom (.call 0xdcfe 0xe3e8) (footCall (fun a =>
+    execute floorRom (.call 0xdd01 0xdfa1) (fun b =>
+      execute floorRom .rts (fun c =>
+        execute floorRom (.call 0xdd07 0xe3e8) (footCall (fun d =>
+          execute floorRom (.before 0xdd5e) (fun e => test (e.ram 29))
+            10 0xdd0a d 0 [c.a])) 4 0xdd04 c 0 [])
+        8 0xdfa1 b 0 []) 2 0xdd01 a 0 [])) 6 0xdcf6 s 0 []
+
+def approach (s : CPU) (i h : Nat) :=
+  ((((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+i))).store
+    0xce (BitVec.ofNat 8 (96+h))).store 0xeb 14).store 0x637 0
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 3000000 in
+theorem shortFoot (s : CPU) (h : Nat) (lo : h < 5) (test : Byte → Bool) :
+    missedFloor (approach s 0 h) test = test (s.ram 29) := by
+  iterate 5
+    cases h
+    · branch_refl
+    rename_i h
+  omega
+
+#print axioms shortFoot
+
+def grounded (s : CPU) (i face : Nat) :=
+  (siteAt s i 96 0).store 0x33 (BitVec.ofNat 8 face)
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 4000000 in
+theorem bodyHit (s : CPU) (i face : Nat) (hx : i < 5) (hf : face < 4)
+    (test : RAM → Bool) :
+    toWall (grounded s i face) (fun m => test (snapshot s m)) =
+      test (snapshot s (grounded s i face).ram) := by
+  iterate 5
+    cases i
+    · iterate 4
+        cases face
+        · branch_refl
+        rename_i face
+      omega
+    rename_i i
+  omega
+
+/-- A landing followed by a right wall push. Exclude a path that
+reaches the side checks with Mario still airborne. Assume that
+landing preserves horizontal position and speed and snaps Y to 96. -/
+def Touch (a : Speedrun.World11.Accel.State) (b : Bool) :=
+  ∃ (s : CPU) (i h face : Nat), i < 5 ∧ h < 5 ∧ face < 4 ∧
+    s.ram 29 ≠ 0 ∧ missedFloor (approach s i h) (fun state => state != 0) = false ∧
+    0 ≤ (velocity s.ram).units ∧
+    ∀ test, toWall (grounded s i face) (response s test) = test a.x a.v b
+
+theorem touchBounds (touch : Touch a b) :
+    2419*256 ≤ a.x ∧ a.x < 2423*256 ∧ 0 ≤ a.v ∧ a.v ≤ 255 ∧ b = true := by
+  obtain ⟨s,i,h,face,hx,hy,hf,air,land,forward,effect⟩ := touch
+  have lo : 0 < i := by
+    apply Nat.pos_of_ne_zero
+    intro bad
+    subst i
+    rw [shortFoot s h hy] at land
+    simp at land
+    exact air land
+  let r := grounded s i face
+  let test := fun (x v : Int) (k : Bool) => decide (a.x = x ∧ a.v = v ∧ b = k)
+  have eq := effect test
+  rw [wallReads,bodyHit s i face hx hf] at eq
+  have out : check wallRom (fun m =>
+      test (coord m) (velocity m).units ((m 0x490 &&& 1) == 0))
+      36 0xdf4b (r.store 0 1) = test a.x a.v b := by
+    unfold response at eq
+    rw [wallCode] at eq ⊢
+    exact eq
+  rw [right_wall wallCode r test] at out
+  have range : 2420*256 ≤ coord r.ram ∧ coord r.ram < 2424*256 := by
+    change 2420*256 ≤ 256 * (256 * (9 : Int) + (BitVec.ofNat 8 (115+i)).toNat) +
+        (s.ram 0x400).toNat ∧
+      256 * (256 * (9 : Int) + (BitVec.ofNat 8 (115+i)).toNat) +
+        (s.ram 0x400).toNat < 2424*256
+    simp only [BitVec.toNat_ofNat]
+    omega
+  have speed : velocity r.ram = velocity s.ram := rfl
+  simp only [speed,ite_eq_right (Int.not_lt.mpr forward),test,decide_true,and_self,decide_eq_true_eq] at out
+  obtain ⟨x,v,k⟩ := out
+  rw [Int.emod_eq_of_lt (by omega) (by omega)] at x
+  exact ⟨by omega,by omega,by omega,by omega,k⟩
+
+#print axioms bodyHit
+#print axioms touchBounds
+
+theorem raisedFromLanding (arc : Raised.Ascent) {{a : Speedrun.World11.Accel.State}} {{p : Nat → Speedrun.World11.Accel.State}}
+    (run : CastleRuns.Run k (a.x - 1848*256))
+    (touch : Touch a b)
+    (one : TileStep arc 1 a b s c) (two : TileStep arc 2 s c t d) (three : TileStep arc 3 t d u e)
+    (four : TileStep arc 4 u e v f) (five : TileStep arc 5 v f (p 0) g)
+    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (steps : Raised.Moves p buttons j)
+    (land : j = 15 → Raised.LandedWith missing falling p)
+    (down : j = 15 → (p j).air = false →
+      ∃ s t : CPU, s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ s.ram 0x1d = 0 ∧ enter s t (buttons 14))
+    (pipe : 2436*256 ≤ (p j).x) :
+    CastleRuns.Clip (k+5+j) ∧ 267 ≤ k+5+j :=
+  by
+    obtain ⟨contact,near,_,stopped,_⟩ := touchBounds touch
+    exact raisedFromTile arc run contact near stopped one two three four five air rise last
+      steps land down pipe
+
+#print axioms raisedFromLanding
 
 end PipeTile
 

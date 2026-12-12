@@ -26,6 +26,7 @@ def generate(prg):
     return template.format(
         landingSign=list(prg[0x5d22:0x5d26]),
         landingPad=list(prg[0x30e9:0x312e]), downGate=list(prg[0x5ee8:0x5efa]),
+        feetStart=list(prg[0x5cf6:0x5d15]),
         sideDispatch=list(prg[0x5d76:0x5e03]), tileCheck=list(prg[0x5ebd:0x5ee8]),
         tileType=list(prg[0x5f96:0x5fb9]),
         wallStop=list(prg[0x5f4b:0x5f8b]),
@@ -82,6 +83,10 @@ def prove(prg):
                      "ScreenCode.PipeTile.siteHit",
                      "ScreenCode.PipeTile.fromTile",
                      "ScreenCode.PipeTile.raisedFromTile",
+                     "ScreenCode.PipeTile.shortFoot",
+                     "ScreenCode.PipeTile.bodyHit",
+                     "ScreenCode.PipeTile.touchBounds",
+                     "ScreenCode.PipeTile.raisedFromLanding",
                      "ScreenCode.DropCode.setup", "ScreenCode.DropCode.copy",
                      "ScreenCode.DropCode.actual", "ScreenCode.DropCode.exact",
                      "ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",
@@ -149,6 +154,40 @@ def exercise_landing(cpu):
         entries += entry
         trials += 1
     print("landing", trials, "supports", hits, "entries", entries)
+
+
+def exercise_touch(cpu):
+    """Run the foot and side paths together, including an adjacent floor control."""
+    ram = cpu.memory
+    cases = hits = lower = 0
+    for x, y, speed, face, neighbour in product(range(2419, 2424), range(96, 101),
+                                                 range(41), range(4), (0, 20)):
+        ram[:0x800] = [0]*0x800
+        ram[0x6d], ram[0x86] = divmod(x, 256)
+        ram[0x57], ram[0x705], ram[0x400] = speed, 248, 48
+        ram[0xce], ram[0xeb], ram[0x490], ram[29], ram[0x33] = y, 14, 255, 1, face
+        ram[0x618], ram[0x628], ram[0x638], ram[0x637] = 16, 20, 20, neighbour
+        cpu.pc, cpu.sp = 0xdcf6, 0xfd
+        probed = []
+        for _ in range(768):
+            if cpu.pc == 0xdd76 and ram[0] == 1:
+                probed.append((cpu.y, cpu.a))
+            if cpu.pc == 0xde02 and cpu.sp == 0xfd:
+                break
+            cpu.step()
+        else:
+            raise ValueError(("touch dispatcher", x, y, speed, face, neighbour, hex(cpu.pc)))
+        supported = x >= 2420 or neighbour != 0
+        got = (ram[29], ram[0xce], ram[0x6d]*256 + ram[0x86], ram[0x400],
+               ram[0x57], ram[0x705], ram[0x490], probed)
+        expected = (0 if supported else 1, 96 if supported else y, x-1, 48,
+                    0, 248, 254, [(19, 20)])
+        if got != expected:
+            raise ValueError(("touch", x, y, speed, face, neighbour, expected, got))
+        cases += 1
+        hits += supported
+        lower += supported and x == 2419
+    print("touch", hits, "landings in", cases, "including", lower, "on the adjacent tile")
 
 
 def exercise_raised(cpu):
@@ -470,6 +509,7 @@ def exercise(prg):
     ram[0x8000:] = prg
     exercise_landing(cpu)
     exercise_raised(cpu)
+    exercise_touch(cpu)
     exercise_collision(cpu)
     exercise_pages(cpu)
     exercise_axe(cpu)
