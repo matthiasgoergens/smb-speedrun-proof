@@ -20,7 +20,7 @@ def storeAt (r : ROM) (p : Nat) (m : RAM) (s : Index.Reg) (a addr : Nat) (v : By
     | d => Score.Writes d m s a addr) ∧
   (addr = 0x300 → (Index.value r p s v).toNat ≤ used m + charge p)
 
-abbrev Run (r : ROM) := Score.Trace r (storeAt r)
+abbrev Run (r : ROM) := Score.Trace r Score.forget (storeAt r)
 
 /-- Upper potential on the sum of remaining charges up to return.
 Checked at every branch, including both outcomes of the digit loop. -/
@@ -91,17 +91,17 @@ theorem project {r : ROM} {pcs : List Nat}
     exact List.contains_iff_mem.mp h.2
   induction run with
   | done d => exact ⟨.done d,Nat.le_add_right _ _⟩
-  | pass d edge guard upd _ ih =>
+  | pass d edge guard upd _ _ ih =>
     obtain ⟨dest,ok,_⟩ := successor mem d edge
     simp [edgeOK] at ok
     obtain ⟨tail,bound⟩ := ih dest (by omega)
-    exact ⟨.pass d edge guard upd tail,by omega⟩
-  | store d edge atAddr upd _ ih =>
+    exact ⟨.pass d edge guard upd trivial tail,by omega⟩
+  | store d edge atAddr upd _ _ ih =>
     obtain ⟨dest,ok,_⟩ := successor mem d edge
     simp only [edgeOK,Bool.and_eq_true,decide_eq_true_eq] at ok
     obtain ⟨index,growth⟩ := writeBound atAddr (by omega)
     obtain ⟨tail,bound⟩ := ih dest (by omega)
-    exact ⟨.store d edge index upd tail,by omega⟩
+    exact ⟨.store d edge index upd trivial tail,by omega⟩
   | call d edge _ _ callee caller =>
     obtain ⟨dest,ok,target⟩ := successor mem d edge
     simp [edgeOK] at ok

@@ -9,6 +9,7 @@ structure Reg where
   a : Byte
   zero : Bool
   negative : Bool
+  carry : Bool
 
 inductive X where
   | hold | slot | saved | five | any
@@ -66,7 +67,7 @@ def advance (o : Op) (m : RAM) (s free : Reg) : Reg :=
     | .slot => m 0x3ee
     | .toggle => s.a ^^^ 1
     | .any => free.a
-  ⟨x,y,a,if o.y = .cmp then s.y == 5 else free.zero,free.negative⟩
+  ⟨x,y,a,if o.y = .cmp then s.y == 5 else free.zero,free.negative,free.carry⟩
 
 inductive Range where
   | any | small | scan | dec | tested
