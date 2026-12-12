@@ -45,6 +45,9 @@ class Event(NamedTuple):
     object_page: int
     page_selected: int
     catching_up: int
+    zero_timer: int
+    skipped: int
+    slot: int
 
 
 def streams(pads):
@@ -272,13 +275,19 @@ class ObjectPages:
         self.cursor = self.reads = self.advances = 0
         self.rewinds = []
         self.visits = Counter()
+        self.zero = []
 
     def observe(self, label, frame, events):
         pending = None
-        compare = None
+        compare = returned = None
         for e in events:
             if e.base != 0xa3fc:
                 continue
+            if e.pc == 0x9588 and returned:
+                if returned.col != e.col or e.page != 15 or e.skipped or e.catching_up:
+                    raise ValueError(("slot zero return", frame, returned, e))
+                self.zero.append((e.col, returned.zero_timer))
+                returned = None
             if e.pc == 0x955d and e.cursor >= 80 and not e.catching_up:
                 if (compare or e.cursor != self.cursor
                         or (e.object_page, e.page_selected) != self.expected.get(e.cursor)):
@@ -293,6 +302,11 @@ class ObjectPages:
                     raise ValueError(("page decision", frame, compare, e))
                 if compare.page == 15:
                     self.visits[compare.cursor, compare.object_page] += 1
+                    if not compare.slot:
+                        if (returned or e.slot or compare.skipped or e.skipped
+                                or compare.zero_timer < 128 or diff < 0):
+                            raise ValueError(("slot zero comparison", frame, compare, e))
+                        returned = compare
                 compare = None
                 continue
             if e.pc not in (0x961d, 0x9589, 0x9594, 0xc08c, 0xc0cb):
@@ -305,8 +319,12 @@ class ObjectPages:
                 pending = None
                 if e.pc == 0xc0cb:
                     self.visits.clear()
+                    self.zero.clear()
             elif e.pc == 0xc08c:
                 if e.page == 16:
+                    print("slot-zero", label, frame, self.zero)
+                    if [col for col, _ in self.zero] != list(range(16)):
+                        raise ValueError(("slot zero coverage", frame, self.zero))
                     print("page-visits", label, frame, self.visits.total(), dict(self.visits))
                     if self.visits.total() < 4:
                         raise ValueError(("short page history", frame, self.visits))
@@ -322,6 +340,7 @@ class ObjectPages:
                 if e.cursor == 0 and e.pc == 0x9589 and not e.col:
                     self.cursor = 0
                     self.visits.clear()
+                    self.zero.clear()
                 if e.cursor != self.cursor or state[2:] != self.expected.get(e.cursor):
                     raise ValueError(("object page", frame, self.cursor, self.expected.get(e.cursor), e))
                 if e.pc == 0x9589:
@@ -331,8 +350,8 @@ class ObjectPages:
                     self.reads += 1
             else:
                 raise ValueError(("unmatched object return", frame, e))
-        if pending or compare:
-            raise ValueError(("missing object return", frame, pending, compare))
+        if pending or compare or returned:
+            raise ValueError(("missing object return", frame, pending, compare, returned))
 
 
 class AxeTrace:

@@ -26,6 +26,7 @@ def generate(prg):
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
         axeDraw=list(prg[0x19f9:0x1a25]), axeTest=list(prg[0x5d26:0x5d2d]),
+        slotBegin=list(prg[0x150a:0x1511]),
         skipPair=list(prg[0x155d:0x1589]),
         prep=list(prg[0x1522:0x1554]), advance=list(prg[0x1589:0x1595]),
         axePage=list(prg[0x161d:0x1656]),

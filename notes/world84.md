@@ -290,9 +290,12 @@ start of page 15 and the slot has fewer than 16 occupied ticks
 remaining at that point. Account for completed columns until its
 first free final visit. Busy visits decrement $0730 as in $9571.
 A free slot in normal mode compares the current pair. Skipping a
-behind record increments $0729 from zero. Assume the cursor helper
-preserves this byte and the slot stays free across the skip. The
-ROM then branches back to $9508 for another sweep. A completed
+behind record increments $0729 from zero. Lean runs the slot
+initialisation at $950A, then resumes at $955D. Assume preparation
+between these fragments preserves the cleared flag, slot index
+and free timer. The proof follows the call to $9589, checks that
+the cursor helper preserves the flag and follows the return to
+$9571. The ROM branches back to $9508 for another sweep. A completed
 free visit must therefore have reached at least page 15. Lean
 checks the countdown and proves the object page never decreases
 over these visits. This argument assumes every completed column
@@ -477,8 +480,10 @@ All 19 page 16 rewinds had 48 normal comparisons on page 15
 after the marker. There were 46 at cursor 84 on object page 15
 and two at cursor 86 on object page 16 in each window. None
 covered the earlier-page branch. The separate CPU tests include
-that case. These windows share inputs and do not prove that every
-play has four qualifying comparisons.
+that case. The checker also paired slot zero's comparisons with
+returns at $9588 across all 304 columns in these windows. Its
+timer was $FF on every comparison. These windows share inputs
+and do not establish either sufficient condition for all plays.
 
 All 41 streams completed. All 693,689 frame comparisons matched
 across 2 KiB of RAM. There were 121 active early returns and 53,465

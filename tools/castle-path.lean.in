@@ -1294,6 +1294,8 @@ theorem stopped (cp : p = 6 ∨ p = 11 ∨ p = 16) (h : Columns p c t) :
 def pageRom (pc : Nat) :=
   if 0x961d ≤ pc ∧ pc < 0x9656 then (#{axePage} : Array Nat)[pc-0x961d]!
   else if 0x955d ≤ pc ∧ pc < 0x9589 then (#{skipPair} : Array Nat)[pc-0x955d]!
+  else if 0x950a ≤ pc ∧ pc < 0x9511 then (#{slotBegin} : Array Nat)[pc-0x950a]!
+  else if 0x9589 ≤ pc ∧ pc < 0x9595 then (#{advance} : Array Nat)[pc-0x9589]!
   else markRom pc
 
 def activateAt (s : CPU) (cursor : Byte) :=
@@ -1386,12 +1388,16 @@ theorem zeroCode (s : CPU) (timer : Byte) (test : Byte → Bool) :
     tickZero s timer test = choose timer.msb (test timer) (test (timer-1)) := by
   branch_refl
 
--- Carry $0729 from the comparison across the cursor advance.
--- The last slot has no later slot to clear the skip before $957E.
+-- Start with X zero. Abstract the record preparation between $9511
+-- and $955D, preserving the slot, timer and cleared skip flag.
 def repeatZero (s : CPU) (timer : Byte) :=
-  run pageRom (.before 0x956e) (fun m =>
-    run pageRom (.before 0x9508) (fun _ => true) 9 0x9571
-      ((slotZero s timer).store 0x729 (m 0x729))) 5 0x955d (s.store 0x729 0)
+  execute pageRom (.before 0x9511) (fun start =>
+    execute pageRom (.call 0x956e 0x9589) (fun skipped =>
+      execute pageRom .rts (fun next =>
+        run pageRom (.before 0x9508) (fun _ => true) 9 0x9571 next)
+        5 0x9589 skipped 0 [])
+      5 0x955d start 0 [])
+    4 0x950a (s.store 0x730 timer) 0 []
 
 theorem behindRetries (s : CPU) (timer : Byte) (free : timer.msb = true)
     (behind : (s.ram 0x72a).toNat < (s.ram 0x725).toNat) :
