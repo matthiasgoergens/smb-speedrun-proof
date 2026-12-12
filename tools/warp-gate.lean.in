@@ -1,4 +1,4 @@
-import Speedrun.WarpSpawn
+import Speedrun.WarpCursor
 import Speedrun.Selector
 import Speedrun.WarpMeter
 import Speedrun.Mouth
@@ -491,3 +491,98 @@ theorem dispatch34 (s : CPU) (i : Fin 6) (test : Nat → Bool) :
     rfl
 
 #print axioms dispatch34
+
+
+open Speedrun.Warps.WarpCursor
+
+def loopRom (pc : Nat) :=
+  if 0x95d2 ≤ pc ∧ pc < 0x95dd then (#{loopCode} : Array Nat)[pc-0x95d2]!
+  else if 0xc0cc ≤ pc ∧ pc < 0xc0d1 then (#{loopGuard} : Array Nat)[pc-0xc0cc]!
+  else if 0xac37 ≤ pc ∧ pc < 0xad37 then (#{firstWindow} : Array Nat)[pc-0xac37]!
+  else if 0xacda ≤ pc ∧ pc < 0xadda then (#{fourthWindow} : Array Nat)[pc-0xacda]!
+  else if 0xa9d0 ≤ pc ∧ pc < 0xaad0 then (#{groundWindow} : Array Nat)[pc-0xa9d0]!
+  else if pc = 0xa212+51 then {castleLoop}
+  else 256
+
+def isLoop (pc : Nat) :=
+  (BitVec.ofNat 8 (loopRom pc) &&& 127) == (75 : Byte)
+
+theorem markCode (s : CPU) (base : Nat) (lo : 0x8000 ≤ base) (hi : base < 0xff00)
+    (test : Byte → Bool) :
+    mark loopRom base s 0 test =
+      if isLoop (base+s.y.toNat) then test 1 else test 0 := by
+  have ptr : (BitVec.ofNat 8 base).toNat + 256*(BitVec.ofNat 8 (base/256)).toNat = base := by
+    simp
+    omega
+  have small : s.y.toNat < 256 := BitVec.isLt _
+  have addr : ((BitVec.ofNat 8 base).toNat + 256*(BitVec.ofNat 8 (base/256)).toNat +
+      s.y.toNat) % 65536 = base+s.y.toNat := by rw [ptr]; omega
+  have high : 0x8000 ≤ base+s.y.toNat := by omega
+  change (if ((BitVec.ofNat 8 base).toNat + 256*(BitVec.ofNat 8 (base/256)).toNat +
+      s.y.toNat) % 65536 ≥ 0x8000 then _ else _) = _
+  rw [addr]
+  simp only [high,↓reduceIte]
+  change choose (inv (equal (mask (BitVec.ofNat 8 (loopRom (((BitVec.ofNat 8 base).toNat +
+    256*(BitVec.ofNat 8 (base/256)).toNat + s.y.toNat) % 65536))) 127) 75))
+    (test 0) (test 1) = _
+  rw [addr]
+  simp [isLoop,choose,equal,inv,mask]
+
+set_option maxHeartbeats 8000000 in
+theorem loopSafe (base : Nat) (room : base = 0xac37 ∨ base = 0xacda ∨ base = 0xa9d0) :
+    Safe loopRom base := by
+  have none : ∀ y : Fin 256, isLoop (base+y.val) = false := by
+    rcases room with rfl|rfl|rfl <;> decide +kernel
+  constructor
+  · intro s
+    rw [markCode s base (by omega) (by omega),none ⟨s.y.toNat,BitVec.isLt _⟩]
+    decide
+  · intro s
+    change choose (equal 0 0) true false = true
+    simp [choose,equal]
+
+theorem oneActivation
+    (p : Trace loopRom 0xac37 {enemies} (decode 0x40 {objects} {enemies}) 1 col edge f i live n v) :
+    n ≤ 1 ∧ (destination v pixel = 4 → 2816 ≤ edge) := by
+  have h := (project (loopSafe _ (.inl rfl)) (by decide) p).2
+  refine ⟨Speedrun.Warps.WarpSpawn.once h (by decide),?_⟩
+  intro dest
+  exact Speedrun.Warps.WarpSpawn.threshold h decoded count dest
+
+theorem rewindControl (s : CPU) (y : s.y = 51) (r : Room) :
+    Trace loopRom 0xa212 [7,52,255] r 1 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
+  apply reuse s _ _ r
+  · intro test
+    rw [markCode s _ (by decide) (by decide),y]
+    rfl
+  · change choose (equal 1 0) true false = false
+    simp [choose,equal]
+
+#print axioms loopSafe
+#print axioms oneActivation
+#print axioms rewindControl
+
+
+/-- A single conclusion for all three rooms. The stream is selected
+together with its object base, not just by a matching spawn count. -/
+theorem cursorHop (s : CPU) (r : Room)
+    (room : (base = 0xac37 ∧ r = decode 0x40 {objects} {enemies} ∧ stream = {enemies}) ∨
+      (base = 0xacda ∧ r = decode 0x41 {under} {under_enemies} ∧ stream = {under_enemies}) ∨
+      (base = 0xa9d0 ∧ r = decode 0x2f {ground} {ground_enemies} ∧ stream = {ground_enemies}))
+    (load : Load starts catalogue w r.area)
+    (p : Trace loopRom base stream r w col edge f i live n v) (on : v ≠ 0) :
+    n ≤ 1 ∧ ∃ target : Byte, Speedrun.Warps.Hop w (target.toNat+1) ∧
+      run prg (.before 0xdf29) (fun m => m 0x75f == target) 18 0xdf0c
+        (s.store 0x6d6 (BitVec.ofNat 8 v)) = true := by
+  have safe := loopSafe base (by rcases room with h|h|h <;> simp [h.1])
+  have data : stream.length < 256 ∧ r.budget = spawns stream ∧ spawns stream ≤ 1 ∧
+      r ∈ catalogue := by
+    rcases room with ⟨_,rfl,rfl⟩|⟨_,rfl,rfl⟩|⟨_,rfl,rfl⟩
+    · exact ⟨by decide,rfl,by decide,List.mem_of_getElem? (l := catalogue) (i := 25) rfl⟩
+    · exact ⟨by decide,rfl,by decide,List.mem_of_getElem? (l := catalogue) (i := 26) rfl⟩
+    · exact ⟨by decide,rfl,by decide,List.mem_of_getElem? (l := catalogue) (i := 18) rfl⟩
+  obtain ⟨short,counted,limit,mem⟩ := data
+  exact ⟨Speedrun.Warps.WarpSpawn.once (project safe short p).2 limit,
+    spawnHop r s load mem (project safe short p).2 counted on⟩
+
+#print axioms cursorHop

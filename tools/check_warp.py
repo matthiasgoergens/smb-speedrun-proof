@@ -63,6 +63,12 @@ def prove(rom, directory):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
     starts, catalogue, rooms = area_streams(prg)
+    for name, obj, base in (("firstWindow", "objects", 0x2c37),
+                            ("fourthWindow", "under", 0x2cda),
+                            ("groundWindow", "ground", 0x29d0)):
+        if list(prg[base:base+len(rooms[obj])]) != rooms[obj]:
+            raise ValueError(("object window", name))
+        rooms[name] = list(prg[base:base+256])
     numbers = list(prg[0x7f2:0x801])
     earlier = rooms["objects"].copy()
     earlier[-3] -= 32  # Move the last command two columns left.
@@ -77,6 +83,9 @@ def prove(rom, directory):
                                       gate=list(prg[0x2f6f:0x2f93]),
                                       column=list(prg[0x12db:0x12f7]),
                                       text=list(prg[0x16f2:0x1705]),
+                                      loopCode=list(prg[0x15d2:0x15dd]),
+                                      loopGuard=list(prg[0x40cc:0x40d1]),
+                                      castleLoop=prg[0x2212+51],
                                       jump=list(prg[0xe04:0xe19]),
                                       fire=list(prg[0x37a3:0x37b8]),
                                       erase=list(prg[0x4998:0x49b0]),
@@ -89,7 +98,8 @@ def prove(rom, directory):
     print(result.stdout, file=sys.stderr, end="")
     result.check_returncode()
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
-                 "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34"):
+                 "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
+                 "loopSafe", "oneActivation", "rewindControl", "cursorHop"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
         if expected not in result.stdout.splitlines():
             raise ValueError(f"missing warp proof for {name}")
