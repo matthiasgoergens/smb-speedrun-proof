@@ -1,4 +1,4 @@
-import Speedrun.Detour
+import Speedrun.Lookahead
 import WorldCode
 import Markers
 import CastleCode
@@ -123,6 +123,15 @@ theorem feasible (extra : Nat) : History target [2816,768] (17865+extra) 0 := by
   rw [castle]
   exact AnyPercent.castle_ref.route
 
+private theorem historyTables (choice : rooms = none ∨ rooms = some Markers.late) :
+    Chronology.Tables.Valid ⟨Markers.mazeRom,Markers.layout,rooms⟩ := by
+  refine ⟨Markers.verified,?_⟩
+  intro l selected
+  rcases choice with rfl | rfl
+  · contradiction
+  cases selected
+  exact ⟨Markers.lateValid,Markers.mazeCode⟩
+
 theorem chronological : History target [2816,768] 17865 0 ∧
     ∀ ws es frames k, History ws es frames k →
       (if ws = target then 17865 else 18372) + 13*k ≤ frames ∧
@@ -135,13 +144,7 @@ theorem chronological : History target [2816,768] 17865 0 ∧
     rintro t ⟨_,path⟩
     exact CastlePath.lower path
   obtain ⟨rooms,choice,play⟩ := h
-  have checked : Chronology.Tables.Valid ⟨Markers.mazeRom,Markers.layout,rooms⟩ := by
-    refine ⟨Markers.verified,?_⟩
-    intro l selected
-    rcases choice with rfl | rfl
-    · contradiction
-    cases selected
-    exact ⟨Markers.lateValid,Markers.mazeCode⟩
+  have checked := historyTables choice
   obtain ⟨log,time⟩ := Chronology.minimum ResumeCode.checkpoints checked
     ResumeCode.verified storeSound price play
   refine ⟨time,fun early => ?_⟩
@@ -198,13 +201,7 @@ theorem relaxedOptimal : Relaxed target [2816,768] 17865 0 ∧
   · have price := (chronological.2 _ _ _ _ h).1
     split at price <;> split <;> first | contradiction | omega
   rw [ite_eq_right other]
-  have checked : Chronology.Tables.Valid ⟨Markers.mazeRom,Markers.layout,rooms⟩ := by
-    refine ⟨Markers.verified,?_⟩
-    intro l selected
-    rcases choice with rfl | rfl
-    · contradiction
-    cases selected
-    exact ⟨Markers.lateValid,Markers.mazeCode⟩
+  have checked := historyTables choice
   exact Detour.otherOrder ResumeCode.checkpoints checked ResumeCode.verified storeSound other play
 
 def RelaxedInput (ws es : List Nat) (last axe k : Nat) :=
@@ -227,6 +224,48 @@ theorem relaxedInputOptimal : RelaxedInput target [2816,768] 17844 17866 0 ∧
   rw [ite_eq_right direct] at price ⊢
   omega
 
+/-- Four additional pixels of reach per camera leg on any detour.
+Lookahead.fromFrames can instead spend this on rounding and scroll
+corrections while keeping the original destination comparison. -/
+def Corrected (ws es : List Nat) (frames k : Nat) :=
+  Relaxed ws es frames k ∨ (ws ≠ target ∧
+    ∃ rooms, (rooms = none ∨ rooms = some Markers.late) ∧
+      Chronology.Model ResumeCode.rom ⟨Markers.mazeRom,Markers.layout,rooms⟩
+        storeStep (Lookahead.Visit 307 .start) ws es frames k)
+
+theorem correctedOptimal : Corrected target [2816,768] 17865 0 ∧
+    ∀ ws es frames k, Corrected ws es frames k →
+      (if ws = target then 17865 else 17868) + 13*k ≤ frames := by
+  refine ⟨.inl relaxedOptimal.1,?_⟩
+  rintro ws es frames k (h|⟨other,rooms,choice,play⟩)
+  · have price := relaxedOptimal.2 _ _ _ _ h
+    split at price <;> split <;> first | contradiction | omega
+  rw [ite_eq_right other]
+  have checked := historyTables choice
+  exact Lookahead.otherOrder ResumeCode.checkpoints checked ResumeCode.verified storeSound other play
+
+def CorrectedInput (ws es : List Nat) (last axe k : Nat) :=
+  Corrected ws es axe k ∧ last ≤ axe ∧
+    ∃ a h n, Coast.Jump last axe a h n ∧ Critical.Scene axe a h n
+
+theorem correctedInputOptimal : CorrectedInput target [2816,768] 17844 17866 0 ∧
+    ∀ ws es last axe k, CorrectedInput ws es last axe k →
+      (if ws = target then 17844 else 17846) ≤ last ∧
+      (last = 17844 → ws = target ∧ k = 0) := by
+  refine ⟨⟨.inl (relaxedInputOptimal.1.1),relaxedInputOptimal.1.2⟩,?_⟩
+  rintro ws es last axe k ⟨play,elapsed,scene⟩
+  by_cases direct : ws = target
+  · have weaker : Relaxed ws es axe k := play.elim id (fun h => False.elim (h.1 direct))
+    simpa only [direct,↓reduceIte] using
+      relaxedInputOptimal.2 ws es last axe k ⟨weaker,elapsed,scene⟩
+  obtain ⟨_,_,_,jump,_⟩ := scene
+  have price := correctedOptimal.2 _ _ _ _ play
+  have := (Coast.cutoff jump).1
+  rw [ite_eq_right direct] at price ⊢
+  omega
+
+#print axioms correctedOptimal
+#print axioms correctedInputOptimal
 #print axioms relaxedOptimal
 #print axioms relaxedInputOptimal
 #print axioms chronological

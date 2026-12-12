@@ -287,6 +287,45 @@ Synthetic two-frame probes accepted equality and rejected a
 one-pixel excess in each room. These are paired input edits from
 shared starting states. They leave other entry phases untested.
 
+### How much earlier could 8-4 pipes become available?
+
+[Lookahead.threshold](../Speedrun/Lookahead.lean) asks how far a
+record can be from the camera and still rule out detours. It
+varies the reach in the camera test, leaving the detailed movement
+witnesses available on their original terms. Each camera leg may
+use a different entry phase. The proof checks the remaining prices
+for all pairs of rooms at the two critical limits.
+
+| Reach in pixels | Relaxed castle witness | With 15,728 frames before 8-4 |
+| ---: | ---: | ---: |
+| 303 | 2,147 | 17,875 |
+| 307 | 2,140 | 17,868 |
+| 308 | 2,138 | 17,866 |
+| 309 | 2,136 | 17,864 |
+
+With the fixed pre-castle budget, 307 is the largest integer reach
+that forces the axe strictly after 17,866. This rules out a last-input
+tie because the coast can last 22 frames. For an axe tie alone the
+limit is 308. The witnesses at larger reaches show where this argument
+stops working. They do not establish a playable detour or even that
+the earlier stages can attain the pre-castle budget together.
+
+Alternatively, keep the ROM comparison at 303 and allow a camera
+correction on each visit. `fromFrames` charges only forward scroll.
+In subpixels, add the change in Mario's horizontal fraction to the
+scroll distance and charge any excess over 640 on land or 384 in
+water. Three pixels of accumulated corrections and less than one
+pixel for the unknown starting fraction fit the four-pixel margin.
+The proof needs this only up to the selected record. The extra
+reach and the correction allowance spend the same margin.
+
+The ROM theorems `correctedOptimal` and `correctedInputOptimal`
+give detour bounds of 17,868 and 17,846 frames under this allowance.
+All 520 QuickNES samples above needed zero correction. The
+`credit` lines report each sample in subpixels. Synthetic checks
+charge 128 for a three-pixel land step or two-pixel water step
+with unchanged fraction and zero if the fraction drops by 128.
+
 ### Can we skip every bonus pipe and water stage in Worlds 5 to 7?
 
 For this bound we can even give away the first two stages of each

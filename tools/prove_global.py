@@ -61,7 +61,9 @@ def prove(prg, directory):
     check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"),
           ["Markers.mazeCode", "Markers.mazePages"])
     check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
-          ["CastleCode.ScreenCode.PipeTile.fifthStart", "CastleCode.ScreenCode.PipeTile.raisedEntry",
+          ["CastleCode.lateLatch", "CastleCode.sixthWaits", "CastleCode.injectedClear",
+           "CastleCode.frontRecord", "CastleCode.restartGate", "CastleCode.noOrdinary",
+           "CastleCode.ScreenCode.PipeTile.fifthStart", "CastleCode.ScreenCode.PipeTile.raisedEntry",
            "CastleCode.ScreenCode.PipeTile.wallMove",
            "CastleCode.ScreenCode.PipeTile.raisedFromWall",
            "CastleCode.ScreenCode.PipeTile.tileDispatch",
@@ -137,6 +139,7 @@ def prove(prg, directory):
            "GlobalRun.mappedLower", "GlobalRun.mappedInput",
            "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.Approach.late", "GlobalRun.window",
            "GlobalRun.raisedWork", "GlobalRun.chronological", "GlobalRun.chronologicalInput",
+           "GlobalRun.correctedOptimal", "GlobalRun.correctedInputOptimal",
            "GlobalRun.relaxedOptimal", "GlobalRun.relaxedInputOptimal",
            "GlobalRun.retryBound", "GlobalRun.noRetry",
            "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
