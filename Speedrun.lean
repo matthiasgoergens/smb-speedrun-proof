@@ -1,3 +1,4 @@
+import Speedrun.Background
 import Speedrun.Impede
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain
