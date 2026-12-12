@@ -22,7 +22,7 @@ def source(prg):
     ]
     for start, end in ((0xB51C, 0xB5CC), (0xB5CC, 0xB624), (0xB0E9, 0xB12E), (0xB141, 0xB14F),
                        (0xB329, 0xB33E), (0xB450, 0xB51C), (0xB424, 0xB440),
-                       (0xBF09, 0xBF4D), (0xB35D, 0xB369), (0xB3AC, 0xB3B6)):
+                       (0xBF09, 0xBF4D), (0xB35D, 0xB369), (0xB3AC, 0xB3B6), (0xDF4B, 0xDF8B)):
         code = list(prg[start - 0x8000:end - 0x8000])
         lookup.append(f"if {start} ≤ pc ∧ pc < {end} then (#{code} : Array Nat)[pc-{start}]! else")
     lookup.append("256")  # Invalid opcode outside the extracted ranges.
@@ -47,7 +47,9 @@ def main():
         for name in ("animation", "selector", "animationModel", "selectorModel",
                      "padBlock", "directionBlock", "jumpGate", "crouchBlock",
                      "selectorChain", "directionModel", "jumpTree", "launchModel", "landing",
-                     "frictionBlock", "frictionModel"):
+                     "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
+                     "moveModel", "motionCalls", "motionCap", "motionOpening",
+                     "impedeBlock", "impedePosition", "correctedCap"):
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")

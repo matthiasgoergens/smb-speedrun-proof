@@ -1,4 +1,4 @@
-import Speedrun.MotionCap
+import Speedrun.Impede
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Lean
@@ -58,6 +58,14 @@ theorem motionCap : type_of% (motion_cap motionCode) := motion_cap motionCode
 theorem motionOpening : type_of% (motion_opening motionCode) := motion_opening motionCode
 #print axioms motionCap
 #print axioms motionOpening
+
+theorem impedeBlock : ImpedeBlock rom := by intro s post; branch_refl
+#print axioms impedeBlock
+theorem impedePosition : type_of% (impede_position impedeBlock) := impede_position impedeBlock
+theorem correctedCap : type_of% (motion_impede_cap motionCode impedeBlock) :=
+  motion_impede_cap motionCode impedeBlock
+#print axioms impedePosition
+#print axioms correctedCap
 
 theorem padBlock : PadBlock rom := by intro s post; branch_refl
 theorem directionBlock : DirectionBlock rom := by intro s post; branch_refl

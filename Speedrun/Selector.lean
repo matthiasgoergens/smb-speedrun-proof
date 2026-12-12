@@ -78,6 +78,19 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0x49 => next (pc+2) (s.lda (s.a ^^^ imm))
     | 0x4a => next (pc+1) {s.lda (s.a >>> 1) with carry := s.a.getLsbD 0}
     | 0xaa => resume (pc+1) {s with zero := equal s.a 0, negative := s.a.msb} s.a stack
+    | 0x8a => next (pc+1) (s.lda x)
+    | 0xa2 => resume (pc+2) {s with zero := equal imm 0, negative := imm.msb} imm stack
+    | 0xa6 =>
+      let v := s.ram arg
+      resume (pc+2) {s with zero := equal v 0, negative := v.msb} v stack
+    | 0xca =>
+      let v := x - 1
+      resume (pc+1) {s with zero := equal v 0, negative := v.msb} v stack
+    | 0xe8 =>
+      let v := x + 1
+      resume (pc+1) {s with zero := equal v 0, negative := v.msb} v stack
+    | 0xc0 =>
+      next (pc+2) {s with zero := equal s.y imm, carry := ge s.y imm, negative := (s.y - imm).msb}
     | 0xb5 => next (pc+2) (s.lda (s.ram ((arg + x.toNat) % 256)))
     | 0xbd => next (pc+3) (s.lda (s.ram ((addr + x.toNat) % 65536)))
     | 0x95 => next (pc+2) (s.store ((arg + x.toNat) % 256) s.a)

@@ -1,4 +1,4 @@
-import Speedrun.MotionCap
+import Speedrun.Impede
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain
 import Speedrun.NormalRoute

@@ -51,16 +51,10 @@ theorem motion_result {rom : ROM} (code : MotionCode rom)
     unfold facing
     split <;> rfl
 
-/-- Cap the position gain prior to collision correction. The lower
-bound on the starting coordinate rules out a borrow through page 0. -/
-theorem motion_cap {rom : ROM} (code : MotionCode rom)
-    (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
-    (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
+theorem nextSpeed_bounded (air : Bool) (s : CPU) (buttons : Fin 4)
     (bounded : (velocity s.ram).bounded false)
-    (table : ∃ mode fast intro turn, limits s.ram = physics false mode fast intro turn)
-    (left : 640 ≤ (position s.ram).position.units) :
-    motion rom air s x (fun r _ =>
-      decide ((position r).position.units - (position s.ram).position.units ≤ 640)) = true := by
+    (table : ∃ mode fast intro turn, limits s.ram = physics false mode fast intro turn) :
+    (s.ram 0x456).toNat < 128 ∧ (nextSpeed s.ram air buttons).bounded false := by
   obtain ⟨mode,fast,intro,turn,p⟩ := table
   have cap : (s.ram 0x456).toNat < 128 := by
     change (limits s.ram).right.val < 128
@@ -72,6 +66,19 @@ theorem motion_cap {rom : ROM} (code : MotionCode rom)
     · exact bounded
     · rw [p]
       exact Velocity.friction_bounded _ _ _ _ _ _ _ bounded
+  exact ⟨cap,b⟩
+
+/-- Cap the position gain prior to collision correction. The lower
+bound on the starting coordinate rules out a borrow through page 0. -/
+theorem motion_cap {rom : ROM} (code : MotionCode rom)
+    (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
+    (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
+    (bounded : (velocity s.ram).bounded false)
+    (table : ∃ mode fast intro turn, limits s.ram = physics false mode fast intro turn)
+    (left : 640 ≤ (position s.ram).position.units) :
+    motion rom air s x (fun r _ =>
+      decide ((position r).position.units - (position s.ram).position.units ≤ 640)) = true := by
+  obtain ⟨cap,b⟩ := nextSpeed_bounded air s buttons bounded table
   rw [motion_result code air s x buttons filtered cap
     (fun r _ => decide (r.position.units - (position s.ram).position.units ≤ 640))]
   apply decide_eq_true
