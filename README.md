@@ -17,7 +17,10 @@ in 1-2, 4-2 and 8-4. The [8-2 rebound proof](notes/rebound.md)
 rejects the earlier 17,844-frame projection under explicit enemy
 and contact assumptions. The [1-2 turnaround bound](notes/warps.md#the-1-2-turnaround)
 rules out an earlier bus from both sampled post-wall checkpoints.
-Other wall clips and full time optimality remain open.
+Adding that checkpoint condition and the [4-2 movement assumptions](notes/four-two.md)
+reduces any improvement to finishing 8-4 in at most 2,643 ticks.
+Coverage of alternative clips, warp approaches and full time
+optimality remain open.
 
 Lean proves [frame 1942 optimal for two modelled NTSC 1-1
 routes](notes/normal-route.md). The proof combines an opening bound,

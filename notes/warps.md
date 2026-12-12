@@ -13,6 +13,11 @@ and native PAL timing. The two main results have different scopes.
   Adding [enemy and contact bounds](rebound.md) in
   [Warps](../Speedrun/Warps.lean) rules out the 8-2 case and leaves
   1-2, 4-2 and 8-4 open.
+* [FourTwo](../Speedrun/FourTwo.lean) adds the post-wall condition
+  in 1-2 and [two camera-offset patterns and a roof descent](four-two.md)
+  in 4-2. Under these assumptions any faster run must reach the axe
+  within 2,643 ticks of 8-4 control. The proof charges 15,221 frames
+  for everything before 8-4. The reference uses 2,644 more ticks.
 
 ## World order without assuming optimal splits
 

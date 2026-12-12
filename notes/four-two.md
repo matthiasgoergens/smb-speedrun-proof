@@ -1,0 +1,117 @@
+# The NTSC 4-2 warp to World 8
+
+[FourTwo.lean](../Speedrun/FourTwo.lean) proves that the two movement
+intervals together require at least **1,052 ticks** in this model.
+The preceding bus requires at most 1,051. Thus the reference cost of
+1,891 frames from the 4-2 intro load to 8-1 control is optimal for
+these routes. The proof gives up to twelve ticks of improvement over
+HappyLee's 588 + 476, all absorbed by the card.
+
+The model covers two ways of building a camera offset followed by a
+down pipe to the warp room and a fall past the end of its roof.
+It does not prove every viable route has this form. In particular,
+the vine, alternative ways of manipulating the camera, clips through
+the roof and changes to the load sequence need separate arguments.
+For background on the geometry, see the [warp tables and area
+parser](https://github.com/mrwatts88/smb1-tas/blob/main/docs/warp-model.md).
+
+## Main room
+
+A fast arrival at the pipe can lead to the wrong room. The camera
+must stay far enough back to avoid parsing the next destination.
+The model assumes the resulting slowdowns directly. It does not
+derive them from a minimum camera offset.
+
+[Offsets.lean](../Speedrun/Offsets.lean) counts lost displacement
+relative to 640 subpixels per tick. Start at or behind X = 40 and
+reach at least X = 1348. During the first 34 falling updates grant
+packed speed 304 on the first tick and a gain of 152 per subsequent
+tick. Immediately allow gains of 456 after that. Charge this envelope
+only through tick 50. Over the final six ticks assume a braking
+envelope ending at packed speed 4095, allowing 456 more per tick
+backwards. The last update then gains less than one pixel. Those
+conditions bound displacement, including any collision pushes.
+
+In between, require one of these disjoint patterns at arbitrary times.
+
+* In 19 ticks gain at most 17 pixels. Then spend 21 ticks recovering
+  from speed at most 255 with at most 456 additional units per tick.
+* Twice gain at most 2.5 pixels over two ticks and pay the same
+  recovery envelope each time.
+
+The opening costs 17,632 subpixels, either pattern costs at least
+14,496 and braking costs 1,936. At 576 ticks even the upper bound
+on final position falls 272 subpixels short. HappyLee satisfies the
+first pattern starting on tick 200. Maru satisfies the second from
+ticks 200 and 368.
+
+## Warp room
+
+[Roof.lean](../Speedrun/Roof.lean) reuses the first 32 steps of
+`Dash` starting at X = 24. After that, grant full speed up to the
+last ten ticks before reaching the gap at X = 957. Count backwards
+from the speed at that crossing. Allow a walking clamp, a skid reset
+below speed byte 11 and braking by 416 packed units per tick.
+
+Assume X is still at least 957 eleven ticks after the crossing.
+Over the twelve movements ending there, allow one net pixel of
+rightward push beyond the velocity integral. Maru uses that pixel.
+Backwards summation proves the velocity then cannot be below −2600.
+At −2600 or below, even maximal preceding speeds would give at most
+−336 subpixels over the twelve ticks before the push. The starting
+point is left of X = 957.
+
+For the first 28 updates after the crossing assume speeds decrease
+by at most 416 per tick and stay at or above −6144. For the next
+nine grant 456 per tick, then grant full speed all the way back.
+The pipe needs X below 813. These are horizontal consequences assumed
+for a particular fall and landing. The proof does not derive the
+fall duration from vertical physics.
+
+| Packed speed at crossing | Earliest crossing | Minimum return |
+| --- | ---: | ---: |
+| ≤ 2815 | 396 | 79 |
+| 2816–3600 | 395 | 80 |
+| 3601–4000 | 394 | 81 |
+| 4001–4800 | 393 | 82 |
+| 4801–5300 | 392 | 84 |
+| ≥ 5301 | 390 | 85 |
+
+The first row uses the clearance lemma. Faster entries use the speed
+at the crossing directly. [RoofWitness](../Speedrun/RoofWitness.lean)
+attains 475 ticks with crossing speed 2624. `FourTwo.tight` pairs
+it with a 577-tick main room. These are synthetic movement paths.
+Neither the collision geometry nor controller feasibility of the
+witness is established.
+
+## QuickNES checks
+
+Use the [same NTSC files and core](../tools/README.md) as the other
+route checks. The first command records the individual observations.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_roof.py \
+  "$core" "$rom" "$happy" "$maru" /tmp/roof-open.txt > /tmp/roof.txt
+nice ionice -c 3 lake env lean --run tools/dash.lean --roof /tmp/roof-open.txt
+nice ionice -c 3 lake build --quiet
+```
+
+Compare a restored unedited replay with power-on in each room.
+For each movie and room use seeds 0–63 to replace one to four
+controller inputs. In the main room split seeds 16/16/32 across
+ticks 190–226, 360–390 and 565–587. Require a down pipe followed
+75 ticks later by World 4 control at X = 24 by tick 700. In the
+warp room edit ticks 371–427 and check World 8 pipe entries by
+tick 530. Successful exits must satisfy every projected bound.
+The samples share prefixes and do not measure a success probability.
+
+| Movie | Main exits / trials | Warp exits / trials | Uncovered exits |
+| --- | ---: | ---: | ---: |
+| HappyLee | 10/65 | 20/65 | 0 |
+| Maru | 19/65 | 10/65 | 0 |
+
+The remaining 101 main and 100 warp trials missed the respective
+criteria. Lean checked both unedited openings, 64 updates in total.
+On HappyLee's recorded positions, adding 16 subpixels at main tick
+588 violates the braking check. Subtracting one subpixel at warp
+tick 407 violates clearance. Both synthetic changes were rejected.
