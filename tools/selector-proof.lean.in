@@ -246,7 +246,7 @@ theorem ordinaryCap {es} {head : RAM → RAM → Prop} (keep : ∀ m n, head m n
     (run : Effects rom (withHead rom head) es m n) :
     coord n - coord s.ram ≤ 640 :=
   backgroundCap air s x buttons filtered bounded table left entry (helperPreserves keep)
-    path normal run
+    path (fun a h => .inl (normal a h)) run
 #print axioms ordinaryCap
 
 -- A nested store in the block probe must not be able to corrupt X.
@@ -403,3 +403,16 @@ theorem blockPreserves {a m n} (entry : a = 0xbced ∨ a = 0xde05)
     (run : BlockWrites.Trace rom a m n) : Same m n :=
   BlockWrites.preserves blockChecked headDispatch entry run
 #print axioms blockPreserves
+
+theorem blockCap {es} :
+    type_of% (BlockWrites.cap (es := es) motionCode impedeBlock bgChecked helperChecked
+      blockChecked headDispatch) :=
+  BlockWrites.cap motionCode impedeBlock bgChecked helperChecked blockChecked headDispatch
+#print axioms blockCap
+
+-- Redirect STA $26,X so that only slot 1 hits the speed byte.
+example : BlockWrites.valid (fun p => if p = 0xbcfb then 0x56 else rom p)
+    blockPCs 0xbcfa = false := by decide +kernel
+-- The block-buffer assumption is specific to ($06),Y.
+example : BlockWrites.valid (fun p => if p = 0xbd4c then 0x08 else rom p)
+    blockPCs 0xbd4b = false := by decide +kernel

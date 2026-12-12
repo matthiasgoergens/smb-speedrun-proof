@@ -13,6 +13,7 @@ def limit (pc : Nat) : Nat :=
   else if pc = 0x8f75 then 40
   else if pc ≤ 0x8f91 then 255
   else if pc = 0xb93e then 101
+  else if pc = 0xbc43 then 255
   else if pc < 0xbced then 8
   else 1
 
@@ -108,6 +109,39 @@ theorem preserves {r : ROM} {pcs : List Nat} (proof : checked r pcs = true)
   simp only [Same,coord,position,velocity,eq 0x6d (by decide),eq 0x86 (by decide),
     eq 0x400 (by decide),eq 0x57 (by decide),and_self]
 
+def helper (r : ROM) : Helper :=
+  fun a => if a = 0xde05 then Trace r a else withHead r (Trace r 0xbced) a
+
+def OrdinaryOrCoin (es : List Event) :=
+  ∀ a, Event.transfer a ∈ es → a = 0xdf4b ∨ a = 0xde05
+
+theorem cap {r : ROM} (code : MotionCode r) (impede : ImpedeBlock r)
+    {bg hs pcs : List Nat} (background : certificate r bg = true)
+    (calls : coverage r hs = true) (blocks : checked r pcs = true)
+    (jump : Head.SafeDispatch r)
+    (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
+    (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
+    (bounded : (velocity s.ram).bounded false)
+    (table : ∃ mode fast intro turn, limits s.ram = NES.physics false mode fast intro turn)
+    (left : 640 ≤ coord s.ram)
+    {m n : RAM} (entry : ∀ test : Int → Int → Bool,
+      motion r air s x (fun b _ => test (coord b) (NES.signedByte (velocity b).speed)) =
+        test (coord m) (NES.signedByte (velocity m).speed))
+    (path : Path r 0xdc64 es) (normal : OrdinaryOrCoin es)
+    (run : Effects r (helper r) es m n) :
+    coord n - coord s.ram ≤ 640 := by
+  apply Background.cap code impede background air s x buttons filtered bounded table left
+    entry _ path _ run
+  · intro a b c ok effect
+    have ne : a ≠ 0xde05 := by intro eq; subst a; revert ok; decide
+    simp only [helper,ne,↓reduceIte] at effect
+    exact helper_preserves calls (head := Trace r 0xbced)
+      (fun _ _ => preserves blocks jump (.inl rfl)) a b c ok effect
+  · intro a tail
+    rcases normal a tail with wall | rfl
+    · exact .inl wall
+    · exact .inr (fun _ _ => preserves blocks jump (.inr rfl))
+
 end Speedrun.Selector.BlockWrites
 
-#print axioms Speedrun.Selector.BlockWrites.preserves
+#print axioms Speedrun.Selector.BlockWrites.cap
