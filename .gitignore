@@ -1,3 +1,4 @@
 /.lake/
 *.nes
 *.zip
+__pycache__/

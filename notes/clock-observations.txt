@@ -1,0 +1,56 @@
+Per-seed counts from the PAL and NTSC clock differential experiment.
+Commands, prefixes and filtering are in world11-exit.md.
+
+PAL
+movement 0 {'clock': 238, 'paused': 262, 'rollovers': 13}
+movement 1 {'clock': 204, 'paused': 296, 'rollovers': 11}
+movement 2 {'clock': 251, 'paused': 249, 'rollovers': 14}
+movement 3 {'clock': 179, 'frozen': 162, 'paused': 159, 'rollovers': 10}
+movement 4 {'clock': 175, 'frozen': 57, 'paused': 268, 'rollovers': 9}
+movement 5 {'clock': 174, 'paused': 326, 'rollovers': 9}
+movement 6 {'clock': 247, 'paused': 253, 'rollovers': 13}
+movement 7 {'clock': 233, 'paused': 267, 'rollovers': 13}
+movement 8 {'clock': 203, 'paused': 297, 'rollovers': 11}
+movement 9 {'clock': 232, 'paused': 268, 'rollovers': 13}
+movement 10 {'clock': 179, 'paused': 321, 'rollovers': 10}
+movement 11 {'clock': 232, 'paused': 268, 'rollovers': 13}
+flag 0 {'clock': 59, 'flag_timer': 131, 'paused': 161, 'rollovers': 3}
+flag 1 {'clock': 99, 'flag_timer': 95, 'paused': 46, 'rollovers': 6}
+flag 2 {'clock': 99, 'flag_timer': 190, 'paused': 95, 'rollovers': 6}
+flag 3 {'clock': 99, 'flag_timer': 153, 'paused': 58, 'rollovers': 6}
+flag 4 {'clock': 99, 'flag_timer': 194, 'paused': 99, 'rollovers': 6}
+flag 5 {'clock': 99, 'flag_timer': 95, 'rollovers': 6}
+flag 6 {'clock': 99, 'flag_timer': 143, 'paused': 48, 'rollovers': 6}
+flag 7 {'clock': 99, 'flag_timer': 144, 'paused': 49, 'rollovers': 6}
+flag 8 {'clock': 99, 'flag_timer': 214, 'paused': 119, 'rollovers': 6}
+flag 9 {'clock': 64, 'flag_timer': 104, 'paused': 156, 'rollovers': 4}
+flag 10 {'clock': 99, 'flag_timer': 144, 'paused': 49, 'rollovers': 6}
+flag 11 {'clock': 99, 'flag_timer': 95, 'paused': 47, 'rollovers': 6}
+total {'clock': 3660, 'flag_timer': 1702, 'frozen': 219, 'paused': 4161, 'rollovers': 206}
+
+NTSC
+movement 0 {'clock': 238, 'paused': 262, 'rollovers': 11}
+movement 1 {'clock': 204, 'paused': 296, 'rollovers': 9}
+movement 2 {'clock': 251, 'paused': 249, 'rollovers': 12}
+movement 3 {'clock': 186, 'frozen': 155, 'paused': 159, 'rollovers': 9}
+movement 4 {'clock': 224, 'frozen': 8, 'paused': 268, 'rollovers': 10}
+movement 5 {'clock': 174, 'paused': 326, 'rollovers': 8}
+movement 6 {'clock': 247, 'paused': 253, 'rollovers': 11}
+movement 7 {'clock': 233, 'paused': 267, 'rollovers': 11}
+movement 8 {'clock': 203, 'paused': 297, 'rollovers': 9}
+movement 9 {'clock': 232, 'paused': 268, 'rollovers': 11}
+movement 10 {'clock': 179, 'paused': 321, 'rollovers': 8}
+movement 11 {'clock': 232, 'paused': 268, 'rollovers': 11}
+flag 0 {'clock': 59, 'flag_timer': 131, 'paused': 161, 'rollovers': 3}
+flag 1 {'clock': 117, 'flag_timer': 170, 'paused': 103, 'rollovers': 6}
+flag 2 {'clock': 125, 'flag_timer': 216, 'paused': 95, 'rollovers': 6}
+flag 3 {'clock': 130, 'flag_timer': 184, 'paused': 58, 'rollovers': 7}
+flag 4 {'clock': 121, 'flag_timer': 216, 'paused': 99, 'rollovers': 6}
+flag 5 {'clock': 130, 'flag_timer': 126, 'rollovers': 7}
+flag 6 {'clock': 130, 'flag_timer': 174, 'paused': 48, 'rollovers': 7}
+flag 7 {'clock': 104, 'flag_timer': 216, 'paused': 116, 'rollovers': 5}
+flag 8 {'clock': 101, 'flag_timer': 216, 'paused': 119, 'rollovers': 5}
+flag 9 {'clock': 64, 'flag_timer': 104, 'paused': 156, 'rollovers': 3}
+flag 10 {'clock': 104, 'flag_timer': 216, 'paused': 116, 'rollovers': 5}
+flag 11 {'clock': 113, 'flag_timer': 169, 'paused': 107, 'rollovers': 6}
+total {'clock': 3901, 'flag_timer': 2138, 'frozen': 163, 'paused': 4412, 'rollovers': 186}
