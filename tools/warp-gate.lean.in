@@ -1,4 +1,4 @@
-import Speedrun.WarpRooms
+import Speedrun.WarpSpawn
 import Speedrun.Selector
 import Speedrun.WarpMeter
 import Speedrun.Mouth
@@ -14,6 +14,10 @@ def prg (pc : Nat) : Nat :=
   else if 0xbd02 ≤ pc ∧ pc < 0xbd0f then (#{save} : Array Nat)[pc-0xbd02]!
   else if 0xbee2 ≤ pc ∧ pc < 0xbef6 then (#{restore} : Array Nat)[pc-0xbee2]!
   else if 0x96f2 ≤ pc ∧ pc < 0x9705 then (#{text} : Array Nat)[pc-0x96f2]!
+  else if 0xb7a3 ≤ pc ∧ pc < 0xb7b8 then (#{fire} : Array Nat)[pc-0xb7a3]!
+  else if 0xc998 ≤ pc ∧ pc < 0xc9b0 then (#{erase} : Array Nat)[pc-0xc998]!
+  else if 0xc208 ≤ pc ∧ pc < 0xc2f1 then (#{init} : Array Nat)[pc-0xc208]!
+  else if 0xc88f ≤ pc ∧ pc < 0xc8d6 then (#{dispatch} : Array Nat)[pc-0xc88f]!
   else 256
 
 example : table = {numbers} := by decide +kernel
@@ -355,3 +359,64 @@ theorem storedHop (r : Room) (s : CPU) (load : Load starts catalogue w r.area)
     simp [Nat.mod_eq_of_lt small,d]
 
 #print axioms storedHop
+
+
+open Speedrun.Warps.WarpSpawn
+
+theorem spawnHop (r : Room) (s : CPU) (load : Load starts catalogue w r.area)
+    (mem : r ∈ catalogue) (p : Play stream r w col edge tail live n v)
+    (count : r.budget = spawns stream) (on : v ≠ 0) :
+    ∃ target : Byte, Speedrun.Warps.Hop w (target.toNat+1) ∧
+      run prg (.before 0xdf29) (fun m => m 0x75f == target) 18 0xdf0c
+        (s.store 0x6d6 (BitVec.ofNat 8 v)) = true :=
+  storedHop r s load mem (active p count on)
+
+def word (addr : Nat) := prg addr + 256 * prg (addr+1)
+
+-- Initialisation dispatch for ID $34 points to RTS. Its later
+-- run dispatch uses index $34 - $14.
+example : word (0xc282+2*52) = 0xc2f0 ∧ prg 0xc2f0 = 0x60 ∧
+    word 0xc890 = 0x8e04 ∧ word (0xc892+2*(52-20)) = 0xb7a4 := by decide +kernel
+
+def observe (i : Fin 6) (test : Byte → Byte → Byte → Byte → Bool) (s : CPU) :=
+  test (s.ram 0x6d6) (s.ram 0x739) (s.ram (15+i.val)) (s.ram (22+i.val))
+
+theorem initialise (s : CPU) (i : Fin 6) (test : Byte → Byte → Byte → Byte → Bool) :
+    execute prg (.call 0xc20e 0xc226) (observe i test)
+      4 0xc208 (s.lda 52) (BitVec.ofNat 8 i.val) [] =
+      test (s.ram 0x6d6) (s.ram 0x739) 1 52 ∧
+    execute prg (.call 0xc22a 0xc26c) (observe i test)
+      3 0xc226 s (BitVec.ofNat 8 i.val) [] = observe i test s := by
+  match i with
+  | 0 | 1 | 2 | 3 | 4 | 5 => exact ⟨rfl,rfl⟩
+
+theorem advance (s : CPU) (i : Fin 6) (test : Byte → Byte → Byte → Byte → Bool) :
+    execute prg .rts (observe i test) 10 0xc211
+      ((s.store (15+i.val) 1).store (22+i.val) 52) (BitVec.ofNat 8 i.val) [] =
+    test (s.ram 0x6d6) (BitVec.ofNat 8 ((BitVec.ofNat 8 ((s.ram 0x739).toNat+1)).toNat+1)) 1 52 := by
+  have ne : inv (equal 1 0) = true := by simp [inv,equal]
+  match i with
+  | 0 | 1 | 2 | 3 | 4 | 5 =>
+    change choose (inv (equal 1 0)) _ _ = _
+    rw [ne]
+    unfold choose
+    rfl
+
+theorem activation (s : CPU) (i : Fin 6) (test : Byte → Byte → Byte → Byte → Bool) :
+    execute prg .rts (observe i test) 20 0xb7a4 s (BitVec.ofNat 8 i.val) [] =
+    if s.ram 0x723 = 0 ∨ mask (s.ram 0xce) (s.ram 0xb5) ≠ 0 then observe i test s
+    else test (BitVec.ofNat 8 ((s.ram 0x6d6).toNat+1)) (s.ram 0x739) 0 0 := by
+  have eq : execute prg .rts (observe i test) 20 0xb7a4 s (BitVec.ofNat 8 i.val) [] =
+      choose (equal (s.ram 0x723) 0) (observe i test s)
+        (choose (inv (equal (mask (s.ram 0xce) (s.ram 0xb5)) 0)) (observe i test s)
+          (test (BitVec.ofNat 8 ((s.ram 0x6d6).toNat+1)) (s.ram 0x739) 0 0)) := by
+    match i with
+    | 0 | 1 | 2 | 3 | 4 | 5 => rfl
+  rw [eq]
+  simp [choose,equal,inv]
+  split <;> simp_all
+
+#print axioms spawnHop
+#print axioms initialise
+#print axioms advance
+#print axioms activation
