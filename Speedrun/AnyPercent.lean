@@ -34,12 +34,20 @@ theorem Castle.route (h : Castle ticks) : CastleRoute ticks := by
 
 /-- NTSC power-on to axe contact. The same split record must
 support all projections. Other world orders only pay coarse costs. -/
-def Model (ws : List Nat) (axe : Nat) :=
+def ModelWith (castle : Nat → Prop) (ws : List Nat) (axe : Nat) :=
   (Trip 1 ws axe ∨ Path Early 1 ws axe ∨
     Aggregate.Route ws axe (Aggregate.allowance ws) ∨ Aggregate.Walk ws axe 4587 ∨
     Path WorldThree.Charge 1 ws axe) ∧
   (ws = target → ∃ d : Direct axe, Covered d ∧ Wall.Tunnel d.runOne ∧
-    FourTwo.Rooms d.runFour ∧ CastleRoute d.last)
+    FourTwo.Rooms d.runFour ∧ castle d.last)
+
+abbrev Model := ModelWith CastleRoute
+
+theorem ModelWith.project (h : ModelWith castle ws axe)
+    (convert : ∀ n, castle n → other n) : ModelWith other ws axe := by
+  refine ⟨h.1,fun order => ?_⟩
+  obtain ⟨d,c,t,r,last⟩ := h.2 order
+  exact ⟨d,c,t,r,convert _ last⟩
 
 theorem accepts : Model target 17865 :=
   ⟨.inl Warps.reference,fun _ =>

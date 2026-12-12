@@ -243,21 +243,34 @@ theorem bypass_cost (dest : Selected r s edge) (b : Bypass r s edge n) :
 
 /-- The axe marker at column 301 has to be available before
 contact. Grant a full extra page of camera lookahead. -/
-inductive Journey : Room → Nat → List Room → Prop where
-  | axe (landRoom : r ≠ pool) (limit : r ≠ final → edge < 3840)
-      (marker : 301*16 ≤ edge+384+256) (run : r = final → Axe n) : Journey r n [r]
-  | pipe (limit : Fence r edge) (dest : Selected r s edge)
-      (work : Work r s edge n) (rest : Journey s k rooms)
-      (clock : n + transfer r + k ≤ ticks) : Journey r ticks (r::rooms)
-  | skip (dest : Selected r s edge) (b : Bypass r s edge n) (rest : Journey s k rooms)
-      (clock : n + transfer r + k ≤ ticks) : Journey r ticks (r::rooms)
+inductive JourneyWith (barrier : Room → Nat → Prop) (pick : Room → Room → Nat → Prop) :
+    Room → Nat → List Room → Prop where
+  | axe (landRoom : r ≠ pool) (limit : r ≠ final → barrier r edge)
+      (marker : 301*16 ≤ edge+384+256) (run : r = final → Axe n) :
+      JourneyWith barrier pick r n [r]
+  | pipe (limit : barrier r edge) (dest : pick r s edge)
+      (work : Work r s edge n) (rest : JourneyWith barrier pick s k rooms)
+      (clock : n + transfer r + k ≤ ticks) : JourneyWith barrier pick r ticks (r::rooms)
+  | skip (dest : pick r s edge) (b : Bypass r s edge n)
+      (rest : JourneyWith barrier pick s k rooms)
+      (clock : n + transfer r + k ≤ ticks) : JourneyWith barrier pick r ticks (r::rooms)
+
+abbrev Journey := JourneyWith Fence Selected
+
+theorem JourneyWith.project (h : JourneyWith barrier pick r n rooms)
+    (f : ∀ r e, barrier r e → barrier' r e)
+    (g : ∀ r s e, pick r s e → pick' r s e) : JourneyWith barrier' pick' r n rooms := by
+  induction h with
+  | axe land limit marker run => exact .axe land (fun ne => f _ _ (limit ne)) marker run
+  | pipe limit dest work _ clock ih => exact .pipe (f _ _ limit) (g _ _ _ dest) work ih clock
+  | skip dest b _ clock ih => exact .skip (g _ _ _ dest) b ih clock
 
 theorem lower (j : Journey r ticks rooms) : remaining r ≤ ticks := by
   induction j with
   | axe landRoom limit marker run =>
     have := fun h => axe_lower (run h)
     rename_i r _ _
-    cases r <;> simp [remaining] at limit landRoom this ⊢ <;> omega
+    cases r <;> simp [remaining,Fence] at limit landRoom this ⊢ <;> omega
   | skip dest b _ clock ih =>
     have := bypass_cost dest b
     omega
@@ -281,7 +294,7 @@ theorem forced (j : Journey r ticks rooms) (fast : ticks ≤ remaining r) :
   induction j with
   | axe landRoom limit marker run =>
     rename_i r _ _
-    cases r <;> simp [itinerary] at limit landRoom ⊢ <;> omega
+    cases r <;> simp [itinerary,Fence] at limit landRoom ⊢ <;> omega
   | skip dest b rest clock ih =>
     have := lower rest
     have := bypass_cost dest b
