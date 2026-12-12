@@ -75,8 +75,8 @@ theorem viaLeft_eq (ok : Resident slots s) (hi : i < 5) (lo : 72 ≤ y) (hy : y 
   rw [← clear,Left.probes s i j hi (by omega) x state (fun t => toWall t (response s test)),save]
   rfl
 
-def Land (slots : Nat → Fin 6) (arc : Ascent) (a : Speedrun.World11.Accel.State) (b : Bool) :=
-  ∃ (s : CPU) (i h row : Nat), Resident slots s ∧
+def Land (slots : Nat → Fin 6) (arc : Ascent) (a : Speedrun.World11.Accel.State) (b : Bool) (i : Nat) :=
+  ∃ (s : CPU) (h row : Nat), Resident slots s ∧
     row < 2 ∧ s.ram 0x70e = 0 ∧
     i < 5 ∧ h < 5 ∧ (s.ram 0x33).toNat < 4 ∧
     s.ram 29 ≠ 0 ∧
@@ -84,8 +84,8 @@ def Land (slots : Nat → Fin 6) (arc : Ascent) (a : Speedrun.World11.Accel.Stat
     0 ≤ (velocity s.ram).units ∧
     ∀ test, viaLeft s i (96+16*row) 0 (BitVec.ofNat 8 row) test = test a.x a.v b
 
-theorem landTouch (h : Land slots arc a b) : Touch arc a b := by
-  obtain ⟨s,i,j,r,ok,hr,spring,hx,hj,hf,air,hit,v,e⟩ := h
+theorem landTouch (h : Land slots arc a b i) : Touch arc a b := by
+  obtain ⟨s,j,r,ok,hr,spring,hx,hj,hf,air,hit,v,e⟩ := h
   rw [← floor_eq ok spring] at hit
   obtain ⟨hy,_,miss⟩ := Floor.project s i j r hx hj hr hit
   rw [floor_eq ok spring] at miss
@@ -162,7 +162,7 @@ theorem movement (lt : tick ≤ 5) (h : MoveAt slots arc tick s b t c old next)
 
 theorem raisedFromMap (slots : Nat → Fin 6) (arc : Ascent)
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
-    (run : CastleRuns.Run k (a.x - 1848*256)) (touch : Land slots arc a b)
+    (run : CastleRuns.Run k (a.x - 1848*256)) (touch : Land slots arc a b i)
     (one : MoveAt slots arc 1 a b s c mem0 mem1) (two : MoveAt slots arc 2 s c t d mem1 mem2)
     (three : MoveAt slots arc 3 t d u e mem2 mem3) (four : MoveAt slots arc 4 u e v f mem3 mem4)
     (five : MoveAt slots arc 5 v f (p 0) g mem4 mem5)
@@ -193,20 +193,20 @@ open Speedrun.Selector Speedrun.Warps.Raised CastlePath
 
 /-- A first-pass observation at the wall. The tile argument is
 required only when the cursor has passed 152 but not reached the
-first possible loop checkpoint. Use the visible right-hand probe
-at X+13, the last scroll gate and a relaxed eight-tick opening. -/
-def ByWall (n : Nat) (P : Prop) : Prop :=
+first possible loop checkpoint. The camera has not rewound since landing. -/
+def ByWall (origin n : Nat) (P : Prop) : Prop :=
   ∃ (allow : Nat → Nat → Prop) (limit e col r t exceptions : Nat) (s : CPU) (old peak x k : Nat),
     Ticks allow limit e col r t exceptions ∧ exceptions ≤ 21 ∧
-    2419 + 13 ≤ e + 255 ∧
+    origin ≤ e ∧
     passedLead s ∧ old + (s.ram 0x755).toNat ≤ peak ∧ e ≤ old+4 ∧
     x ≤ 1848+12 ∧ Travel 640 (peak-x) k ∧ 8+k ≤ n ∧
     (153 ≤ col → col < 176 → P)
 
-theorem window (obs : ByWall n P) : P ∨ RaisedAlternative n := by
+theorem window (arrival : Camera.Arrival origin i) (obs : ByWall origin n P) : P ∨ RaisedAlternative n := by
   obtain ⟨allow,limit,e,col,r,t,exceptions,s,old,peak,x,k,
     path,budget,visible,pass,saved,advance,opening,out,time,read⟩ := obs
   obtain ⟨_,_,h⟩ := metered path budget
+  have := Camera.bound arrival
   have := CastleMeter.lag h
   by_cases before : col < 176
   · exact .inl (read (by omega) before)
@@ -219,12 +219,13 @@ Even a single late observation pays for the entire room. -/
 theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
     (run : CastleRuns.Run k (a.x - 1848*256))
-    (touch : ByWall (k+5+j) (Land slots arc a b))
-    (one : ByWall (k+5+j) (MoveAt slots arc 1 a b s c mem0 mem1))
-    (two : ByWall (k+5+j) (MoveAt slots arc 2 s c t d mem1 mem2))
-    (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e mem2 mem3))
-    (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f mem3 mem4))
-    (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
+    (arrival : Camera.Arrival origin i)
+    (touch : ByWall origin (k+5+j) (Land slots arc a b i))
+    (one : ByWall origin (k+5+j) (MoveAt slots arc 1 a b s c mem0 mem1))
+    (two : ByWall origin (k+5+j) (MoveAt slots arc 2 s c t d mem1 mem2))
+    (three : ByWall origin (k+5+j) (MoveAt slots arc 3 t d u e mem2 mem3))
+    (four : ByWall origin (k+5+j) (MoveAt slots arc 4 u e v f mem3 mem4))
+    (five : ByWall origin (k+5+j) (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
     (down : j = 15 → (p j).air = false →
@@ -235,7 +236,7 @@ theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
   by_cases late : RaisedAlternative (k+5+j)
   · have := raised_lower late
     exact ⟨.inr late,by omega⟩
-  have here {P : Prop} (obs : ByWall (k+5+j) P) := (window obs).resolve_right late
+  have here {P : Prop} (obs : ByWall origin (k+5+j) P) := (window arrival obs).resolve_right late
   obtain ⟨clip,cost⟩ := raisedFromMap slots arc run (here touch) (here one) (here two)
     (here three) (here four) (here five) steps land down pipe
   exact ⟨.inl clip,cost⟩

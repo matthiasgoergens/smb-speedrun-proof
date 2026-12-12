@@ -85,7 +85,7 @@ def prove(prg, directory):
     check(directory, "SavedCode", saved,
           ["GlobalRun.Saved.displacement", "GlobalRun.Saved.update", "GlobalRun.Saved.Stroke.sound"])
     camera = Path(__file__).with_name("raised-camera.lean.in").read_text().format(
-        clamp=list(prg[0x3000:0x3038]), flags=list(prg[0x71e3:0x7282]))
+        clamp=list(prg[0x3000:0x304a]), flags=list(prg[0x71e3:0x7282]))
     check(directory, "CameraCode", camera, ["GlobalRun.Camera.visible", "GlobalRun.Camera.bound"])
     global_run = "import CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()

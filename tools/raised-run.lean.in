@@ -6,12 +6,13 @@ inductive Traversal : Nat → Prop where
   | climb (slots : Nat → Fin 6) (arc : Ascent)
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
     (run : CastleRuns.Run k (a.x - 1848*256))
-    (touch : ByWall (k+5+j) (Land slots arc a b))
-    (one : ByWall (k+5+j) (MoveAt slots arc 1 a b s c mem0 mem1))
-    (two : ByWall (k+5+j) (MoveAt slots arc 2 s c t d mem1 mem2))
-    (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e mem2 mem3))
-    (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f mem3 mem4))
-    (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
+    (arrival : Camera.Arrival origin i)
+    (touch : ByWall origin (k+5+j) (Land slots arc a b i))
+    (one : ByWall origin (k+5+j) (MoveAt slots arc 1 a b s c mem0 mem1))
+    (two : ByWall origin (k+5+j) (MoveAt slots arc 2 s c t d mem1 mem2))
+    (three : ByWall origin (k+5+j) (MoveAt slots arc 3 t d u e mem2 mem3))
+    (four : ByWall origin (k+5+j) (MoveAt slots arc 4 u e v f mem3 mem4))
+    (five : ByWall origin (k+5+j) (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
     (down : j = 15 → (p j).air = false →
@@ -22,8 +23,8 @@ inductive Traversal : Nat → Prop where
 
 theorem Traversal.work (h : Traversal n) : Work .raised .turn edge n := by
   cases h with
-  | climb slots arc run touch one two three four five steps land down pipe =>
-    exact (raisedWork slots arc run touch one two three four five
+  | climb slots arc run arrival touch one two three four five steps land down pipe =>
+    exact (raisedWork slots arc run arrival touch one two three four five
       steps land down pipe).1
 
 /-- Replace the direct climb on every visit, including revisits.
@@ -151,9 +152,15 @@ def cpu (speed : Byte) : CPU :=
 theorem drawn (slots : Nat → Fin 6) (w : Byte) : Resident slots (cpu w) :=
   .drawn ((CastleCode.Renderer.layout slots).trans rfl)
 
+theorem arrival : Camera.Arrival 2308 1 := by
+  let q := ((((((cpu 38).store 0x71a 9).store 0x71c 4).store 0x71b 10).store
+    0x71d 3).store 0x6d 9).store 0x86 116
+  exact ⟨q,by decide +kernel,by decide +kernel,by decide +kernel,0,
+    by decide +kernel,by decide +kernel⟩
+
 /-- A timing witness in the relaxed scroll model, ending at the observed
 camera and cursor. The nine skips need not be the actual gate calls. -/
-theorem observe (h : P) : ByWall 267 P := by
+theorem observe (h : P) : ByWall 2308 267 P := by
   have paid (i : Nat) : Ticks (fun _ _ => True) 166 (2272+4*i) 166 (4*i) 0 i := by
     induction i with
     | zero => exact .load (by decide) (by decide)
@@ -168,8 +175,8 @@ def pos (delta speed : Int) (air := true) : State :=
   ⟨2419*256+delta,speed,2,1,true,air⟩
 
 set_option maxRecDepth 16384 in
-theorem touch (slots : Nat → Fin 6) : Land slots arc (pos 48 248 false) true := by
-  refine ⟨cpu 38,1,0,0,drawn slots _,by decide,by decide,by decide,by decide,by decide,
+theorem touch (slots : Nat → Fin 6) : Land slots arc (pos 48 248 false) true 1 := by
+  refine ⟨cpu 38,0,0,drawn slots _,by decide,by decide,by decide,by decide,by decide,
     by decide,by decide +kernel,by decide,?_⟩
   intro test
   rw [viaLeft_eq (drawn slots 38) (by decide) (by decide) (by decide),
@@ -249,7 +256,7 @@ theorem climb (slots : Nat → Fin 6) : Traversal 267 := by
     (t := pos (-208) 248) (u := pos (-176) 704) (v := pos (-112) 1120)
     (d := false) (e := false) (f := false) (g := false)
     (mem2 := (38,1)) (mem3 := (2,1)) (mem4 := (4,1)) (mem5 := (6,1)) slots arc
-    (run_ok (by decide) (by decide) ?_) (observe (touch slots)) (observe (rebound slots))
+    (run_ok (by decide) (by decide) ?_) arrival (observe (touch slots)) (observe (rebound slots))
     (observe ?_) (observe ?_) (observe ?_) (observe ?_)
     steps (fun h => by contradiction) (fun h => by contradiction) pipe
   · decide

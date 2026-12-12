@@ -7,7 +7,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 800000
 
 def rom (pc : Nat) :=
-  if 0xb000 ≤ pc ∧ pc < 0xb038 then (#{clamp} : Array Nat)[pc-0xb000]!
+  if 0xb000 ≤ pc ∧ pc < 0xb04a then (#{clamp} : Array Nat)[pc-0xb000]!
   else if 0xf1e3 ≤ pc ∧ pc < 0xf282 then (#{flags} : Array Nat)[pc-0xf1e3]!
   else 256
 
@@ -156,13 +156,31 @@ theorem visible (s : CPU) (x : Nat) (edges : right s = left s + 255)
   · simp at result; omega
   split at result <;> simp at result <;> omega
 
+/-- Compare the stored right edge with the last update at $B038.
+Intervening frames with no scroll may retain this result. -/
+def updated (s : CPU) :=
+  execute rom .rts (fun u => decide (right u = right s)) 8 0xb038 s 0 []
+
+theorem edges (s : CPU) (low : left s < 65281) (ok : updated s = true) :
+    right s = left s + 255 := by
+  let lo := arithmetic (s.ram 0x71c) 255 true false
+  let hi := arithmetic (s.ram 0x71a) 0 true lo.2
+  change decide (pair hi.1 lo.1 = right s) = true at ok
+  have := (s.ram 0x71c).isLt
+  have := (s.ram 0x71a).isLt
+  simp [pair,lo,hi,arithmetic,Bool.toNat] at ok
+  unfold left pair at *
+  split at ok <;> omega
+
 /-- Screen and X at the landing, before the wall response. -/
 def Arrival (origin i : Nat) :=
-  ∃ s, left s = origin ∧ right s = origin+255 ∧ player s < 32768 ∧ Step s (2419+i)
+  ∃ s, left s = origin ∧ updated s = true ∧ player s < 32768 ∧ Step s (2419+i)
 
 theorem bound (arrival : Arrival origin i) : 2180 ≤ origin := by
-  obtain ⟨s,rfl,edges,small,step⟩ := arrival
-  have := visible s _ edges small step
+  obtain ⟨s,rfl,ok,small,step⟩ := arrival
+  by_cases low : 65281 ≤ left s
+  · omega
+  have := visible s _ (edges s (by omega) ok) small step
   omega
 
 #print axioms visible
