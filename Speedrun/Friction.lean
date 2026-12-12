@@ -37,8 +37,8 @@ def physics (pal : Bool) (mode : Pace) (fast intro turn : Bool) : Physics :=
 
 theorem physics_limits (pal : Bool) (mode : Pace) (fast intro turn : Bool) :
     let p := physics pal mode fast intro turn
-    (-speedLimit pal) ≤ signedByte p.left ∧ signedByte p.left ≤ 0 ∧
-    0 ≤ signedByte p.right ∧ signedByte p.right ≤ speedLimit pal ∧
+    (-speedLimit pal) ≤ signedByte p.left ∧ signedByte p.left < 0 ∧
+    0 < signedByte p.right ∧ signedByte p.right ≤ speedLimit pal ∧
     p.adder < 1024 := by
   cases pal <;> cases mode <;> cases fast <;> cases intro <;> cases turn <;> decide
 
@@ -67,18 +67,24 @@ def Velocity.friction (v : Velocity) (p : Physics) (masked : Fin 4) : Velocity :
     if v.speed.val = 0 then v else v.adjust p (128 ≤ v.speed.val)
   else v.adjust p (masked.val % 2 = 1)
 
-private theorem high_bound (b limit : Fin 256) (d cap : Int)
-    (range : -cap ≤ signedByte b ∧ signedByte b ≤ cap)
-    (size : cap ≤ 48) (add : Bool)
-    (step : if add then 0 ≤ d ∧ d ≤ 4 else -4 ≤ d ∧ d ≤ 0)
-    (table : if add then 0 ≤ signedByte limit ∧ signedByte limit ≤ cap
-      else -cap ≤ signedByte limit ∧ signedByte limit ≤ 0) :
-    let raw := wrap ((b.val : Int) + d)
-    let out := if add then (if 128 ≤ difference raw limit then raw else limit)
-      else (if 128 ≤ difference raw limit then limit else raw)
-    (-cap) ≤ signedByte out ∧ signedByte out ≤ cap := by
-  cases add <;> simp only [Bool.false_eq_true, ↓reduceIte] at *
-  all_goals split <;> simp only [difference, signedByte, wrap] at * <;> omega
+def Velocity.units (v : Velocity) : Int :=
+  256 * signedByte v.speed + v.force.val
+
+/-- Show exactly how a saturated step retains the low byte. -/
+theorem Velocity.adjust_exact (v : Velocity) (p : Physics) (add : Bool)
+    (range : -48 ≤ signedByte v.speed ∧ signedByte v.speed ≤ 48)
+    (left : -48 ≤ signedByte p.left ∧ signedByte p.left < 0)
+    (right : 0 < signedByte p.right ∧ signedByte p.right ≤ 48)
+    (adder : p.adder < 1024) :
+    let raw := v.units + (if add then (p.adder : Int) else -(p.adder : Int))
+    let clipped := if add then min (raw / 256) (signedByte p.right)
+      else max (raw / 256) (signedByte p.left)
+    signedByte (v.adjust p add).speed = clipped ∧
+      ((v.adjust p add).force.val : Int) = raw % 256 := by
+  cases add <;> simp only [adjust, units, Bool.false_eq_true, ↓reduceIte,
+    Int.one_mul, Int.neg_mul]
+  all_goals split <;>
+    simp only [difference, signedByte, wrap] at * <;> omega
 
 theorem Velocity.adjust_bounded (v : Velocity) (pal : Bool) (mode : Pace)
     (fast intro turn add : Bool) (h : v.bounded pal) :
@@ -87,15 +93,9 @@ theorem Velocity.adjust_bounded (v : Velocity) (pal : Bool) (mode : Pace)
   have limits := physics_limits pal mode fast intro turn
   generalize physics pal mode fast intro turn = p at *
   obtain ⟨l₁, l₂, r₁, r₂, a⟩ := limits
-  cases add
-  · have bound := high_bound v.speed p.left
-      (-(p.adder / 256 : Nat) + ((v.force.val : Int) - (p.adder % 256 : Nat)) / 256)
-      _ h size false (by simp only [Bool.false_eq_true, ↓reduceIte]; omega) ⟨l₁, l₂⟩
-    simpa [bounded, adjust, Int.sub_eq_add_neg, Int.add_assoc] using bound
-  · have bound := high_bound v.speed p.right
-      ((p.adder / 256 : Nat) + ((v.force.val : Int) + (p.adder % 256 : Nat)) / 256)
-      _ h size true (by simp only [↓reduceIte]; omega) ⟨r₁, r₂⟩
-    simpa [bounded, adjust, Int.add_assoc] using bound
+  unfold bounded at *
+  have eq := v.adjust_exact p add (by omega) (by omega) (by omega) a
+  cases add <;> simp only [units, Bool.false_eq_true, ↓reduceIte] at eq <;> omega
 
 theorem Velocity.friction_bounded (v : Velocity) (pal : Bool) (mode : Pace)
     (fast intro turn : Bool) (masked : Fin 4) (h : v.bounded pal) :
@@ -104,26 +104,16 @@ theorem Velocity.friction_bounded (v : Velocity) (pal : Bool) (mode : Pace)
   repeat' split
   all_goals first | exact h | exact v.adjust_bounded pal mode fast intro turn _ h
 
-end Speedrun.NES
-
-#print axioms Speedrun.NES.Velocity.friction_bounded
-
-namespace Speedrun.NES
-
-def Velocity.units (v : Velocity) : Int :=
-  256 * signedByte v.speed + v.force.val
-
 private theorem adjust_gain (v : Velocity) (p : Physics) (add : Bool)
     (h : v.bounded false)
     (left : -40 ≤ signedByte p.left ∧ signedByte p.left < 0)
-    (right : 0 ≤ signedByte p.right ∧ signedByte p.right ≤ 40)
+    (right : 0 < signedByte p.right ∧ signedByte p.right ≤ 40)
     (adder : p.adder ≤ 456) :
     (v.adjust p add).units ≤ max 0 v.units + 456 := by
-  cases add <;> simp only [Velocity.adjust, Velocity.units, Bool.false_eq_true, ↓reduceIte,
-    Int.one_mul, Int.neg_mul]
-  all_goals split <;>
-    simp only [Velocity.bounded, speedLimit, Bool.false_eq_true, ↓reduceIte,
-      difference, signedByte, wrap] at * <;> omega
+  simp only [Velocity.bounded, speedLimit, Bool.false_eq_true, ↓reduceIte] at h
+  have eq := v.adjust_exact p add (by omega) (by omega) (by omega) (by omega)
+  unfold Velocity.units
+  cases add <;> simp only [Velocity.units, Bool.false_eq_true, ↓reduceIte] at eq <;> omega
 
 theorem Velocity.friction_gain (v : Velocity) (mode : Pace) (fast intro turn : Bool)
     (masked : Fin 4) (h : v.bounded false) :
@@ -131,7 +121,7 @@ theorem Velocity.friction_gain (v : Velocity) (mode : Pace) (fast intro turn : B
   have limits :
       let p := physics false mode fast intro turn
       (-40 ≤ signedByte p.left ∧ signedByte p.left < 0) ∧
-      (0 ≤ signedByte p.right ∧ signedByte p.right ≤ 40) ∧ p.adder ≤ 456 := by
+      (0 < signedByte p.right ∧ signedByte p.right ≤ 40) ∧ p.adder ≤ 456 := by
     cases mode <;> cases fast <;> cases intro <;> cases turn <;> decide
   obtain ⟨left, right, adder⟩ := limits
   unfold friction
@@ -140,3 +130,7 @@ theorem Velocity.friction_gain (v : Velocity) (mode : Pace) (fast intro turn : B
   all_goals exact adjust_gain v _ _ h left right adder
 
 end Speedrun.NES
+
+#print axioms Speedrun.NES.Velocity.adjust_exact
+#print axioms Speedrun.NES.Velocity.friction_bounded
+#print axioms Speedrun.NES.Velocity.friction_gain
