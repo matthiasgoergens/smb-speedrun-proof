@@ -43,25 +43,6 @@ end Speedrun
 
 namespace Speedrun
 
-/-- Invert a nonempty run at its first edge. -/
-theorem Runs.uncons {step : State → State → Prop} (run : Runs step (k + 1) s t) :
-    ∃ u, step s u ∧ Runs step k u t := by
-  generalize heq : k + 1 = m at run
-  induction run generalizing k with
-  | zero => omega
-  | @tick j s v t previous edge ih =>
-    cases j with
-    | zero =>
-      cases previous
-      have : k = 0 := by omega
-      subst k
-      exact ⟨t, edge, .zero _⟩
-    | succ j =>
-      have ⟨u, first, tail⟩ := ih (k := j) rfl
-      have : k = j + 1 := by omega
-      subst k
-      exact ⟨u, first, .tick tail edge⟩
-
 /-- Each layer covers the states at its tick. It may include extra states. -/
 def checkLayers [BEq State] (successors : State → List State) (goal : State → Bool)
     (layer : List State) (rest : List (List State)) : Bool :=
