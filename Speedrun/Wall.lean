@@ -82,6 +82,32 @@ theorem split (path : Tunnel ticks) (card : Card 19 3 (542 + ticks + 48) elapsed
     omega
   · exact Warps.Turn.split (.inr detour) card
 
+namespace Retimed
+
+/-- Low approach with the tick 1088 edit and an earlier jump.
+See tools/wall_sweep.py --verify for the emulator comparison. -/
+private def velocity (i : Nat) : Int :=
+  [476,684,912,1140,988,1216,1064,1292,1520,1748,1976,2204,2432,2660,2888,
+    3116,3344,3572,3800,4028,4256,4484,4712,4940,5168,5396,5624,5852,6080,6308][i]?.getD 0
+
+private def position : Nat → Int
+  | 0 => 679600
+  | i+1 => position i + 16*(velocity i / 256)
+
+private theorem recovery : Recovery position velocity (fun _ => 0) 228 0 := by
+  have steps : ∀ i : Fin 29, velocity (i.val+1) ≤ velocity i.val + 228 := by decide +kernel
+  exact ⟨fun _ _ => rfl,fun _ _ => by decide,fun i h => by simpa using steps ⟨i,h⟩⟩
+
+theorem same_bus : Route 1287 ∧ Card 19 3 (542 + 1287 + 48) 2037 := by
+  refine ⟨⟨1223,752192,125,755152,?_,by decide,.inr (.inl
+    ⟨stretch_iff.mpr (by decide),by decide,9136,stretch_iff.mpr (by decide),by decide⟩)⟩,
+    2034,by decide,by decide,by decide⟩
+  exact ⟨1078,677824,2534,position,66992,by decide,by decide +kernel,by decide +kernel,
+    .low ⟨14368,stretch_iff.mpr (by decide),by decide,by decide⟩
+      (by decide) (by decide) ⟨velocity,_,recovery⟩ (stretch_iff.mpr (by decide))⟩
+
+end Retimed
 end Speedrun.Warps.Wall
+#print axioms Speedrun.Warps.Wall.Retimed.same_bus
 #print axioms Speedrun.Warps.Wall.lower
 #print axioms Speedrun.Warps.Wall.reference
