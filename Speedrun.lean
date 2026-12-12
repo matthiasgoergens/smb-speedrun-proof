@@ -1,3 +1,4 @@
+import Speedrun.Buffer
 import Speedrun.BlockWrites
 import Speedrun.HeadDispatch
 import Speedrun.Helper

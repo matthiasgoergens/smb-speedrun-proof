@@ -23,7 +23,7 @@ def source(prg):
     for start, end in ((0xB51C, 0xB5CC), (0xB5CC, 0xB624), (0xB0E9, 0xB12E), (0xB141, 0xB14F),
                        (0xB329, 0xB33E), (0xB450, 0xB51C), (0xB424, 0xB440),
                        (0xBF09, 0xBF4D), (0xB35D, 0xB369), (0xB3AC, 0xB3B6), (0xDF4B, 0xDF8B),
-                       (0xDC64, 0xDE03), (0x9BE1, 0x9BF6), (0xDEBD, 0xDF4B),
+                       (0xDC64, 0xDE03), (0x9BDD, 0x9BF6), (0xDEBD, 0xDF4B),
                        (0xDF8F, 0xDFB9), (0xE3E8, 0xE432),
                        (0xBCED, 0xBE70), (0x8E04, 0x8E19), (0x863F, 0x8643),
                        (0x8A4D, 0x8B08), (0x8F06, 0x8F97), (0xB91E, 0xB949),
@@ -55,7 +55,7 @@ def main():
                      "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
                      "moveModel", "motionCalls", "motionCap", "motionOpening",
                      "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe", "backgroundCap",
-                     "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap"):
+                     "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer"):
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")

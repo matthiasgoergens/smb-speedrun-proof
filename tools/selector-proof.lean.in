@@ -1,3 +1,4 @@
+import Speedrun.Buffer
 import Speedrun.BlockWrites
 import Speedrun.HeadDispatch
 import Speedrun.Helper
@@ -20,7 +21,7 @@ def rom : ROM := fun pc =>
 -- This avoids expanding all of the unreachable swimming branches.
 elab "branch_refl" : tactic => Lean.Elab.Tactic.withMainContext do
     let g ← Lean.Elab.Tactic.getMainGoal
-    let some (_, _, rhs) := (← g.getType).eq? | throwError "expected equality"
+    let some (_, _, rhs) := (← g.getType).cleanupAnnotations.eq? | throwError "expected equality"
     g.assign (← Lean.Meta.mkEqRefl rhs)
 
 theorem jumpTree : JumpTree rom := by
@@ -416,3 +417,41 @@ example : BlockWrites.valid (fun p => if p = 0xbcfb then 0x56 else rom p)
 -- The block-buffer assumption is specific to ($06),Y.
 example : BlockWrites.valid (fun p => if p = 0xbd4c then 0x08 else rom p)
     blockPCs 0xbd4b = false := by decide +kernel
+
+private def bank (i : Byte) := i >>> 1 >>> 1 >>> 1 >>> 1
+
+private theorem bufferAddr (s : CPU) (x : Byte) (test : Byte → Byte → Bool)
+    (small : s.a.toNat < 32) :
+    execute rom .rts (fun u => test (u.ram 6) (u.ram 7)) 16 0x9be1 s x [] =
+    test (arithmetic (mask s.a 15) (if bank s.a = 0 then 0 else 0xd0) true false).1 5 := by
+  have start (fuel : Nat) (post : CPU → Bool) :
+      execute rom .rts post (fuel+5) 0x9be1 s x [] =
+      execute rom .rts post fuel 0x9be6
+        {s.lda (bank s.a) with carry := (s.a >>> 1 >>> 1 >>> 1).getLsbD 0} x [s.a] := by
+    branch_refl
+  have casesBank (a : Byte) : a.toNat < 32 → bank a = 0 ∨ bank a = 1 := by
+    revert a
+    decide +kernel
+  rw [show 16 = 11+5 by rfl,start]
+  rcases casesBank s.a small with h|h
+  · rw [h]
+    branch_refl
+  · rw [h]
+    branch_refl
+
+private theorem bufferCode : Buffer.Code rom := by
+  intro s x saved test
+  let a := BitVec.ofNat 8 (s.a.toNat / 2 + 128 * s.carry.toNat)
+  let t := {s.lda (a >>> 1 >>> 1 >>> 1) with carry := (a >>> 1 >>> 1).getLsbD 0}
+  have enter (post : CPU → Bool) :
+      execute rom (.call 0xe408 0x9be1) post 5 0xe404 s x [saved] = post t := by
+    branch_refl
+  have small (v : Byte) : (v >>> 1 >>> 1 >>> 1).toNat < 32 := by
+    revert v
+    decide +kernel
+  unfold Buffer.probe
+  rw [enter]
+  exact bufferAddr t x test (small a)
+
+theorem bufferPointer : type_of% (Buffer.pointer bufferCode) := Buffer.pointer bufferCode
+#print axioms bufferPointer

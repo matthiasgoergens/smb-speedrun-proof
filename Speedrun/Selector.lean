@@ -73,6 +73,11 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0x18 => next (pc+1) {s with carry := false}
     | 0x38 => next (pc+1) {s with carry := true}
     | 0x69 => next (pc+2) (s.calculate imm true)
+    | 0x79 =>
+      let effective := (addr + s.y.toNat) % 65536
+      if effective ≥ 0x8000 then
+        next (pc+3) (s.calculate (BitVec.ofNat 8 (rom effective)) true)
+      else false
     | 0xe9 => next (pc+2) (s.calculate imm false)
     | 0x6d => next (pc+3) (s.calculate (s.ram addr) true)
     | 0xed => next (pc+3) (s.calculate (s.ram addr) false)
