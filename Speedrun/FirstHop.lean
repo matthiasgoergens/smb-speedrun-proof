@@ -72,16 +72,20 @@ theorem spawn_ref : Spawn 168 := by
 
 /-- Assume the first hop proceeds uninterrupted, using slot 1
 and the ordinary random clock, and the body collision is active on room tick 244. -/
-def Scene (axe : Nat) (a : Arc) (h n : Nat) :=
+def SceneWith (survives : Int → Int → Int → Int → Prop) (axe : Nat) (a : Arc) (h n : Nat) :=
   axe = 17865 → 34 ≤ n →
     ∃ tick draw frac d, Spawn tick ∧ draw = Draw.draw (17587+tick+4) ∧
       0 ≤ frac ∧ frac < 256 ∧ CastleRuns.Run 244 d ∧
       4804*256 ≤ 4152*256+d+34*640 ∧
-      Clear (4152+d/256) ((atTick a h (n-34)).y/256)
+      survives (4152+d/256) ((atTick a h (n-34)).y/256)
         (enemyX draw (244-tick)) (enemyY frac (244-tick))
 
-theorem guard (scene : Scene axe a h n) : Guard axe a h n := by
-  intro early long
+abbrev Scene := SceneWith Clear
+
+theorem predicted (scene : SceneWith survives axe a h n) (early : axe = 17865)
+    (long : 34 ≤ n) :
+    ∃ d y : Int, CastleRuns.Run 244 d ∧ 4804*256 ≤ 4152*256+d+34*640 ∧
+      95 ≤ y ∧ y ≤ 96 ∧ survives (4152+d/256) ((atTick a h (n-34)).y/256) 4728 y := by
   obtain ⟨tick,draw,frac,d,spawn,range,lo,hi,run,pace,clear⟩ := scene early long
   have eq := spawn_time spawn
   subst tick
@@ -93,7 +97,13 @@ theorem guard (scene : Scene axe a h n) : Guard axe a h n := by
     change 95 ≤ (hop frac 45).1/256 ∧ (hop frac 45).1/256 ≤ 96
     rw [(hop_offset frac 45).1,show (hop 0 45).1 = 24322 by decide +kernel]
     omega
-  exact ⟨d,_,_,run,pace,by omega,by omega,by omega,by omega,clear⟩
+  rw [x] at clear
+  exact ⟨d,_,run,pace,y.1,y.2,clear⟩
+
+theorem guard (scene : Scene axe a h n) : Guard axe a h n := by
+  intro early long
+  obtain ⟨d,y,run,pace,top,bottom,clear⟩ := predicted scene early long
+  exact ⟨d,4728,y,run,pace,by decide,by decide,by omega,by omega,clear⟩
 
 def Model (ws : List Nat) (last axe : Nat) :=
   AnyPercent.Model ws axe ∧ last ≤ axe ∧
