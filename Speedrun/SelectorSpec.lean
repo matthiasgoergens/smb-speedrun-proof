@@ -21,7 +21,7 @@ def Animation (rom : ROM) : Prop :=
 
 def Selector (rom : ROM) : Prop :=
   ∀ (ram : RAM) (a y : Byte) (z c n : Bool)
-    (_land : ram 0x74e ≠ 0) (_normal : ram 0xe ≠ 7)
+    (_land : ram 0x74e ≠ 0)
     (run fast turn : Bool) (timer lo hi left right : Byte)
     (_hr : run = if ram 0x1d != 0 then decide (25 ≤ ram 0x700) else
       ram 0xc == ram 0x45 && ((ram 0xa &&& 64) != 0 || ram 0x783 != 0))
@@ -30,7 +30,7 @@ def Selector (rom : ROM) : Prop :=
     (_h : timer = if ram 0x1d == 0 && ram 0xc == ram 0x45 &&
       (ram 0xa &&& 64) != 0 then 10 else ram 0x783)
     (_l : left = if run then 216 else 232)
-    (_r : right = if run then 40 else 24)
+    (_r : right = if ram 0xe = 7 then 12 else if run then 40 else 24)
     (_v : lo = if turn then (if run then 200 else if fast then 160 else 48)
       else if run then 228 else if fast then 208 else 152)
     (_w : hi = if turn then 1 else 0),

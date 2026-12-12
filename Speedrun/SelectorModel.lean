@@ -66,9 +66,9 @@ theorem animation_model (verified : Animation rom) (e : AnimationEntry ram s i)
     · rfl
     · exact BitVec.eq_of_toNat_eq h.symm
 
-theorem selector_model (verified : Selector rom) (e : SelectorEntry ram s i)
-    (land : ram 0x74e ≠ 0) (normal : ram 0xe ≠ 7) (a y : Byte) (z c n : Bool) :
-    let p := physics false (s.mode i) s.fast false s.turn
+theorem selector_all (verified : Selector rom) (e : SelectorEntry ram s i)
+    (land : ram 0x74e ≠ 0) (a y : Byte) (z c n : Bool) :
+    let p := physics false (s.mode i) s.fast (ram 0xe == 7) s.turn
     check rom (fun m => both
       (equal (m 0x783) (BitVec.ofNat 8 (if s.refresh i then 10 else s.timer - 1)))
       (both (equal (m 0x450) ⟨p.left⟩) (both (equal (m 0x456) ⟨p.right⟩)
@@ -85,7 +85,7 @@ theorem selector_model (verified : Selector rom) (e : SelectorEntry ram s i)
   have pace : s.mode i = .run ∨ s.mode i = .walk := by
     unfold Frame.mode
     split <;> split <;> simp
-  apply verified ram a y z c n land normal (decide (s.mode i = .run)) s.fast s.turn
+  apply verified ram a y z c n land (decide (s.mode i = .run)) s.fast s.turn
   · rw [e.air,same,e.button,active]
     rw [Bool.eq_iff_iff]
     simp [Frame.mode,BitVec.le_def,e.absolute]
@@ -101,7 +101,22 @@ theorem selector_model (verified : Selector rom) (e : SelectorEntry ram s i)
     · rfl
     · rw [← e.timer]; simp
   all_goals
-    rcases pace with h | h <;> rw [h] <;> cases s.fast <;> cases s.turn <;> decide
+    rcases pace with h | h <;> rw [h] <;> cases s.fast <;> cases s.turn <;>
+      by_cases entry : ram 0xe = 7
+    all_goals first | (rw [entry]; decide) | decide | (simp only [ite_eq_right entry,
+      show (ram 0xe == 7) = false from beq_eq_false_iff_ne.mpr entry]; decide)
+
+theorem selector_model (verified : Selector rom) (e : SelectorEntry ram s i)
+    (land : ram 0x74e ≠ 0) (normal : ram 0xe ≠ 7) (a y : Byte) (z c n : Bool) :
+    let p := physics false (s.mode i) s.fast false s.turn
+    check rom (fun m => both
+      (equal (m 0x783) (BitVec.ofNat 8 (if s.refresh i then 10 else s.timer - 1)))
+      (both (equal (m 0x450) ⟨p.left⟩) (both (equal (m 0x456) ⟨p.right⟩)
+      (both (equal (m 0x702) (BitVec.ofNat 8 p.adder))
+        (equal (m 0x701) (BitVec.ofNat 8 (p.adder / 256)))))))
+      48 0xb51c ⟨ram,a,y,z,c,n⟩ = true := by
+  simpa only [show (ram 0xe == 7) = false from beq_eq_false_iff_ne.mpr normal] using
+    selector_all verified e land a y z c n
 
 end Speedrun.Selector
 
