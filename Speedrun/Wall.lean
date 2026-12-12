@@ -1,3 +1,4 @@
+import Speedrun.Ceiling
 import Speedrun.Scroll
 import Speedrun.Mouth
 import Speedrun.CastleTurn
@@ -76,14 +77,17 @@ theorem reference : Route 1280 := by
     .high ⟨14368,stretch_iff.mpr (by decide),by decide,by decide⟩
       (by decide) (by decide) ⟨speed,bank,motion⟩ (by decide)⟩
 
-/-- Keep the coin detour and permit both wall approaches. -/
+/-- Permit both wall approaches, the roof and the coin detour. -/
 def Tunnel (ticks : Nat) :=
-  Route ticks ∨ ∃ n, Travel 640 2550 n ∧ n + 48 + 42 + 52 + 121 ≤ ticks
+  Route ticks ∨ Ceiling.Route ticks ∨ ∃ n, Travel 640 2550 n ∧ n + 48 + 42 + 52 + 121 ≤ ticks
 
 theorem split (path : Tunnel ticks) (card : Card 19 3 (542 + ticks + 48) elapsed) :
     2037 ≤ elapsed := by
-  rcases path with path | detour
+  rcases path with path | roof | detour
   · have := lower path
+    obtain ⟨_,grid,lo,hi⟩ := card
+    omega
+  · have := Ceiling.lower roof
     obtain ⟨_,grid,lo,hi⟩ := card
     omega
   · exact Warps.Turn.split (.inr detour) card
