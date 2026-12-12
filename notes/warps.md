@@ -123,6 +123,74 @@ pixels of shortcuts in the global theorem. One further pixel admits
 a tie. The choice of bound can vary from run to run. Whether every
 real execution satisfies at least one set of premises remains open.
 
+### Can the closest detour get 3-1 for free?
+
+Yes. The underground and cloud transfers in 3-1 make it useful to
+have an argument independent of that stage's geometry.
+[WorldThree.detour](../Speedrun/WorldThree.lean) gives away all of
+3-1, all World 3 timer conversion and movement after the parser
+loads the finish objects. It uses the free-castle charges outside
+World 3 but restores 8-4 with running speed in water. The global
+theorem now accepts this argument independently of the others.
+
+The local check reads the World 3 area and pointer tables and the
+three rooms' object and enemy streams. Lean checks the addresses,
+decodes the row-13 page commands and finds no tagged transfers in
+the three enemy streams. The third column below is the minimum
+camera displacement needed for a paid parser call at the marker.
+The last two columns give the baseline QuickNES observations.
+
+| Stage | Marker column | Minimum px | Observed px | Ticks to marker |
+| --- | ---: | ---: | ---: | ---: |
+| 3-2 flag | 209 | 2,976 | 2,987 | 1,375 |
+| 3-3 flag | 151 | 2,048 | 2,058 | 872 |
+| 3-4 axe | 141 | 1,888 | 1,899 | 805 |
+
+The camera starts with 24 columns loaded. Even the second column
+of a batch requires credit through that column. This gives 6,912
+pixels in total. Allow 74 pixels free. At 2.5 pixels per frame the
+rest costs 2,736 ticks. With three 154-frame entries and two
+136-frame flag transitions, World 3 costs at least 3,470 frames.
+The cheapest different order now costs at least **17,866** from
+3,132 + 3,470 + 2,582 + 8,682. With 75 free pixels, `boundary`
+constructs a 3,469-frame World 3 projection.
+
+`from_frames` allows 71 pixels of corrections across the three
+rooms plus arbitrary starting fractions. For each frame take 256
+times camera advance plus change in Mario's X fraction, and charge
+only the excess over 640 subpixels. When the camera follows at
+most the positive whole-pixel change in X and Mario respects the
+speed cap, `ordinary` proves this excess is zero. A three-pixel
+advance can be free if the fraction drops by at least 128.
+The model still assumes normal room starts, that completing each
+stage requires the decoded marker or a transfer, the parser
+accounting, bounded total corrections and disjoint entry and exit
+time. The ROM check does not prove these for every execution.
+
+After `lake build`, run the first command for the local Lean proofs.
+The second adds [HappyLee and Mars608's warpless
+movie](https://tasvideos.org/3728M) and controlled input changes.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_world_three.py ROM
+nice ionice -c 3 uv run --no-project tools/check_world_three.py ROM --replay CORE WARPLESS.fm2
+```
+
+Each test replays from power-on, inserts neutral frames at the
+selected stage's first control and checks every parser update up
+to the marker or interruption. For the three baseline runs and
+all nine variants the observed excess was zero. Only the 21-frame
+delay in 3-4 reached a marker among the variants. The table gives
+ticks and pixels for each variant, with pixels measured at the
+last checked frame for interrupted runs. These prefixes test
+accounting only.
+
+| Stage | 1 frame | 7 frames | 21 frames |
+| --- | ---: | ---: | ---: |
+| 3-2 | 824 / 1,139 | 1,091 / 1,171 | 844 / 1,139 |
+| 3-3 | 719 / 450 | 724 / 450 | 739 / 450 |
+| 3-4 | 548 / 404 | 554 / 404 | 902 / 1,898 (axe loaded) |
+
 ### How little do we need for a warpless run?
 
 [Warpless](../Speedrun/Warpless.lean) gives two further arguments.
