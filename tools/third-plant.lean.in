@@ -64,32 +64,143 @@ theorem lastSite (s : CPU) (site : parserCol s.ram ∈ plantSites)
   simp [pair,arithmetic,low _ valid,Bool.toNat] at ok
   split at ok <;> omega
 
-/-- Track the live byte of slot four after its last possible plant.
-Allow arbitrary earlier activity and leave slot five unrestricted. -/
-inductive Slot : Byte → Prop where
-  | clear : Slot 0
-  | cull (start s : CPU)
-      (site : parserCol start.ram ∈ plantSites)
-      (valid : (start.ram 0x726).toNat < 16)
-      (fixed : place start (fun z => decide (x s ≤ z)) = true)
-      (lo : 3673 ≤ origin s) (hi : origin s ≤ 3782)
-      (erase : ∀ test, remove (s.store 0x1a 13) test = test b) : Slot b
-  | fish (prev : Slot b) (i : Fin 6) (s : CPU) (pass : fishAllowed s i = true) :
-      Slot (if i.val = 4 then 1 else b)
-  | enemy (prev : Slot b) (hit : Ordinary s i) : Slot c
+theorem free (start s : CPU) (site : parserCol start.ram ∈ plantSites)
+    (valid : (start.ram 0x726).toNat < 16)
+    (fixed : place start (fun z => decide (x s ≤ z)) = true)
+    (lo : 3673 ≤ origin s) (hi : origin s ≤ 3782)
+    (erase : remove (s.store 0x1a 13) (fun _ => true) = true →
+      ∀ test, remove (s.store 0x1a 13) test = test b) : b = 0 := by
+  have test := distance s lo hi (lastSite start site valid fixed)
+  have seen : remove (s.store 0x1a 13) (fun _ => true) = true := by
+    rw [code,test]
+    simp [choose]
+  have eq := erase seen (fun v => v == 0)
+  rw [code,test] at eq
+  simpa [choose] using eq.symm
 
-theorem free (h : Slot b) : b = 0 := by
+/-- Follow slot four from the end of plant allocation to just before
+the selected enemy sweep. Only samples of the offscreen test need
+to be retained. Between samples a clear is allowed at any time. -/
+inductive Trail : Nat → Byte → Prop where
+  | start (early : e ≤ 3672) : Trail e b
+  | clear (prev : Trail e b) : Trail e 0
+  | visit (prev : Trail e b) (s : CPU) (gap : origin s ≤ e+110)
+      (empty : b = 0 → next = 0)
+      (live : b ≠ 0 → ∃ start : CPU, parserCol start.ram ∈ plantSites ∧
+        (start.ram 0x726).toNat < 16 ∧ place start (fun z => decide (x s ≤ z)) = true ∧
+        (remove (s.store 0x1a 13) (fun _ => true) = true →
+          ∀ test, remove (s.store 0x1a 13) test = test next)) :
+      Trail (origin s) next
+  | fish (prev : Trail e b) (i : Fin 6) (s : CPU) (pass : fishAllowed s i = true) :
+      Trail e (if i.val = 4 then 1 else b)
+  | enemy (prev : Trail e b) (hit : Ordinary s i) : Trail e c
+
+theorem crossed (h : Trail e b) (late : 3673 ≤ e) : b = 0 := by
   induction h with
+  | start => omega
   | clear => rfl
-  | cull start s site valid fixed lo hi erase =>
-    have eq := erase (fun v => v == 0)
-    rw [code,distance s lo hi (lastSite start site valid fixed)] at eq
-    simpa [choose] using eq.symm
+  | @visit e b next prev s gap empty live ih =>
+    by_cases early : origin s ≤ 3782
+    · by_cases zero : b = (0 : Byte)
+      · exact empty zero
+      obtain ⟨start,site,valid,fixed,response⟩ := live zero
+      exact free start s site valid fixed late early response
+    exact empty (ih (by omega))
   | fish _ i s pass ih =>
     have := fishLimit s i pass
-    rw [ite_eq_right (by omega : i.val ≠ 4),ih]
+    rw [ite_eq_right (by omega : i.val ≠ 4),ih late]
   | enemy _ hit _ => exact (noOrdinary hit).elim
 
+open Speedrun.Warps
+
+/-- The scroll ledger supplies the lower bound even with arbitrary
+stall budget. Its upper bound on delay is not used here. -/
+def Accounted (b : Byte) :=
+  ∃ allow limit budget camera r t delay e,
+    CastleMeter.History allow limit budget camera 256 r t delay ∧
+      camera ≤ e+39 ∧ Trail e b
+
+theorem vacantAt (h : Accounted b) : b = 0 := by
+  obtain ⟨_,_,_,_,_,_,_,_,meter,last,trail⟩ := h
+  have := CastleMeter.balance meter
+  exact crossed trail (by omega)
+
+/-- Account for the last writer of each upper slot. Charge one
+launch for a queued fish surviving in that slot, regardless of
+whether the ordinary fish initialisation succeeded. -/
+inductive Cause (slot : Fin 6) (b : Byte) : Nat → Prop where
+  | empty (clear : b = 0) : Cause slot b 0
+  | ordinary (hit : Ordinary s i) : Cause slot b 0
+  | fish (s : CPU) (pass : fishAllowed s slot = true) : Cause slot b 0
+  | plant (found : Search slot.val) (cleanup : slot.val = 4 → Accounted b) :
+      Cause slot b 0
+  | queued : Cause slot b 1
+
+theorem charged (h : Cause slot b n) (high : 4 ≤ slot.val) (live : b ≠ 0) :
+    n = 1 := by
+  cases h with
+  | empty clear => contradiction
+  | ordinary hit => exact (noOrdinary hit).elim
+  | fish s pass => have := fishLimit s slot pass; omega
+  | plant found cleanup =>
+    have := plantLimit found
+    exact (live (vacantAt (cleanup (by omega)))).elim
+  | queued => rfl
+
+def Bank (a b : Byte) :=
+  ∃ i j, Cause 4 a i ∧ Cause 5 b j ∧ i+j ≤ 1
+
+theorem opening (bank : Bank a b) : a = 0 ∨ b = 0 := by
+  obtain ⟨i,j,left,right,cost⟩ := bank
+  by_cases empty : a = 0
+  · exact .inl empty
+  have := charged left (by decide) empty
+  right
+  apply Classical.byContradiction
+  intro live
+  have := charged right (by decide) live
+  omega
+
+/-- Two unaccounted surviving allocations would break the argument. -/
+example : Cause 4 1 1 ∧ Cause 5 1 1 ∧ ¬ Bank 1 1 :=
+  ⟨.queued,.queued,fun h => (by decide : ¬ ((1 : Byte) = 0 ∨ (1 : Byte) = 0)) (opening h)⟩
+
+/-- Camera and credit at the edited QuickNES checkpoint, with
+a synthetic live plant placed at the last pipe. -/
+private def sample (camera : Nat) : CPU :=
+  ⟨fun
+    | 0x725 => 14
+    | 0x726 => 4
+    | 0x71a => BitVec.ofNat 8 (camera/256)
+    | 0x71c => BitVec.ofNat 8 camera
+    | 0x72 => 14
+    | 0x8b => 72
+    | 0x13 | 0x14 => 1
+    | 0x1a => 13
+    | _ => 0,0,0,false,false,false⟩
+
+theorem control : Accounted 0 := by
+  have base : CastleMeter.History (fun _ _ => True) 256 0 3712 256 0 0 0 :=
+    .load (by decide) (by decide)
+  refine ⟨_,256,0,3729,17,0,0,3729,.idle (d := 17) base (by decide),by decide,?_⟩
+  let s := sample 3729
+  refine Trail.visit (b := 1) (e := 3672) (.start (by decide)) s (by decide +kernel)
+    (fun _ => rfl) (fun _ => ⟨s,?_,by decide +kernel,by decide +kernel,?_⟩)
+  · rw [sites.1]
+    decide +kernel
+  intro _ test
+  rw [code,show behind s = true by decide +kernel]
+  simp [choose]
+
+theorem edgeCases :
+    remove (sample 3672) (fun _ => true) = false ∧
+    remove (sample 3673) (fun _ => true) = true ∧
+    remove (sample 3782) (fun _ => true) = true ∧
+    remove (sample 3783) (fun _ => true) = false := by decide +kernel
+
+#print axioms control
+#print axioms opening
+#print axioms vacantAt
 #print axioms free
 #print axioms code
 #print axioms distance

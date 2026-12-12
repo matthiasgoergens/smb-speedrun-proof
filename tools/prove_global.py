@@ -90,6 +90,12 @@ def prove(prg, directory):
         scroll=list(prg[0x2f93:0x2fe2]))
     check(directory, "CameraCode", camera,
           ["GlobalRun.Camera.advance", "GlobalRun.Camera.offset", "GlobalRun.Camera.visible", "GlobalRun.Camera.bound"])
+    plant = Path(__file__).with_name("third-plant.lean.in").read_text().format(
+        bounds=list(prg[0x567a:0x56d6]), erase=list(prg[0x4998:0x49b0]),
+        pixel=list(prg[0x1bcb:0x1bd3]), place=list(prg[0x1904:0x1913]))
+    check(directory, "PlantCode", plant,
+          ["GlobalRun.Plant.free", "GlobalRun.Plant.vacantAt", "GlobalRun.Plant.opening",
+           "GlobalRun.Plant.control"])
     third = Path(__file__).with_name("third-loop.lean.in").read_text()
     check(directory, "ThirdCode", third,
           ["GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])

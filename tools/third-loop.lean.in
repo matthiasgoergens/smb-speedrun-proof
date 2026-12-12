@@ -1,18 +1,23 @@
-import CastleCode
+import PlantCode
 import Speedrun.ThirdLoop
 
 namespace GlobalRun.Third
 open Speedrun.Warps Speedrun.Selector CastleCode
 
 /-- An observed vacancy in any slot suffices. Alternatively the
-allocation history can establish slot 5 is still available. -/
+allocation history can establish slot 5 is still available or
+the two upper slots can share a budget of one queued launch. -/
 def Opening (states : Fin 6 → CPU) :=
-  opportunity states ∨ ∃ i, vacant (states i) i
+  opportunity states ∨ Plant.Bank ((states 4).ram 0x13) ((states 5).ram 0x14) ∨
+    ∃ i, vacant (states i) i
 
 theorem availableAt (h : Opening states) :
     ∃ i : Fin 6, Scheduled i.val ∧ vacant (states i) i := by
-  rcases h with h|⟨i,empty⟩
+  rcases h with h|plant|⟨i,empty⟩
   · exact available h
+  · rcases Plant.opening plant with fourth|fifth
+    · exact ⟨4,scheduled 4,fourth⟩
+    exact ⟨5,scheduled 5,fifth⟩
   exact ⟨i,scheduled i,empty⟩
 
 /-- A completed sweep that leaves page 16, column zero unchanged.
