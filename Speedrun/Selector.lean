@@ -130,7 +130,13 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0xc0 =>
       next (pc+2) {s with zero := equal s.y imm, carry := ge s.y imm, negative := (s.y - imm).msb}
     | 0xb5 => next (pc+2) (s.lda (s.ram ((arg + x.toNat) % 256)))
-    | 0xbd => next (pc+3) (s.lda (s.ram ((addr + x.toNat) % 65536)))
+    | 0xbd =>
+      let effective := (addr + x.toNat) % 65536
+      if 0x8000 ≤ addr ∧ addr ≤ 0xff00 then
+        next (pc+3) (s.lda (BitVec.ofNat 8 (rom (addr + x.toNat))))
+      else if effective ≥ 0x8000 then next (pc+3) (s.lda (BitVec.ofNat 8 (rom effective)))
+      else if effective < 0x800 then next (pc+3) (s.lda (s.ram effective))
+      else false
     | 0x95 => next (pc+2) (s.store ((arg + x.toNat) % 256) s.a)
     | 0x99 => next (pc+3) (s.store ((addr + s.y.toNat) % 65536) s.a)
     | 0x9d => next (pc+3) (s.store ((addr + x.toNat) % 65536) s.a)
