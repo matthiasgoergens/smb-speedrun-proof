@@ -1,0 +1,24 @@
+# Super Mario Bros. TAS optimality
+
+The target is the NTSC **warps** publication by HappyLee. TASVideos reports
+17,671 frames under RTA timing. The proof must fix the start, finish, legal
+input timing and clock before comparing runs. World 1-1 is the first
+milestone, including both the pipe and surface routes and transition to
+1-2. A bound from a fixed initial state of 1-1 only applies to that state.
+[Published movie](https://tasvideos.org/1715M)
+
+The existing smb1-tas investigation reports a 368-step witness to the
+bonus-room pipe and a dry 367-step search in its enemy-aware room model
+(F124). It excludes the mushroom branch, and its fidelity evidence
+includes sampled comparisons to emulator traces. Reproducing the
+certificate and proving that concrete transitions are covered by the
+model are separate obligations. The pipe-entry result is one component
+of the 1-1 milestone.
+[Investigation ledger](https://github.com/mrwatts88/smb1-tas/blob/main/docs/facts.md)
+
+Run `lake build` with the pinned Lean toolchain. The starting theorem
+`Speedrun.replay_optimal` combines a replay, a simulation relation and a
+potential that drops at most one per tick. The simulation premise must
+cover every legal input and preserve elapsed time. Choosing a frame for
+the tick requires a bound on what controller activity within that frame
+can do.

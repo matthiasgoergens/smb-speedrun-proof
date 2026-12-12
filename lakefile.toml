@@ -1,0 +1,5 @@
+name = "smb-speedrun-proof"
+defaultTargets = ["Speedrun"]
+
+[[lean_lib]]
+name = "Speedrun"
