@@ -86,3 +86,39 @@ nice ionice lake env lean --run tools/player-move.lean > /tmp/smb-player.csv
 nice ionice uv run tools/check_player_move.py /tmp/smb-player.csv \
   'Super Mario Bros. (World).zip' 'Super Mario Bros. (Europe).zip'
 ```
+
+## Horizontal speed invariant
+
+`Velocity.friction_bounded` proves that applying the projected
+`ImposeFriction` routine to a speed in range preserves the range
+−40 to 40 on NTSC or −48 to 48 on PAL. It quantifies over all 256
+force bytes, four masked directions and all modelled table selections.
+It models CMP via the sign of the wrapped difference, including the
+case where adding to a negative velocity crosses zero. Both buttons
+set after collision masking select the addition path.
+
+The model allows the run, walk and water table rows independently on
+every step. In `X_Physics` the airborne path selects run or walk.
+Grounded water selects the water row. The other ground paths select
+run or walk. The entrance override changes only the right cap.
+The PAL high adder starts at one, the NTSC high adder at zero.
+Turning doubles the two-byte adder. The proof assumes this table
+selection and the normal entry points. Other writers of speed and
+physics parameters require separate analysis.
+
+The differential test uses py65 with decimal mode off. It calls
+`$b51c` with grounded state and then `$b5cc` with an independently
+chosen directional mask. These independent choices exercise routine
+behaviour even when a pairing is unreachable in play. Each CSV row
+gives PAL flag, table row, running flag, entrance override, turn,
+speed byte, force byte, mask and predicted output speed and force.
+The Cartesian product uses every in-range speed, force 0, 1, 127
+and 255, and all values of the other fields. All 31,104 NTSC and
+37,248 PAL calls matched. Changing the CLC before ADC to SEC increased
+the control's output force by one on both cartridges.
+
+```sh
+nice ionice lake env lean --run tools/friction.lean > /tmp/smb-friction.csv
+nice ionice uv run tools/check_friction.py /tmp/smb-friction.csv \
+  'Super Mario Bros. (World).zip' 'Super Mario Bros. (Europe).zip'
+```
