@@ -145,6 +145,24 @@ def inspect(label, tick, events, counts, loops, history, rom, slots):
     record = None
     for e in events:
         slots.observe(e)
+        if e.base == 0xa3fc and e.page < 12:
+            if e.pc == 0xc047:
+                counts["dispatch"] += 1
+                if e.occupied & 32 or e.queue or e.frenzy:
+                    raise ValueError(("early slot", tick, e))
+            if e.pc in (0xc583, 0xbc64, 0xb924, 0xba09):
+                raise ValueError(("unexpected allocation", tick, e))
+            if e.pc in (0xc20c, 0xc77a, 0x9917):
+                if e.x >= 5:
+                    raise ValueError(("early allocation", tick, e))
+                counts[hex(e.pc)] += 1
+            if e.pc in (0xc163, 0xc164) and e.x == 5:
+                if e.enemy >= 57:
+                    raise ValueError(("bad enemy cursor", tick, e))
+                row = rom[16+0x1e1f+e.enemy] & 15
+                if (e.pc == 0xc164) != (row == 14):
+                    raise ValueError(("slot filter", tick, e))
+                counts[hex(e.pc)] += 1
         if e.base == 0xa3fc and 12 <= e.page <= 16 and e.pc in (
                 0xc138, 0xc20c, 0xc540, 0x9917, 0x973c, 0xc7ce, 0xc11c):
             print("slot", label, tick, hex(e.pc), e.x, 16*e.page+e.col,
@@ -241,6 +259,8 @@ def main():
                 raise ValueError(("fall control", counts))
             if slots.launched != (label != "second") or slots.finished != (16 in expected):
                 raise ValueError(("slot coverage", label, vars(slots)))
+            print("early", label, counts["dispatch"], counts["0xc20c"], counts["0xc77a"],
+                  counts["0x9917"], counts["0xc163"], counts["0xc164"])
             print("sweeps", label, slots.sweeps, slots.full_lower, slots.fish)
             if loops != expected:
                 raise ValueError(("loops", label, loops, expected))
