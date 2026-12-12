@@ -44,6 +44,57 @@ def walk (s : Walk) : Nat → Walk
   | 0 => s
   | n+1 => walk s.step n
 
+/-- The first animation call can clear the velocity because the
+player is initially stationary. Subsequent calls face right. -/
+def Walk.ready (s : Walk) :=
+  s.v.speed.val ≤ 12 ∧ (s.moving = false → s.inside = false ∧
+    s.v.speed = 0 ∧ s.v.force = 0)
+
+theorem Walk.preserved (s : Walk) (ok : s.ready) : s.step.ready := by
+  have range : s.base.speed.val ≤ 12 := by
+    unfold base
+    split
+    · split <;> simp <;> decide
+    exact ok.1
+  have bounds : -48 ≤ signedByte s.base.speed ∧ signedByte s.base.speed ≤ 48 := by
+    unfold signedByte
+    split <;> omega
+  have small : s.speed.speed.val ≤ 12 := by
+    by_cases pressing : s.right = true
+    · let p := physics false .walk false true (!s.moving)
+      have high : signedByte p.right = 12 := rfl
+      have low : signedByte p.left = -24 := rfl
+      have size := (physics_limits false .walk false true (!s.moving)).2.2.2.2
+      have u := (s.base.adjust_exact p true bounds (by omega) (by omega) size).1
+      have e : s.speed = s.base.adjust p true := by
+        simp only [speed,buttons,pressing,↓reduceIte]; rfl
+      rw [← e,high] at u
+      have nonneg : 0 ≤ s.base.units := by
+        simp only [Velocity.units,signedByte,ite_eq_left (show s.base.speed.val < 128 by omega)]
+        omega
+      simp only [signedByte,↓reduceIte] at u
+      split at u <;> omega
+    · have inside : s.inside = true := by simp [right] at pressing; exact pressing.1
+      simp [speed,buttons,pressing,base,inside,Velocity.friction]
+  refine ⟨small,?_⟩
+  simp only [step,finish,Bool.or_eq_false_iff]
+  rintro ⟨no,stopped⟩
+  obtain ⟨outside,slow,frac⟩ := ok.2 no
+  have pos : s.speed.speed.val = 1 := by
+    simp only [speed,buttons,right,no,base,outside,frac,Bool.not_false,Bool.true_or,↓reduceIte]
+    generalize s.v = v at slow frac ⊢
+    cases v
+    simp only at slow frac
+    subst_vars
+    rfl
+  simp [pos] at stopped
+
+theorem ready (n : Nat) : (walk start n).ready := by
+  suffices ∀ w : Walk, w.ready → (walk w n).ready from this start (by simp [start, Walk.ready])
+  induction n with
+  | zero => exact fun _ h => h
+  | succ _ ih => exact fun w h => ih _ (w.preserved h)
+
 /-- Count calls up to the first transition to the next area. -/
 def first (s : Walk) : Nat → Bool
   | 0 => s.done
