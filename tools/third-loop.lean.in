@@ -20,14 +20,16 @@ theorem availableAt (h : Opening states) :
     exact ⟨5,scheduled 5,fifth⟩
   exact ⟨i,scheduled i,empty⟩
 
-/-- A completed sweep that leaves page 16, column zero unchanged.
+/-- A completed sweep without a rewind at page 16, column zero.
 It is enough to supply player and flag evidence at vacant slots. -/
-def Miss (t : Nat) :=
-  ∃ states, Opening states ∧ ∀ i : Fin 6, Scheduled i.val →
+def Sweep (t : Nat) (states : Fin 6 → CPU) :=
+  ∀ i : Fin 6, Scheduled i.val →
     let s := states i
     vacant s i → (s.ram 0x71f).toNat = t ∧
       s.ram 0x75f = 7 ∧ s.ram 0x725 = 16 ∧ s.ram 0x726 = 0 ∧
       parsed 16 (s.ram 0x745) ∧ Player s ∧ service s i = false
+
+def Miss (t : Nat) := ∃ states, Opening states ∧ Sweep t states
 
 private theorem guard (s : CPU) (x : Byte) (test : RAM → Bool)
     (ok : equal (mask (s.ram 0x71f) 7) 7 = false) :
@@ -54,6 +56,29 @@ theorem blocked (task : t = 0 ∨ t = 6 ∨ t = 5) : ¬ Miss t := by
       allowed).trans (rewind 0 s world (armedFlag (.inr (.inr rfl)) parsedAt) col
         (.inr (.inr page)) (playerGuard player))
   exact Bool.noConfusion (skip.symm.trans checked)
+
+/-- Diagnostic with no vacancy requirement. The observations in
+one sweep are taken at dispatch, possibly at six different times. -/
+def Observed (log : Nat → Fin 6 → CPU) (t : Nat) :=
+  ∃ k, (∀ i, ((log k i).ram 0x71f).toNat = t) ∧ Sweep t (log k)
+
+theorem bypass (log : Nat → Fin 6 → CPU)
+    (path : ThirdLoop.Path gateRom (Observed log) c pending) (beyond : 256 < c)
+    (task : t = 0 ∨ t = 6 ∨ t = 5) :
+    ∃ k, (∀ i, ((log k i).ram 0x71f).toNat = t ∧ ¬ vacant (log k i) i) ∧
+      ∀ a b, Plant.Cause 4 ((log k 4).ram 0x13) a →
+        Plant.Cause 5 ((log k 5).ram 0x14) b → a+b = 2 := by
+  obtain ⟨a,b,d⟩ := ThirdLoop.crossing areaCode path beyond
+  have seen : Observed log t := by
+    rcases task with rfl|rfl|rfl <;> assumption
+  obtain ⟨k,clock,miss⟩ := seen
+  have busy (i : Fin 6) : ¬ vacant (log k i) i :=
+    fun empty => blocked task ⟨log k,.inr (.inr ⟨i,empty⟩),miss⟩
+  refine ⟨k,fun i => ⟨clock i,busy i⟩,?_⟩
+  intro i j left right
+  rw [Plant.charged left (by decide) (busy 4), Plant.charged right (by decide) (busy 5)]
+
+#print axioms bypass
 
 /-- Only one of the three tasks needs the sweep projection. At
 all other times grant arbitrary failure, even with all slots live. -/

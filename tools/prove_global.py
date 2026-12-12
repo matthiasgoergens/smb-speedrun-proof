@@ -98,7 +98,7 @@ def prove(prg, directory):
            "GlobalRun.Plant.control"])
     third = Path(__file__).with_name("third-loop.lean.in").read_text()
     check(directory, "ThirdCode", third,
-          ["GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
+          ["GlobalRun.Third.bypass", "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
     global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
