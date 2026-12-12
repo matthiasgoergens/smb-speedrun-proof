@@ -1,3 +1,4 @@
+import Speedrun.AreaStreak
 import Speedrun.QueueReset
 import Speedrun.GraphicsPath
 import Speedrun.ScorePipe
@@ -558,3 +559,19 @@ private theorem resetCode : QueueReset.Code rom := by
 theorem queueReset : type_of% (QueueReset.cursor resetCode) :=
   QueueReset.cursor resetCode
 #print axioms queueReset
+
+private theorem areaCode : AreaCycle.Code rom := by
+  constructor
+  · intro s test; branch_refl
+  · intro s test; branch_refl
+  · decide +kernel
+  · intro s test i
+    match i with
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => branch_refl
+  · intro s test; branch_refl
+  · intro s test; branch_refl
+
+theorem areaStreak {wide b n k} : type_of%
+    (AreaCycle.streak (wide := wide) (b := b) (n := n) (k := k) areaCode) :=
+  AreaCycle.streak areaCode
+#print axioms areaStreak
