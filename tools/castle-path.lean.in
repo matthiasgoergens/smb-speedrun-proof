@@ -533,7 +533,53 @@ def spawnRom (pc : Nat) :=
   if 0x994a ≤ pc ∧ pc < 0x9957 then (#{plant} : Array Nat)[pc-0x994a]!
   else if 0xc4bc ≤ pc ∧ pc < 0xc4ca then (#{fish} : Array Nat)[pc-0xc4bc]!
   else if 0xc7c9 ≤ pc ∧ pc < 0xc7d1 then (#{stop} : Array Nat)[pc-0xc7c9]!
-  else 256
+  else if 0xc753 ≤ pc ∧ pc < 0xc757 then (#{group} : Array Nat)[pc-0xc753]!
+  else if 0x9e1f ≤ pc ∧ pc < 0x9e1f+58 then (#{enemies} : Array Nat)[pc-0x9e1f]!
+  else rom pc
+
+/-- Test the ordinary reader with an arbitrary first byte. Require
+only that its following byte is still inside the castle stream. -/
+def admits (s : CPU) (slot : Fin 6) :=
+  execute spawnRom (.before 0xc164) (fun _ => true) 13 0xc150
+    ((s.store 0xe9 0x1f).store 0xea 0x9e) (BitVec.ofNat 8 slot.val) []
+
+theorem directLimit (s : CPU) (slot : Fin 6) (ordinary : mask s.a 15 ≠ 14)
+    (inside : s.y.toNat+1 < 58) (pass : admits s slot = true) : slot.val < 5 := by
+  by_cases ok : slot.val < 5
+  · exact ok
+  have x : slot = 5 := Fin.ext (by change slot.val = 5; omega)
+  subst slot
+  let y := BitVec.ofNat 8 (s.y.toNat+1)
+  have small : y.toNat < 58 := by
+    simp [y, Nat.mod_eq_of_lt (show s.y.toNat+1 < 256 by omega), inside]
+  have addr : (0x9e1f + y.toNat) % 65536 = 0x9e1f + y.toNat := by omega
+  have high : 0x9e1f + y.toNat ≥ 0x8000 := by omega
+  change choose (equal (mask s.a 15) 14) true
+    (choose (inv (ge 5 5)) true
+      (if (0x9e1f + y.toNat) % 65536 ≥ 0x8000 then _ else _)) = true at pass
+  rw [addr,ite_eq_left high] at pass
+  change choose (equal (mask s.a 15) 14) true
+    (choose (inv (ge 5 5)) true
+      (choose (equal (mask (BitVec.ofNat 8 (spawnRom ((0x9e1f+y.toNat)%65536))) 63) 46)
+        true false)) = true at pass
+  have never : ∀ i : Fin 58,
+      mask (BitVec.ofNat 8 (spawnRom (0x9e1f+i.val))) 63 ≠ 46 := by decide +kernel
+  have ne := never ⟨y.toNat,small⟩
+  rw [addr] at pass
+  simp [choose,equal,inv,ge] at pass
+  exact (pass.elim ordinary ne).elim
+
+def groupAllowed (s : CPU) (slot : Fin 6) :=
+  execute spawnRom (.before 0xc757) (fun _ => true) 3 0xc753 s (BitVec.ofNat 8 slot.val) []
+
+theorem groupLimit (s : CPU) (slot : Fin 6) (pass : groupAllowed s slot = true) :
+    slot.val < 5 := by
+  change choose (ge (BitVec.ofNat 8 slot.val) 5) false true = true at pass
+  simp [choose,ge,BitVec.le_def,Nat.mod_eq_of_lt (show slot.val < 256 by omega)] at pass
+  exact pass
+
+#print axioms directLimit
+#print axioms groupLimit
 
 /-- Permit the allocator to stop at any visited slot, even a live one. -/
 inductive Search : Nat → Prop where
@@ -629,6 +675,11 @@ may affect the first five slots arbitrarily after launch. The
 queued launch may set a live bit even when the fish cap rejects it. -/
 inductive LastSlot : Byte → Prop where
   | empty : LastSlot 0
+  | direct (prev : LastSlot b) (slot : Fin 6) (s : CPU)
+      (ordinary : mask s.a 15 ≠ 14) (inside : s.y.toNat+1 < 58) (pass : admits s slot = true) :
+      LastSlot (if slot.val = 5 then 1 else b)
+  | group (prev : LastSlot b) (slot : Fin 6) (s : CPU) (pass : groupAllowed s slot = true) :
+      LastSlot (if slot.val = 5 then 1 else b)
   | enemy (prev : LastSlot b) (hit : Ordinary s x) : LastSlot c
   | plant (prev : LastSlot b) (slot : Fin 6) (found : Search slot.val) :
       LastSlot (if slot.val = 5 then 1 else b)
@@ -641,6 +692,12 @@ inductive LastSlot : Byte → Prop where
 theorem reserved (h : LastSlot b) : b = 0 := by
   induction h with
   | empty => rfl
+  | direct _ slot s ordinary inside pass ih =>
+    have := directLimit s slot ordinary inside pass
+    rw [ite_eq_right (by omega : slot.val ≠ 5), ih]
+  | group _ slot s pass ih =>
+    have := groupLimit s slot pass
+    rw [ite_eq_right (by omega : slot.val ≠ 5), ih]
   | enemy _ hit _ => exact (noOrdinary hit).elim
   | plant _ slot found ih =>
     have := plantLimit found
@@ -698,19 +755,13 @@ theorem scheduled (slot : Fin 6) : Scheduled slot.val := by
 
 #print axioms scheduled
 
-/-- If the page 16 sweep completes without an earlier rewind,
-consider its last dispatch. The other loops retain the vacancy premise. -/
-def opportunity (p : Nat) (states : Fin 6 → CPU) :=
-  if p = 16 then LastSlot ((states 5).ram 0x14)
-  else ∃ slot, vacant (states slot) slot
+/-- A completed sweep without an earlier rewind must visit the last
+slot. Its live byte follows the allocation projection in all three rooms. -/
+def opportunity (states : Fin 6 → CPU) := LastSlot ((states 5).ram 0x14)
 
-theorem available (h : opportunity p states) :
-    ∃ slot : Fin 6, Scheduled slot.val ∧ vacant (states slot) slot := by
-  unfold opportunity at h
-  split at h
-  · exact ⟨5, scheduled 5, reserved h⟩
-  obtain ⟨i,free⟩ := h
-  exact ⟨i,scheduled i,free⟩
+theorem available (h : opportunity states) :
+    ∃ slot : Fin 6, Scheduled slot.val ∧ vacant (states slot) slot :=
+  ⟨5, scheduled 5, reserved h⟩
 
 #print axioms available
 
@@ -724,7 +775,7 @@ def page : CastlePath.Room → Nat
 Leaving the checkpoint to the right requires a missed rewind. -/
 def step (p x y : Nat) :=
   y ≤ x+1 ∧ (x = 16*p → x < y →
-    ∃ states, opportunity p states ∧ ∀ slot : Fin 6, Scheduled slot.val →
+    ∃ states, opportunity states ∧ ∀ slot : Fin 6, Scheduled slot.val →
       let s := states slot
       vacant s slot → eligible s ∧
         s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧

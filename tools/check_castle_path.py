@@ -26,6 +26,7 @@ def generate(prg):
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
         sweep=list(prg[0x2f01:0x2f10]),
+        group=list(prg[0x4753:0x4757]),
         plant=list(prg[0x194a:0x1957]), fish=list(prg[0x44bc:0x44ca]),
         stop=list(prg[0x47c9:0x47d1]),
         slots=list(prg[0x4047:0x405f]), code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
@@ -40,7 +41,7 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
-                     "scheduled", "noOrdinary", "plantLimit", "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit", "fishLimit", "stopClears", "sites", "reserved", "available",
                      "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
@@ -62,12 +63,29 @@ def exercise_slots(cpu):
             cpu.pc = 0xaf0b
         if reach(cpu, {0xaf05, 0xaf10}) != 0xaf10:
             raise ValueError(("extra slot", x))
+    ram[0xe9], ram[0xea] = 0x1f, 0x9e
+    for slot, offset, first in product(range(6), range(57), range(256)):
+        cpu.pc, cpu.x, cpu.y, cpu.a = 0xc150, slot, offset, first
+        stop = reach(cpu, {0xc164, 0xc163})
+        if (stop == 0xc164) != (slot < 5 or first & 15 == 14):
+            raise ValueError(("ordinary filter", slot, offset, first, stop))
+    # Supply a synthetic second byte in RAM to exercise the type exception.
+    ram[0xe9], ram[0xea] = 0, 4
+    for second in range(256):
+        cpu.pc, cpu.x, cpu.y, cpu.a, ram[0x401] = 0xc150, 5, 0, 0, second
+        if (reach(cpu, {0xc164, 0xc163}) == 0xc164) != (second & 63 == 46):
+            raise ValueError(("special type", second))
+    print("ordinary", 6*57*256, "synthetic types", 256)
     for mask in range(64):
         ram[15:21] = [(mask >> i) & 1 for i in range(6)]
+        cpu.pc = 0xc750
+        end = reach(cpu, {0xc75b, 0xc784})
+        index = next((i for i in range(5) if not ram[15+i]), 5)
+        if (end, cpu.x) != (0xc784 if index == 5 else 0xc75b, index):
+            raise ValueError(("group", mask, end, cpu.x))
         cpu.pc = 0x994a
         reach(cpu, {0x9956})
-        first = next((i for i in range(5) if not ram[15+i]), 5)
-        if (cpu.x, bool(cpu.p & cpu.CARRY)) != (first, first == 5):
+        if (cpu.x, bool(cpu.p & cpu.CARRY)) != (index, index == 5):
             raise ValueError(("plant search", mask, cpu.x, cpu.p))
 
     for slot, hard in product(range(6), range(256)):
