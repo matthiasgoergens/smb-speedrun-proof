@@ -1,4 +1,4 @@
-import Speedrun.IndexTrace
+import Speedrun.ScoreTrace
 
 open Speedrun.Selector BlockWrites
 
@@ -8,8 +8,9 @@ def admitted (pc op lo hi idx addr : Nat) : Bool :=
   let rom := fun p => if p = pc then op else if p = pc+1 then lo else hi
   match instruction rom pc with
   | .edges [(.store base,_)] =>
-    let last := base + Index.upper (Index.source rom pc) (Index.pre pc false)
-    base ≤ addr && addr ≤ last && idx < 256 &&
+    let old := Index.upper (Index.source rom pc) (Index.pre pc false)
+    let last := base + min old (Score.largest (Score.mode rom pc))
+    base ≤ addr && addr ≤ last && idx < 256 && (pc != 0x8f75 || 6 ≤ idx) &&
       if op = 0x91 then 0x500 + idx ≤ addr && addr < 0x600 + idx
       else addr == base + idx
   | _ => false
