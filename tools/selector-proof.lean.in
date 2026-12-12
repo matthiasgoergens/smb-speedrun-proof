@@ -1,3 +1,4 @@
+import Speedrun.Foot
 import Speedrun.WarpMeter
 import Speedrun.QueuePipe
 import Speedrun.Palette
@@ -493,6 +494,23 @@ private theorem bufferCode : Buffer.Code rom := by
 
 theorem bufferPointer : type_of% (Buffer.pointer bufferCode) := Buffer.pointer bufferCode
 #print axioms bufferPointer
+
+open Speedrun.Warps
+private theorem footFront : Mouth.Front rom := by
+  intro s test i right
+  match i with
+  | 0 | 1 | 2 => cases right <;> branch_refl
+
+private theorem mouthCode : Mouth.TestCode rom := by
+  intro s
+  branch_refl
+
+theorem footProbe : type_of% (Mouth.foot footFront bufferCode) :=
+  Mouth.foot footFront bufferCode
+#print axioms footProbe
+
+theorem pipeTests : type_of% (Mouth.pair mouthCode) := Mouth.pair mouthCode
+#print axioms pipeTests
 
 private theorem indexChecked : Index.checked rom blockPCs = true := by decide +kernel
 

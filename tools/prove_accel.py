@@ -24,7 +24,7 @@ def source(prg):
                        (0xB329, 0xB33E), (0xB450, 0xB51C), (0xB424, 0xB440),
                        (0xBF09, 0xBF4D), (0xB35D, 0xB369), (0xB3AC, 0xB3B6), (0xDF4B, 0xDF8B),
                        (0xDC64, 0xDE03), (0x9BDD, 0x9BF6), (0xDEBD, 0xDF4B),
-                       (0xDF8F, 0xDFB9), (0xE3E8, 0xE432),
+                       (0xDF8F, 0xDFB9), (0xE3AD, 0xE432),
                        (0xBCED, 0xBE70), (0x8E04, 0x8E19), (0x863F, 0x8643),
                        (0x8A4D, 0x8B08), (0x8EF4, 0x8F97), (0xB91E, 0xB949),
                        (0xBB38, 0xBB96), (0xBBF8, 0xBC85), (0xDE05, 0xDE25), (0x9071, 0x907D),
@@ -58,7 +58,7 @@ def main():
                      "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
                      "moveModel", "motionCalls", "motionCap", "motionOpening",
                      "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe", "backgroundCap",
-                     "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer", "areaPointer",
+                     "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer", "footProbe", "pipeTests", "areaPointer",
                      "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
                      "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
                      "parserHelpers", "warpMeter", "queueInvariant", "queuePipe"):
