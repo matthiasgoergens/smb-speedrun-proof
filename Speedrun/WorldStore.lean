@@ -72,6 +72,19 @@ theorem scroll {r : Room} (ok : valid r = true)
     have := kind.1 _ mem
     contradiction
 
+theorem pipe {r : Room} {rooms : List Room} {starts : List (Nat × Nat)}
+    (a : starts.all permitted = true) (b : rooms.all valid = true)
+    (load : Load starts rooms w r.area) (mem : r ∈ rooms) (active : Active r w edge v)
+    (pixel : Nat) : Legal w (destination v pixel) edge := by
+  have allowed : permitted (w,r.area) = true := by
+    rcases load with root | ⟨s,hs,h⟩
+    · exact List.all_eq_true.mp a _ root
+    have ok := List.all_eq_true.mp b _ hs
+    exact List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).1 _ h
+  have bound := scroll (pixel := pixel) (List.all_eq_true.mp b _ mem) allowed active
+  exact ⟨hop a b load mem active, fun one four => (bound (.inl four)).1 one,
+    fun _ eight => (bound (.inr eight)).2⟩
+
 inductive Log (step : Nat → Nat → Nat → Prop) : Nat → List Nat → List Nat → Prop where
   | axe : Log step 8 [8] []
   | via (event : step w v edge) (rest : Log step v ws es) : Log step w (w::ws) (edge::es)
