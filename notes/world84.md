@@ -664,8 +664,7 @@ finish at X = 2437 + 144/256. The timing witness uses an aligned
 load and nine skips to reach camera 2308, cursor 166. These are
 synthetic parser steps. The observations need not share a single
 CPU history. The movement modes, approach to the foot checks
-and passage from the start of side collision to the first right
-probe remain assumptions.
+and small-player probe index remain assumptions.
 
 [Floor.landing](../tools/raised-floor.lean.in) runs the ordinary
 right-foot landing path from $DCF6 to $DD5E. The mapped proof
@@ -724,7 +723,7 @@ at column 112 on page seven with the castle header settings,
 no active objects and an initial skip of seven pages. It runs
 $93FC then $92DB through their returns for each of 41 columns.
 Between columns carry the 19 listed cursor and scenery bytes
-and the last writes to six monitored cells. Other scratch RAM
+and the last writes to eight monitored cells. Other scratch RAM
 starts unspecified. Registers and flags start cleared. Assume this
 projection, the dry area pointer $A3FC and the world and level
 numbers. The plant scan can independently find the first free
@@ -736,10 +735,12 @@ free slot. No flags are supplied for the other columns.
 [The generator](../tools/raised_render.py) uses py65 to propose
 the intermediate cursor and tile states. Lean checks each using
 the local PRG and `decide +kernel`. The caller may choose different
-slots at every pipe. `Renderer.layout` checks the final six writes.
+slots at every pipe. `Renderer.layout` checks the final eight writes.
 
 | Cell | Column | Row | Value |
 | --- | ---: | ---: | ---: |
+| $0617 | 151 | 4 | 0 |
+| $0627 | 151 | 5 | 0 |
 | $0637 | 151 | 6 | 0 |
 | $0647 | 151 | 7 | 0 |
 | $0618 | 152 | 4 | 16 |
@@ -784,7 +785,7 @@ cursor through 153. From each movie at first control, replace
 Observe 266 frames per trial. All 1,374 post-control cursor
 observations on edited paths matched. Of 64 edits per movie,
 24 HappyLee and 38 Maru edits reached cursor 153. All 6,330
-frames from that point matched the six cells. The controls added
+frames from that point matched the eight cells. The controls added
 34 cursor observations and 215 frames after drawing. Repeated
 prefixes and consecutive frames are dependent observations.
 
@@ -842,8 +843,19 @@ at $DFB0 must return X = 0 for the indexed tile classification.
 projected outputs of $DF4B. This lets Lean check the wall
 response without expanding the probe's scratch writes again.
 
-The earlier left probes remain assumptions.
-The map proof above supplies the pipe cells. Below X = 2419 assume free motion. A wall
+[Left.probes](../tools/raised-left.lean.in) follows $DD5E through
+both left probes to the first right call at $DD73. The renderer
+supplies empty cells $0617, $0627 and $0637. The foot proof
+preserves those cells and probe index 14. For all 240 pairs of
+X = 2419–2423 and Y = 72–119, with arbitrary player state and
+initial X register, the side byte becomes 1 and Y register 19.
+`GlobalRun.viaLeft_eq` forwards the projected player, tile and
+collision bytes to the right probe. The projection discards
+scratch writes and temporary flags. Changing $0627 from 0 to 98
+in a temporary copy of `Left.vacant` made the kernel reject
+`Left.probes` at X = 2419, Y = 88.
+
+Below X = 2419 assume free motion. A wall
 push masks Right for the next move. If Mario pulls away instead,
 any recovery to a positive speed byte on move two covers the lost
 distance and meets the wall again. Either way speed after two

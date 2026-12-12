@@ -1,0 +1,62 @@
+import CastleCode
+
+namespace GlobalRun.Left
+open Speedrun.Selector CastleCode.ScreenCode.PipeTile
+
+def rom (pc : Nat) :=
+  if 0xdd5e ≤ pc ∧ pc < 0xdd76 then (#{entry} : Array Nat)[pc-0xdd5e]!
+  else dispatchRom pc
+
+/-- Follow the two left probes until the first right call.
+Both left calls load X = 0 before any indexed access. -/
+def run (s : CPU) (x : Byte) (post : CPU → Bool) :=
+  let probeLeft := fun initial f (t : CPU) =>
+    execute prg (.call 0xe408 0x9be1) (fun u =>
+      execute prg (.rtsX 0) (fun v =>
+        execute prg (.rtsX 0) f 20 0xe40b v 0 [1])
+        16 0x9be1 u 0 []) 19 0xe3ec t initial []
+  let right := fun (t : CPU) => execute rom (.call 0xdd73 0xe3ec) post 16 0xdd95 t 0 []
+  execute rom (.call 0xdd73 0xe3ec) (probeLeft x (fun a =>
+    execute rom (.call 0xdd92 0xe3ec) (probeLeft 0 right) 12 0xdd76 a 0 [])) 16 0xdd5e s x []
+
+def before (s : CPU) (i y : Nat) (state : Byte) :=
+  ((((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+i))).store
+    0xce (BitVec.ofNat 8 y)).store 29 state).store 0xeb 14
+
+def vacant (s : CPU) :=
+  ((s.store 0x617 0).store 0x627 0).store 0x637 0
+
+/-- Forward the side index, probe, player, wall and tile bytes.
+Discard temporary registers and scratch writes. -/
+def save (s : CPU) (m : RAM) :=
+  (((((((s.store 0x400 (m 0x400)).store 0x57 (m 0x57)).store 0x705 (m 0x705)).store
+    0x490 (m 0x490)).store 0x33 (m 0x33)).store 0x618 (m 0x618)).store
+    0x628 (m 0x628)).store 0x638 (m 0x638)
+
+def right (s : CPU) (page low height side state index : Byte) :=
+  let pos := ((s.store 0x6d page).store 0x86 low).store 0xce height
+  {{((pos.store 0 side).store 29 state) with y := index}}
+
+def project (s t : CPU) :=
+  let m := t.ram
+  right (save s m) (m 0x6d) (m 0x86) (m 0xce) (m 0) (m 29) t.y
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 30000000 in
+theorem probes (s : CPU) (i y : Nat) (hi : i < 5) (hy : y < 48)
+    (x state : Byte) (post : CPU → Bool) :
+    run (vacant (before s i (72+y) state)) x (fun t => post (project s t)) =
+      post (right (save s s.ram) 9 (BitVec.ofNat 8 (115+i))
+        (BitVec.ofNat 8 (72+y)) 1 state 19) := by
+  iterate 5
+    cases i
+    · iterate 48
+        cases y
+        · branch_refl
+        rename_i y
+      omega
+    rename_i i
+  omega
+
+#print axioms probes
+end GlobalRun.Left

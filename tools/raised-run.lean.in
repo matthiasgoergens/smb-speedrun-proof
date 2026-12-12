@@ -173,7 +173,8 @@ theorem touch (slots : Nat → Fin 6) : Land slots arc (pos 48 248 false) true :
   refine ⟨cpu 38,1,0,0,drawn slots _,by decide,by decide,by decide,by decide,by decide,
     by decide,by decide +kernel,by decide,?_⟩
   intro test
-  rw [← storeSame (rawSite (cpu 38) 1 96 0) 0x33 2 rfl,← site_eq (drawn slots 38)]
+  rw [viaLeft_eq (drawn slots 38) (by decide) (by decide) (by decide),
+    ← storeSame (rawSite (cpu 38) 1 96 0) 0x33 2 rfl,← site_eq (drawn slots 38)]
   change toWall (grounded (cpu 38) 1 2 0) _ = _
   rw [wallReads,bodyHit _ _ _ _ (by decide) (by decide) (by decide)]
   with_unfolding_all rfl
@@ -182,9 +183,9 @@ set_option maxRecDepth 16384 in
 theorem rebound (slots : Nat → Fin 6) :
     MoveAt slots arc 1 (pos 48 248 false) true (pos (-208) 248) true := by
   refine ⟨248,.coast,.inr ⟨cpu 0,0,1,drawn slots _,by decide,.inl rfl,
-    by decide,by decide,?_⟩⟩
+    by decide,by decide,0,?_⟩⟩
   intro test
-  rw [← site_eq (drawn slots 0)]
+  rw [viaLeft_eq (drawn slots 0) (by decide) (by decide) (by decide),← site_eq (drawn slots 0)]
   change toWall (site (cpu 0) 0 19 1) _ = _
   rw [wallReads,siteHit _ _ _ (by decide) (by decide) _ (.inl rfl)]
   with_unfolding_all rfl

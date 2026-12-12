@@ -72,11 +72,14 @@ def prove(prg, directory):
     floor = Path(__file__).with_name("raised-floor.lean.in").read_text().format(
         floor=list(prg[0x5d15:0x5d5e]), gate=list(prg[0x5ee8:0x5efa]), ret=prg[0x5f4a])
     check(directory, "FloorCode", floor, ["GlobalRun.Floor.landing", "GlobalRun.Floor.project"])
-    global_run = "import FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
+    left = Path(__file__).with_name("raised-left.lean.in").read_text().format(
+        entry=list(prg[0x5d5e:0x5d76]))
+    check(directory, "LeftCode", left, ["GlobalRun.Left.probes"])
+    global_run = "import LeftCode\nimport FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-run.lean.in").read_text()
     check(directory, "GlobalRun", global_run,
-          ["GlobalRun.Sample.climb", "GlobalRun.mappedOptimal",
+          ["GlobalRun.viaLeft_eq", "GlobalRun.Sample.climb", "GlobalRun.mappedOptimal",
            "GlobalRun.mappedLower", "GlobalRun.mappedInput",
            "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.window",
            "GlobalRun.raisedWork", "GlobalRun.chronological", "GlobalRun.chronologicalInput",
