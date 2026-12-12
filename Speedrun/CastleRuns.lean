@@ -1,3 +1,4 @@
+import Speedrun.Raised
 import Speedrun.DashWitness
 import Speedrun.Offsets
 
@@ -72,25 +73,48 @@ theorem loop_ref : Loop 524 :=
   ⟨30,70*256,4800,.inl ⟨rfl,stretch_iff.mpr (by decide)⟩,
     stretch_iff.mpr (by decide),by decide,by decide⟩
 
-/-- Four updates after landing, the right side probe (X+13)
-must still be left of the wall at 2432. Permit acceleration from
-a full fractional byte by 456 once and 416 thereafter. -/
-def climb (i : Nat) : Int := min 24 ((255+456+416*((i : Int)+2))/256)
-
+/-- Five ticks after wall contact begin the climb. On the last
+tick use the Down-input bound if the entry would be on tick 20.
+Earlier transitions may use running speed, including on the pipe. -/
 def Clip (n : Nat) :=
-  ∃ k x d, Run k (x - 1848*256) ∧ 2419*256 ≤ x ∧
-    ∃ y, y < 2419*256 ∧ Stretch 16 climb d ∧ k+20 ≤ n ∧
-    2436*256 ≤ y + d + 640*((n : Int)-k-20)
+  ∃ k x j, ∃ (p : Nat → World11.Accel.State), Run k (x - 1848*256) ∧ 2419*256 ≤ x ∧
+    k+5+j = n ∧ Raised.Start (p 0) ∧
+    (∀ i < j, Raised.Step (if i+1 = j then i else 0) (p i) (p (i+1))) ∧
+    2436*256 ≤ (p j).x
 
 theorem clip_lower (h : Clip n) : 267 ≤ n := by
-  obtain ⟨k,x,d,run,lo,y,hi,w,time,pipe⟩ := h
+  obtain ⟨k,x,j,p,run,lo,time,start,steps,goal⟩ := h
   have := run_bound run
-  rw [stretch_iff,show span 16 climb = 4320 by decide] at w
+  by_cases short : j ≤ 15
+  · have path : ∀ i < j, Raised.Step i (p i) (p (i+1)) := by
+      intro i hi
+      specialize steps i hi
+      by_cases endStep : i+1 = j
+      · simpa [endStep] using steps
+      have early : i ≠ 14 := by omega
+      simpa [Raised.Step,Raised.last,endStep,early] using steps
+    have := Raised.bound p start path short
+    omega
   omega
 
-theorem clip_ref : Clip 267 :=
-  ⟨246,2419*256+48,4320,run_ok (by decide) (by decide) (by decide),
-    by decide,2418*256+144,by decide,stretch_iff.mpr (by decide),by decide,by decide⟩
+/-- The replay with B and Right from tick 17. Displacements in
+sixteenths from X = 2419, packed speeds and facing bytes. -/
+private def climbSample (i : Nat) : World11.Accel.State :=
+  let (d,v,f) := ([
+    (-1,1536,2),(6,1952,2),(15,2368,2),(25,2784,2),(37,3200,2),
+    (51,3616,2),(66,4032,2),(83,4448,3),(102,4864,3),(122,5280,3),
+    (144,5696,3),(167,6112,3),(192,6568,1),(218,6796,1),(245,7024,1),
+    (271,6872,1),(297,6720,1)] : List (Int × Int × Nat))[i]?.getD (0,0,0)
+  ⟨2419*256 + 16*d,v,f,1,true,decide (i < 7)⟩
+
+theorem clip_ref : Clip 267 := by
+  refine ⟨246,2419*256+48,16,climbSample,run_ok (by decide) (by decide) (by decide),
+    by decide,by decide,Or.inl ⟨by decide,by decide⟩,?_,by decide⟩
+  have table : ∀ i : Fin 16, Raised.Step (if i.val+1 = 16 then i.val else 0)
+      (climbSample i.val) (climbSample (i.val+1)) := by
+    unfold Raised.Step
+    decide +kernel
+  exact fun i hi => table ⟨i,hi⟩
 
 def Axe (n : Nat) := Run n ((4804-4152)*256)
 

@@ -25,6 +25,30 @@ def project(r):
     return x, v, r[0x33], r[29], r[14], r[0x770], r[0x772]
 
 
+def climb(rows, k, n):
+    """Check Raised.Start and Step from the fifth tick through pipe entry."""
+    if n < k+5:
+        return False
+    x, v = rows[k+5][:2]
+    if not ((x < 2419*256 and v <= 1543) or (x < 2423*256 and v <= 255)):
+        return False
+    for j in range(k+5, n):
+        x, v, face = rows[j][:3]
+        y, w, new_face = rows[j+1][:3]
+        if new_face == 1:
+            gain = v + (228 if face == 1 else 456)
+        elif face != 1 and v >= 6400:
+            gain = v+456
+        else:
+            gain = max(v-152, min(6399, v+(208 if face == 1 else 416)))
+        cap = max(711, gain)
+        if j == k+19 and j+1 == n:
+            cap = min(cap, max(6399, v-152))
+        if w > cap or y-x > 16*(cap//256):
+            return False
+    return True
+
+
 def check(room, rows):
     x, v, _, _, engine, mode, task = zip(*rows)
     if room == 5:
@@ -66,11 +90,9 @@ def check(room, rows):
                 return "exit", n, "loop", k, x[n]
         return "landing", n, x[26], x[30]
     elif room == 2:
-        for k in range(32, n-19):
+        for k in range(32, n-4):
             if (2419*256 <= x[k] and max(dx[:k]) <= 640
-                    and x[k+4] < 2419*256 and x[n] >= 2436*256
-                    and window(k+4, 16, lambda i: min(24, (711+416*(i+2))//256))
-                    and all(a <= 640 for a in dx[k+20:])):
+                    and x[n] >= 2436*256 and climb(rows, k, n)):
                 return "exit", n, "clip", k, x[k], x[n]
         return "clip", n, x[n], [(i, a) for i, a in enumerate(x[:n]) if a//256 == 2419]
     else:
