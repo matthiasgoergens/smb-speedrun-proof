@@ -120,7 +120,7 @@ theorem platform_of_ascent (ascent : Ascent start finish) (path : Nat → Dash.S
     (goal : 173 * 256 ≤ (path n).x) (time : start + 17 + n ≤ ticks) :
     Platform ticks := by
   obtain ⟨early, x, v⟩ := ascent_bound ascent
-  refine ⟨start+11, n, fun k => finish.x - 384*(6 - (k : Int)), path,
+  refine .inl ⟨start+11, n, fun k => finish.x - 384*(6 - (k : Int)), path,
     by omega, by dsimp only; omega, ?_, by dsimp only; omega, by omega, steps, goal, by omega⟩
   intro i _
   dsimp only

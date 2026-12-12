@@ -95,7 +95,7 @@ theorem floor_time (lo : 1 ≤ hold) (hi : hold ≤ 32)
 /-- Six walking-speed calls from the side of the brick wall, followed
 by the same relaxed acceleration as the last part of Dash. Index 22
 selects the first post-landing rule, independent of the room clock. -/
-def Platform (ticks : Nat) : Prop :=
+def Accelerating (ticks : Nat) : Prop :=
   ∃ (side n : Nat) (x : Nat → Int) (path : Nat → Dash.Sample),
     45 ≤ side ∧ x 0 < 51 * 256 ∧
     (∀ i < 6, x (i+1) ≤ x i + 24 * 16) ∧
@@ -144,7 +144,7 @@ private theorem gain (path : Nat → Dash.Sample)
       rw [← Nat.add_assoc 22 (j+1) 1]
       exact ⟨by omega, fun _ => vel⟩
 
-theorem platform_time (p : Platform ticks) : 99 ≤ ticks := by
+theorem accelerating_time (p : Accelerating ticks) : 99 ≤ ticks := by
   obtain ⟨side, n, x, path, start, wall, walk, eq, init, steps, goal, elapsed⟩ := p
   have approach : ∀ i ≤ 6, x i ≤ x 0 + 384 * (i : Int) := by
     intro i hi
@@ -171,6 +171,17 @@ theorem platform_time (p : Platform ticks) : 99 ≤ ticks := by
   · have tail := Dash.tail (n-10)
     rw [show 32 + (n-10) = 22+n by omega] at tail
     omega
+
+/-- A late departure can use the running cap immediately. -/
+def Platform (ticks : Nat) : Prop :=
+  Accelerating ticks ∨
+    ∃ (k n : Nat) (x : Int), 55 ≤ k ∧ x < 65 * 256 ∧
+      173 * 256 ≤ x + 640 * (n : Int) ∧ k + n ≤ ticks
+
+theorem platform_time (p : Platform ticks) : 99 ≤ ticks := by
+  rcases p with run | ⟨_, _, _, _, _, _, _⟩
+  · exact accelerating_time run
+  · omega
 
 def Room (ticks : Nat) : Prop :=
   ∃ start hold n, 1 ≤ hold ∧ hold ≤ 32 ∧

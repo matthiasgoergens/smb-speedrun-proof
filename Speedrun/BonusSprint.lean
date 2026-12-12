@@ -114,6 +114,170 @@ theorem sprint_position (p : RunIn x v n) (early : n ≤ 40) (fast : 6400 ≤ v 
     rcases this with h | h | h | h <;> rw [h] <;> decide
   exact ⟨late, by omega⟩
 
+open NES
+
+/-- A collision clears integer speed but can leave a large saved
+magnitude until friction runs again. -/
+def Slowed (s : Air) : Prop := s.low ∨ signedByte s.velocity.speed = 0
+
+theorem slowed_step (slow : Slowed s) (step : Air.step s t) :
+    Slowed t ∧ t.x ≤ s.x + 384 := by
+  rcases slow with low | stopped
+  · have h := Air.advance low step
+    exact ⟨.inl h.1, h.2⟩
+  obtain ⟨w, update, reset, pos⟩ := step
+  rcases update with ⟨rfl, _⟩ | ⟨fast,turn,mask,rfl,mag⟩
+  · rw [stopped] at pos
+    refine ⟨.inr ?_, by omega⟩
+    rcases reset with same | zero
+    · rw [same, stopped]
+    · rw [zero]; decide
+  have limit : s.velocity.bounded false := by simp [Velocity.bounded, stopped, speedLimit]
+  let mode := if 25 ≤ s.absolute then Pace.run else Pace.walk
+  have gain := s.velocity.friction_gain mode fast false turn mask limit
+  have brake := (s.velocity.friction_brake mode fast false turn mask limit
+    (by simp [Velocity.units, stopped])).1
+  unfold mode at gain brake
+  simp only [Velocity.units, stopped] at gain
+  refine ⟨.inl ⟨by omega, ?_⟩, by omega⟩
+  rcases reset with same | zero
+  · rw [same]; omega
+  · rw [zero]; decide
+
+/-- Retaining a positive integer speed through a wall check means
+there was no push. -/
+def RunningCall (s t : Air) : Prop :=
+  Air.step s t ∧ (25 ≤ signedByte t.velocity.speed → s.x + 400 ≤ t.x)
+
+theorem running_call (fast : 25 ≤ signedByte s.velocity.speed)
+    (cap : s.velocity.bounded false) (step : RunningCall s t) :
+    Slowed t ∨ (25 ≤ signedByte t.velocity.speed ∧ s.x + 400 ≤ t.x) := by
+  by_cases positive : 25 ≤ signedByte t.velocity.speed
+  · exact .inr ⟨positive, step.2 positive⟩
+  left
+  obtain ⟨⟨w, update, reset, _⟩, _⟩ := step
+  rcases reset with same | zero
+  · rw [same] at positive
+    rcases update with ⟨rfl, _⟩ | ⟨f,turn,mask,rfl,mag⟩
+    · omega
+    have brake := (s.velocity.friction_brake (if 25 ≤ s.absolute then .run else .walk)
+      f false turn mask cap (by unfold Velocity.units; omega)).1
+    left
+    unfold Air.low
+    rw [same]
+    omega
+  · right; rw [zero]; decide
+
+def fastY (hold k : Nat) : Int := 176 * 256 + ((launch hold).after k).y
+
+private theorem fast_window (lo : 1 ≤ hold) (hi : hold ≤ 32) :
+    136 * 256 ≤ fastY hold 9 ∧ fastY hold 9 < 176 * 256 ∧
+    ∀ k < 14, canLand ⟨fastY hold k, ((launch hold).after k).v⟩ = false := by
+  have table : (List.range 32).all (fun j =>
+      decide (136 * 256 ≤ fastY (j+1) 9 ∧ fastY (j+1) 9 < 176 * 256) &&
+      (List.range 14).all (fun k =>
+        !canLand ⟨fastY (j+1) k, ((launch (j+1)).after k).v⟩)) = true := by
+    decide +kernel
+  have ok := List.all_eq_true.mp table (hold-1) (List.mem_range.mpr (by omega))
+  rw [show hold-1+1 = hold by omega] at ok
+  simp [List.all_eq_true] at ok
+  exact ⟨ok.1.1, ok.1.2, ok.2⟩
+
+structure Sprint (start : Nat) (s : Nat → Air) (hold : Nat) : Prop where
+  run : ∃ x v, RunIn x v start ∧ x start = (s 0).x ∧ v start = (s 0).velocity.units
+  right : 25 ≤ signedByte (s 0).velocity.speed
+  duration : 1 ≤ hold ∧ hold ≤ 32
+  bounded : ∀ i < 14, (s i).velocity.bounded false
+  move : ∀ i < 14,
+    (∀ j ≤ i, canLand ⟨fastY hold j, ((launch hold).after j).v⟩ = false) →
+    RunningCall (s i) (s (i+1))
+  wall : 136 * 256 ≤ fastY hold 9 → fastY hold 9 < 176 * 256 →
+    (s 9).x < 51 * 256 ∨ ((s 9).x < 51 * 256 + 384 ∧ (s 9).velocity.speed = 0)
+
+theorem early_stop (p : Sprint start s hold) (early : start ≤ 40) :
+    37 ≤ start ∧ (s 14).x < 60 * 256 ∧ (s 14).velocity.units ≤ 6399 := by
+  obtain ⟨x,v,run,pos,vel⟩ := p.run
+  have right := p.right
+  obtain ⟨late, bound⟩ := sprint_position run early (by rw [vel]; unfold Velocity.units; omega)
+  obtain ⟨lower, upper, clear⟩ := fast_window p.duration.1 p.duration.2
+  have wall := p.wall lower upper
+  have step (i : Nat) (hi : i < 14) := p.move i hi (fun j hj => clear j (by omega))
+  have retained (i : Nat) (hi : i ≤ 9) :
+      Slowed (s i) ∨ (25 ≤ signedByte (s i).velocity.speed ∧
+        (s 0).x + 400 * (i : Int) ≤ (s i).x) := by
+    induction i with
+    | zero => exact .inr ⟨right, by simp⟩
+    | succ i ih =>
+      rcases ih (by omega) with slow | ⟨fast, gain⟩
+      · exact .inl (slowed_step slow (step i (by omega)).1).1
+      rcases running_call fast (p.bounded i (by omega)) (step i (by omega)) with slow | ⟨v', dx⟩
+      · exact .inl slow
+      · exact .inr ⟨v', by omega⟩
+  have stopped : Slowed (s 9) := by
+    rcases retained 9 (by decide) with slow | ⟨speed, reach⟩
+    · exact slow
+    rcases wall with far | ⟨_, zero⟩
+    · omega
+    · rw [zero] at speed; contradiction
+  have tail (j : Nat) (hj : j ≤ 5) :
+      Slowed (s (9+j)) ∧ (s (9+j)).x < 51 * 256 + 384 + 384 * (j : Int) := by
+    induction j with
+    | zero => exact ⟨stopped, by simp; omega⟩
+    | succ j ih =>
+      obtain ⟨slow, prev⟩ := ih (by omega)
+      obtain ⟨next, dx⟩ := slowed_step slow (step (9+j) (by omega)).1
+      rw [← Nat.add_assoc]
+      exact ⟨next, by omega⟩
+  have final := tail 5 (by decide)
+  simp only [Nat.reduceAdd, Slowed, Air.low] at final
+  unfold Velocity.units
+  omega
+
+/-- The same platform crossing bound applies if the first jump used
+the fast class. A late jump can spend the entire tail at full speed. -/
+theorem platform_of_sprint (p : Sprint start s hold) (path : Nat → Dash.Sample)
+    (pos : (path 0).x = (s 14).x) (vel : (path 0).v = (s 14).velocity.units)
+    (steps : ∀ i < n, Dash.Step (22+i) (path i) (path (i+1)))
+    (goal : 173 * 256 ≤ (path n).x) (time : start + 14 + n ≤ ticks) :
+    Platform ticks := by
+  by_cases early : start ≤ 40
+  · obtain ⟨late, x, v⟩ := early_stop p early
+    refine .inl ⟨start+8, n, fun k => (s 14).x - 384*(6 - (k : Int)), path,
+      by omega, by dsimp only; omega, ?_, by dsimp only; omega, by omega, steps, goal, by omega⟩
+    intro i _
+    dsimp only
+    omega
+  obtain ⟨lower, upper, clear⟩ := fast_window p.duration.1 p.duration.2
+  have wall := p.wall lower upper
+  have tail (j : Nat) (hj : j ≤ 5) :
+      (s (9+j)).x < 51 * 256 + 384 + 640 * (j : Int) := by
+    induction j with
+    | zero => simp; omega
+    | succ j ih =>
+      have prev := ih (by omega)
+      obtain ⟨⟨w, update, _, dx⟩, _⟩ :=
+        p.move (9+j) (by omega) (fun i hi => clear i (by omega))
+      have cap : w.bounded false := by
+        rcases update with ⟨rfl, _⟩ | ⟨f,t,m,rfl,_⟩
+        · exact p.bounded _ (by omega)
+        · exact Velocity.friction_bounded _ _ _ _ _ _ _ (p.bounded _ (by omega))
+      simp [Velocity.bounded, speedLimit] at cap
+      rw [← Nat.add_assoc]
+      omega
+  have last := tail 5 (by decide)
+  simp only [Nat.reduceAdd] at last
+  have reach (k : Nat) (hk : k ≤ n) : (path k).x ≤ (path 0).x + 640 * (k : Int) := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      have prev := ih (by omega)
+      have dx := (steps k (by omega)).1
+      omega
+  have := reach n (by omega)
+  exact .inr ⟨start+14,n,(s 14).x,by omega,by omega,by omega,time⟩
+
 end Speedrun.World11.Bonus
 
 #print axioms Speedrun.World11.Bonus.sprint_position
+#print axioms Speedrun.World11.Bonus.early_stop
+#print axioms Speedrun.World11.Bonus.platform_of_sprint

@@ -1,4 +1,4 @@
-import Speedrun.BonusWall
+import Speedrun.BonusSprint
 import Speedrun.ReturnWitness
 
 namespace Speedrun.World11.Bonus
