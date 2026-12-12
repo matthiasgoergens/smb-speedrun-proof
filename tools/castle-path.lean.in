@@ -1,0 +1,199 @@
+import Speedrun.CastlePath
+import Speedrun.Selector
+
+open Speedrun.Selector Speedrun.Warps Speedrun.Warps.CastlePath
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 100000
+
+def table : Array Nat := #{table}
+
+def pointer (base area : Nat) :=
+  let i := base + 4 + table[base + area/32]! + area%32
+  table[i]! + 256 * table[i+34]!
+
+theorem locations :
+    table[8 + table[7]! + 3]! % 128 = 101 ∧
+    pointer 44 101 = 0x9e1f ∧ pointer 44 2 = 0xa19b ∧
+    pointer 116 101 + 2 = 0xa3fc ∧ pointer 116 2 + 2 = 0xaec2 := by decide +kernel
+
+theorem layout :
+    scan {enemies} 0 = land ∧ scan {pool} 0 = water ∧
+    WorldThree.columns 66 {objects} 0 = [301] ∧
+    WorldThree.columns 66 {wet} 0 = [] ∧
+    WorldThree.columns 75 {objects} 0 = [52,126,227] := by decide +kernel
+
+def rom (pc : Nat) :=
+  if 0xc06b ≤ pc ∧ pc < 0xc12f then (#{code} : Array Nat)[pc-0xc06b]!
+  else if 0x9bf8 ≤ pc ∧ pc < 0x9c03 then (#{reset} : Array Nat)[pc-0x9bf8]!
+  else 256
+
+def request (fuel pc : Nat) (s : CPU) :=
+  run rom (.call 0xc11c 0xc08c) (fun _ => true) fuel pc s
+
+private theorem checkHeight (s : CPU) (world : s.ram 0x75f = 7)
+    (slot : s.y = 8 ∨ s.y = 9 ∨ s.y = 10)
+    (bad : s.ram 0xce ≠ 240 ∨ s.ram 0x1d ≠ 0) (n : Nat) :
+    request (n+10) 0xc0eb s = true := by
+  have tableY : BitVec.ofNat 8 (rom (0xc081+s.y.toNat)) = 240 := by
+    rcases slot with h|h|h <;> rw [h] <;> decide +kernel
+  change choose (inv (equal (s.ram 0xce) (BitVec.ofNat 8 (rom (0xc081+s.y.toNat)))))
+    (choose (equal (s.ram 0x75f) 6) _ true)
+    (choose (inv (equal (s.ram 0x1d) 0)) (choose (equal (s.ram 0x75f) 6) _ true) _) = true
+  rw [tableY,world]
+  simp [choose,equal,inv]
+  grind
+
+def dec (s : CPU) := s.ldy (BitVec.ofNat 8 (s.y.toNat+255))
+def compareAt (s : CPU) (addr base : Nat) :=
+  (s.lda (s.ram addr)).cmp (BitVec.ofNat 8 (rom (base+s.y.toNat)))
+def advance (s : CPU) := compareAt (compareAt (dec s) 0x75f 0xc06b) 0x725 0xc076
+
+private theorem dec_step (s : CPU) (n : Nat) (low : (dec s).y.msb = false) :
+    request (n+2) 0xc0d8 s = request n 0xc0db (dec s) := by
+  change choose (dec s).y.msb _ (request n 0xc0db (dec s)) = _
+  rw [low]
+  unfold choose
+  rfl
+
+private theorem world_step (s : CPU) (n : Nat) (ok : s.ram 0x75f =
+    BitVec.ofNat 8 (rom (0xc06b+s.y.toNat))) :
+    request (n+3) 0xc0db s = request n 0xc0e3 (compareAt s 0x75f 0xc06b) := by
+  change choose (inv (equal (s.ram 0x75f) (BitVec.ofNat 8 (rom (0xc06b+s.y.toNat)))))
+    _ (request n 0xc0e3 (compareAt s 0x75f 0xc06b)) = _
+  rw [show inv (equal (s.ram 0x75f) (BitVec.ofNat 8 (rom (0xc06b+s.y.toNat)))) =
+    false by simp [inv,equal,ok]]
+  unfold choose
+  rfl
+
+private theorem page_step (s : CPU) (n : Nat) :
+    request (n+3) 0xc0e3 s =
+      if s.ram 0x725 = BitVec.ofNat 8 (rom (0xc076+s.y.toNat)) then
+        request n 0xc0eb (compareAt s 0x725 0xc076)
+      else request n 0xc0d8 (compareAt s 0x725 0xc076) := by
+  change choose (inv (equal (s.ram 0x725) (BitVec.ofNat 8 (rom (0xc076+s.y.toNat)))))
+    (request n 0xc0d8 (compareAt s 0x725 0xc076))
+    (request n 0xc0eb (compareAt s 0x725 0xc076)) = _
+  simp [choose,inv,equal]
+
+
+private theorem search (s : CPU) (world : s.ram 0x75f = 7)
+    (slot : s.y = 9 ∨ s.y = 10 ∨ s.y = 11) (n : Nat) :
+    request (n+8) 0xc0d8 s =
+      if s.ram 0x725 = BitVec.ofNat 8 (rom (0xc076+(advance s).y.toNat)) then
+        request n 0xc0eb (advance s)
+      else request n 0xc0d8 (advance s) := by
+  let y := (advance s).y
+  have low : y.msb = false := by
+    change (BitVec.ofNat 8 (s.y.toNat+255)).msb = false
+    rcases slot with h|h|h <;> rw [h] <;> decide +kernel
+  have entry : BitVec.ofNat 8 (rom (0xc06b+y.toNat)) = 7 := by
+    change BitVec.ofNat 8 (rom (0xc06b+(BitVec.ofNat 8 (s.y.toNat+255)).toNat)) = 7
+    rcases slot with h|h|h <;> rw [h] <;> decide +kernel
+  exact (dec_step s (n+6) low).trans
+    ((world_step (dec s) (n+3) (world.trans entry.symm)).trans
+      (page_step (compareAt (dec s) 0x75f 0xc06b) n))
+
+def beginSearch (s : CPU) := (s.lda (s.ram 0x726)).ldy 11
+
+private theorem entry (n : Nat) (s : CPU) (armed : s.ram 0x745 ≠ 0) (col : s.ram 0x726 = 0) :
+    request (n+5) 0xc0cc s = request n 0xc0d8 (beginSearch s) := by
+  change choose (equal (s.ram 0x745) 0) _ (choose (inv (equal (s.ram 0x726) 0))
+    _ (request n 0xc0d8 (beginSearch s))) = _
+  rw [show equal (s.ram 0x745) 0 = false by simp [equal]; exact armed,
+    show inv (equal (s.ram 0x726) 0) = false by simp [equal,inv,col]]
+  unfold choose
+  rfl
+
+theorem rewind (n : Nat) (s : CPU) (world : s.ram 0x75f = 7) (armed : s.ram 0x745 ≠ 0)
+    (col : s.ram 0x726 = 0) (page : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16)
+    (bad : s.ram 0xce ≠ 240 ∨ s.ram 0x1d ≠ 0) :
+    request (n+39) 0xc0cc s = true := by
+  let a := beginSearch s
+  let b := advance a
+  let c := advance b
+  let d := advance c
+  have hb : b.y = 10 := by
+    change BitVec.ofNat 8 ((11 : Byte).toNat+255) = 10
+    decide +kernel
+  have hc : c.y = 9 := by
+    change BitVec.ofNat 8 (b.y.toNat+255) = 9
+    rw [hb]
+    decide +kernel
+  have hd : d.y = 8 := by
+    change BitVec.ofNat 8 (c.y.toNat+255) = 8
+    rw [hc]
+    decide +kernel
+  refine (entry (n+34) s armed col).trans ?_
+  refine (search a world (.inr (.inr rfl)) (n+26)).trans ?_
+  rw [show BitVec.ofNat 8 (rom (0xc076+(advance a).y.toNat)) = 16 by
+    rw [show (advance a).y = 10 from hb]
+    decide +kernel]
+  change (if s.ram 0x725 = (16 : Byte) then request (n+26) 0xc0eb b else request (n+26) 0xc0d8 b) = true
+  split
+  · exact checkHeight b world (.inr (.inr hb)) bad (n+16)
+  next h =>
+    refine (search b world (.inr (.inl hb)) (n+18)).trans ?_
+    rw [show BitVec.ofNat 8 (rom (0xc076+(advance b).y.toNat)) = 11 by
+      rw [show (advance b).y = 9 from hc]
+      decide +kernel]
+    change (if s.ram 0x725 = (11 : Byte) then request (n+18) 0xc0eb c else request (n+18) 0xc0d8 c) = true
+    split
+    · exact checkHeight c world (.inr (.inl hc)) bad (n+8)
+    next k =>
+      refine (search c world (.inl hc) (n+10)).trans ?_
+      rw [show BitVec.ofNat 8 (rom (0xc076+(advance c).y.toNat)) = 6 by
+        rw [show (advance c).y = 8 from hd]
+        decide +kernel]
+      change (if s.ram 0x725 = (6 : Byte) then request (n+10) 0xc0eb d else request (n+10) 0xc0d8 d) = true
+      rw [ite_eq_left (page.resolve_right (fun x => x.elim k h))]
+      exact checkHeight d world (.inl hd) bad n
+
+#print axioms rewind
+theorem shift (s : CPU) (test : Byte → Bool) :
+    run rom (.before 0xc0a5) (fun m => test (m 0x71a)) 13 0xc08c s =
+      test (BitVec.ofNat 8 ((s.ram 0x71a).toNat+252)) := by
+  change test (arithmetic (s.ram 0x71a) 4 false true).1 = _
+  congr 1
+
+#print axioms shift
+def page : CastlePath.Room → Nat
+  | .start | .retry => 6
+  | .raised => 11
+  | .turn => 16
+  | _ => 0
+
+/-- Allow an arbitrary jump back or an advance by one column.
+Leaving the checkpoint to the right requires a missed rewind. -/
+def step (p x y : Nat) :=
+  y ≤ x+1 ∧ (x = 16*p → x < y →
+    ∃ s : CPU, s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧
+      s.ram 0x726 = 0 ∧ s.ram 0x745 ≠ 0 ∧
+      (s.ram 0xce ≠ 240 ∨ s.ram 0x1d ≠ 0) ∧ request 39 0xc0cc s = false)
+
+theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
+    (h : Speedrun.Runs (step p) n first col) (load : first ≤ 16*p) : col ≤ 16*p := by
+  induction h with
+  | zero => exact load
+  | @tick n a x y prev update ih =>
+    obtain ⟨one,check⟩ := update
+    by_cases passed : y ≤ 16*p
+    · exact passed
+    obtain ⟨s,w,hi,low,f,y,miss⟩ := check (by omega) (by omega)
+    have key : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16 := by
+      rw [hi]
+      rcases cp with rfl|rfl|rfl <;> decide
+    have := rewind 0 s w f low key y
+    simp [miss] at this
+
+theorem fence (h : Speedrun.Runs (step (page r)) n first col)
+    (load : first ≤ 16*page r) (lag : edge+384 ≤ 16*col+127) :
+    CastlePath.Fence r edge := by
+  cases r <;> simp [page,CastlePath.Fence] at *
+  all_goals
+    have := bound (by decide) h load
+    omega
+
+#print axioms fence
+#print axioms locations
+#print axioms layout
