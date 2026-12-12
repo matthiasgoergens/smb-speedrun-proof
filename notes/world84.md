@@ -869,8 +869,14 @@ with the skid reset.
 The [mapped proof](../tools/raised-link.lean.in) carries two RAM
 bytes across all five moves. Allow arbitrary saved magnitude
 ($0700) and moving direction ($45) at contact. A coast retains
-both. On a friction call, [Saved.update](../tools/raised-saved.lean.in)
-runs $B5CC then the direction routine at $B141. Whenever the
+both. On an airborne coast, check the neutral branch at $B3AC.
+On a friction call, [Saved.update](../tools/raised-saved.lean.in)
+runs $B5CC. Both paths run horizontal movement at $BF09 then
+the direction routine at $B141. The resulting X coordinate feeds
+the wall test. With no spring animation and X in 2048–16775183
+subpixels, Lean derives a displacement of 16 times the signed
+speed byte, including fractional carry and borrow. This interval
+excludes 24-bit wrap for every possible speed byte. Whenever the
 packed output speed is at least 256, the saved magnitude equals
 its integer speed byte and direction is 1. A wall hit can leave
 the old magnitude in RAM, but the resulting speed is at most
@@ -882,9 +888,8 @@ the adder. Ground code at $B35D updates facing from the command
 before friction masks it. Run $B5CC with the same adder, command
 and mask. Assume ordinary land limits, an unchanged speed or a
 ground skid reset at friction entry, and the stated correspondence
-of projected CPU calls. In particular, the horizontal movement
-between friction and direction must preserve the speed bytes,
-and no unrelated writes to the two saved bytes are modelled.
+of projected CPU calls. The proof excludes unrelated writes
+to the two saved bytes between updates.
 The previous airborne alternative and its independent speed
 assumptions are unnecessary for the mapped proof.
 
@@ -897,6 +902,9 @@ with speed at least 256 matched the invariant. Another 7,194 of
 the 83,224 observations had speed byte zero and nonzero saved
 magnitude. HappyLee's reference holds 38 through two coasts,
 then records 2, 4 and 6. The Lean witness uses the same values.
+Replacing 2 with 25 in that witness caused rejection at both the
+third move's output and the fourth move's selector input. All
+16,644 five-move schedules met the release bounds below.
 
 Starting facing right permits at most 228 extra units. Otherwise
 an increment above 416 requires ending facing right and cannot

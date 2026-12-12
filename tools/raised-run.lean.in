@@ -178,11 +178,18 @@ theorem touch (slots : Nat → Fin 6) : Land slots arc (pos 48 248 false) true :
   rw [wallReads,bodyHit _ _ _ _ (by decide) (by decide) (by decide)]
   with_unfolding_all rfl
 
+def atX (s : CPU) (low frac : Byte) :=
+  ((s.store 0x6d 9).store 0x86 low).store 0x400 frac
+
+def idle (low : Byte) :=
+  atX ((((cpu 0).store 0x45 1).store 0x700 38).store 0x490 254) low 48
+
 set_option maxRecDepth 16384 in
 theorem rebound (slots : Nat → Fin 6) :
     MoveAt slots arc 1 (pos 48 248 false) true (pos (-208) 248) true (38,1) (38,1) := by
-  refine ⟨248,.coast,.inr ⟨cpu 0,0,1,drawn slots _,by decide,.inl rfl,
+  refine ⟨2419*256+48,248,.coast (idle 115) rfl (by unfold Saved.Begin; decide) rfl rfl ?_,.inr ⟨cpu 0,0,1,drawn slots _,by decide,.inl rfl,
     by decide,by decide,0,?_⟩⟩
+  · intro test; branch_refl
   intro test
   rw [viaLeft_eq (drawn slots 0) (by decide) (by decide) (by decide),← site_eq (drawn slots 0)]
   change toWall (site (cpu 0) 0 19 1) _ = _
@@ -246,17 +253,20 @@ theorem climb (slots : Nat → Fin 6) : Traversal 267 := by
     (observe ?_) (observe ?_) (observe ?_) (observe ?_)
     steps (fun h => by contradiction) (fun h => by contradiction) pipe
   · decide
-  · exact ⟨248,.coast,.inl (by decide)⟩
-  · refine ⟨704,.force stale runningInput 1 .run true true rfl rfl
-      (by decide) (by decide) rfl rfl rfl (by decide)
+  · refine ⟨2419*256-208,248,.coast (idle 114) rfl (by unfold Saved.Begin; decide) rfl rfl ?_,
+      .inl (by decide)⟩
+    intro test
+    branch_refl
+  · refine ⟨2419*256-176,704,.force stale (atX runningInput 114 48) 1 .run true true
+      (by unfold Saved.Begin; decide) rfl rfl (by decide) (by decide) rfl rfl rfl (by decide)
       (by unfold Speedrun.NES.Velocity.bounded; decide) (.inl rfl) (by decide) rfl ?_ ?_,
       .inl (by decide)⟩ <;> intro test <;> branch_refl
-  · refine ⟨1120,.force (selector 2) (frictionInput 2 192) 1 .walk true true rfl rfl
-      (by decide) (by decide) rfl rfl rfl (by decide)
+  · refine ⟨2419*256-112,1120,.force (selector 2) (atX (frictionInput 2 192) 114 80) 1 .walk true true
+      (by unfold Saved.Begin; decide) rfl rfl (by decide) (by decide) rfl rfl rfl (by decide)
       (by unfold Speedrun.NES.Velocity.bounded; decide) (.inl rfl) (by decide) rfl ?_ ?_,
       .inl (by decide)⟩ <;> intro test <;> branch_refl
-  · refine ⟨1536,.force (selector 4) (frictionInput 4 96) 1 .walk true true rfl rfl
-      (by decide) (by decide) rfl rfl rfl (by decide)
+  · refine ⟨2419*256-16,1536,.force (selector 4) (atX (frictionInput 4 96) 114 144) 1 .walk true true
+      (by unfold Saved.Begin; decide) rfl rfl (by decide) (by decide) rfl rfl rfl (by decide)
       (by unfold Speedrun.NES.Velocity.bounded; decide) (.inl rfl) (by decide) rfl ?_ ?_,
       .inl (by decide)⟩ <;> intro test <;> branch_refl
 

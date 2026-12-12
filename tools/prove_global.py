@@ -81,10 +81,11 @@ def prove(prg, directory):
     check(directory, "TurnCode", turns,
           ["GlobalRun.Turns.gain", "GlobalRun.Turns.directed", "GlobalRun.Turns.release"])
     saved = Path(__file__).with_name("raised-saved.lean.in").read_text().format(
-        dir=list(prg[0x3141:0x314f]))
+        dir=list(prg[0x3141:0x314f]), travel=list(prg[0x3f09:0x3f4d]), skip=list(prg[0x33ac:0x33b6]))
     check(directory, "SavedCode", saved,
-          ["GlobalRun.Saved.update", "GlobalRun.Saved.Stroke.sound"])
-    global_run = "import SavedCode\nimport TurnCode\nimport LeftCode\nimport FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
+          ["GlobalRun.Saved.displacement", "GlobalRun.Saved.update", "GlobalRun.Saved.Stroke.sound"])
+    global_run = "import SavedCode\nimport LeftCode\nimport FloorCode\n"
+    global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-run.lean.in").read_text()
     check(directory, "GlobalRun", global_run,

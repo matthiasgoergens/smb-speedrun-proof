@@ -17,35 +17,92 @@ theorem directionCode : DirectionBlock dirRom := by
   intro s post
   branch_refl
 
-def record (q : CPU) (test : Int → Memory → Bool) :=
-  check Turns.rom (fun out =>
-    run dirRom (.call 0xb14c 0xaf93) (fun m =>
-      test (velocity m).units (m 0x700,m 0x45)) 7 0xb141 {{q with ram := out}}) 40 0xb5cc q
+def moveRom (pc : Nat) :=
+  if 0xbf09 ≤ pc ∧ pc < 0xbf4d then (#{travel} : Array Nat)[pc-0xbf09]!
+  else if 0xb3ac ≤ pc ∧ pc < 0xb3b6 then (#{skip} : Array Nat)[pc-0xb3ac]!
+  else 256
 
-private theorem afterDirection (r : CPU) (test : Int → Memory → Bool) :
+private theorem entry : MoveEntry moveRom := by
+  intro _ _ _ _
+  branch_refl
+
+private theorem body : MoveBody moveRom := by
+  intro _ _ _ _ _ _ _
+  branch_refl
+
+def Begin (s : State) (q : CPU) :=
+  coord q.ram = s.x ∧ q.ram 0x70e = 0 ∧ 2048 ≤ s.x ∧ s.x ≤ 16775183
+
+def travel (q : CPU) (test : Int → Int → Memory → Bool) :=
+  moveCheck moveRom q 0 (fun out _ =>
     run dirRom (.call 0xb14c 0xaf93) (fun m =>
-      test (velocity m).units (m 0x700,m 0x45)) 7 0xb141 r =
-    test (velocity r.ram).units (r.ram 0x700,if r.ram 0x57 = 0 then r.ram 0x45
-      else if (r.ram 0x57).msb then 2 else 1) := by
+      test (coord m) (velocity m).units (m 0x700,m 0x45)) 7 0xb141 {{q with ram := out}})
+
+/-- The air caller bypasses friction only on a neutral command. -/
+def skip (q : CPU) (test : Int → Int → Memory → Bool) :=
+  execute moveRom (.call 0xb3b3 0xbf09) (fun t => travel {{q with ram := t.ram}} test)
+    3 0xb3ac q 0 []
+
+theorem skipCode (q : CPU) (post : RAM → Bool) :
+    run moveRom (.call 0xb3b3 0xbf09) post 3 0xb3ac q =
+      choose (equal (q.ram 12) 0) (post q.ram) false := by
+  branch_refl
+
+def record (q : CPU) (test : Int → Int → Memory → Bool) :=
+  check Turns.rom (fun out => travel {{q with ram := out}} test) 40 0xb5cc q
+
+def heading (b prev : Byte) := if b = 0 then prev else if b.msb then 2 else 1
+
+private theorem afterDirection (r : CPU) (test : Int → Int → Memory → Bool) :
+    run dirRom (.call 0xb14c 0xaf93) (fun m =>
+      test (coord m) (velocity m).units (m 0x700,m 0x45)) 7 0xb141 r =
+    test (coord r.ram) (velocity r.ram).units (r.ram 0x700,heading (r.ram 0x57) (r.ram 0x45)) := by
   rw [directionCode]
-  simp [choose,equal,inv,write,velocity]
+  simp [choose,equal,inv,write,velocity,coord,position,heading]
   cases (r.ram 0x57).msb <;> simp <;> split <;> rfl
 
-theorem update (q : CPU) (m : Fin 4)
+theorem displacement (q : CPU) (start : Begin s q) (test : Int → Int → Memory → Bool) :
+    travel q test =
+      let v := (velocity q.ram).units
+      test (s.x+16*(v/256)) v (q.ram 0x700,heading (q.ram 0x57) (q.ram 0x45)) := by
+  obtain ⟨x,spring,lo,hi⟩ := start
+  unfold travel
+  rw [move_model entry body]
+  dsimp only
+  rw [afterDirection]
+  let b := (q.ram 0x57).toFin
+  have step := ((position q.ram).move_correct b).1
+  rw [HorizontalPosition.integrate_units] at step
+  change (position q.ram).position.units = s.x at x
+  rw [x] at step
+  have speed : -128 ≤ signedByte b ∧ signedByte b ≤ 127 := by
+    unfold signedByte
+    split <;> omega
+  have div : (velocity q.ram).units / 256 = signedByte b := by
+    change (256 * signedByte b + ((q.ram 0x705).toNat : Int)) / 256 = _
+    omega
+  rw [Int.emod_eq_of_lt (by omega) (by omega)] at step
+  simp only [finalRAM,spring,PlayerX.playerMove,↓reduceIte,div]
+  change test (((position q.ram).move b).1.position.units) _ _ = _
+  rw [step]
+  rfl
+
+theorem update (q : CPU) (start : Begin s q) (m : Fin 4)
     (buttons : (q.a &&& q.ram 0x490).toNat = m.val)
     (pos : (q.ram 0x456).toNat < 128)
-    (call : ∀ test, record q test = test w next) :
-    ((velocity q.ram).friction (limits q.ram) m).units = w ∧ Fresh w next := by
+    (call : ∀ test, record q test = test x w next) :
+    ((velocity q.ram).friction (limits q.ram) m).units = w ∧ s.x + 16*(w/256) = x ∧ Fresh w next := by
   let vel := (velocity q.ram).friction (limits q.ram) m
-  let test := fun v mem => decide (v = w ∧ mem = next)
+  let test := fun y v mem => decide (y = x ∧ v = w ∧ mem = next)
   have eq := call test
   unfold record at eq
-  rw [friction_model Turns.friction q m _ buttons pos,afterDirection] at eq
-  simp [test] at eq
-  obtain ⟨speed,rfl⟩ := eq
+  have keep : Begin s {{q with ram := saveVelocity q.ram vel}} := start
+  rw [friction_model Turns.friction q m _ buttons pos,displacement _ keep] at eq
+  simp only [test,decide_eq_true_eq,and_self,decide_true] at eq
+  obtain ⟨rfl,speed,rfl⟩ := eq
   change vel.units = w at speed
-  refine ⟨speed,?_⟩
   subst w
+  refine ⟨rfl,rfl,?_⟩
   intro forward
   change (magnitude ⟨vel.speed⟩).toNat = (vel.units / 256).toNat ∧
     (if (⟨vel.speed⟩ : Byte) = 0 then q.ram 0x45
@@ -73,10 +130,13 @@ private theorem walk (r : CPU) (p : Pace) (hot turn : Bool)
 /-- Carry the same saved bytes through a coast. Otherwise observe the
 selector before friction and the movement direction afterwards. -/
 inductive Stroke (s : State) (blocked : Bool) (t : State) (old : Memory) :
-    Int → Memory → Prop where
-  | coast : Stroke s blocked t old s.v old
+    Int → Int → Memory → Prop where
+  | coast (q : CPU) (flying : t.air = true) (start : Begin s q) (v : (velocity q.ram).units = s.v)
+      (saved : (q.ram 0x700,q.ram 0x45) = old)
+      (call : ∀ test, skip q test = test x s.v old) :
+      Stroke s blocked t old x s.v old
   | force (r q : CPU) (m : Fin 4) (p : Pace) (hot turn : Bool)
-      (saved : (r.ram 0x700,r.ram 0x45) = old)
+      (start : Begin s q) (saved : (r.ram 0x700,r.ram 0x45) = old)
       (face : (r.ram 0x33).toNat = s.face)
       (air : t.air = true → r.ram 29 ≠ 0)
       (ground : r.ram 29 = 0 → Turns.direction r (fun f => decide (f = t.face)) = true)
@@ -87,30 +147,37 @@ inductive Stroke (s : State) (blocked : Bool) (t : State) (old : Memory) :
       (base : (velocity q.ram).units = s.v ∨ (t.air = false ∧ (velocity q.ram).units = 0))
       (land : p ≠ .swim) (table : limits q.ram = physics false p hot false turn)
       (selected : ∀ test, Turns.adder r test = test (limits q.ram).adder)
-      (call : ∀ test, record q test = test w next) :
-      Stroke s blocked t old w next
+      (call : ∀ test, record q test = test x w next) :
+      Stroke s blocked t old x w next
 
-theorem Stroke.sound (h : Stroke s blocked t old w next) (fresh : Fresh s.v old) :
-    Drive s.v blocked t.air w ∧ Fresh w next ∧ (t.v = w → Directed s t) := by
+theorem Stroke.sound (h : Stroke s blocked t old x w next) (fresh : Fresh s.v old) :
+    Drive s.v blocked t.air w ∧ s.x + 16*(w/256) = x ∧ Fresh w next ∧ (t.v = w → Directed s t) := by
   cases h with
-  | coast =>
-    refine ⟨.coast,fresh,?_⟩
+  | coast q _ start v _ call =>
+    have eq := call (fun y _ _ => decide (y = x))
+    have h (test : Int → Int → Memory → Bool) :
+        skip q test = choose (equal (q.ram 12) 0) (travel q test) false :=
+      skipCode q (fun m => travel {{q with ram := m}} test)
+    rw [h,displacement q start] at eq
+    simp [v,choose] at eq
+    have eq := eq.2
+    refine ⟨.coast,eq,fresh,?_⟩
     intro same lo hi
     cases right s <;> cases right t <;> simp <;> omega
-  | force r q m p hot turn saved face air ground cmd mask buttons filter range base land table selected call =>
+  | force r q m p hot turn start saved face air ground cmd mask buttons filter range base land table selected call =>
     subst old
     have pos : (q.ram 0x456).toNat < 128 := by
       change (limits q.ram).right.val < 128
       rw [table]
       cases p <;> cases hot <;> cases turn <;> decide
     have raw : (q.a &&& q.ram 0x490).toNat = m.val := by rw [cmd,mask,buttons]
-    obtain ⟨vel,out⟩ := update q m raw pos call
+    obtain ⟨vel,dx,out⟩ := update q start m raw pos call
     have low (lo : 256 ≤ s.v) (hi : s.v < 6400) : r.ram 0x700 < 25 := by
       have mag : (r.ram 0x700).toNat = (s.v / 256).toNat := (fresh lo).1
       rw [BitVec.lt_def]
       simp
       omega
-    refine ⟨?_,out,?_⟩
+    refine ⟨?_,dx,out,?_⟩
     · rw [← vel,table]
       have even (b : blocked = true) : m.val % 2 = 0 := by
         rw [← buttons,← Nat.and_two_pow_sub_one_eq_mod _ 1]
@@ -131,6 +198,7 @@ theorem Stroke.sound (h : Stroke s blocked t old w next) (fresh : Fresh s.v old)
     rw [friction_model Turns.friction q m _ raw pos]
     exact decide_eq_true (vel.trans same.symm)
 
+#print axioms displacement
 #print axioms update
 #print axioms Stroke.sound
 

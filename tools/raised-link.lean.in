@@ -100,8 +100,7 @@ theorem landTouch (h : Land slots arc a b) : Touch arc a b := by
       simp
 
 def Outcome (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
-    (s t : Speedrun.World11.Accel.State) (c : Bool) (w : Int) :=
-    let x := s.x+16*(w/256)
+    (t : Speedrun.World11.Accel.State) (c : Bool) (x w : Int) :=
     (x < 2419*256 ∧ t.x = x ∧ t.v = w) ∨
       let y := (arc.y tick / 256).toNat
       ∃ (p : CPU) (i : Nat) (state : Byte), Resident slots p ∧
@@ -112,10 +111,10 @@ def Outcome (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
 def MoveAt (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
     (s : Speedrun.World11.Accel.State) (b : Bool)
     (t : Speedrun.World11.Accel.State) (c : Bool) (old next : Saved.Memory) :=
-  ∃ w, Saved.Stroke s b t old w next ∧ Outcome slots arc tick s t c w
+  ∃ x w, Saved.Stroke s b t old x w next ∧ Outcome slots arc tick t c x w
 
 private theorem fromMap {s t : Speedrun.World11.Accel.State} (lt : tick ≤ 5) (d : Drive s.v b t.air w)
-    (out : Outcome slots arc tick s t c w) : TileStep arc tick s b t c := by
+    (out : Outcome slots arc tick t c (s.x+16*(w/256)) w) : TileStep arc tick s b t c := by
   refine ⟨w,d,?_⟩
   rcases out with free | ⟨p,i,state,ok,hx,air,pos,v,reg,e⟩
   · exact .inl free
@@ -149,8 +148,8 @@ may be stale. Either outcome supplies the next selector invariant. -/
 theorem movement (lt : tick ≤ 5) (h : MoveAt slots arc tick s b t c old next)
     (fresh : Saved.Fresh s.v old) :
     Move s b t c ∧ Saved.Fresh t.v next ∧ Directed s t := by
-  obtain ⟨w,step,out⟩ := h
-  obtain ⟨drive,updated,steer⟩ := step.sound fresh
+  obtain ⟨x,w,step,out⟩ := h
+  obtain ⟨drive,rfl,updated,steer⟩ := step.sound fresh
   have result : t.v = w ∨ t.v ≤ 255 := by
     rcases out with free | ⟨p,i,state,ok,hx,air,_,_,reg,e⟩
     · exact .inl free.2.2
