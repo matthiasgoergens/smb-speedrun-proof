@@ -105,10 +105,12 @@ def prove(prg, directory):
           ["GlobalRun.Fish.fall", "GlobalRun.Fish.result", "GlobalRun.Fish.single", "GlobalRun.Fish.last"])
     pipes = Path(__file__).with_name("third-pipes.lean.in").read_text().format(
         pipe=list(prg[0x18e5:0x194a]), init=list(prg[0x1baf:0x1bbb]),
+        lookup=list(prg[0x1595:0x159d]), load=list(prg[0x1021:0x102a]),
         finish=list(prg[0x1573:0x157b]))
     check(directory, "PipeCode", pipes,
           ["GlobalRun.Pipe.fresh", "GlobalRun.Pipe.cached", "GlobalRun.Pipe.position",
-           "GlobalRun.Pipe.accounting", "GlobalRun.Pipe.injected", "GlobalRun.Pipe.three",
+           "GlobalRun.Pipe.safe", "GlobalRun.Pipe.accounting", "GlobalRun.Pipe.injected",
+           "GlobalRun.Pipe.carriedExample", "GlobalRun.Pipe.three",
            "GlobalRun.Pipe.covered", "GlobalRun.Pipe.sampleLive"])
     third = Path(__file__).with_name("third-loop.lean.in").read_text()
     third = third.replace("@INITIAL@", str(list(prg[0x102a:0x102f])))

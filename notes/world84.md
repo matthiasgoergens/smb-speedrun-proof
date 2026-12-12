@@ -648,21 +648,42 @@ lower slot at dispatch must then occur in the list. Slot 5 may
 start occupied. The timed example checks three new draws, three
 cached draws, writes to slots 0 through 2 and a launch in slot 3.
 
-The proof assumes one forward passage, correct classification of
-fresh and cached records, no stale positive pipe timer on entry
-and preservation of the selected timer between the checked code
-segments. It projects at most one slot write per allocator call.
+A rewind can carry a busy record into a new passage.
+[Pipe.safe](../tools/third-pipes.lean.in) follows one object slot
+from a cleared timer through any number of page-16 rewinds.
+The decrements at $9021 leave 255. The rewind at $C08C changes
+the cursor but preserves both the saved offset and timer. When
+the timer is busy, $9595 selects the saved offset. Other handlers
+may leave arbitrary timers, but a fresh pipe replaces their offset
+and leaves 0. Hence a busy pipe always has timer 0. The example
+`carriedExample` consumes such a record before any new draw and
+rules out timer 1 at offset 64.
+
+The proof assumes one forward passage between rewinds, a stable
+room pointer, a cleared timer before $9021 and preservation of the
+saved offset and timer between the checked code segments. Each
+carried record needs a history covering its changes since load.
+The model projects at most one slot write per allocator call.
 All relevant writers must be accounted for, including any effects
 of handlers outside those segments. The live-byte history must
 cover the same writes as the object history. Direct population
 evidence remains an alternative.
 
 ```sh
+uv run tools/check_pipe_reset.py "$rom"
 uv run tools/check_pipe_timer.py "$rom"
 uv run tools/check_pipe_replay.py "$traced/quicknes_libretro.so" "$rom" "$happy"
 ```
 
-The CPU test crosses four pipe records, three object slots, 64
+The reset test pairs 512 synthetic room loads and rewinds, cycling
+all 256 timer bytes through each of three slots for two sets of
+offsets. All loads cleared the offsets and left timers at 255.
+All rewinds preserved all six bytes through enemy removal at $D071.
+For each of four pipe offsets and three slots, forcing timer 1
+before rewind spawned a plant afterwards. Timer 0 never did.
+These are CPU fixtures with injected RAM.
+
+The timer test crosses four pipe records, three object slots, 64
 occupancy masks and all 128 free timer values. None of the 98,304
 pairs allocated on the second draw. Forcing a cached timer of 1
 gave two allocations in 624 of 768 pairs. The other 144 lacked a
