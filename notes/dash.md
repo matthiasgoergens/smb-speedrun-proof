@@ -351,8 +351,8 @@ checker also rejects a second head call at $DCE7 and a back edge from
 $8642 to the cursor store.
 
 `graphicsPipe` gives the same conditional 368-tick bound. At each
-background entry assume $0300 ≤ 76. Let u be the larger of 65 and
-the current cursor, allowing for a fixed draw at $41. The
+background entry assume $0300 ≤ 76. Let u be the current primary
+cursor. The secondary buffer uses a fixed drawing offset of $41. The
 [register proof](../Speedrun/Status.lean) now derives the local
 bounds in `Graphics.contract`. The [instruction checker](../Speedrun/StatusCode.lean)
 verifies the relevant opcodes, operands, branches and table values.
@@ -365,7 +365,8 @@ verifies the relevant opcodes, operands, branches and table values.
 * $BC43 uses Y loaded from $0300. If Y is five, $02FB + Y points
   back at $0300. The read at $BC3C then returns five and BNE skips
   the write. This rules out the alias even for an empty score.
-* Both callers of $8A97 supply 1 ≤ Y ≤ u + 1. The callee saves Y
+* The queued caller of $8A97 supplies 1 ≤ Y ≤ u + 1. The other
+  caller uses Y = 65. The callee saves Y
   in $01 and restores it before the eleven stores. Even the write
   based at $0300 misses the cursor. The returned Y lets the queued
   caller subtract one, clear carry and add ten, so $863F writes
@@ -376,8 +377,8 @@ verifies the relevant opcodes, operands, branches and table values.
 This leaves no per-store graphics bounds in the hypotheses of
 `graphicsPipe`. The trace still assumes the selected instruction
 effects, matched returns, normal collision exits and the entry limits.
-In particular the proof does not yet derive $0300 ≤ 76 from earlier
-frame code.
+The queue history proof below derives $0300 ≤ 76 under explicit
+assumptions about the preceding updates.
 
 ```sh
 nice ionice -c 3 uv run --no-project tools/check_status.py \
@@ -424,6 +425,8 @@ with the same compiler and flags.
 nice ionice -c 3 uv run --no-project tools/check_graphics_entry.py \
   /stock/quicknes_libretro.so /traced/quicknes_libretro.so \
   'Super Mario Bros. (World).zip' > /tmp/graphics-entry.txt
+nice ionice -c 3 uv run --no-project tools/check_queue_history.py \
+  /tmp/graphics-entry.txt
 ```
 
 ### Which queue survives the frame interrupt?
@@ -457,10 +460,13 @@ entries are sampled before $DC64 with mode 1, task 3, world and level
 | 1088–1151 | 50,782 | 24,758 | 798 | 37 |
 | 1152–1215 | 50,793 | 28,384 | 982 | 37 |
 | 1216–1279 | 50,785 | 26,948 | 891 | 31 |
+| 1280–1343 | 50,783 | 26,062 | 912 | 24 |
+| 1344–1407 | 50,782 | 24,978 | 831 | 24 |
+| 1408–1471 | 50,784 | 25,978 | 914 | 37 |
 
 All reset pairs agreed. The stock and instrumented cores had identical
-2 KiB RAM after all 153,600 paired frames. The first two batches were
-exploratory. The final 64 fresh schedules replicated three observations.
+2 KiB RAM after all 307,200 paired frames. The first two batches were
+exploratory. The four subsequent batches replicated three observations.
 
 * Every nonzero entry followed a reset that selected the other queue.
 * No cursor change was observed between reset exit and collision entry.
@@ -469,10 +475,77 @@ exploratory. The final 64 fresh schedules replicated three observations.
 
 The only PCs seen changing the cursor in the histories of nonzero
 entries were $863F, $8F5B and $8A26 (palette rotation). There were
-113 head calls and no $DE05 exits under the collision filter. These
-are correlated observations within 192 generated input schedules.
-The reset streak and cursor maxima are empirical. A general proof
-still needs to bound the updates accumulated between primary clears.
+224 head calls and no $DE05 exits under the collision filter. These
+are correlated observations within 384 generated input schedules.
+
+### Bounding the cursor from earlier frames
+
+[`queuePipe`](../Speedrun/QueuePipe.lean) replaces the cursor hypothesis
+at every collision with an initially empty primary queue, an initial
+task below eight and [transitions](../Speedrun/QueueHistory.lean)
+between successive collision entries. The 368-tick result remains
+conditional on the movement and collision assumptions above.
+
+The [scroll gate](../Speedrun/AreaCycle.lean) at $AF6F skips parsing
+if $0773 is already six. This can happen after removing a coin. Such a
+bypass selects the secondary queue without decreasing the task number.
+The [streak proof](../Speedrun/AreaStreak.lean) checks the gate, task
+initialisation, eight dispatch targets, column code and decrement.
+It assumes the other parser helpers preserve $071F. It allows both
+renderers to choose any control byte. If the area construction helper
+at $93FC cannot select six, at most three secondary selections plus
+the number of bypasses can occur consecutively. Allowing that helper
+to select six raises the constant to seven.
+
+The tighter result enters `queuePipe`. On intervals that retain the
+primary queue, the model assumes one frame-counter increment modulo
+eight, the matching parser task and control projections, and a complete
+[history of writes](../Speedrun/QueueBatch.lean). Unmodelled code must
+preserve the cursor. Each interval permits one queued draw, at most
+one palette call, and a batch of numeric fields in either order around
+the palette call. Between primary clears there can be at most three
+bypasses and at most four fields and bypasses combined. These count
+limits and the helper assumptions still need proofs from gameplay.
+
+With k bypasses the cursor can survive at most 3 + k intervals.
+The [palette proof](../Speedrun/Palette.lean) gives exactly seven
+bytes when the frame counter is divisible by eight and the cursor
+is at most 48. Otherwise it gives zero. At most one update fits in
+six intervals. The cursor is thus bounded by
+`10(3 + k) + 9(4 − k) + 7 = 73 + k ≤ 76`.
+After a primary clear, the model requires that the zero cursor survive
+to collision entry and the task be below eight.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_area_cycle.py \
+  'Super Mario Bros. (World).zip' > /tmp/area-cycle.txt
+nice ionice -c 3 uv run --no-project tools/check_palette.py \
+  'Super Mario Bros. (World).zip' > /tmp/area-palette.txt
+```
+
+The parser test in py65 crossed all eight tasks, every scroll byte,
+every incoming control and helper outputs zero and six. The column
+routine ran in full. Area construction and both rendering routines
+used return stubs. All 1,048,576 cases matched, and redirecting task
+index four broke the prediction. All 65,536 palette frame and cursor
+pairs matched the full writes, with 1,568 updates. Raising the
+threshold admitted cursor 49 as expected.
+
+QuickNES ran the original helpers. All 157,413 ordinary scroll gates
+matched the predicted task and control. No ordinary gate started
+with control six. The replay therefore gives no gameplay coverage
+for a bypass. Of 157,108 ordinary collision entries, 384 were first
+entries and 171 followed gaps. Every gap contained a primary clear
+and ended with cursor zero. Among the consecutive pairs, 133,496
+cleared the primary queue and 23,057 retained it. The history checker
+tests observed counters, calls and cursor changes. It does not prove
+a full Lean execution trace exists for every sample.
+
+An initial probe at $8A6B missed 62 cursor changes across seeds
+1088–1407. Block replacement calls $8A6D directly. The proof and
+probe now start at this shared entry. All original schedules and
+fresh seeds 1408–1471 passed. Removing a corresponding call from
+the recorded rows triggered a failure for each of the three writers.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
 flags needed here. It checks the modelled JSR destinations and uses a
