@@ -4,8 +4,9 @@
 """Verify 8-4 transfer records and loop code, then exercise both loop branches."""
 
 import argparse
-from pathlib import Path
 import hashlib
+from itertools import product
+from pathlib import Path
 import subprocess
 import tempfile
 
@@ -23,7 +24,7 @@ def generate(prg):
         enemies=list(prg[0x1e1f:0x1e1f+58]), pool=list(prg[0x219b:0x219b+20]),
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
-        slots=list(prg[0x4047:0x406b]), code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
+        slots=list(prg[0x4047:0x405f]), code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
 
 
 def prove(prg):
@@ -34,7 +35,8 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("rewind", "shift", "air", "playerGuard", "fence", "locations", "layout",
+        for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
+                     "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
                     "does not depend on any axioms", "depends on axioms: [propext]",
@@ -68,6 +70,43 @@ def exercise(prg):
         trial(page, 0, 0, flag=255)
         print(page, count, "rewinds out of 65536, plus three controls")
 
+    # Cover all incoming movement bytes below the floor cutoff,
+    # with both branches of the high-byte and swimming tests.
+    ram[14], ram[0x716] = 8, 0
+    for y, state, high, water in product(range(207, 256), range(256), (1, 2), (0, 1)):
+        ram[0xce], ram[0x1d], ram[0xb5], ram[0x704] = y, state, high, water
+        cpu.pc = 0xdc64
+        stop = reach(cpu, {0xdc97, 0xdc98})
+        expected = 1 if water else 2 if state in (0, 3) else state
+        if (stop, ram[0xce], ram[0x1d]) != (0xdc97, y, expected):
+            raise ValueError(("collision", y, state, high, water, stop, ram[0x1d]))
+    print("collision", 49*256*2*2)
+    for y in range(256):
+        ram[0xce] = y
+        cpu.pc = 0xdd47
+        reach(cpu, {0xdd4d})
+        if ram[0xce] != y & 240:
+            raise ValueError(("alignment", y))
+    # With collision disabled the very same pair survives. Also
+    # exercise the real transition from the dispatcher to the guard.
+    for disabled, expected in ((0, 0xc11f), (1, 0xc12f)):
+        ram[0x716], ram[0xb5], ram[0x704], ram[0xce], ram[0x1d] = disabled, 1, 0, 240, 0
+        cpu.pc = 0xdc64
+        reach(cpu, {0xdc97})
+        ram[0x75f], ram[0x725], ram[0x726], ram[0x745] = 7, 16, 0, 1
+        ram[0x71f], ram[0x14], ram[0x71a] = 5, 0, 14
+        cpu.pc, cpu.x, cpu.sp = 0xc047, 5, 0xfd
+        stop = reach(cpu, {0xc11f, 0xc12f})
+        if stop != expected:
+            raise ValueError(("guard control", disabled, stop))
+    for slot, task, live in product(range(6), range(256), (0, 1)):
+        ram[0x0f+slot], ram[0x71f] = live, task
+        cpu.pc, cpu.x, cpu.sp = 0xc047, slot, 0xfd
+        stop = reach(cpu, {0xc0cc, 0xc882, 0xc06a})
+        expected = 0xc882 if live else 0xc06a if task % 8 == 7 else 0xc0cc
+        if stop != expected or cpu.sp != 0xfd:
+            raise ValueError(("dispatcher", slot, task, live, stop, cpu.sp))
+    print("dispatcher", 6*256*2)
 
     # Run the two comparison blocks with a latched row-14 position.
     records = (896, 1328, 2128, 2544, 3392, 3648, 4592, 1056)

@@ -1,3 +1,4 @@
+import Speedrun.WarpMeter
 import Speedrun.CastlePath
 import Speedrun.Selector
 
@@ -34,7 +35,7 @@ def rom (pc : Nat) :=
   else if 0x9bf8 ≤ pc ∧ pc < 0x9c03 then (#{reset} : Array Nat)[pc-0x9bf8]!
   else if 0xdc64 ≤ pc ∧ pc < 0xdc98 then (#{bg} : Array Nat)[pc-0xdc64]!
   else if 0xdd47 ≤ pc ∧ pc < 0xdd4d then (#{snap} : Array Nat)[pc-0xdd47]!
-  else if 0xc047 ≤ pc ∧ pc < 0xc06b then (#{slots} : Array Nat)[pc-0xc047]!
+  else if 0xc047 ≤ pc ∧ pc < 0xc05f then (#{slots} : Array Nat)[pc-0xc047]!
   else 256
 
 def request (fuel pc : Nat) (s : CPU) :=
@@ -246,6 +247,62 @@ theorem playerGuard (p : Player g) : g.ram 0xce ≠ 240 ∨ g.ram 0x1d ≠ 0 := 
     omega
 
 #print axioms playerGuard
+def vacant (s : CPU) (slot : Fin 6) :=
+  s.ram ((0x0f + (BitVec.ofNat 8 slot.val).toNat)%256) = 0
+
+/-- The slot dispatcher can return early on task 7. Column
+increments dispatch to a different target on that task. -/
+def eligible (s : CPU) :=
+  s.ram 0x71f = 0 ∨ AreaCycle.target (AreaCycle.index (AreaCycle.task (s.ram 0x71f))).toNat = 0x92db
+
+def called (s : CPU) (slot : Fin 6) (test : RAM → Bool) :=
+  let x := BitVec.ofNat 8 slot.val
+  execute rom (.before 0xc053) (fun t => test t.ram)
+    7 0xc047 s x []
+
+theorem taskGuard (s : CPU) (x : Byte) (inc : eligible s) (test : RAM → Bool) :
+    execute rom (.before 0xc0cc) (fun u => test u.ram) 6 0xc053 s x [] = test s.ram := by
+  have good : equal (mask (s.ram 0x71f) 7) 7 = false := by
+    have all : ∀ b : Byte, (b = 0 ∨ AreaCycle.target (AreaCycle.index (AreaCycle.task b)).toNat =
+        0x92db) → equal (mask b 7) 7 = false := by
+      unfold equal mask
+      decide +kernel
+    exact all _ inc
+  change choose (equal (mask (s.ram 0x71f) 7) 7) false (test s.ram) = _
+  rw [good]
+  simp [choose]
+
+theorem dispatchGuard (s : CPU) (slot : Fin 6) (empty : vacant s slot)
+    (test : RAM → Bool) :
+    called s slot test = test s.ram := by
+  let x := BitVec.ofNat 8 slot.val
+  let v := s.ram ((0x0f + x.toNat)%256)
+  change choose v.msb false (choose (equal v 0) (test s.ram) false) = _
+  have reduce (a b c : Bool) (d : Byte) (zero : d = 0) :
+      choose d.msb a (choose (equal d 0) c b) = c := by
+    rw [zero,show (0 : Byte).msb = false by decide +kernel]
+    simp [choose,equal]
+  exact reduce false false (test s.ram) v empty
+
+#print axioms taskGuard
+#print axioms dispatchGuard
+def service (s : CPU) (slot : Fin 6) :=
+  called s slot fun m =>
+    execute rom (.before 0xc0cc)
+      (fun t => request 39 0xc0cc {{s with ram := t.ram}})
+      6 0xc053 {{s with ram := m}} (BitVec.ofNat 8 slot.val) []
+
+theorem serviced (s : CPU) (slot : Fin 6) (empty : vacant s slot)
+    (inc : eligible s) (world : s.ram 0x75f = 7) (armed : s.ram 0x745 ≠ 0)
+    (col : s.ram 0x726 = 0) (page : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16)
+    (player : Player s) : service s slot = true := by
+  unfold service
+  rw [dispatchGuard s slot empty]
+  exact (taskGuard s (BitVec.ofNat 8 slot.val) inc
+    (fun m => request 39 0xc0cc {{s with ram := m}})).trans
+      (rewind 0 s world armed col page (playerGuard player))
+
+#print axioms serviced
 def page : CastlePath.Room → Nat
   | .start | .retry => 6
   | .raised => 11
@@ -256,9 +313,10 @@ def page : CastlePath.Room → Nat
 Leaving the checkpoint to the right requires a missed rewind. -/
 def step (p x y : Nat) :=
   y ≤ x+1 ∧ (x = 16*p → x < y →
-    ∃ s : CPU, s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧
+    ∃ (s : CPU) (slot : Fin 6), vacant s slot ∧ eligible s ∧
+      s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧
       s.ram 0x726 = 0 ∧ s.ram 0x745 ≠ 0 ∧
-      Player s ∧ request 39 0xc0cc s = false)
+      Player s ∧ service s slot = false)
 
 theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
     (h : Speedrun.Runs (step p) n first col) (load : first ≤ 16*p) : col ≤ 16*p := by
@@ -268,11 +326,11 @@ theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
     obtain ⟨one,check⟩ := update
     by_cases passed : y ≤ 16*p
     · exact passed
-    obtain ⟨s,w,hi,low,f,y,miss⟩ := check (by omega) (by omega)
+    obtain ⟨s,slot,free,inc,w,hi,low,f,y,miss⟩ := check (by omega) (by omega)
     have key : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16 := by
       rw [hi]
       rcases cp with rfl|rfl|rfl <;> decide
-    have := rewind 0 s w f low key (playerGuard y)
+    have := serviced s slot free inc w f low key y
     simp [miss] at this
 
 theorem fence (h : Speedrun.Runs (step (page r)) n first col)
