@@ -75,7 +75,6 @@ theorem advance (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
     split <;> omega
   | _ => simp [Leg] at leg; simp [reserve,leg]
 
-
 /-- World 8 receives a coarse clock after a detour. Count three
 entry cards from 8-2 through 8-4, then the final castle. -/
 def Last (rom : ROM) (castle : Nat → Prop) (past : List Nat) (frames k : Nat) :=
@@ -100,7 +99,6 @@ theorem finish (safe : Retry.Code rom) (lower : ∀ t, castle t → 2644 ≤ t)
   obtain ⟨pay,time,rfl⟩ := price
   have base : 6544 ≤ n := paid_lower pay
   omega
-
 
 /-- The indices after the accounts are the two players' unspent
 frames, total elapsed time and the number of losses charged by
@@ -219,7 +217,6 @@ theorem funded (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
         exact ⟨ih.2.1,ih.1,ih.2.2⟩
       exact ih
 
-
 def Model (rom : ROM) (layout : WorldThree.Layout) (step : Nat → Nat → Nat → Prop)
     (castle : Nat → Prop) (ws es : List Nat) (frames losses : Nat) :=
   ∃ v a b k j, Play rom layout step v a b frames k ∧
@@ -237,5 +234,51 @@ theorem minimum (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
   refine ⟨Continue.project ok code ⟨v,erase p,last,rfl,rfl⟩,?_⟩
   simp only [show target = [1,4] ++ [8] by rfl,List.append_cancel_right_eq]
   omega
+
+open DrawClock
+
+private theorem atPrice (h : Timed (ss.map Interval.price) ss) (mem : i ∈ ss) :
+    Project i.price i := by
+  induction ss with
+  | nil => contradiction
+  | cons x xs ih =>
+    cases h with
+    | cons part rest =>
+      rcases List.mem_cons.mp mem with rfl | later
+      · exact part
+      exact ih rest later
+
+private theorem part (mem : i ∈ course) : Project i.price i := by
+  obtain ⟨xs,legs,total⟩ := witness
+  rcases audit legs with rfl | late
+  · exact atPrice legs mem
+  rw [total] at late
+  exact (Nat.lt_irrefl 15218 late).elim
+
+/-- Realise both optimal time budgets with consecutive episodes.
+Arbitrary additional frames may be spent in World 8. -/
+theorem reference (one : step 1 4 x) (four : step 4 8 y) (last : castle 2644)
+    (slack : Nat) : Model rom layout step castle target [x,y] (17865+slack) 0 := by
+  have first : Leg rom layout 1 [] 4 3979 0 := by
+    change ∃ n, Retry.Schedule rom [.boot,.one,.tunnel] n 0 ∧ 3+n ≤ 3979
+    exact ⟨_,.ordinary (part (i := .boot) (by decide))
+      (.ordinary (part (i := .one) (by decide))
+      (.ordinary (part (i := .tunnel) (by decide)) .nil)),by decide⟩
+  have second : Leg rom layout 4 [1] 8 3952 0 := by
+    change ∃ n, Retry.Schedule rom [.four,.roof] n 0 ∧ n ≤ 3952
+    exact ⟨_,.ordinary (part (i := .four) (by decide))
+      (.ordinary (part (i := .roof) (by decide)) .nil),by decide⟩
+  have final : Last rom castle [1,4] (9934+slack) 0 := by
+    refine ⟨7290,2644,last,?_⟩
+    simp only [↓reduceIte]
+    refine ⟨0,0,0,0,?_,.done (cruise (by decide)),by omega,rfl⟩
+    exact .ordinary (part (i := .eight) (by decide))
+      (.ordinary (part (i := .bullet) (by decide))
+      (.ordinary (part (i := .hammer) (by decide)) .nil))
+  have a := Play.progress (rom := rom) (layout := layout) (step := step)
+    (e := x) (.spend .boot 3979) 3 one first
+  have b := Play.progress (e := y) (.spend a 3952) 7 four second
+  rw [show 17865+slack = (3979+3952)+(9934+slack) by omega]
+  exact ⟨_,_,_,_,0,.spend b (9934+slack),rfl,rfl,rfl,by rw [Nat.zero_add]; exact final,rfl⟩
 
 end Speedrun.Warps.Chronology
