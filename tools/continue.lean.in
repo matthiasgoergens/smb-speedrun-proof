@@ -1,0 +1,78 @@
+import Lean
+import Speedrun.Continue
+
+open Speedrun.Selector Speedrun.Warps.Continue
+
+def rom (pc : Nat) :=
+  if 0x826c ≤ pc ∧ pc < 0x831d then (#{title} : Array Nat)[pc-0x826c]!
+  else if 0x9251 ≤ pc ∧ pc < 0x92aa then (#{players} : Array Nat)[pc-0x9251]!
+  else if 0x8461 ≤ pc ∧ pc < 0x8488 then (#{victory} : Array Nat)[pc-0x8461]!
+  else if 0xdf29 ≤ pc ∧ pc < 0xdf32 then (#{pipe} : Array Nat)[pc-0xdf29]!
+  else if 0x9c13 ≤ pc ∧ pc < 0x9c22 then (#{lookup} : Array Nat)[pc-0x9c13]!
+  else if 0x9cb4 ≤ pc ∧ pc < 0x9d70 then (#{pointers} : Array Nat)[pc-0x9cb4]!
+  else if 0xae47 ≤ pc ∧ pc < 0xaec0 then (#{objects} : Array Nat)[pc-0xae47]!
+  else if 0xa171 ≤ pc ∧ pc < 0xa19b then (#{enemies} : Array Nat)[pc-0xa171]!
+  else 256
+
+set_option maxRecDepth 16384
+set_option maxHeartbeats 2000000
+
+-- The kernel compares the proposed result with all seven iterations.
+elab "swap_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+  let g ← Lean.Elab.Tactic.getMainGoal
+  let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq?
+    | throwError "expected equality"
+  g.assign (← Lean.Meta.mkEqRefl rhs)
+
+theorem swaps (s : CPU) (test : Slots Byte → Bool) :
+    executeOp rom .swap s test = test (copy .swap s (read s.ram)) := by
+  have path : executeOp rom .swap s test =
+      choose (equal (s.ram 0x77a) 0) (test (read s.ram))
+        (choose (s.ram 0x761).msb (test (read s.ram))
+          (test ⟨s.ram 0x766,s.ram 0x75f,s.ram 0x7fd⟩)) := by
+    swap_refl
+  rw [path]
+  simp [copy,exchange,choose,equal,Speedrun.Warps.Continue.read]
+  split <;> split <;> simp_all
+
+def pointer (base : Nat) :=
+  let i := base+4+rom base+1
+  rom i + 256*rom (i+34)
+
+theorem area : pointer 0x9ce0 = 0xa171 ∧ pointer 0x9d28+2 = 0xae47 ∧
+    (water rom).objects.getLast? = some 253 ∧ (water rom).enemies.getLast? = some 255 := by
+  decide +kernel
+
+theorem underwater (s : CPU) : ¬ MinusExit rom s := by
+  have entry : loadsWater rom s = true := by swap_refl
+  have markers : Speedrun.Warps.WorldThree.columns 65 (water rom).objects 0 = [] ∧
+      Speedrun.Warps.WorldThree.columns 66 (water rom).objects 0 = [] ∧
+      Speedrun.Warps.WarpRooms.transfers (water rom).enemies = [(2,37),(3,37),(7,37)] ∧
+      Speedrun.Warps.WarpGate.spawns (water rom).enemies = 0 ∧
+      Speedrun.Warps.WarpGate.scan (water rom).objects 0 = [.lock 199] := by decide +kernel
+  simp [MinusExit,entry,markers.1,markers.2.1,markers.2.2.1,markers.2.2.2.1,markers.2.2.2.2]
+
+theorem verified : Code rom := by
+  constructor
+  · intro op s test
+    cases op with
+    | swap => exact swaps s test
+    | save | resume => rfl
+  · exact underwater
+  · intro s w
+    change choose (inv (equal (s.ram 0x7a1) 0)) false (choose (ge w 7) true false) = true → _
+    simp [choose,inv,equal,ge,BitVec.le_def]
+  · intro s
+    change choose (equal 0 0) false true = false
+    simp [choose,equal]
+
+theorem menu (s : CPU) : run rom (.before 0x82bb) (fun _ => true) 3 0x826c
+    (s.store 0x7fc 0) = true ∧ run rom (.before 0x8271) (fun _ => true) 3 0x826c
+    (s.store 0x7fc 1) = true := by
+  change choose (equal 0 0) true false = true ∧ choose (equal 1 0) false true = true
+  simp [choose,equal]
+
+#print axioms area
+#print axioms menu
+#print axioms underwater
+#print axioms verified

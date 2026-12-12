@@ -41,8 +41,35 @@ def executeOp (rom : ROM) (op : Op) (s : CPU) (test : Slots Byte → Bool) :=
 def selectGate (rom : ROM) (s : CPU) :=
   run rom (.before 0x8271) (fun _ => true) 3 0x826c (s.store 0x7fc 0)
 
+/-- Even allow an immediate finish if the out-of-range world byte
+does not load the expected room, or if that room contains a goal,
+a matching pipe exit or either source of warp control. -/
+def water (rom : ROM) : WorldThree.StageData :=
+  ⟨(List.range 121).map (fun i => rom (0xae47+i)),
+    (List.range 42).map (fun i => rom (0xa171+i))⟩
+
+def loadsWater (rom : ROM) (s : CPU) :=
+  run rom (.before 0xdf32) (fun m => m 0x750 == 1) 4 0xdf29 (s.ldy 35) &&
+    execute rom .rts (fun t => t.a == 1) 7 0x9c13
+      ((s.store 0x75f 35).store 0x760 0) 0 []
+
+def MinusExit (rom : ROM) (s : CPU) :=
+  let room := water rom
+  loadsWater rom s ≠ true ∨
+    WorldThree.columns 65 room.objects 0 ≠ [] ∨ WorldThree.columns 66 room.objects 0 ≠ [] ∨
+    (∃ a, (36,a) ∈ WarpRooms.transfers room.enemies) ∨
+    WarpGate.spawns room.enemies ≠ 0 ∨
+    ∃ c, WarpGate.Command.warp c ∈ WarpGate.scan room.objects 0
+
+/-- Reaching the end-game branch is enough to allow a free world
+selection, even without checking B or the subsequent menu. -/
+def endGame (rom : ROM) (s : CPU) (w : Byte) :=
+  run rom (.before 0x8487) (fun _ => true) 6 0x8461 (s.store 0x75f w)
+
 structure Code (rom : ROM) : Prop where
   transfer : ∀ op s test, executeOp rom op s test = test (copy op s (read s.ram))
+  waterClosed : ∀ s, ¬ MinusExit rom s
+  final : ∀ s w, endGame rom s w = true → 7 ≤ w.toNat
   locked : ∀ s, selectGate rom s = false
 
 structure Account where
@@ -73,20 +100,30 @@ inductive Run (rom : ROM) (step : Nat → Nat → Nat → Prop) : Slots Account 
   | move (prev : Run rom step v) (op : Op) (s : CPU) (out : Slots Byte)
       (cpu : ∀ test, executeOp rom op (fill s (ids v)) test = test out) :
       Run rom step (retag (copy op s v) out)
+  | unlock (prev : Run rom step v) (s : CPU) (early : v.player.world ≠ 8)
+      (exit : v.player.world = 36 → MinusExit rom s)
+      (won : endGame rom s v.player.id = true) : Run rom step any
   | select (prev : Run rom step v) (s : CPU) (gate : selectGate rom s = true) :
       Run rom step any
 
 variable {step : Nat → Nat → Nat → Prop}
 
 def Valid (step : Nat → Nat → Nat → Prop) (a : Account) :=
-  ∀ ws es, Log step a.world ws es → Log step 1 (a.worlds ++ ws) (a.scroll ++ es)
+  (a.world ≤ 8 ∨ a.world = 36) ∧ ∀ ws es, Log step a.world ws es → Log step 1 (a.worlds ++ ws) (a.scroll ++ es)
 
-theorem start : Valid step fresh := fun _ _ h => h
+theorem start : Valid step fresh := ⟨.inl (by decide),fun _ _ h => h⟩
 
-theorem extend (ok : Valid step a) (event : step a.world (b.toNat+1) e) :
+private theorem range (hop : Hop w v) : v ≤ 8 ∨ v = 36 := by
+  cases hop with
+  | one h | four h => simp at h; omega
+  | _ => decide
+
+theorem extend (sound : Sound step) (ok : Valid step a) (event : step a.world (b.toNat+1) e) :
     Valid step (a.advance b e) := by
+  constructor
+  · exact range (sound event).1
   intro ws es suffix
-  have h := ok _ _ (.via event suffix)
+  have h := ok.2 _ _ (.via event suffix)
   simpa [Account.advance] using h
 
 private theorem retag_copy (op : Op) (s : CPU) (v : Slots Account) :
@@ -99,13 +136,17 @@ private theorem retag_copy (op : Op) (s : CPU) (v : Slots Account) :
     split <;> rfl
   | _ => rfl
 
-theorem valid (code : Code rom) (p : Run rom step v) :
+theorem valid (sound : Sound step) (code : Code rom) (p : Run rom step v) :
     Valid step v.player ∧ Valid step v.other ∧ Valid step v.saved := by
   induction p with
   | boot => exact ⟨start,start,start⟩
   | reset _ ih => exact ⟨start,start,ih.2.2⟩
   | clear _ ih => exact ⟨ih.1,ih.2.1,start⟩
-  | progress _ _ event ih => exact ⟨extend ih.1 event,ih.2⟩
+  | progress _ _ event ih => exact ⟨extend sound ih.1 event,ih.2⟩
+  | @unlock v _ _ s early exit won ih =>
+    have lower : 8 ≤ v.player.world := Nat.succ_le_succ (code.final s _ won)
+    have upper := ih.1.1
+    exact (code.waterClosed s (exit (by omega))).elim
   | select _ s gate _ => rw [code.locked] at gate; contradiction
   | @move v _ op s out cpu ih =>
     have h := cpu (fun x => decide (x = out))
@@ -126,10 +167,10 @@ def Finish (rom : ROM) (step : Nat → Nat → Nat → Prop) (ws es : List Nat) 
   ∃ v, Run rom step v ∧ v.player.world = 8 ∧
     ws = v.player.worlds ++ [8] ∧ es = v.player.scroll
 
-theorem project (code : Code rom) (h : Finish rom step ws es) : Log step 1 ws es := by
+theorem project (sound : Sound step) (code : Code rom) (h : Finish rom step ws es) : Log step 1 ws es := by
   obtain ⟨v,p,last,rfl,rfl⟩ := h
   have suffix : Log step v.player.world [8] [] := last.symm ▸ Log.axe
-  simpa using (valid code p).1 _ _ suffix
+  simpa using (valid sound code p).1.2 _ _ suffix
 
 /-- With a verified copy routine every bookkeeping action can actually
 be performed in the projection, including repeated saves and restores. -/
@@ -157,7 +198,7 @@ private theorem follow (ok : Sound step) (path : Log step w ws es)
 
 theorem iff_log (code : Code rom) (ok : Sound step) :
     Finish rom step ws es ↔ Log step 1 ws es :=
-  ⟨project code,fun path => follow ok path .boot rfl⟩
+  ⟨project ok code,fun path => follow ok path .boot rfl⟩
 
 /-- A projected example where both players contribute. The first
 player reaches World 4. After saving, resetting and continuing,
