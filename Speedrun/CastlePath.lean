@@ -1,6 +1,7 @@
 import Speedrun.CastleTurn
 import Speedrun.Swim
 import Speedrun.WorldThree
+import Speedrun.Mouth
 
 namespace Speedrun.Warps.CastlePath
 open CastleRuns
@@ -76,15 +77,58 @@ theorem order (h : Selected r s edge) (limit : Fence r edge) :
   · exact ⟨by omega,late (by omega)⟩
   · exact ⟨by omega,last (by omega)⟩
 
+/-- The turnaround-room entrance is on page 12. Include every
+later pipe column even if a stale buffer tile is restored. -/
+def lips : List Nat := [212,228,266]
+
+theorem bands (hit : Mouth.Contact lips x) :
+    x ≤ 3244 ∨ (3396 ≤ x ∧ x ≤ 3404) ∨ 3652 ≤ x := by
+  obtain ⟨tile,clean,left,right⟩ := Mouth.samples hit
+  have col := clean _ left
+  have diff : (x+3)/16%32 ≠ (x+12)/16%32 := by
+    intro same
+    rw [same,right] at left
+    contradiction
+  simp [lips] at col
+  omega
+
+/-- No braking assumptions for other pipes. Bound movement up
+to the peak and back separately. For an earlier alias assume 96
+pixels of lead at the water record. -/
+def OtherMouth (edge n : Nat) :=
+  ∃ peak x out back, Mouth.Contact lips x ∧ (x < 3396 ∨ 3404 < x) ∧
+    x ≤ peak ∧ (x ≤ 3244 → edge+96 ≤ peak) ∧
+    Travel 640 (peak-3128) out ∧ Travel 640 (peak-x) back ∧ out+back ≤ n
+
+theorem other_mouth (h : OtherMouth edge n) (gate : 3345 ≤ edge) : 204 ≤ n := by
+  obtain ⟨_,_,_,_,hit,_,_,lead,a,b,_⟩ := h
+  have := bands hit
+  have := travel_bound a
+  have := travel_bound b
+  omega
+
+theorem far_pipe {peak x : Nat} (a : Travel 640 (peak-3128) out) (lip : 3652 ≤ x)
+    (furthest : x ≤ peak) : 210 ≤ out := by
+  have := travel_bound a
+  omega
+
+/-- The observed far-pipe entrance at X = 3652, row 6. -/
+theorem far_replay : Selected turn pool 3537 ∧ OtherMouth 3537 268 := by
+  refine ⟨⟨3648,by decide,by decide⟩,3652,3652,268,0,?_,by decide,by decide,
+    by decide,cruise (by decide),cruise (by decide),by decide⟩
+  have src (first : Bool) := Lip.Source.pipe (pipes := lips) 228 true first (fun _ => by decide)
+  exact ⟨_,6,.draw (.draw .clear 6 (by decide) (src true)) 6 (by decide) (src false),
+    by decide,by decide,by decide⟩
+
 /-- Timing obligations apply only to edges making progress. A
 return through the first pipe starts farther right at X = 312.
 Give it instant full speed over the remaining 988 pixels. -/
-def Work (r s : Room) (n : Nat) : Prop :=
+def Work (r s : Room) (edge n : Nat) : Prop :=
   match r, s with
   | start, raised => Loop n
   | retry, raised => Travel 640 988 n
   | raised, turn => Clip n
-  | turn, pool => CastleRuns.Turn n
+  | turn, pool => CastleRuns.Turn n ∨ OtherMouth edge n
   | pool, final => Swim.Room n
   | _, _ => True
 
@@ -107,10 +151,10 @@ def next : Room → Option Room
 
 def penalty (r s : Room) := if next r = some s then 0 else 42
 
-theorem charge (dest : Selected r s edge) (limit : Fence r edge) (work : Work r s n) :
+theorem charge (dest : Selected r s edge) (limit : Fence r edge) (work : Work r s edge n) :
     remaining r + penalty r s ≤ n + transfer r + remaining s := by
   rcases order dest limit with rfl | ⟨rfl,_⟩ | ⟨rfl,_,h,k⟩ |
-    ⟨rfl,_,rfl|rfl⟩ | ⟨rfl,rfl,_⟩
+    ⟨rfl,gate,rfl|rfl⟩ | ⟨rfl,rfl,_⟩
   · cases r <;> simp [remaining,transfer,penalty,next] <;> omega
   · cases r <;> simp [Work,remaining,transfer,penalty,next] at work ⊢
     · have := loop_lower work
@@ -122,9 +166,12 @@ theorem charge (dest : Selected r s edge) (limit : Fence r edge) (work : Work r 
     · have := clip_lower work
       omega
     all_goals omega
-  · have := turn_lower work
-    simp [remaining,transfer,penalty,next]
-    omega
+  · simp [remaining,transfer,penalty,next]
+    rcases work with reverse | other
+    · have := turn_lower reverse
+      omega
+    · have := other_mouth other gate
+      omega
   · simp [remaining,transfer,penalty,next]
   · have := Swim.lower work
     simp [remaining,transfer,penalty,next]
@@ -200,7 +247,7 @@ inductive Journey : Room → Nat → List Room → Prop where
   | axe (landRoom : r ≠ pool) (limit : r ≠ final → edge < 3840)
       (marker : 301*16 ≤ edge+384+256) (run : r = final → Axe n) : Journey r n [r]
   | pipe (limit : Fence r edge) (dest : Selected r s edge)
-      (work : Work r s n) (rest : Journey s k rooms)
+      (work : Work r s edge n) (rest : Journey s k rooms)
       (clock : n + transfer r + k ≤ ticks) : Journey r ticks (r::rooms)
   | skip (dest : Selected r s edge) (b : Bypass r s edge n) (rest : Journey s k rooms)
       (clock : n + transfer r + k ≤ ticks) : Journey r ticks (r::rooms)
@@ -258,7 +305,7 @@ theorem direct (l : Loop a) (c : Clip b) (t : CastleRuns.Turn d)
   have swim : Journey pool (e+174+f) [pool,final] :=
     .pipe (s := final) (n := e) (edge := 896) trivial ⟨1056,by decide,by decide⟩ w endRoom (by simp [transfer])
   have back : Journey turn (d+170+(e+174+f)) [turn,pool,final] :=
-    .pipe (s := pool) (n := d) (edge := 3345) (by change 3345 < 3840; decide) ⟨3648,by decide,by decide⟩ t swim (by simp [transfer])
+    .pipe (s := pool) (n := d) (edge := 3345) (by change 3345 < 3840; decide) ⟨3648,by decide,by decide⟩ (.inl t) swim (by simp [transfer])
   have high : Journey raised (b+170+(d+170+(e+174+f))) [raised,turn,pool,final] :=
     .pipe (s := turn) (n := b) (edge := 2315) (by change 2315 < 2560; decide) ⟨2544,by decide,by decide⟩ c back (by simp [transfer])
   exact .pipe (s := raised) (n := a) (edge := 1170) (by change 1170 < 1280; decide) ⟨1328,by decide,by decide⟩ l high
@@ -278,6 +325,7 @@ theorem shortcut : Journey start 2645 [start,pool,final] := by
     (.both (by decide) run) swim (by decide)
 
 end Speedrun.Warps.CastlePath
+#print axioms Speedrun.Warps.CastlePath.other_mouth
 #print axioms Speedrun.Warps.CastlePath.shortcut
 #print axioms Speedrun.Warps.CastlePath.bypass_cost
 #print axioms Speedrun.Warps.CastlePath.forced

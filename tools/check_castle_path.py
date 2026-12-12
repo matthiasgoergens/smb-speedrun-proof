@@ -34,7 +34,7 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("rewind", "shift", "fence", "locations", "layout",
-                     "credit", "radius", "selected", "waterGate"):
+                     "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
                     "does not depend on any axioms", "depends on axioms: [propext]",
                     "depends on axioms: [propext, Quot.sound]",
@@ -97,6 +97,8 @@ def play(core, rom, movie):
     second = pads[:16181] + [(385, 0)] + [(129, 0)]*78
     third = (pads[:16488] + [(129, 0)]*33 + [(385, 0)]*30 + [(129, 0)]*35
              + [(385, 0)]*32 + [(129, 0)]*89)
+    far = (pads[:16488] + [(129, 0)]*33 + [(385, 0)]*30 + [(129, 0)]*35
+           + [(385, 0)]*3 + [(129, 0)]*23 + [(32, 0)]*8 + [(0, 0)]*170)
     # Brake one tick earlier, keep the old pipe destination and enter it.
     retry = (pads[:16487] + [(64, 0)] + pads[16488:16530] + pads[16531:16540]
              + [(32, 0)]*9 + [(0, 0)]*170)
@@ -113,6 +115,10 @@ def play(core, rom, movie):
                     edge, _, col, *_ = sample(r)
                     if r[0x772] == 3 and edge+255 != r[0x71b]*256+r[0x71d]:
                         raise ValueError(("right edge", frame, edge))
+                    if 16352 <= frame and r[0x772] == 3 and r[14] in (8, 3) and 3072 <= edge < 3840:
+                        for addr, value in enumerate(r[0x500:0x6a0]):
+                            if value == 16 and 16*(addr//208)+addr%16 not in (20, 4, 10):
+                                raise ValueError(("unexpected pipe lip", frame, addr))
                     rows[frame] = (edge, col, r[0x745], r[0x750] % 128, r[0x751],
                                    256*r[109]+r[134], r[14], r[0x772], r[206], r[29])
 
@@ -158,6 +164,13 @@ def play(core, rom, movie):
             raise ValueError("axe position")
         inspect(collect(second), 15915, 16260, 11, 16260)
         inspect(collect(third), 16352, 16707, 16, 16707)
+        later = collect(far)
+        inspect(later, 16352, 16620, 16)
+        first = next(i for i in range(16621, 16791) if later[i][6:8] == (8, 3))
+        if (later[16620][3:7] != (2, 0, 3652, 3) or first != 16790
+                or later[first][5] != 56):
+            raise ValueError(("far pipe", later[16620], first, later[first]))
+        print("far", first-16620, later[first][5])
         wrong = collect(retry)
         inspect(wrong, 16352, 16548, 16)
         first = next(i for i in range(16549, 16719) if wrong[i][6:8] == (8, 3))

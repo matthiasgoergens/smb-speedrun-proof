@@ -17,6 +17,12 @@ theorem locations :
     pointer 44 101 = 0x9e1f ∧ pointer 44 2 = 0xa19b ∧
     pointer 116 101 + 2 = 0xa3fc ∧ pointer 116 2 + 2 = 0xaec2 := by decide +kernel
 
+theorem pipeColumns :
+    Mouth.pipes {objects} 0 = [51,81,132,152,212,228,266] ∧
+    Mouth.pipes (List.drop 64 {objects}) 12 = lips := by decide +kernel
+
+#print axioms pipeColumns
+
 theorem layout :
     scan {enemies} 0 = land ∧ scan {pool} 0 = water ∧
     WorldThree.columns 66 {objects} 0 = [301] ∧
