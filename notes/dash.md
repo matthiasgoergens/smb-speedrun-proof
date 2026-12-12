@@ -426,13 +426,53 @@ nice ionice -c 3 uv run --no-project tools/check_graphics_entry.py \
   'Super Mario Bros. (World).zip' > /tmp/graphics-entry.txt
 ```
 
-Across seeds 1088–1151 the 2 KiB of CPU RAM agreed after all 51,200
-paired frames. Sampling before $DC64 in mode 1, task 3, world and
-level 0, engine 8 gave 24,758 entries. The cursor was zero 23,960
-times and peaked at 37. The same filter saw 34 head calls and no
-$DE05 exits. Rebuilding and repeating produced identical rows.
-These are repeated observations within 64 generated schedules.
-They leave open whether other inputs can exceed 76.
+### Which queue survives the frame interrupt?
+
+[`queueReset`](../Speedrun/QueueReset.lean) executes $80C6 through
+$80DD after UpdateScreen returns. If $0773 equals six it clears
+$0340 and $0341, preserving $0300. Otherwise it clears $0300 and
+$0301, preserving $0340. Both paths clear $0773. The theorem covers
+arbitrary incoming RAM and registers at that point. It does not model
+the preceding interrupt code or the later calls before collision.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_queue_reset.py \
+  'Super Mario Bros. (World).zip' > /tmp/queue-reset.txt
+```
+
+The py65 sweep crossed all 256 controls with both cursors independently
+set to 0 or 255. All 1,024 write sequences agreed. Zeroing the second
+table entry at $8081 redirected the control-six clear to $0300.
+
+The patched QuickNES core samples before instructions. The script
+checks both cursors and $0773 at $80DE against the state at $80C6 and
+records changes in $0300 between instructions. The previous PC is
+only meaningful within a continuous replay. History starts after the
+first observed reset and restarts after each primary clear. Collision
+entries are sampled before $DC64 with mode 1, task 3, world and level
+0 and engine 8.
+
+| Seeds | Paired resets | Collision entries | Nonzero $0300 | Peak $0300 |
+|---|---:|---:|---:|---:|
+| 1088–1151 | 50,782 | 24,758 | 798 | 37 |
+| 1152–1215 | 50,793 | 28,384 | 982 | 37 |
+| 1216–1279 | 50,785 | 26,948 | 891 | 31 |
+
+All reset pairs agreed. The stock and instrumented cores had identical
+2 KiB RAM after all 153,600 paired frames. The first two batches were
+exploratory. The final 64 fresh schedules replicated three observations.
+
+* Every nonzero entry followed a reset that selected the other queue.
+* No cursor change was observed between reset exit and collision entry.
+* At collision entry at most three consecutive resets had selected
+  the other queue.
+
+The only PCs seen changing the cursor in the histories of nonzero
+entries were $863F, $8F5B and $8A26 (palette rotation). There were
+113 head calls and no $DE05 exits under the collision filter. These
+are correlated observations within 192 generated input schedules.
+The reset streak and cursor maxima are empirical. A general proof
+still needs to bound the updates accumulated between primary clears.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
 flags needed here. It checks the modelled JSR destinations and uses a
