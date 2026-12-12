@@ -1,5 +1,5 @@
 import Lean
-import Speedrun.SelectorModel
+import Speedrun.PadBlock
 
 open Speedrun.Selector
 
@@ -9,6 +9,11 @@ set_option maxHeartbeats 2000000
 -- The local driver inserts the supplied cartridge ranges here.
 def rom : ROM := fun pc =>
   __ROM__
+
+theorem padBlock : PadBlock rom := by intro s post; rfl
+theorem directionBlock : DirectionBlock rom := by intro s post; rfl
+#print axioms padBlock
+#print axioms directionBlock
 
 -- Reduce concrete instructions, preserving symbolic RAM reads and tests.
 -- The resulting proof term must typecheck against the original check
@@ -65,7 +70,7 @@ theorem selectorModel {s i ram} :
 private def skidControl (r : ROM) : Bool :=
   let ram : RAM := fun i =>
     if i = 0x700 ∨ i = 0x57 then 10 else if i = 0x6fc then 2 else 1
-  check r (fun m => m 0x57 == 0 && m 0x705 == 0) 30 0xb58f ⟨ram,0,0,false,false⟩
+  check r (fun m => m 0x57 == 0 && m 0x705 == 0) 30 0xb58f ⟨ram,0,0,false,false,false⟩
 
 example : skidControl rom = true := by decide +kernel
 example : skidControl (fun pc => if pc = 0xb5b7 then 10 else rom pc) = false := by decide +kernel

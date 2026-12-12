@@ -5,7 +5,7 @@ namespace Speedrun.Selector
 @[irreducible] def both (p q : Bool) := p && q
 
 def Animation (rom : ROM) : Prop :=
-  ∀ (ram : RAM) (a y : Byte) (z c : Bool)
+  ∀ (ram : RAM) (a y : Byte) (z c n : Bool)
     (run dir speed force : Byte)
     (_h : run = if 28 ≤ ram 0x700 then ram 0x700 else
       if (ram 0x6fc &&& 127) != 0 && (ram 0x6fc &&& 3) == ram 0x45 then 0 else ram 0x703)
@@ -17,10 +17,10 @@ def Animation (rom : ROM) : Prop :=
       ram 0x700 < 11 then 0 else ram 0x705),
     check rom (fun m => both (equal (m 0x703) run) (both (equal (m 0x45) dir)
       (both (equal (m 0x57) speed) (equal (m 0x705) force))))
-      30 0xb58f ⟨ram,a,y,z,c⟩ = true
+      30 0xb58f ⟨ram,a,y,z,c,n⟩ = true
 
 def Selector (rom : ROM) : Prop :=
-  ∀ (ram : RAM) (a y : Byte) (z c : Bool)
+  ∀ (ram : RAM) (a y : Byte) (z c n : Bool)
     (_land : ram 0x74e ≠ 0) (_normal : ram 0xe ≠ 7)
     (run fast turn : Bool) (timer lo hi left right : Byte)
     (_hr : run = if ram 0x1d != 0 then decide (25 ≤ ram 0x700) else
@@ -36,6 +36,6 @@ def Selector (rom : ROM) : Prop :=
     (_w : hi = if turn then 1 else 0),
     check rom (fun m => both (equal (m 0x783) timer) (both (equal (m 0x450) left)
       (both (equal (m 0x456) right) (both (equal (m 0x702) lo) (equal (m 0x701) hi)))))
-      48 0xb51c ⟨ram,a,y,z,c⟩ = true
+      48 0xb51c ⟨ram,a,y,z,c,n⟩ = true
 
 end Speedrun.Selector

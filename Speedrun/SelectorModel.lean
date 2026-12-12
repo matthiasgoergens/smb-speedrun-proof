@@ -27,11 +27,11 @@ structure AnimationEntry (ram : RAM) (s : Frame) (i : Input) : Prop extends Shar
 variable {rom : ROM} {s : Frame} {i : Input} {ram : RAM}
 
 theorem animation_model (verified : Animation rom) (e : AnimationEntry ram s i)
-    (ground : i.air = false) (a y : Byte) (z c : Bool) :
+    (ground : i.air = false) (a y : Byte) (z c n : Bool) :
     check rom (fun m => both (equal (m 0x703) (BitVec.ofNat 8 (s.nextRunning i)))
       (both (equal (m 0x45) (BitVec.ofNat 8 (if s.skid i then s.face else s.moving)))
       (both (equal (m 0x57) ⟨(s.base i).speed⟩) (equal (m 0x705) ⟨(s.base i).force⟩))))
-      30 0xb58f ⟨ram,a,y,z,c⟩ = true := by
+      30 0xb58f ⟨ram,a,y,z,c,n⟩ = true := by
   have raw : (ram 0x6fc &&& 3#8).toNat = i.pad % 4 := by
     rw [BitVec.toNat_and,e.pad]
     exact Nat.and_two_pow_sub_one_eq_mod i.pad 2
@@ -67,14 +67,14 @@ theorem animation_model (verified : Animation rom) (e : AnimationEntry ram s i)
     · exact BitVec.eq_of_toNat_eq h.symm
 
 theorem selector_model (verified : Selector rom) (e : SelectorEntry ram s i)
-    (land : ram 0x74e ≠ 0) (normal : ram 0xe ≠ 7) (a y : Byte) (z c : Bool) :
+    (land : ram 0x74e ≠ 0) (normal : ram 0xe ≠ 7) (a y : Byte) (z c n : Bool) :
     let p := physics false (s.mode i) s.fast false s.turn
     check rom (fun m => both
       (equal (m 0x783) (BitVec.ofNat 8 (if s.refresh i then 10 else s.timer - 1)))
       (both (equal (m 0x450) ⟨p.left⟩) (both (equal (m 0x456) ⟨p.right⟩)
       (both (equal (m 0x702) (BitVec.ofNat 8 p.adder))
         (equal (m 0x701) (BitVec.ofNat 8 (p.adder / 256)))))))
-      48 0xb51c ⟨ram,a,y,z,c⟩ = true := by
+      48 0xb51c ⟨ram,a,y,z,c,n⟩ = true := by
   have same : (ram 0xc == ram 0x45) = (i.mask.val == s.moving) := by
     rw [Bool.eq_iff_iff]
     simp [← BitVec.toNat_inj,e.direction,e.moving]
@@ -85,7 +85,7 @@ theorem selector_model (verified : Selector rom) (e : SelectorEntry ram s i)
   have pace : s.mode i = .run ∨ s.mode i = .walk := by
     unfold Frame.mode
     split <;> split <;> simp
-  apply verified ram a y z c land normal (decide (s.mode i = .run)) s.fast s.turn
+  apply verified ram a y z c n land normal (decide (s.mode i = .run)) s.fast s.turn
   · rw [e.air,same,e.button,active]
     rw [Bool.eq_iff_iff]
     simp [Frame.mode,BitVec.le_def,e.absolute]

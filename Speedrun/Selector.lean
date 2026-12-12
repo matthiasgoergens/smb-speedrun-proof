@@ -12,6 +12,7 @@ structure CPU where
   y : Byte
   zero : Bool
   carry : Bool
+  negative : Bool
 
 -- Keep symbolic tests intact while reducing instruction fetch and RAM.
 @[irreducible] def choose (b t f : Bool) := if b then t else f
@@ -24,29 +25,32 @@ def CPU.store (s : CPU) (addr : Nat) (v : Byte) : CPU :=
   {s with ram := fun i => if i = addr then v else s.ram i}
 
 def CPU.lda (s : CPU) (v : Byte) : CPU :=
-  {s with a := v, zero := equal v 0}
+  {s with a := v, zero := equal v 0, negative := v.msb}
 
 def CPU.ldy (s : CPU) (v : Byte) : CPU :=
-  {s with y := v, zero := equal v 0}
+  {s with y := v, zero := equal v 0, negative := v.msb}
 
 def CPU.cmp (s : CPU) (v : Byte) : CPU :=
-  {s with zero := equal s.a v, carry := ge s.a v}
+  {s with zero := equal s.a v, carry := ge s.a v, negative := (s.a - v).msb}
 
-/-- Isolated routine execution up to (but excluding) RTS. Fail closed on
-unknown instructions or fuel exhaustion. Only plain RAM and absolute
-indexed cartridge table reads occur in these two routines. -/
-def check (rom : ROM) (post : RAM → Bool) : Nat → Nat → CPU → Bool
+/-- Stop before RTS, or before the requested JSR at a specific address
+and with a specific destination. Unknown opcodes and exhaustion fail. -/
+def run (rom : ROM) (exit : Option (Nat × Nat)) (post : RAM → Bool) : Nat → Nat → CPU → Bool
   | 0, _, _ => false
   | fuel+1, pc, s =>
     let arg := rom (pc+1)
     let addr := arg + 256 * rom (pc+2)
     let imm := BitVec.ofNat 8 arg
-    let next := check rom post fuel
+    let next := run rom exit post fuel
     let branch := fun (take : Bool) =>
       if arg < 128 then choose take (next (pc+2+arg) s) (next (pc+2) s)
       else false -- Only forward branches occur in the supported routines.
     match rom pc with
-    | 0x60 => post s.ram
+    | 0x60 => if exit.isNone then post s.ram else false
+    | 0x20 => if exit = some (pc,addr) then post s.ram else false
+    | 0x10 => branch (inv s.negative)
+    | 0x0a => {(s.lda (s.a <<< 1)) with carry := s.a.msb} |> next (pc+1)
+    | 0xac => next (pc+3) (s.ldy (s.ram addr))
     | 0xa0 => next (pc+2) (s.ldy imm)
     | 0xa4 => next (pc+2) (s.ldy (s.ram arg))
     | 0x84 => next (pc+2) (s.store arg s.y)
@@ -63,18 +67,20 @@ def check (rom : ROM) (post : RAM → Bool) : Nat → Nat → CPU → Bool
     | 0xc9 => next (pc+2) (s.cmp imm)
     | 0xe6 =>
       let v := BitVec.ofNat 8 ((s.ram arg).toNat + 1)
-      next (pc+2) {s.store arg v with zero := equal v 0}
+      next (pc+2) {s.store arg v with zero := equal v 0, negative := v.msb}
     | 0x0e =>
       let v := BitVec.ofNat 8 (2 * (s.ram addr).toNat)
-      next (pc+3) {s.store addr v with zero := equal v 0, carry := decide (128 ≤ (s.ram addr).toNat)}
+      next (pc+3) {s.store addr v with zero := equal v 0, negative := v.msb, carry := decide (128 ≤ (s.ram addr).toNat)}
     | 0x2e =>
       let v := BitVec.ofNat 8 (2 * (s.ram addr).toNat + (if s.carry then 1 else 0))
-      next (pc+3) {s.store addr v with zero := equal v 0, carry := decide (128 ≤ (s.ram addr).toNat)}
+      next (pc+3) {s.store addr v with zero := equal v 0, negative := v.msb, carry := decide (128 ≤ (s.ram addr).toNat)}
     | 0x4c => next addr s
     | 0x90 => branch (inv s.carry)
     | 0xb0 => branch s.carry
     | 0xd0 => branch (inv s.zero)
     | 0xf0 => branch s.zero
     | _ => false
+
+def check (rom : ROM) := run rom none
 
 end Speedrun.Selector

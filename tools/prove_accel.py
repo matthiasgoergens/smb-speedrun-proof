@@ -1,4 +1,4 @@
-"""Kernel-check two isolated 6502 routines using a locally supplied NTSC PRG."""
+"""Kernel-check movement code using a locally supplied NTSC PRG."""
 
 import argparse
 import hashlib
@@ -20,8 +20,9 @@ def source(prg):
         f"if pc = {addr} then {prg[addr - 0x8000]} else"
         for addr in range(0xB440, 0xB44A)
     ]
-    code = list(prg[0x351C:0x35CC])
-    lookup.append(f"if 0xb51c ≤ pc ∧ pc < 0xb5cc then (#{code} : Array Nat)[pc-0xb51c]! else")
+    for start, end in ((0xB51C, 0xB5CC), (0xB0E9, 0xB12E), (0xB141, 0xB14F)):
+        code = list(prg[start - 0x8000:end - 0x8000])
+        lookup.append(f"if {start} ≤ pc ∧ pc < {end} then (#{code} : Array Nat)[pc-{start}]! else")
     lookup.append("256")  # Invalid opcode outside the extracted ranges.
     template = Path(__file__).with_name("selector-proof.lean.in").read_text()
     return template.replace("__ROM__", "\n  ".join(lookup))
@@ -41,7 +42,8 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        for name in ("animation", "selector", "animationModel", "selectorModel"):
+        for name in ("animation", "selector", "animationModel", "selectorModel",
+                     "padBlock", "directionBlock"):
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")
