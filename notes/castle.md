@@ -148,7 +148,8 @@ excludes the history required for the 125-tick castle walk.
 byte model for bounded initial speeds, allowing skipped friction
 and a stale absolute speed. Contact geometry, the initial position,
 vertical descent, floor behaviour and rising grab sequence remain
-assumptions. Slower falls, earlier contacts, other grab sequences and
+assumptions of this argument. The [gravity extension](descent.md)
+addresses slower falls and earlier checks. Alternative grabs and
 ways to bypass the castle sequence still need investigation.
 
 ### Emulator check

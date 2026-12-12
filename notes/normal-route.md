@@ -73,6 +73,12 @@ and after any modelled waits. The three-tick rising grab requires
 X at least 3158 at launch. The two-tick alternative is impossible
 even with a later landing. Hence the earliest covered grab is 240.
 
+The [gravity and late contact proofs](descent.md) cover slower
+descents, repeated jumps and landings on the pole base. Even without
+a limit on the number of foot checks, a faster ordinary exit needs
+deep contacts on all four ticks from 234 to 237. The vertical
+projection excludes that sequence.
+
 The theorem allows varying approaches and floor delays. It also
 covers ordinary slides starting above the instant release threshold.
 Its scope excludes castle skips and changes to the assumed
