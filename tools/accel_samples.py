@@ -170,7 +170,8 @@ def measure(core_path, path, rom):
                     seed_minimum = min(seed_minimum, (x, name, tick))
                 if x // 256 == 0:
                     totals["left edge samples"] += 1
-                print(name, tick, *observed)
+                print(name, tick, *observed, row[0x0D], row[0x70E],
+                      row[0x450], row[0x456], row[0x702] + 256 * row[0x701])
         if run(calibration) != fresh:
             raise ValueError("final restored reference differs from fresh calibration")
 
