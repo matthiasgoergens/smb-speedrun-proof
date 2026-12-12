@@ -76,7 +76,7 @@ build checks the interpreter and the general theorems. Running the
 script also proves their premises for this cartridge. The local
 [template](../tools/selector-proof.lean.in) reduces the instruction
 tree and proves the remaining symbolic tests with `grind`. Lean checks
-the proof against the original interpreter expression. All 32 axiom
+the proof against the original interpreter expression. All 36 axiom
 reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 
 * $B0E9 splits the saved pad into A/B and directional inputs. Down
@@ -243,6 +243,58 @@ all Y there admitted all 237 distinct bounded writes. Ten deliberately
 invalid cases changed horizontal state and failed the range checks.
 These include mirrored writes through the digit and block-buffer
 addresses. Their reachability in play is unknown.
+
+### Carrying the block slot from setup to the pipe
+
+[`indexedPipe`](../Speedrun/IndexPipe.lean) derives the 368-tick lower
+bound for a projected sequence of NTSC movement and collision calls.
+It supplies the per-tick cap to `Candidate.lower`. The earlier opening
+step and floor conditions remain assumptions. Each tick requires
+the speed bounds, physics table, filtered input and left margin of
+`motionCap`. Between movement and collision the projection preserves
+position, signed speed and the block slot. From collision exit to the
+next movement call it preserves the slot and allows no rightward gain.
+This still leaves the surrounding ROM code to verify, including screen
+clamping and platform collisions. The model excludes axe and climbing
+tails and requires an ordinary collision path on every tick.
+
+The [setup loop](../Speedrun/Setup.lean) at $9071 clears all 256 bytes
+of page three, including $03EE, regardless of initial RAM. This proof
+ends at $907D and assumes the slot survives to the first movement call.
+The motion and [background proofs](../Speedrun/IndexCap.lean) then
+carry the bound $03EE ≤ 1 forwards. The former checks the full RAM
+updates of friction and motion. The latter includes the returned RAM
+of the wall handler.
+
+The [index proof](../Speedrun/IndexProof.lean) checks the register
+bounds at the same 470 instruction starts as `blockCap`. A slot load
+supplies X ≤ 1, and the final XOR with 1 preserves the slot bound.
+The sprite scan starts at Y = 8. After decrement, CPY and the taken
+back edge imply Y ≥ 6. On the other branch the routine reloads 8.
+The caller saves X to $08 across scoring. The proof tracks that byte
+through nested calls when the caller needs the slot back. The vine
+sprite uses X = 5. The ROM checks reject changing XOR to 2, saving
+to $09 or reversing the scan branch.
+
+This removes the per-store block and sprite slot assumptions. To
+protect $03EE as well as the movement bytes, the remaining external
+limits are Y ≤ 227 for the block graphics writer, X ≤ 233 for status
+updates, Y ≤ 242 for $BC43, Y ≤ 83 for the vine list and Y ≤ 40 for
+digits. The indirect address range is unchanged. The observation
+checker uses these tighter limits. All 237 distinct bounded writes
+still fit, and it rejects the same ten aliases.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_slots.py \
+  /path/to/quicknes_libretro.so 'Super Mario Bros. (World).zip' > /tmp/slots.txt
+```
+
+Seeds 1024–1087 each generate an 800-frame power-on run. All 64
+showed $03EE = $1D and $0398 = $E4 on title frame 28, both cleared
+on frame 29 and zero at first control on frame 194. Of 51,200 frame
+boundaries, 27,541 had mode 1, task 3, world and level zero and engine
+8. Every such slot was 0 or 1, with 30 changes between consecutive
+qualifying frames. This checks the frame boundary projection only.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
 flags needed here. It checks the modelled JSR destinations and uses a

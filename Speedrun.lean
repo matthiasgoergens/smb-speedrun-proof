@@ -1,3 +1,4 @@
+import Speedrun.IndexPipe
 import Speedrun.IndexCap
 import Speedrun.Buffer
 import Speedrun.BlockWrites

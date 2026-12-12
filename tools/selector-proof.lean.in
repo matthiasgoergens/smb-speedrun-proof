@@ -1,3 +1,4 @@
+import Speedrun.IndexPipe
 import Speedrun.IndexCap
 import Speedrun.Buffer
 import Speedrun.BlockWrites
@@ -477,3 +478,14 @@ theorem slotPreserved {es m n} (path : Background.Path rom 0xdc64 es)
 example : Index.valid (fun p => if p = 0xbd7f then 2 else rom p) 0xbd7e = false := by decide +kernel
 example : Index.valid (fun p => if p = 0xbb7c then 9 else rom p) 0xbb7b = false := by decide +kernel
 example : Index.valid (fun p => if p = 0xbb8e then 0xf0 else rom p) 0xbb8e = false := by decide +kernel
+
+private theorem setupCode : Setup.Code rom := by
+  constructor <;> intro fuel s test <;> branch_refl
+
+theorem pageCleared : type_of% (Setup.clear_page setupCode) :=
+  Setup.clear_page setupCode
+#print axioms pageCleared
+
+theorem indexedPipe {n} : type_of% (Index.pipe (n := n) setupCode motionCode indexCode) :=
+  Index.pipe setupCode motionCode indexCode
+#print axioms indexedPipe
