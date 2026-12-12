@@ -1,3 +1,4 @@
+import Speedrun.MoveModel
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain

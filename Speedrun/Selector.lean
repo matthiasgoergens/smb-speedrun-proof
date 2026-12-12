@@ -52,20 +52,22 @@ inductive Exit where
 
 /-- Stop at a specific PC, RTS or call site. For JSR also require the
 expected destination. Unknown opcodes and exhaustion fail. -/
-def run (rom : ROM) (exit : Exit) (post : RAM → Bool) : Nat → Nat → CPU → Bool
-  | 0, _, _ => false
-  | fuel+1, pc, s =>
-    if exit = .before pc then post s.ram else
+def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
+    Nat → Nat → CPU → Byte → List Byte → Bool
+  | 0, _, _, _, _ => false
+  | fuel+1, pc, s, x, stack =>
+    if exit = .before pc then post s else
     let arg := rom (pc+1)
     let addr := arg + 256 * rom (pc+2)
     let imm := BitVec.ofNat 8 arg
-    let next := run rom exit post fuel
+    let resume := execute rom exit post fuel
+    let next := fun addr t => resume addr t x stack
     let branch := fun (take : Bool) =>
       let target := if arg < 128 then pc+2+arg else pc+2+arg-256
       choose take (next target s) (next (pc+2) s)
     match rom pc with
-    | 0x60 => if exit = .rts then post s.ram else false
-    | 0x20 => if exit = .call pc addr then post s.ram else false
+    | 0x60 => if exit = .rts then post s else false
+    | 0x20 => if exit = .call pc addr then post s else false
     | 0x10 => branch (inv s.negative)
     | 0x30 => branch s.negative
     | 0x18 => next (pc+1) {s with carry := false}
@@ -75,6 +77,23 @@ def run (rom : ROM) (exit : Exit) (post : RAM → Bool) : Nat → Nat → CPU �
     | 0xed => next (pc+3) (s.calculate (s.ram addr) false)
     | 0x49 => next (pc+2) (s.lda (s.a ^^^ imm))
     | 0x4a => next (pc+1) {s.lda (s.a >>> 1) with carry := s.a.getLsbD 0}
+    | 0xaa => resume (pc+1) {s with zero := equal s.a 0, negative := s.a.msb} s.a stack
+    | 0xb5 => next (pc+2) (s.lda (s.ram ((arg + x.toNat) % 256)))
+    | 0xbd => next (pc+3) (s.lda (s.ram ((addr + x.toNat) % 65536)))
+    | 0x95 => next (pc+2) (s.store ((arg + x.toNat) % 256) s.a)
+    | 0x9d => next (pc+3) (s.store ((addr + x.toNat) % 65536) s.a)
+    | 0x09 => next (pc+2) (s.lda (s.a ||| imm))
+    | 0x65 => next (pc+2) (s.calculate (s.ram arg) true)
+    | 0x2a =>
+      let v := BitVec.ofNat 8 (2 * s.a.toNat + s.carry.toNat)
+      next (pc+1) {s.lda v with carry := s.a.msb}
+    | 0x6a =>
+      let v := BitVec.ofNat 8 (s.a.toNat / 2 + 128 * s.carry.toNat)
+      next (pc+1) {s.lda v with carry := s.a.getLsbD 0}
+    | 0x48 => resume (pc+1) s x (s.a :: stack)
+    | 0x68 => match stack with
+      | [] => false
+      | value :: tail => resume (pc+1) (s.lda value) x tail
     | 0x0a => {(s.lda (s.a <<< 1)) with carry := s.a.msb} |> next (pc+1)
     | 0xac => next (pc+3) (s.ldy (s.ram addr))
     | 0xa0 => next (pc+2) (s.ldy imm)
@@ -110,6 +129,11 @@ def run (rom : ROM) (exit : Exit) (post : RAM → Bool) : Nat → Nat → CPU �
     | 0xd0 => branch (inv s.zero)
     | 0xf0 => branch s.zero
     | _ => false
+
+/-- The selector routines never read X or touch the data stack.
+The player movement wrapper uses execute directly with arbitrary X. -/
+def run (rom : ROM) (exit : Exit) (post : RAM → Bool) (fuel pc : Nat) (s : CPU) :=
+  execute rom exit (fun t => post t.ram) fuel pc s 0 []
 
 def check (rom : ROM) := run rom .rts
 
