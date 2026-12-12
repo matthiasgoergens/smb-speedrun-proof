@@ -20,9 +20,14 @@ from check_warp import sample
 
 def generate(prg):
     template = Path(__file__).with_name("castle-path.lean.in").read_text()
+    template += Path(__file__).with_name("intro.lean.in").read_text()
     template += Path(__file__).with_name("random-clock.lean.in").read_text()
     template += Path(__file__).with_name("final-collision.lean.in").read_text()
     return template.format(
+        menu=list(prg[0x245:0x258]), decrement=list(prg[0x100:0x119]),
+        screenInit=list(prg[0x102a:0x102f]), screenEnd=list(prg[0x89d:0x8ae]),
+        screenStep=list(prg[0x693:0x704]), screenInc=list(prg[0x745:0x752]),
+        screenTable=list(prg[0x56d:0x58b]),
         random=list(prg[0x11b:0x138]), initialise=list(prg[0x34:0x3c]),
         ranges=list(prg[0x5061:0x5065]), selectRange=list(prg[0x50de:0x50ea]),
         boxes=list(prg[0x6325:0x6388]), buildBox=list(prg[0x629c:0x62de]),
@@ -57,7 +62,10 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("RandomClock.seed", "RandomClock.correct", "RandomClock.ranges",
+        for name in ("ScreenCode.start", "ScreenCode.init", "ScreenCode.arm",
+                     "ScreenCode.waitGate", "ScreenCode.columns", "ScreenCode.timer",
+                     "ScreenCode.expiry", "ScreenCode.display", "ScreenCode.visit_iff",
+                     "ScreenCode.optimal", "ScreenCode.bus", "RandomClock.seed", "RandomClock.correct", "RandomClock.ranges",
                      "RandomClock.forced", "RandomClock.attainable",
                      "Critical.boxHit", "Critical.cross", "Critical.activeCheck",
                      "Critical.injuryCheck", "Critical.axisSwitch", "Critical.impossible",
@@ -292,6 +300,36 @@ def exercise_axe(cpu):
             raise ValueError(("axe collision", tile, stop, ram[0x770], ram[0x772]))
 
 
+def exercise_intro(prg):
+    cpu = MPU()
+    ram = cpu.memory
+    ram[0x8000:] = prg
+    for left, right in product(range(256), repeat=2):
+        ram[0x6fc:0x6fe] = [left, right]
+        cpu.pc = 0x8245
+        accepted = reach(cpu, {0x8258, 0x82d8}) == 0x82d8
+        if accepted != ((left | right) in (16, 144)):
+            raise ValueError(("saved menu bytes", left, right))
+    for phase, timer in product(range(21), range(256)):
+        values = [(phase+i*timer) % 256 for i in range(36)]
+        values[32] = timer
+        ram[0x77f:0x7a4] = [phase, *values]
+        cpu.pc = 0x8100
+        for _ in range(187):
+            if cpu.pc == 0x8119:
+                break
+            cpu.step()
+        expected = [(phase-1) % 21]
+        expected.extend(max(0, b-1) if not phase or i <= 20 else b
+                        for i, b in enumerate(values))
+        if cpu.pc != 0x8119 or ram[0x77f:0x7a4] != expected:
+            raise ValueError(("timer loop", phase, timer, cpu.pc))
+        cpu.pc = 0x889d
+        if (reach(cpu, {0x88a2, 0x88ad}) == 0x88a2) != (expected[33] == 0):
+            raise ValueError(("screen gate", phase, timer))
+    print("py65 checked 65536 menu pairs and 5376 timer and screen gates")
+
+
 def exercise_random(prg):
     cpu = MPU()
     ram = cpu.memory
@@ -320,6 +358,7 @@ def exercise_random(prg):
 
 
 def exercise(prg):
+    exercise_intro(prg)
     exercise_random(prg)
     cpu = MPU()
     ram = cpu.memory

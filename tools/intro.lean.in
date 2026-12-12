@@ -1,0 +1,191 @@
+
+namespace ScreenCode
+
+def code (pc : Nat) :=
+  if 0x8100 ≤ pc ∧ pc < 0x8119 then (#{decrement} : Array Nat)[pc-0x8100]!
+  else if 0x8245 ≤ pc ∧ pc < 0x8258 then (#{menu} : Array Nat)[pc-0x8245]!
+  else if 0x902a ≤ pc ∧ pc < 0x902f then (#{screenInit} : Array Nat)[pc-0x902a]!
+  else if 0x889d ≤ pc ∧ pc < 0x88ae then (#{screenEnd} : Array Nat)[pc-0x889d]!
+  else if 0x8693 ≤ pc ∧ pc < 0x8704 then (#{screenStep} : Array Nat)[pc-0x8693]!
+  else if 0x8745 ≤ pc ∧ pc < 0x8752 then (#{screenInc} : Array Nat)[pc-0x8745]!
+  else if 0x856d ≤ pc ∧ pc < 0x858b then (#{screenTable} : Array Nat)[pc-0x856d]!
+  else 256
+
+def dispatch (task : Nat) :=
+  code (0x856d+2*task) + 256 * code (0x856e+2*task)
+
+def menu (s : CPU) :=
+  run code (.before 0x82d8) (fun _ => true) 9 0x8245 s
+
+theorem start (s : CPU) : menu s = true ↔
+    (s.ram 0x6fc ||| s.ram 0x6fd) = 16 ∨ (s.ram 0x6fc ||| s.ram 0x6fd) = 144 := by
+  let b := s.ram 0x6fc ||| s.ram 0x6fd
+  have eq : menu s = choose (equal b 16) true (choose (inv (equal b 144)) false true) := by
+    branch_refl
+  rw [eq]
+  change _ ↔ b = 16 ∨ b = 144
+  generalize b = v
+  revert v
+  decide +kernel
+
+theorem init (s : CPU) (test : Byte → Bool) :
+    run code (.before 0x902f) (fun m => test (m 0x71e)) 3 0x902a s = test 11 := by rfl
+
+theorem arm (s : CPU) (test : Byte → Byte → Bool) :
+    check code (fun m => test (m 0x7a0) (m 0x73c)) 4 0x88a5 s =
+      test 7 (BitVec.ofNat 8 ((s.ram 0x73c).toNat+1)) := by rfl
+
+theorem waitGate (s : CPU) :
+    run code (.call 0x88a2 0x8220) (fun _ => true) 4 (dispatch 7) s = true ↔
+      s.ram 0x7a0 = 0 := by
+  change choose (inv (equal (s.ram 0x7a0) 0)) false true = true ↔ _
+  simp [choose,inv,equal]
+
+theorem columns (s : CPU) (test : Byte → Byte → Bool) :
+    check code (fun m => test (m 0x71e) (m 0x73c)) 7 0x86f1 s =
+      let b := s.ram 0x71e - 1
+      choose (inv b.msb) (test b (s.ram 0x73c))
+        (test b (BitVec.ofNat 8 ((s.ram 0x73c).toNat+1))) := by branch_refl
+
+open DecTimers
+
+private def rollover (fuel : Nat) (s : CPU) (post : RAM → Bool) :=
+  execute code (.before 0x8119) (fun t => post t.ram) fuel 0x8107 s 20 []
+
+private theorem phaseStep (fuel : Nat) (s : CPU) (post : RAM → Bool) :
+    run code (.before 0x8119) post (fuel+3) 0x8100 s =
+      let p := s.ram 0x77f - 1
+      let t := {{s.store 0x77f p with zero := equal p 0, negative := p.msb}}
+      choose (inv p.msb) (loop code post fuel t 20) (rollover fuel t post) := by
+  branch_refl
+
+private theorem reload (fuel : Nat) (s : CPU) (post : RAM → Bool) :
+    rollover (fuel+3) s post =
+      loop code post fuel {{(s.lda 20).store 0x77f 20 with zero := equal 35 0, negative := (35 : Byte).msb}} 35 := by
+  branch_refl
+
+theorem timerLoop : DecTimers.Code code := by
+  constructor
+  · intro fuel s post
+    rw [show fuel+6 = (fuel+3)+3 by rfl,phaseStep]
+    simp only [reload]
+  · intro fuel s x post
+    branch_refl
+
+theorem timer (s : CPU) (ok : (DecTimers.sample s).phase ≤ 20)
+    (test : Speedrun.NES.IntervalTimer → Bool) :
+    run code (.before 0x8119) (fun m => test ⟨(m 0x77f).toNat,(m 0x7a0).toNat⟩)
+      187 0x8100 s = test ((DecTimers.sample s).tick 20) :=
+  DecTimers.correct timerLoop s ok test
+
+open Speedrun.NES
+
+/-- Only the phase and the lives timer have to persist across
+calls. All other RAM and the CPU registers may vary. -/
+def Tick (a b : IntervalTimer) :=
+  ∃ s : CPU, sample s = a ∧
+    run code (.before 0x8119)
+      (fun m => decide ((⟨(m 0x77f).toNat,(m 0x7a0).toNat⟩ : IntervalTimer) = b))
+      187 0x8100 s = true
+
+def opens (t : IntervalTimer) :=
+  ∃ s : CPU, sample s = t ∧
+    run code (.call 0x88a2 0x8220) (fun _ => true) 4 (dispatch 7) s = true
+
+private theorem represent (t : IntervalTimer) (phase : t.phase ≤ 20) (count : t.count ≤ 7) :
+    ∃ s : CPU, sample s = t := by
+  refine ⟨⟨fun i => BitVec.ofNat 8 (if i = 0x77f then t.phase else t.count),
+    0,0,false,false,false⟩,?_⟩
+  simp [sample,Nat.mod_eq_of_lt (show t.phase < 256 by omega),
+    Nat.mod_eq_of_lt (show t.count < 256 by omega)]
+
+private theorem one (p : a.phase ≤ 20) (c : a.count ≤ 7) :
+    Tick a b ↔ a.tick 20 = b := by
+  constructor
+  · rintro ⟨s,rfl,ok⟩
+    rw [timer s p (fun t => decide (t = b))] at ok
+    exact of_decide_eq_true ok
+  · rintro rfl
+    obtain ⟨s,rfl⟩ := represent a p c
+    exact ⟨s,rfl,by rw [timer s p (fun t => decide (t = (sample s).tick 20))]; simp⟩
+
+def gate (a : IntervalTimer) : Nat → Prop
+  | 0 => opens a
+  | n+1 => ∃ b, Tick a b ∧ gate b n
+
+private theorem gate_iff (n : Nat) (a : IntervalTimer) (p : a.phase ≤ 20) (c : a.count ≤ 7) :
+    gate a n ↔ (a.advance 20 n).count = 0 := by
+  induction n generalizing a with
+  | zero =>
+    simp only [gate,opens,waitGate,IntervalTimer.advance]
+    constructor
+    · rintro ⟨s,rfl,zero⟩
+      simp [sample,zero]
+    · intro zero
+      obtain ⟨s,rfl⟩ := represent a p c
+      exact ⟨s,rfl,BitVec.eq_of_toNat_eq zero⟩
+  | succ n ih =>
+    have lo : (a.tick 20).count ≤ 7 := by unfold IntervalTimer.tick; split <;> simp <;> omega
+    simp only [gate,one p c,IntervalTimer.advance]
+    rw [← ih _ (a.tick_phase _ p) lo]
+    exact ⟨by rintro ⟨_,rfl,h⟩; exact h,fun h => ⟨_,rfl,h⟩⟩
+
+theorem expiry (phase n : Nat) (p : phase < 21) :
+    gate ⟨phase,7⟩ n ↔ phase + 127 ≤ n :=
+  (gate_iff n ⟨phase,7⟩ (Nat.le_of_lt_succ p) (Nat.le_refl 7)).trans Intro.expires
+
+def visit (start launch ticks : Nat) :=
+  ∃ setup phase wait tail, Intro.Display setup ∧ phase < 21 ∧
+    (launch + setup + phase) % 21 = start ∧ gate ⟨phase,7⟩ wait ∧
+    Intro.Control tail ∧ launch + setup + wait + tail ≤ ticks
+
+theorem visit_iff : visit startPhase launch ticks ↔ Intro.Visit startPhase launch ticks := by
+  constructor
+  · rintro ⟨a,p,w,t,d,phase,g,ok,c,b⟩
+    exact ⟨a,p,w,t,d,phase,g,(gate_iff w ⟨p,7⟩ (Nat.le_of_lt_succ phase) (Nat.le_refl 7)).mp ok,c,b⟩
+  · rintro ⟨a,p,w,t,d,phase,g,ok,c,b⟩
+    exact ⟨a,p,w,t,d,phase,g,(gate_iff w ⟨p,7⟩ (Nat.le_of_lt_succ phase) (Nat.le_refl 7)).mpr ok,c,b⟩
+
+def cold (ticks missed : Nat) :=
+  ∃ menu launch title game, Intro.Menu menu ∧ menu < launch ∧ visit 0 launch ticks ∧
+    Intro.TitleMasked title ∧ Speedrun.World11.Transfer.Masked game ∧ title + game ≤ missed
+
+theorem cold_iff : cold ticks missed ↔ Intro.Boot ticks missed := by
+  simp only [cold,Intro.Boot,visit_iff]
+
+theorem optimal : cold 188 3 ∧ ∀ ticks missed, cold ticks missed → 194 ≤ 3 + ticks + missed := by
+  refine ⟨cold_iff.mpr Intro.reference,?_⟩
+  intro ticks missed h
+  have := Intro.bound (cold_iff.mp h)
+  omega
+
+theorem bus (pre : before + 1 ≤ launch + lag) (h : visit phase launch ticks) :
+    Card phase lag before (ticks + lag) := Intro.card ⟨_,pre,visit_iff.mp h⟩
+
+/-- Dispatch 6 reaches the lives display call for ordinary entrances,
+including castles with the skip byte set. -/
+theorem display (s : CPU) (mode : s.ram 0x770 = 1) :
+    run code (.call 0x86c2 0xefa4) (fun _ => true) 12 (dispatch 6) s = true ↔
+      s.ram 0x752 = 0 ∧ (s.ram 0x74e = 3 ∨ s.ram 0x769 = 0) := by
+  have eq : run code (.call 0x86c2 0xefa4) (fun _ => true) 12 (dispatch 6) s =
+      choose (equal (s.ram 0x770) 0) false
+        (choose (equal (s.ram 0x770) 3) false
+          (choose (inv (equal (s.ram 0x752) 0)) false
+            (choose (equal (s.ram 0x74e) 3) true
+              (choose (inv (equal (s.ram 0x769) 0)) false true)))) := by branch_refl
+  rw [eq,mode]
+  simp [choose,inv,equal]
+
+end ScreenCode
+
+#print axioms ScreenCode.start
+#print axioms ScreenCode.init
+#print axioms ScreenCode.arm
+#print axioms ScreenCode.waitGate
+#print axioms ScreenCode.columns
+#print axioms ScreenCode.timer
+#print axioms ScreenCode.expiry
+#print axioms ScreenCode.display
+#print axioms ScreenCode.visit_iff
+#print axioms ScreenCode.optimal
+#print axioms ScreenCode.bus
