@@ -352,17 +352,54 @@ $8642 to the cursor store.
 
 `graphicsPipe` gives the same conditional 368-tick bound. At each
 background entry assume $0300 ≤ 76. Let u be the larger of 65 and
-the current cursor, allowing for a fixed draw at $41. The local
-contracts in `Graphics.storeAt` still assume the following.
+the current cursor, allowing for a fixed draw at $41. The
+[register proof](../Speedrun/Status.lean) now derives the local
+bounds in `Graphics.contract`. The [instruction checker](../Speedrun/StatusCode.lean)
+verifies the relevant opcodes, operands, branches and table values.
 
-* A write to $0300 sets it to at most u, plus 10 at $863F or 9 at
-  $8F5B. This covers aliases as well as direct stores.
-* The block writer uses Y ≤ u + 1, the status writer X ≤ u + 7
-  and $BC43 uses Y ≤ u + 16.
+* $8F16 and $8F18 restrict a successful status lookup to six fields.
+  The ROM gives widths 6, 6, 6, 2, 2 and 3. At the top of the loop
+  $03 is positive and X + $03 ≤ u + 6. INX temporarily increases
+  the sum by one, then DEC restores the bound. The zero flag gates
+  the back edge. The last three increments give X ≤ u + 9 at $8F5B.
+* $BC43 uses Y loaded from $0300. If Y is five, $02FB + Y points
+  back at $0300. The read at $BC3C then returns five and BNE skips
+  the write. This rules out the alias even for an empty score.
+* Both callers of $8A97 supply 1 ≤ Y ≤ u + 1. The callee saves Y
+  in $01 and restores it before the eleven stores. Even the write
+  based at $0300 misses the cursor. The returned Y lets the queued
+  caller subtract one, clear carry and add ten, so $863F writes
+  at most u + 10.
+* The live pointer and score invariants exclude other cursor aliases.
+  In particular the three indirect block writes use $07 = 5.
 
-The path proof gives u ≤ 140 at each such write, yielding the absolute
-bounds above. Deriving the local contracts from register operations
-and the entry limit from earlier frame code remains open.
+This leaves no per-store graphics bounds in the hypotheses of
+`graphicsPipe`. The trace still assumes the selected instruction
+effects, matched returns, normal collision exits and the entry limits.
+In particular the proof does not yet derive $0300 ≤ 76 from earlier
+frame code.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_status.py \
+  'Super Mario Bros. (World).zip' > /tmp/status.txt
+nice ionice -c 3 uv run --no-project tools/check_renderer.py \
+  'Super Mario Bros. (World).zip' > /tmp/renderer.txt
+```
+
+In py65 all 65,536 input accumulator and cursor pairs at $8F11
+matched the predicted sequence of graphics addresses and final cursor.
+24,576 drew a field, including 688 cursor wraps. The other 40,960
+skipped drawing. At $BC39 the 511 consistent cases with a zero or
+nonzero test byte gave 255 blank writes and 256 skips. Moving the
+read one byte earlier made Y = 5 overwrite the cursor with 36.
+
+The renderer sweep crossed both callers, four area types, two block
+pointer low bytes and all 256 cursors. All 4,096 calls matched the
+addresses, restored Y, final Y and cursor. Of the queued calls, 80
+wrapped the cursor. All eight queued calls starting at 255 wrapped Y
+to zero and wrote the cursor twice. These calls are outside the entry
+limit. Changing the saved-Y reload or a status width broke the
+corresponding emulator checks.
 
 ```sh
 nice ionice -c 3 uv run --no-project tools/check_graphics.py \
@@ -380,7 +417,8 @@ The revised check selects the five status stores by instruction address.
 To sample actual collision entries, build a second copy of the
 [QuickNES checkout](../tools/README.md) with
 [`quicknes-graphics.patch`](../tools/quicknes-graphics.patch) applied
-using `git apply --unidiff-zero` at the pinned commit. Build both with the same compiler and flags.
+using `git apply --unidiff-zero` at the pinned commit. Build both
+with the same compiler and flags.
 
 ```sh
 nice ionice -c 3 uv run --no-project tools/check_graphics_entry.py \
