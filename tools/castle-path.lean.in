@@ -778,6 +778,62 @@ elab "branch_refl" : tactic => Lean.Elab.Tactic.withMainContext do
     let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq? | throwError "expected equality"
     g.assign (← Lean.Meta.mkEqRefl rhs)
 
+/-- Supply the enemy pointer, cursor and latch. Exclude a pending loop
+or queued enemy during the jump back to the dispatcher. -/
+def lateStart (s : CPU) (i : Byte) :=
+  (((((s.store 0xe9 0x1f).store 0xea 0x9e).store 0x739 i).store 0x73b 0).store
+    0x745 0).store 0x6cd 0
+
+def lateRead (s : CPU) (x : Byte) (test : Nat → Byte → Byte → Byte → Byte → Bool) :=
+  execute spawnRom (.before 0xc1b6) (fun t =>
+    test (record t x) (t.ram 0x739) (t.ram 0x73a) (t.ram 0x73b) t.a)
+    96 0xc144 s x []
+
+set_option maxHeartbeats 2000000 in
+theorem lateLatch (s : CPU) (slot : Fin 5)
+    (test : Nat → Byte → Byte → Byte → Byte → Bool) :
+    lateRead (lateStart s 42) (BitVec.ofNat 8 slot.val) test = test 4336 44 16 1 240 := by
+  match slot with
+  | 0 | 1 | 2 | 3 | 4 => branch_refl
+
+theorem sixthWaits (s : CPU) :
+    execute spawnRom (.before 0xc163) (fun _ => true) 16 0xc144 (lateStart s 42) 5 [] =
+      true := by branch_refl
+
+theorem injectedClear (s : CPU) (test : Nat → Byte → Byte → Byte → Byte → Bool) :
+    lateRead ((lateStart s 44).store 0x73a 16) 0 test = test 4592 44 17 1 240 := by
+  branch_refl
+
+theorem frontRecord (s : CPU) (test : Nat → Byte → Byte → Byte → Byte → Bool) :
+    lateRead ((lateStart s 53).store 0x73a 18) 1 test = test 4720 53 18 0 112 := by
+  branch_refl
+
+#print axioms lateLatch
+#print axioms sixthWaits
+#print axioms injectedClear
+#print axioms frontRecord
+
+
+def lateRom (pc : Nat) :=
+  if 0xc1d5 ≤ pc ∧ pc < 0xc26c then (#{enemyTail} : Array Nat)[pc-0xc1d5]!
+  else spawnRom pc
+
+def byRestart (s : CPU) (lo : Byte) :=
+  ((((lateStart s 42).store 0x71b 16).store 0x71d lo).store 0x75f 7).store 8 0
+
+/-- The camera origin is 4032 or 4033. Include the destination
+stores and the latch reset when the transfer succeeds. -/
+theorem restartGate (s : CPU) (test : Byte → Byte → Byte → Byte → Bool) :
+    execute lateRom (.before 0xc216) (fun t => test (t.ram 0x739) (t.ram 0x73b)
+        (t.ram 0x750) (t.ram 0x751)) 100 0xc144 (byRestart s 191) 0 [] =
+      test 44 1 (s.ram 0x750) (s.ram 0x751) ∧
+    execute lateRom (.before 0xc26b) (fun t => test (t.ram 0x739) (t.ram 0x73b)
+        (t.ram 0x750) (t.ram 0x751)) 120 0xc144 (byRestart s 192) 0 [] =
+      test 47 0 229 1 := by
+  constructor <;> branch_refl
+
+#print axioms restartGate
+
 set_option maxHeartbeats 800000 in
 theorem areaCode : AreaCycle.Code gateRom := by
   constructor

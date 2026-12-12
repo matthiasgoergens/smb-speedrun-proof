@@ -50,6 +50,7 @@ def generate(prg):
         boxes=list(prg[0x6325:0x6388]), buildBox=list(prg[0x629c:0x62de]),
         bounds=list(prg[0x61fd:0x6229]), body=list(prg[0x5853:0x58bb]),
         damage=list(prg[0x592c:0x5965]), screen=list(prg[0x5c41:0x5c62]),
+        enemyTail=list(prg[0x41d5:0x426c]),
         table=list(prg[0x1cb4:0x1d70]),
         enemies=list(prg[0x1e1f:0x1e1f+58]), pool=list(prg[0x219b:0x219b+20]),
         leadCode=list(prg[0x2fa2:0x2fa9]),
@@ -82,7 +83,8 @@ def prove(prg):
         result.check_returncode()
         if "'Renderer.layout' depends on axioms: [propext]" not in result.stdout.splitlines():
             raise ValueError("missing column proof or unexpected axioms")
-        for name in ("ScreenCode.PipeTile.boundary", "ScreenCode.PipeTile.fifthStart",
+        for name in ("lateLatch", "sixthWaits", "injectedClear", "frontRecord", "restartGate",
+                     "ScreenCode.PipeTile.boundary", "ScreenCode.PipeTile.fifthStart",
                      "ScreenCode.PipeTile.raisedEntry",
                      "ScreenCode.PipeTile.wallMove",
                      "ScreenCode.PipeTile.raisedFromWall",

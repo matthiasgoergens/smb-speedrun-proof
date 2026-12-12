@@ -49,8 +49,35 @@ of at least X − 303 at some point.
 | Castle | 2,544 | 2,241 | Turnaround room on page 12 |
 | Castle | 3,392 | 3,089 | Restart |
 | Castle | 3,648 | 3,345 | Underwater |
-| Castle | 4,592 | 4,289 | Restart |
+| Castle | 4,336 | 4,033 | Restart |
 | Underwater | 1,056 | 753 | Axe room on page 16 |
+
+The restart at offset 44 follows a page selector at offset 42.
+That selector sets both page 16 and the latch at $073B. Bit 7
+of the following area byte is set, but the latch suppresses the
+second page increment. The previous scanner missed the latch and
+placed this record and five later enemies one page too far right.
+The earlier comparison test supplied those computed coordinates
+directly, so it could not reveal the error. The restart destination
+was already available from X = 896.
+
+The ROM theorem `lateLatch` runs from $C144 with offset 42, latch
+zero, no pending loop or queued enemy and the land stream pointer.
+For slots 0–4 it reaches the comparison at $C1B6 with X = 4,336
+regardless of the incoming page. Slot 5 stops at $C163. For slot 0
+in World 8, `restartGate` verifies a stall at camera 4,032 and a
+transfer to area $E5, page 1 at 4,033. The transfer clears the
+latch and advances the offset to 47. Starting at 44 with the latch
+artificially cleared reproduces the old X = 4,592.
+
+Run `uv run tools/check_castle_latch.py "$rom"` for the independent
+py65 comparison. Both streams were swept from cursor zero with
+the camera beyond the ordinary records. All 638 additional calls
+passed, covering the eight transfers in all slots with both latch
+states, four preceding selectors, slot 5 retries and the injected
+clear. The test assumes ordinary entry at $C144. Rewinds, other
+entry points and arbitrary changes to page state during play still
+need separate treatment.
 
 A `Journey` records every entrance. For ordinary trips the
 progress argument charges 2,644 ticks still to go from the start,
@@ -801,8 +828,8 @@ The proof for the page 12 entrance uses the following assumptions.
 * Model ordinary enemy allocation by the stream positions and both
   comparisons at $C1B6 and $C1CB. Require a screen right edge of at
   least 3,072 and the same lookahead assumptions as for transfers.
-  If the edge is below 4,576, even 48 pixels of lookahead cannot
-  reach the next ordinary record at 4,624. Otherwise assume that
+  If the edge is below 4,320, even 48 pixels of lookahead cannot
+  reach the next ordinary record at 4,368. Otherwise assume that
   before launch the ordinary record comes from the first 47 bytes
   of the stream. Lean checks their last ordinary position is 2,512,
   already behind the screen. This alternative needs no camera cap.
