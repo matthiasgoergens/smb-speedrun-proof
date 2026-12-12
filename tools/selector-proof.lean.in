@@ -1,3 +1,4 @@
+import Speedrun.FrictionBlock
 import Speedrun.LaunchBound
 import Lean
 import Speedrun.SelectorChain
@@ -19,6 +20,13 @@ theorem jumpTree : JumpTree rom := by
     let g ← Lean.Elab.Tactic.getMainGoal
     g.assign (← Lean.Meta.mkEqRefl (← g.getType).appArg!)
 #print axioms jumpTree
+
+theorem frictionBlock : FrictionBlock rom := by
+  intro s post
+  run_tac do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    g.assign (← Lean.Meta.mkEqRefl (← g.getType).appArg!)
+#print axioms frictionBlock
 
 theorem padBlock : PadBlock rom := by intro s post; rfl
 theorem directionBlock : DirectionBlock rom := by intro s post; rfl

@@ -20,7 +20,7 @@ def source(prg):
         f"if pc = {addr} then {prg[addr - 0x8000]} else"
         for addr in range(0xB440, 0xB44A)
     ]
-    for start, end in ((0xB51C, 0xB5CC), (0xB0E9, 0xB12E), (0xB141, 0xB14F),
+    for start, end in ((0xB51C, 0xB5CC), (0xB5CC, 0xB624), (0xB0E9, 0xB12E), (0xB141, 0xB14F),
                        (0xB329, 0xB33E), (0xB450, 0xB51C), (0xB424, 0xB440)):
         code = list(prg[start - 0x8000:end - 0x8000])
         lookup.append(f"if {start} ≤ pc ∧ pc < {end} then (#{code} : Array Nat)[pc-{start}]! else")
@@ -45,7 +45,8 @@ def main():
         result.check_returncode()
         for name in ("animation", "selector", "animationModel", "selectorModel",
                      "padBlock", "directionBlock", "jumpGate", "crouchBlock",
-                     "selectorChain", "directionModel", "jumpTree", "launchModel", "landing"):
+                     "selectorChain", "directionModel", "jumpTree", "launchModel", "landing",
+                     "frictionBlock"):
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")

@@ -33,6 +33,17 @@ def CPU.ldy (s : CPU) (v : Byte) : CPU :=
 def CPU.cmp (s : CPU) (v : Byte) : CPU :=
   {s with zero := equal s.a v, carry := ge s.a v, negative := (s.a - v).msb}
 
+/-- Binary addition on the NES. SBC adds the complemented operand and
+the carry from the previous byte. Carry set means no borrow. -/
+def arithmetic (a b : Byte) (add carry : Bool) : Byte × Bool :=
+  let rhs := if add then b.toNat else 255 - b.toNat
+  let sum := a.toNat + rhs + carry.toNat
+  (BitVec.ofNat 8 sum, decide (256 ≤ sum))
+
+def CPU.calculate (s : CPU) (b : Byte) (add : Bool) : CPU :=
+  let (v,c) := arithmetic s.a b add s.carry
+  {s.lda v with carry := c}
+
 inductive Exit where
   | rts
   | call (pc target : Nat)
@@ -56,6 +67,14 @@ def run (rom : ROM) (exit : Exit) (post : RAM → Bool) : Nat → Nat → CPU �
     | 0x60 => if exit = .rts then post s.ram else false
     | 0x20 => if exit = .call pc addr then post s.ram else false
     | 0x10 => branch (inv s.negative)
+    | 0x30 => branch s.negative
+    | 0x18 => next (pc+1) {s with carry := false}
+    | 0x38 => next (pc+1) {s with carry := true}
+    | 0x69 => next (pc+2) (s.calculate imm true)
+    | 0x6d => next (pc+3) (s.calculate (s.ram addr) true)
+    | 0xed => next (pc+3) (s.calculate (s.ram addr) false)
+    | 0x49 => next (pc+2) (s.lda (s.a ^^^ imm))
+    | 0x4a => next (pc+1) {s.lda (s.a >>> 1) with carry := s.a.getLsbD 0}
     | 0x0a => {(s.lda (s.a <<< 1)) with carry := s.a.msb} |> next (pc+1)
     | 0xac => next (pc+3) (s.ldy (s.ram addr))
     | 0xa0 => next (pc+2) (s.ldy imm)
@@ -74,6 +93,7 @@ def run (rom : ROM) (exit : Exit) (post : RAM → Bool) : Nat → Nat → CPU �
     | 0x2d => next (pc+3) (s.lda (mask s.a (s.ram addr)))
     | 0x29 => next (pc+2) (s.lda (mask s.a imm))
     | 0xc5 => next (pc+2) (s.cmp (s.ram arg))
+    | 0xcd => next (pc+3) (s.cmp (s.ram addr))
     | 0xc9 => next (pc+2) (s.cmp imm)
     | 0xe6 =>
       let v := BitVec.ofNat 8 ((s.ram arg).toNat + 1)

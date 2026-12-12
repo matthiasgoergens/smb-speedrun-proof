@@ -1,3 +1,4 @@
+import Speedrun.FrictionBlock
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain
 import Speedrun.NormalRoute
