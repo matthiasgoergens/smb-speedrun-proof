@@ -46,6 +46,7 @@ def CPU.calculate (s : CPU) (b : Byte) (add : Bool) : CPU :=
 
 inductive Exit where
   | rts
+  | rtsX (expected : Byte)
   | call (pc target : Nat)
   | before (pc : Nat)
   deriving DecidableEq
@@ -66,7 +67,9 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
       let target := if arg < 128 then pc+2+arg else pc+2+arg-256
       choose take (next target s) (next (pc+2) s)
     match rom pc with
-    | 0x60 => if exit = .rts then post s else false
+    | 0x60 =>
+      -- Indexed callers can require that the callee returns a known X.
+      if exit = .rts then post s else if exit = .rtsX x then post s else false
     | 0x20 => if exit = .call pc addr then post s else false
     | 0x10 => branch (inv s.negative)
     | 0x30 => branch s.negative
