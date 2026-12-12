@@ -650,14 +650,30 @@ against the old limit of 24. On tick 20 Mario reaches X = 2435.9375
 and misses the pipe by one sixteenth. The next tick enters it.
 `CastleRuns.clip_ref` uses this trace for the climb.
 
-[The climb proof](../Speedrun/Raised.lean) starts on tick five after contact.
-Assume one of two states, with speed in packed units (256 per
-speed byte).
+[Raised.five](../Speedrun/RaisedWall.lean) now derives the two
+possible starting bounds for [the climb](../Speedrun/Raised.lean)
+from the first five moves. Assume contact at 2419 ≤ X < 2423
+with packed speed ≤ 255 (256 units per speed byte). Allow either
+facing and either friction table, ground skid resets and coasting.
+Assume air movement on moves four and five, and on move two if
+move one ended at negative speed. At positive airborne speed
+bytes 1–24 assume walking friction. Byte zero still allows running.
 
-* X < 2419 and speed ≤ 1543. `Raised.release` derives the speed
-  from at most 255 after two blocked moves, one unrestricted
-  acceleration of up to 456, and two airborne updates of at most
-  416 each. The latter bounds follow from the friction rules.
+The generated `raisedFromWall` theorem assumes free motion below
+X = 2419 or dispatch to the right wall routine. It checks the
+effect of $DF4B on the supplied cartridge, including the Right
+mask. A push stops positive motion and masks Right for move two.
+If Mario pulls away instead, any recovery to a positive speed
+byte on move two covers the lost distance and meets the wall
+again. Either way speed after two moves is at most 255.
+The theorem leaves the dispatch decision, contact geometry and
+movement mode as hypotheses. It gives the same 267-tick room
+bound under the later landing and entry assumptions below.
+
+* X < 2419 and speed ≤ 1543. Move three can add 456. Moves four
+  and five can each add 416 at positive speed bytes, or reach
+  at most 711 from byte zero. Thus the successive upper bounds
+  are 711, 1127 and 1543.
 * X < 2423 and speed ≤ 255. This allows another wall collision.
   For X = 2419–2422 and Y = 72–79 the generated `fifthProbe`
   executes the small player's right side lookup at $E3EC. It
@@ -830,6 +846,9 @@ nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
 nice ionice -c 3 lake env lean --run tools/clip-check.lean /tmp/clip-steps.txt
 nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
   "$core" "$rom" "$happy" "$maru" --approach > /tmp/approach.txt
+nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
+  "$core" "$rom" "$happy" "$maru" --first --steps /tmp/first-steps.txt > /tmp/first.txt
+nice ionice -c 3 lake env lean --run tools/clip-first.lean /tmp/first-steps.txt
 ```
 
 In the first check, start holding any of 16 movement masks on
@@ -861,3 +880,26 @@ before the original contact through tick 20 afterwards, retaining
 Down on tick 20. None of the 2,880 trials entered the raised pipe
 by that deadline. In 82 trials Mario ended grounded at or beyond
 X = 2436. All 82 were on the lower floor at Y = 176.
+
+The fourth check exhausts all 16⁵ sequences of A, B, Left and
+Right starting at each reference contact. The two movies supply
+only the starting states. HappyLee starts at X = 2419 + 48/256
+with speed 248, Maru at X = 2419 + 80/256 with speed 168. Both
+have Y = 96 and Right masked. All 2,097,152 sequences met the move-two
+and move-five bounds. Each prefix is executed once per root,
+giving 2,236,960 transitions. The checker matches the 35,872
+distinct records against the observed friction limits and adder,
+the allowed base speeds, masked input, displacement and wall
+response. Increasing the first row's output X, speed, collision
+mask or friction adder by one independently caused rejection.
+
+The initial model incorrectly required walking friction at speed
+byte zero. On tick five at X = 2418.1875 with packed speed 248,
+Right alone can still add 456 to reach 704. The endpoint checks
+alone missed this discrepancy. Repeating the sweep with transition
+logging produced identical endpoint logs. Checking all 2 KiB
+of RAM on every restore reproduced both logs. The checker infers
+air movement from the prior state and A button edge. Neither tree
+reaches Y = 71, where the side probe can miss. These checks omit
+Up, Down, Start and Select and do not prove that all earlier
+approaches lead to these two contact states.

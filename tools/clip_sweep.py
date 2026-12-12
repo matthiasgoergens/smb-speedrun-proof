@@ -14,7 +14,7 @@ from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
 
 
-def sweep(core_path, path, rom, movie, index, final, approach, steps):
+def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
     start = BOUNDARIES[index][1]
     hit = (246, 249)[index]
     pads = read_movie(movie, rom)[2:]
@@ -47,6 +47,45 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps):
         root = rows[-1]
         if not size or not core.retro_serialize(saved, size):
             raise ValueError("save failed")
+        if first:
+            # Traverse the full depth-five tree, sharing only identical
+            # input prefixes. Encode masks as indices into PADS.
+            rows[:] = [root]
+            snapshots = [c.create_string_buffer(size) for _ in range(5)]
+            if root[8] & 1 or not 0 <= root[1] <= 255 or root[7] != 96:
+                raise ValueError(("contact", root))
+
+            def extend(depth, code):
+                snapshot = snapshots[depth]
+                expected = bytes(ram)
+                if not core.retro_serialize(snapshot, size):
+                    raise ValueError("prefix save failed")
+                for digit, mask in enumerate(PADS):
+                    del rows[depth+1:]
+                    if not core.retro_unserialize(snapshot, size) or bytes(ram) != expected:
+                        raise ValueError("prefix restore failed")
+                    pending.append((mask, 0))
+                    next(frames)
+                    if steps is not None:
+                        a, b = rows[-2:]
+                        steps[depth+1, a[0], a[1], a[8] & 3, a[3], a[14], b[16],
+                              ram[0x701]*256+ram[0x702], ram[0x450], ram[0x456],
+                              b[0], b[1], b[8] & 3, b[3], b[7]] += 1
+                    key = code*16+digit
+                    if depth < 4:
+                        extend(depth+1, key)
+                        continue
+                    launch = next((i for i in range(1, 6) if rows[i][3] == 1), 0)
+                    x, v = rows[5][:2]
+                    ok = (x < 2419*256 and v <= 1543) or (x < 2423*256 and v <= 255)
+                    counts[launch, rows[2][1] > 255, ok] += 1
+                    print(index, f"{key:05x}", launch, rows[1][1], rows[1][8],
+                          rows[2][1], x-2419*256, v, rows[5][7], int(ok))
+            extend(0, 0)
+            if counts != Counter({(j, False, True): 16**5//2 for j in (0, 1)}):
+                raise ValueError(("five moves", counts))
+            print(movie.name, counts, file=sys.stderr)
+            return
         if approach:
             base = pads[start+fork:start+hit+16] + [(129, 0)]*3 + [(161, 0)]
             for edit, mask in product(range(90), PADS):
@@ -144,18 +183,19 @@ def main():
         parser.add_argument(name, type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--approach", action="store_true", help="mutate one of 90 inputs")
+    group.add_argument("--first", action="store_true", help="exhaust five moves after contact")
     group.add_argument("--final", action="store_true", help="exhaust the last four masks")
-    parser.add_argument("--steps", type=Path, help="write deduplicated --final motion observations")
+    parser.add_argument("--steps", type=Path, help="write deduplicated --first or --final motion observations")
     args = parser.parse_args()
-    if args.steps and not args.final:
-        parser.error("--steps needs --final")
+    if args.steps and not (args.first or args.final):
+        parser.error("--steps needs --first or --final")
     steps = Counter() if args.steps else None
     rom = read_rom(args.rom)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         for index, movie in enumerate((args.happy, args.maru)):
-            sweep(args.core, path, rom, movie, index, args.final, args.approach, steps)
+            sweep(args.core, path, rom, movie, index, args.final, args.approach, steps, args.first)
     if steps is not None:
         with args.steps.open("w") as f:
             for row, count in sorted(steps.items()):
