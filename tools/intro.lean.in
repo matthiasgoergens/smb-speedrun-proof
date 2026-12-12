@@ -427,6 +427,117 @@ theorem fifthStart (s : CPU) (x y : Nat) (hx : x < 4) (hy : y < 8) (lip : s.ram 
 
 #print axioms fifthStart
 
+/-- Enter the second foot lookup with the preceding index in Y.
+The discriminator saved by the foot routine is zero. -/
+def foot (s : CPU) (x : Int) (test : Byte → Bool) :=
+  let init := {{((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 ((x/256).toNat%256))).store
+    0xce 64 with y := 15}}
+  execute prg (.call 0xe408 0x9be1) (fun t =>
+    execute prg .rts (fun u =>
+      execute prg .rts (fun v => test v.a) 20 0xe40b u 0 [0])
+      16 0x9be1 t 0 []) 22 0xe3e8 init 0 []
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 3000000 in
+theorem rightFoot (s : CPU) (x : Int) (col : (x/256+12)/16 = 152) (test : Byte → Bool) :
+    foot s x test = test (s.ram 0x618) := by
+  have range : 116 ≤ (x/256).toNat%256 ∧ (x/256).toNat%256 < 132 := by omega
+  unfold foot
+  generalize (x/256).toNat%256 = a at *
+  have cases : a = 116 ∨ a = 117 ∨ a = 118 ∨ a = 119 ∨ a = 120 ∨ a = 121 ∨
+      a = 122 ∨ a = 123 ∨ a = 124 ∨ a = 125 ∨ a = 126 ∨ a = 127 ∨
+      a = 128 ∨ a = 129 ∨ a = 130 ∨ a = 131 := by omega
+  rcases cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    branch_refl
+
+def missing (x : Int) :=
+  ∃ s : CPU, s.ram 0x618 = 16 ∧ foot s x (fun tile => tile == 0) = true
+
+theorem noGap (h : missing x) : Raised.gapAt x := by
+  obtain ⟨s,lip,empty⟩ := h
+  intro col
+  rw [rightFoot s x col,lip] at empty
+  contradiction
+
+def padRom (pc : Nat) :=
+  if 0xb0e9 ≤ pc ∧ pc < 0xb12e then (#{landingPad} : Array Nat)[pc-0xb0e9]!
+  else if 0xdee8 ≤ pc ∧ pc < 0xdefa then (#{downGate} : Array Nat)[pc-0xdee8]!
+  else if 0xdd22 ≤ pc ∧ pc < 0xdd26 then (#{landingSign} : Array Nat)[pc-0xdd22]!
+  else 256
+
+def falling (v : Int) :=
+  ∃ s : CPU, v = 256 * Speedrun.NES.signedByte (s.ram 0x9f).toFin +
+      (s.ram 0x433).toNat ∧
+    run padRom (.before 0xdd26) (fun _ => true) 3 0xdd22 s = true
+
+theorem landingSign (v : Int) (h : falling v) : 0 ≤ v := by
+  obtain ⟨s,rfl,ok⟩ := h
+  change choose (s.ram 0x9f).msb false true = true at ok
+  have sign (b : Byte) : choose b.msb false true = true →
+      0 ≤ Speedrun.NES.signedByte b.toFin := by
+    unfold choose
+    revert b
+    decide +kernel
+  have := sign _ ok
+  omega
+
+private theorem padCode : PadBlock padRom := by
+  intro s test
+  branch_refl
+
+/-- Carry the vertical direction byte from input preparation
+to the pipe test. Grant any intervening foot bytes and registers. -/
+def enter (s t : CPU) (buttons : Fin 4) :=
+  run padRom (.call 0xb12b 0xb329) (fun m =>
+    decide ((m 12).toNat = buttons.val) &&
+    run padRom (.before 0xdefa) (fun _ => true) 10 0xdee8 (t.store 11 (m 11)))
+    32 0xb0e9 s = true
+
+theorem filtered (s t : CPU) (engine : s.ram 14 ≠ 11) (dry : s.ram 0x74e ≠ 0)
+    (ground : s.ram 0x1d = 0) (hit : enter s t buttons) :
+    buttons.val = 0 := by
+  unfold enter at hit
+  rw [prepare_exact padCode s engine dry] at hit
+  obtain ⟨lr,passed⟩ := Bool.and_eq_true_iff.mp hit
+  have held : (Speedrun.Selector.prepare s.ram 11 &&& 4) ≠ 0 := by
+    change choose (equal (mask (Speedrun.Selector.prepare s.ram 11) 4) 0) false _ = true at passed
+    intro no
+    rw [show equal (mask (Speedrun.Selector.prepare s.ram 11) 4) 0 = true by simp [mask,equal]; exact no] at passed
+    unfold choose at passed
+    contradiction
+  rw [← of_decide_eq_true lr]
+  unfold Speedrun.Selector.prepare at held ⊢
+  split
+  · rfl
+  next h =>
+    split at held
+    · contradiction
+    change (s.ram 0x6fc &&& 3).toNat = 0
+    change (s.ram 0x6fc &&& 12 &&& 4) ≠ 0 at held
+    rw [show s.ram 0x6fc &&& 3 = 0 from by
+      apply Classical.byContradiction
+      intro nonzero
+      exact h ⟨held,ground,nonzero⟩]
+    rfl
+
+theorem raisedEntry (run : CastleRuns.Run k (x - 1848*256)) (contact : 2419*256 ≤ x)
+    (start : Raised.Start (p 0)) (steps : Raised.Moves p buttons j)
+    (land : j = 15 → Raised.LandedWith missing falling p)
+    (down : j = 15 → (p j).air = false →
+      ∃ s t : CPU, s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ s.ram 0x1d = 0 ∧ enter s t (buttons 14))
+    (pipe : 2436*256 ≤ (p j).x) :
+    CastleRuns.Clip (k+5+j) ∧ 267 ≤ k+5+j := by
+  have c : CastleRuns.Clip (k+5+j) := by
+    refine Raised.clip run contact start steps ?_ ?_ pipe
+    · intro eq i lo hi ground fast tail
+      exact (land eq i lo hi ground fast tail).map noGap landingSign
+    · intro eq ground
+      obtain ⟨s,t,h,d,g,e⟩ := down eq ground
+      exact filtered s t h d g e
+  exact ⟨c,CastleRuns.clip_lower c⟩
+
+#print axioms raisedEntry
+
 end PipeTile
 
 end ScreenCode

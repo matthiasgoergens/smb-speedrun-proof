@@ -24,6 +24,8 @@ def generate(prg):
     template += Path(__file__).with_name("random-clock.lean.in").read_text()
     template += Path(__file__).with_name("final-collision.lean.in").read_text()
     return template.format(
+        landingSign=list(prg[0x5d22:0x5d26]),
+        landingPad=list(prg[0x30e9:0x312e]), downGate=list(prg[0x5ee8:0x5efa]),
         wallStop=list(prg[0x5f4b:0x5f8b]),
         sideProbe=list(prg[0x63b0:0x6432]), sideAddr=list(prg[0x1bdd:0x1bf6]),
         gravInit=list(prg[0x1136:0x113b]), gravCopy=list(prg[0x336d:0x3376]),
@@ -71,6 +73,7 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("ScreenCode.PipeTile.boundary", "ScreenCode.PipeTile.fifthStart",
+                     "ScreenCode.PipeTile.raisedEntry",
                      "ScreenCode.DropCode.setup", "ScreenCode.DropCode.copy",
                      "ScreenCode.DropCode.actual", "ScreenCode.DropCode.exact",
                      "ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",
@@ -100,6 +103,44 @@ def prove(prg):
                     "depends on axioms: [propext, Quot.sound]",
                     "depends on axioms: [propext, Classical.choice, Quot.sound]")):
                 raise ValueError(("unexpected proof", name))
+
+
+def exercise_landing(cpu):
+    """Exercise pad filtering and both feet up to the start of side collision."""
+    ram = cpu.memory
+    entries = hits = trials = 0
+    # Two isolated lip cells. Include the outer neighbours of both
+    # the support interval and the entry band, with and without a lip.
+    for x, tile, speed, ground, pad in product(range(2419, 2446), (0, 16),
+                                               (-1, 0, 1), (False, True), range(8)):
+        ram[:0x800] = [0]*0x800
+        ram[14], ram[0x74e], ram[0x1d] = 8, 3, 0 if ground else 1
+        ram[0x6fc] = pad
+        cpu.pc, cpu.sp = 0xb0e9, 0xfd
+        reach(cpu, {0xb12b})
+        blocked = ground and pad & 4 and pad & 3
+        expected = (0, 0) if blocked else (pad & 4, pad & 3)
+        if (ram[11], ram[12]) != expected:
+            raise ValueError(("pad", ground, pad, ram[11:13]))
+        # The movement and collision preamble may change player state.
+        ram[0x1d], ram[0xeb], ram[0xce], ram[0x9f] = 2, 14, 64, speed % 256
+        ram[0x6d], ram[0x86] = divmod(x, 256)
+        ram[0x618:0x61a] = [tile, 17 if tile else 0]
+        cpu.pc = 0xdcf6
+        for _ in range(512):
+            if cpu.pc == 0xdd5e and cpu.sp == 0xfd:
+                break
+            cpu.step()
+        else:
+            raise ValueError(("landing dispatch", x, tile, speed, hex(cpu.pc)))
+        support = tile == 16 and speed >= 0 and x >= 2420
+        entry = support and bool(expected[0]) and 2436 <= x <= 2444
+        if (ram[0x1d] == 0, ram[14] == 3) != (support, entry):
+            raise ValueError(("landing", x, tile, speed, ground, pad, ram[0x1d], ram[14]))
+        hits += support
+        entries += entry
+        trials += 1
+    print("landing", trials, "supports", hits, "entries", entries)
 
 
 def exercise_raised(cpu):
@@ -403,6 +444,7 @@ def exercise(prg):
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    exercise_landing(cpu)
     exercise_raised(cpu)
     exercise_collision(cpu)
     exercise_pages(cpu)

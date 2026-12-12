@@ -1,3 +1,5 @@
+import Speedrun.RaisedLanding
+import Speedrun.PadModel
 import Speedrun.Impede
 import Speedrun.DecTimers
 import Speedrun.DrawClock
