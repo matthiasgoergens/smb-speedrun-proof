@@ -1,0 +1,66 @@
+import Speedrun.FourTwo
+import Speedrun.CastleTurn
+import Speedrun.Swim
+
+namespace Speedrun.Warps.AnyPercent
+open CastleRuns
+
+/-- Time from first control in 8-4 to axe contact. Require three
+down pipes, one side pipe and the four pipe rises. Extra elapsed
+time, including waits for a particular enemy phase, is free to vary. -/
+def Castle (ticks : Nat) :=
+  ∃ a b c d e, Loop a ∧ Clip b ∧ CastleRuns.Turn c ∧ Swim.Room d ∧ Axe e ∧
+    a+b+c+d+e+3*(48+122)+(52+122) ≤ ticks
+
+theorem castle_lower (h : Castle ticks) : 2644 ≤ ticks := by
+  obtain ⟨_,_,_,_,_,loop,clip,turn,swim,axe,time⟩ := h
+  have := loop_lower loop
+  have := clip_lower clip
+  have := turn_lower turn
+  have := Swim.lower swim
+  have := axe_lower axe
+  omega
+
+theorem castle_ref : Castle 2644 :=
+  ⟨524,267,195,696,278,loop_ref,clip_ref,turn_ref,Swim.optimal.1,axe_ref,by decide⟩
+
+/-- NTSC power-on to axe contact. The same split record must
+support all projections. Other world orders only pay coarse costs. -/
+def Model (ws : List Nat) (axe : Nat) :=
+  (Trip 1 ws axe ∨ Path Early 1 ws axe) ∧
+  (ws = target → ∃ d : Direct axe, Covered d ∧ Warps.Turn.Tunnel d.runOne ∧
+    FourTwo.Rooms d.runFour ∧ Castle d.last)
+
+theorem accepts : Model target 17865 :=
+  ⟨.inl Warps.reference,fun _ =>
+    ⟨referenceSplits,covered_reference,Warps.Turn.reference,
+      FourTwo.attainable (by decide),castle_ref⟩⟩
+
+theorem direct_bound (d : Direct axe) (covered : Covered d)
+    (tunnel : Warps.Turn.Tunnel d.runOne) (rooms : FourTwo.Rooms d.runFour)
+    (castle : Castle d.last) : 17865 ≤ axe := by
+  have := Warps.Turn.budget covered tunnel
+  have := FourTwo.split rooms d.toEight
+  have := castle_lower castle
+  omega
+
+theorem minimum (model : Model ws axe) : 17865 ≤ axe ∧ (axe = 17865 → ws = target) := by
+  obtain ⟨graph,projection⟩ := model
+  by_cases order : ws = target
+  · obtain ⟨d,covered,tunnel,rooms,castle⟩ := projection order
+    exact ⟨direct_bound d covered tunnel rooms castle,fun _ => order⟩
+  · rcases graph with run | run
+    · have := detour run order
+      omega
+    · have := before_castle run order
+      omega
+
+/-- Global time optimality in the projected model. This theorem
+does not assert that every cartridge execution projects into Model. -/
+theorem optimal : Model target 17865 ∧
+    ∀ ws axe, Model ws axe → 17865 ≤ axe ∧ (axe = 17865 → ws = target) :=
+  ⟨accepts,fun _ _ => minimum⟩
+
+end Speedrun.Warps.AnyPercent
+#print axioms Speedrun.Warps.AnyPercent.castle_lower
+#print axioms Speedrun.Warps.AnyPercent.optimal
