@@ -1,4 +1,5 @@
 import Std
+import Speedrun.Controller
 
 namespace Speedrun
 

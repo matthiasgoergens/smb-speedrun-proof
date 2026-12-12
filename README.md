@@ -30,3 +30,11 @@ that deadline, then replay whichever route reaches the target bucket.
 The RAM definition of readiness and its clock offset are still to be
 established. The full-game comparison also needs to retain differences
 between states at entry to 1-2 whenever they can affect later splits.
+
+`Speedrun.NES.poll_constant` shows that one idealised two-port poll with a
+single common latch and eight clean reads per port is covered by a
+constant pair of button masks. SMB1's NMI calls a routine with that
+strobe and read structure. A whole-frame refinement must establish that
+all relevant ROM execution obeys those assumptions, including what
+happens on lag frames.
+[Annotated disassembly](https://www.6502disassembly.com/nes-smb/SuperMarioBros.html)
