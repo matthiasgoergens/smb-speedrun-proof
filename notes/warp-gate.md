@@ -273,9 +273,9 @@ The local Lean proof uses two properties of the World PRG.
   column, page, height, player state and initial flag.
 
 For the three rooms, the extracted enemy streams including the
-terminator have 45, 46 and 1 bytes respectively. With correct
-two-byte and three-byte consumption the offset cannot wrap. Lean
-projects these runs into `WarpSpawn.Play`. The local theorem
+terminator have 45, 46 and 1 bytes respectively. The checked
+record advances below keep the cursor from wrapping. Lean projects
+these runs into `WarpSpawn.Play`. The local theorem
 `cursorHop` checks the world store for an active warp and bounds
 activations by one. The 1-2 theorem `oneActivation` also recovers
 the 2,816-pixel camera threshold. A control combines the castle
@@ -285,11 +285,71 @@ relaxed World 4 model then permits two activations.
 These results assume the indicated room pointers, a stable world
 during the search and entry through the modelled routines. They do
 not exclude stray RAM writes, other sources of enemy IDs, entry in
-the middle of a routine or incorrect record widths. The dirty flag
+the middle of a routine or deviations from the skip path. The dirty flag
 case is allowed only in World 1. In World 4 the usual area clear
 must reset the flag and only the modelled commands may set it.
 
+## Which records can create a trigger?
+
+[WarpRecord](../Speedrun/WarpRecord.lean) runs three fragments on
+the supplied cartridge. The terminator test at $C144 either reaches
+$C150 or jumps to $C216. The skip routine at $C250 advances the
+cursor by two or three bytes. For pairs, $C1F1 loads and masks the
+second byte. A failed instruction check invalidates the certificate.
+
+The local theorem `recordScan` checks every successive offset through
+the terminator against the streams used by the room proof. At each
+step `WarpCursor.project` carries the certificate for the remaining
+suffix. A spawn requires a pair whose masked ID is $34. The proof
+allows skipping such pairs, irrespective of the slot, difficulty or
+page checks. The only candidates in the three rooms are at byte
+offset 42 from $A0D8 and 40 from $A105. The stream at $9FFA is empty.
+
+The reader starts with the pointer and cursor set and other RAM
+zero. It models each consumption with the skip routine. We still
+need to establish that every consuming branch of the running game
+has the same projected effect. In particular the check does not run
+the whole parser through enemy initialisation and back.
+
+### Other ways of filling a slot
+
+The two buffers behave differently. The following local results
+are separate from the trace theorem.
+
+* The queue at $06CD can activate a slot directly. For arbitrary
+  RAM, `queueWrite` checks $972B through RTS. Even indexing beyond
+  the three usual entries, none of the 256 bytes from $9720 is $34.
+  The duplicate check can replace the value with zero. `queueEmpty`
+  and `queueRead` check the branch at $C12F. A pending nonzero ID
+  other than $34 activates the slot with a different ID and clears
+  the queue. We still assume no stray writes to the queue.
+* At $C216 the frenzy buffer $06CB can supply the ID. Even with an
+  injected $34, `fallback` proves the slot flag and cursor unchanged
+  up to the call to $C26C for any of six slots. The separate
+  `dispatch34` check targets RTS. This relies on an empty slot at
+  entry and the normal call and return sequence.
+
 ### Independent instruction checks
+
+    nice ionice -c 3 uv run --no-project tools/check_enemy_records.py WORLD_ROM
+
+[check_enemy_records.py](../tools/check_enemy_records.py) exercises
+502 records and 34 terminators in py65. It finds the same two
+candidate offsets across the entire catalogue. All 50 transfers
+advance by three in each of eight worlds. The 46 page commands
+advance by two on the page-setting branch. On all 452 pairs the
+post-initialisation branch advances by two for flag one and stalls
+for flag zero. The test enters each branch directly, even for pairs
+that would take a different branch in normal play.
+
+Four mutations
+altering the skip width, slot guard, ID mask and vine fallback
+are all detected. It also tries all 256 queue indices with and
+without duplicates and all 256 queued values in all six slots.
+Injecting $34 into the queue activates a slot. Injecting it into
+the frenzy buffer preserves the flag through return for both
+initial flag values in slot zero.
+
 
     nice ionice uv run tools/check_loop.py WORLD_ROM > /tmp/loop-prg.txt
 

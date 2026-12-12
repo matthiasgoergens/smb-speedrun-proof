@@ -1,3 +1,4 @@
+import Lean
 import Speedrun.WarpCursor
 import Speedrun.Selector
 import Speedrun.WarpMeter
@@ -592,7 +593,8 @@ theorem loopSafe (base : Nat) (room : base = 0xac37 ∨ base = 0xacda ∨ base =
   · exact noFirstLoop
 
 def parserRom (pc : Nat) :=
-  if 0xc144 ≤ pc ∧ pc < 0xc26c then (#{parserCode} : Array Nat)[pc-0xc144]!
+  if 0xc12f ≤ pc ∧ pc < 0xc26c then (#{parserCode} : Array Nat)[pc-0xc12f]!
+  else if 0x9720 ≤ pc ∧ pc < 0x9820 then (#{queueCode} : Array Nat)[pc-0x9720]!
   else if 0x9ffa ≤ pc ∧ pc < 0xa133 then (#{enemyData} : Array Nat)[pc-0x9ffa]!
   else 256
 
@@ -659,3 +661,66 @@ theorem cursorHop (s : CPU) (r : Room)
     spawnHop r s load mem (project cert safe short p).2.2 counted on⟩
 
 #print axioms cursorHop
+
+-- Use reflexivity on the proposed right hand side. The kernel
+-- checks all five unrolled comparisons in the queue routine.
+elab "branch_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq? | throwError "expected equality"
+    g.assign (← Lean.Meta.mkEqRefl rhs)
+
+
+set_option maxRecDepth 16384
+set_option maxHeartbeats 1600000
+def queued (s : CPU) := BitVec.ofNat 8 (parserRom (0x9720+(s.ram 0).toNat))
+
+theorem queueWrite (s : CPU) :
+    run parserRom .rts (fun m => m 0x6cd != 52) 29 0x972b s = true := by
+  have table : ∀ i : Fin 256, BitVec.ofNat 8 (parserRom (0x9720+i.val)) ≠ 52 := by
+    decide +kernel
+  have safe : queued s ≠ 52 := table ⟨_,BitVec.isLt _⟩
+  let test := fun v : Byte => v != 52
+  let probe := fun i t => choose (inv (equal (queued s) (s.ram i))) t (test 0)
+  have path : run parserRom .rts (fun m => m 0x6cd != 52) 29 0x972b s =
+      probe 26 (probe 25 (probe 24 (probe 23 (probe 22 (test (queued s)))))) := by
+    branch_refl
+  rw [path]
+  simp [probe,test,choose,show queued s ≠ 52#8 from safe]
+
+theorem queueEmpty (s : CPU) (empty : s.ram 0x6cd = 0) :
+    run parserRom (.before 0xc144) (fun _ => true) 3 0xc12f s = true := by
+  change choose (equal (s.ram 0x6cd) 0) true false = true
+  simp [choose,equal,empty]
+
+theorem queueRead (s : CPU) (i : Fin 6) (pending : s.ram 0x6cd ≠ 0)
+    (safe : s.ram 0x6cd ≠ 52) :
+    execute parserRom (.before 0xc226)
+      (fun t => t.ram (22+i.val) != 52 && t.ram (15+i.val) == 1 && t.ram 0x6cd == 0)
+      10 0xc12f s (BitVec.ofNat 8 i.val) [] = true := by
+  have no : equal (s.ram 0x6cd) 0 = false := by simp [equal]; exact pending
+  change choose (equal (s.ram 0x6cd) 0) _ _ = true
+  rw [no]
+  unfold choose
+  have h : (s.ram 0x6cd != 52) = true := by simp; exact safe
+  match i with
+  | 0 | 1 | 2 | 3 | 4 | 5 =>
+    change ((s.ram 0x6cd != 52) && true && true) = true
+    rw [h]
+    rfl
+
+theorem fallback (s : CPU) (i : Fin 6) (test : Byte → Byte → Byte → Bool) :
+    execute parserRom (.call 0xc22a 0xc26c)
+      (fun t => test (t.ram (15+i.val)) (t.ram (22+i.val)) (t.ram 0x739))
+      7 0xc216 (s.store 0x6cb 52) (BitVec.ofNat 8 i.val) [] =
+      test (s.ram (15+i.val)) 52 (s.ram 0x739) := by
+  have yes : inv (equal 52 0) = true := by simp [inv,equal]
+  change choose (inv (equal 52 0)) _ _ = _
+  rw [yes]
+  unfold choose
+  match i with
+  | 0 | 1 | 2 | 3 | 4 | 5 => rfl
+
+#print axioms queueWrite
+#print axioms queueEmpty
+#print axioms queueRead
+#print axioms fallback
