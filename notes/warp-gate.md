@@ -159,3 +159,77 @@ a matching room type and world at each text write, the modelled
 parser and spawn limits, and no other changes to the register.
 It does not verify the Python extraction, all CPU paths into the
 lookup, the subsequent area load or every write to the world byte.
+
+## Can one warp record fire twice?
+
+[WarpSpawn.account](../Speedrun/WarpSpawn.lean) proves the following
+invariant between room loads.
+
+    activations + live warp slots + unread warp records
+        ≤ warp records at load
+
+The model consumes ordinary records in pairs and row-14 transfers
+in triples. It allows skipped records, arbitrary lock changes, lost
+slots and repeated text writes at the room's warp column. Creating
+a warp slot consumes a matching record. Incrementing the register
+removes that live slot. The invariant counts activations even if a
+later text write overwrites the register. A synthetic second record
+permits two activations of the same slot, enough to select World 8
+in the lookup. That example tests the abstraction only.
+
+The ROM check above now includes the following local results.
+
+* Starting at $C208 with A = $34 sets the selected ID and flag.
+  Initialisation clears the state and calls $C26C. The dispatch
+  for $34 reaches the RTS at $C2F0. With the flag set, $C211
+  advances the byte cursor twice, modulo 256.
+* Given the run index $34 − $14, the dispatch at $C88F reaches
+  $B7A4. For arbitrary RAM and any of six slots this routine
+  leaves the observed control, cursor, flag and ID unchanged if
+  the lock is zero or the two Y bytes have a set bit in common.
+  Otherwise it increments control and clears the flag and ID
+  through the erase routine. The cursor is unchanged.
+* The generated theorem `spawnHop` uses the invariant to supply
+  the activation bound to the world-store proof. For 1-2,
+  `WarpSpawn.threshold` supplies the same bound to the camera proof.
+
+These are checks of individual code segments. The dispatch model
+supplies the JSR return bytes and checks the final indirect jump
+operand separately. The proof still assumes a faithful sequence of
+parser events, correct routine entry states and returns, no cursor
+rewinds or misalignment, and no other source of live warp slots or
+control changes. The 1-2 test below checks those assumptions on
+specific plays. It does not establish them for every CPU execution.
+
+### Reproducing the enemy trace
+
+In a separate clean checkout of the pinned QuickNES revision, run
+
+    nice ionice git apply --unidiff-zero /path/to/tools/quicknes-warp.patch
+    nice ionice make --jobs=3
+
+From the proof repository run
+
+    nice ionice uv run --no-project tools/check_spawn.py \
+      STOCK_CORE TRACED_CORE WORLD_ROM HAPPY_MOVIE MARU_MOVIE > /tmp/spawn.txt
+
+The [instrumentation](../tools/quicknes-warp.patch) samples changes
+before instructions while the enemy pointer is $A0D8. The trace
+contains the previous and current PC, X, enemy cursor, live slot
+mask, warp control and lock. The lock is recorded only on changes
+to the cursor, mask or control. The [checker](../tools/check_spawn.py)
+compares all 2 KiB of RAM at each frame boundary with a separate
+stock replay. It rejects a missing erase, a duplicate activation,
+a cursor rewind and a synthetic row-14 record at the spawn.
+
+The first 67 streams above all reached the spawn before the edits.
+For a second check, apply the same 16 masks to each movie for 45
+ticks after tick 850. None of these 32 streams reached the spawn.
+Repeating at tick 950 gave 32 more spawns. All 131 streams run from
+power-on through tick 1,340. The 500,944 frame comparisons matched.
+There were 209 room loads, including reloads after resets, and 99
+spawns. All used slot 2 and fired exactly once. The spawn tick
+ranged from 983 to 1,058. In HappyLee's unedited replay the flag
+was set on tick 984 with cursor 42. The cursor reached 44 on that
+tick. The increment and erase ran on tick 1,059. These related
+traces test event order and give no estimate of glitch probability.

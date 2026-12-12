@@ -1,0 +1,41 @@
+diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
+--- a/nes_emu/Nes_Cpu.cpp
++++ b/nes_emu/Nes_Cpu.cpp
+@@ -10 +10,6 @@
++extern "C" {
++__attribute__((visibility("default"))) unsigned retro_warp_count;
++__attribute__((visibility("default"))) unsigned retro_warp_samples[512][7];
++}
++
+ #include "nes_cpu_io.h"
+@@ -183,0 +189,30 @@ loop:
++	{
++		static unsigned prev_pc, prev_state;
++		if (low_mem[0xe9] == 0xd8 && low_mem[0xea] == 0xa0)
++		{
++			unsigned live = 0;
++			for (unsigned j = 0; j < 6; ++j)
++				if (low_mem[0x16+j] == 0x34 && low_mem[0x0f+j])
++					live |= 1u << j;
++			unsigned state = (live << 16) | (low_mem[0x739] << 8) | low_mem[0x6d6];
++			if (state != prev_state)
++			{
++				unsigned i = retro_warp_count++;
++				if (i < 512)
++				{
++					unsigned* row = retro_warp_samples[i];
++					row[0] = prev_pc;
++					row[1] = pc - 1;
++					row[2] = x;
++					row[3] = low_mem[0x739];
++					row[4] = live;
++					row[5] = low_mem[0x6d6];
++					row[6] = low_mem[0x723];
++				}
++				prev_state = state;
++			}
++		}
++		else
++			prev_state = ~0u;
++		prev_pc = pc - 1;
++	}
