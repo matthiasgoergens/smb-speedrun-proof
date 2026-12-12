@@ -1,0 +1,45 @@
+import Speedrun.WorldThree
+open Speedrun.Warps.WorldThree
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 3000000
+
+-- World offsets, areas, enemy and object pointer tables.
+def table : Array Nat := #{table}
+
+def pointer (base area : Nat) :=
+  let i := base + 4 + table[base + area/32]! + area%32
+  table[i]! + 256 * table[i+34]!
+
+def addresses (level : Nat) :=
+  let a := table[8 + table[2]! + level - 1]! % 128
+  (a,pointer 116 a + 2,pointer 44 a)
+
+theorem locations :
+    addresses 2 = (53,0xac04,0xa0b3) ∧ addresses 3 = (32,0xa46d,0x9e59) ∧
+    addresses 4 = (99,0xa304,0x9ddf) := by decide +kernel
+
+def layout : Layout :=
+  ⟨⟨{o2},{e2}⟩,⟨{o3},{e3}⟩,⟨{o4},{e4}⟩⟩
+
+theorem verified : Valid layout := by
+  unfold Valid Match
+  decide +kernel
+
+theorem timing (h : Visit layout 74 frames) : 3470 ≤ frames := by
+  have := visit_bound verified h
+  omega
+
+theorem calibration : Visit layout 75 3469 := boundary verified
+
+-- Wrong row, one column earlier, transfer before the terminator.
+example : columns 65 [0x1c,0xc1,253] 12 = [] ∧
+    columns 65 [0x0d,0xc1,253] 12 = [208] ∧
+    ¬ Match ⟨layout.second.objects,[14,66,64,255]⟩ 65 209 := by
+  unfold Match
+  decide +kernel
+
+#print axioms locations
+#print axioms verified
+#print axioms timing
+#print axioms calibration
