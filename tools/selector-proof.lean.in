@@ -1,0 +1,61 @@
+import Lean
+import Speedrun.SelectorSpec
+
+open Speedrun.Selector
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 2000000
+
+-- The local driver inserts the supplied cartridge ranges here.
+def rom : ROM := fun pc =>
+  __ROM__
+
+-- Reduce concrete instructions, preserving symbolic RAM reads and tests.
+-- The resulting proof term must typecheck against the original check
+-- expression by definitional equality in the kernel.
+open Lean Meta Elab Tactic
+
+partial def simplifyRun (e : Expr) : MetaM Expr := do
+  let e ← whnf e
+  if e.isAppOf ``BitVec.ofFin then
+    let .ok n := Kernel.whnf (← getEnv) (← getLCtx)
+        (mkApp2 (mkConst ``BitVec.toNat) (mkRawNatLit 8) e) | throwError "cannot reduce byte"
+    if n.isRawNatLit then return mkApp2 (mkConst ``BitVec.ofNat) (mkRawNatLit 8) n
+    throwError "symbolic byte {n.getAppFn.constName?} {n.getAppNumArgs}"
+  if !e.isApp then return e
+  return mkAppN e.getAppFn (← e.getAppArgs.mapM simplifyRun)
+
+elab "execute_rom" : tactic => withMainContext do
+  let goal ← getMainGoal
+  let e ← simplifyRun (← goal.getType)
+  let next ← mkFreshExprSyntheticOpaqueMVar e
+  goal.assign next
+  replaceMainGoal [next.mvarId!]
+
+theorem animation : Animation rom := by
+  unfold Animation
+  intros
+  execute_rom
+  simp only [choose,equal,ge,inv,mask,both]
+  grind
+
+#print axioms animation
+
+theorem selector : Selector rom := by
+  unfold Selector
+  intros
+  execute_rom
+  simp only [choose,equal,ge,inv,mask,both]
+  grind
+
+#print axioms selector
+
+-- A grounded player at speed 10 facing right switches to Left.
+-- Changing the skid threshold from 11 to 10 must suppress the reset.
+private def skidControl (r : ROM) : Bool :=
+  let ram : RAM := fun i =>
+    if i = 0x700 ∨ i = 0x57 then 10 else if i = 0x6fc then 2 else 1
+  check r (fun m => m 0x57 == 0 && m 0x705 == 0) 30 0xb58f ⟨ram,0,0,false,false⟩
+
+example : skidControl rom = true := by decide +kernel
+example : skidControl (fun pc => if pc = 0xb5b7 then 10 else rom pc) = false := by decide +kernel

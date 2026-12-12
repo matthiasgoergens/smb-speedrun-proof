@@ -1,4 +1,4 @@
-import Speedrun.Selector
+import Speedrun.SelectorModel
 import Speedrun.NormalRoute
 import Speedrun.Runs
 import Speedrun.ReturnWitness
