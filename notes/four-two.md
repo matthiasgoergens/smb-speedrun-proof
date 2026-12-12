@@ -19,9 +19,11 @@ parser](https://github.com/mrwatts88/smb1-tas/blob/main/docs/warp-model.md).
 ## Could the underground warp go straight to World 8?
 
 The [room checks](warp-gate.md#which-warps-can-change-the-world)
-allow the warp enemy to activate after the underground text writes
-5. That would give control 6, which can select World 8. We give the
-player any pipe position for this argument. The text command is
+allow the invisible warp trigger to activate after the underground
+text writes 5. The game stores this trigger in an enemy slot.
+Activation increments the control byte to 6, which can select
+World 8. We give the player any pipe position for this argument.
+The text command is
 in column 230, so the parser needs at least 3,328 pixels of scroll.
 Assuming a page-zero start and net travel at the ordinary cap for
 all but 40 of those pixels, this takes at least 1,316 ticks. Even
