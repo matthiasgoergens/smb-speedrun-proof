@@ -157,7 +157,7 @@ def trigger_paths(cpu, candidates):
         print(f"gated secondary={secondary} spawn={int(spawned)}")
 
 
-def ordinary(cpu, area, offset, slot, mask, primary, secondary):
+def ordinary(cpu, area, offset, slot, mask, primary, secondary, stale=False):
     """Predict the full slot vectors at the outer return from a non-trigger pair."""
     m = cpu.memory
     m[:2048] = [0] * 2048
@@ -177,7 +177,7 @@ def ordinary(cpu, area, offset, slot, mask, primary, secondary):
     watched += (POINTER, POINTER+1)
     before = [m[addr] for addr in watched]
     flags = [(mask >> j) & 1 for j in range(6)]
-    ids = [0xFF] * 6
+    ids = [0x34 if stale and not flag else 0xFF for flag in flags]
     if mask:
         ids[flags.index(1)] = 0x34
     m[FLAG:FLAG+6], m[ID:ID+6] = flags, ids
@@ -194,7 +194,7 @@ def ordinary(cpu, area, offset, slot, mask, primary, secondary):
             enemy = 2
     for j in targets:
         flags[j], ids[j] = 1, enemy
-    case = (area, offset, slot, mask, primary, secondary)
+    case = (area, offset, slot, mask, primary, secondary, stale)
     actual = (cpu.sp, cpu.x, m[OFFSET], m[PAGE_SELECT], [m[addr] for addr in watched],
               m[FLAG:FLAG+6], m[ID:ID+6])
     verify(f"ordinary {case}", actual, (0xFD, slot, offset+2, 0, before, flags, ids))
@@ -210,10 +210,12 @@ def ordinary_paths(cpu, pairs):
             if mask & (1 << slot):
                 continue
             targets = ordinary(cpu, area, offset, slot, mask, primary, secondary)
+            dormant = ordinary(cpu, area, offset, slot, mask, primary, secondary, stale=True)
+            verify("allocation with stale trigger IDs", dormant, targets)
             totals[len(targets)] += 1
             print(f"ordinary area={area:02x} offset={offset} slot={slot} mask={mask:02x} "
-                  f"primary={primary} secondary={secondary} targets={targets}")
-    print(f"ordinary pairs={len(pairs)} trials={totals.total()} allocations={dict(totals)}")
+                  f"primary={primary} secondary={secondary} both_targets={targets}")
+    print(f"ordinary pairs={len(pairs)} paired_trials={totals.total()} allocations={dict(totals)}")
 
 
 def fallback(cpu, buffer_id, vine, expected):
@@ -282,6 +284,8 @@ def controls(cpu):
         (0xC213, 0xF0, "post-init cursor", lambda: trigger(cpu, 0x40, 42, 0, 0, 0, MASK_ID)),
         (0xC31A, 0xE9, "enemy pointer", lambda: ordinary(cpu, 0x40, 0, 0, 0, 0, 1)),
         (0xC727, 0x34, "group trigger", lambda: ordinary(cpu, 0x40, 19, 0, 2, 0, 1)),
+        (0xC75E, 0x1E, "stale group ID",
+         lambda: ordinary(cpu, 0x40, 19, 0, 0, 0, 1, stale=True)),
         (0xC785, 0x61, "group stride", lambda: ordinary(cpu, 0x40, 19, 0, 2, 0, 1)),
     ):
         first = 0x0E if label == "skip width" else 0x01
