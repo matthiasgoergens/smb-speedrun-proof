@@ -31,9 +31,8 @@ columns earlier in a synthetic stream admits 2,784 in the same model.
 
 ## Can the pipe select World 4 earlier?
 
-The “warp enemy” is an invisible trigger. It uses an enemy slot
-(type $34) and increments the warp control byte $06D6 when it
-activates. In HappyLee's 1-2 replay this happens on tick 1,059.
+An invisible Warp Zone trigger occupies an enemy slot (type $34).
+When it activates, it increments the warp control byte $06D6. In HappyLee's 1-2 replay this happens on tick 1,059.
 The warp text writes 4 on tick 1,234. The order matters.
 [pipeRows](../Speedrun/WarpGate.lean) checks the lookup for every
 horizontal position.
@@ -50,11 +49,11 @@ reach the entrance. Lean allows either of two ways to account for
 the increments.
 
 * Consume the ordinary lock and warp commands in order, at most
-  once each. The enemy needs a lock and clears it on activation.
+  once each. The trigger needs a lock and clears it on activation.
   This assumes no other source of locks.
 * Allow arbitrary locks. The enemy stream at $A0D8 contains one
   potential spawn of type $34. Assume each record spawns at most
-  once and activation removes the enemy. This covers extra locks
+  once and activation removes the trigger. This covers extra locks
   when the player falls below the screen.
 
 Both models start with zero warp control. They exclude unmodelled
@@ -142,7 +141,7 @@ pointer. It allows any tagged transfer, even from a room the player
 cannot reach. Lean checks that ordinary starts and transfers can
 load each warp room only in the world shown.
 
-| Area | World | Warp text column | Potential warp enemies |
+| Area | World | Warp text column | Potential trigger spawns |
 | --- | ---: | ---: | ---: |
 | $40 underground | 1 | 198 | 1 |
 | $41 underground | 4 | 230 | 1 |
