@@ -91,6 +91,19 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0xa6 =>
       let v := s.ram arg
       resume (pc+2) {s with zero := equal v 0, negative := v.msb} v stack
+    | 0xae =>
+      if addr < 0x800 then
+        let v := s.ram addr
+        resume (pc+3) {s with zero := equal v 0, negative := v.msb} v stack
+      else false
+    | 0xbe =>
+      let effective := (addr + s.y.toNat) % 65536
+      if effective ≥ 0x8000 then
+        let v := BitVec.ofNat 8 (rom effective)
+        resume (pc+3) {s with zero := equal v 0, negative := v.msb} v stack
+      else false
+    | 0xe0 =>
+      next (pc+2) {s with zero := equal x imm, carry := ge x imm, negative := (x - imm).msb}
     | 0xca =>
       let v := x - 1
       resume (pc+1) {s with zero := equal v 0, negative := v.msb} v stack

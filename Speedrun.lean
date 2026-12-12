@@ -1,3 +1,4 @@
+import Speedrun.QueueReset
 import Speedrun.GraphicsPath
 import Speedrun.ScorePipe
 import Speedrun.IndexPipe

@@ -27,7 +27,8 @@ def source(prg):
                        (0xDF8F, 0xDFB9), (0xE3E8, 0xE432),
                        (0xBCED, 0xBE70), (0x8E04, 0x8E19), (0x863F, 0x8643),
                        (0x8A4D, 0x8B08), (0x8EF4, 0x8F97), (0xB91E, 0xB949),
-                       (0xBB38, 0xBB96), (0xBBF8, 0xBC85), (0xDE05, 0xDE25), (0x9071, 0x907D)):
+                       (0xBB38, 0xBB96), (0xBBF8, 0xBC85), (0xDE05, 0xDE25), (0x9071, 0x907D),
+                       (0x8080, 0x8082), (0x80C6, 0x80DE)):
         code = list(prg[start - 0x8000:end - 0x8000])
         lookup.append(f"if {start} ≤ pc ∧ pc < {end} then (#{code} : Array Nat)[pc-{start}]! else")
     lookup.append("256")  # Invalid opcode outside the extracted ranges.
@@ -57,7 +58,7 @@ def main():
                      "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe", "backgroundCap",
                      "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer",
                      "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
-                     "graphicsBudget", "graphicsPipe"):
+                     "graphicsBudget", "graphicsPipe", "queueReset"):
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")

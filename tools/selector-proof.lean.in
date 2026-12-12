@@ -1,3 +1,4 @@
+import Speedrun.QueueReset
 import Speedrun.GraphicsPath
 import Speedrun.ScorePipe
 import Speedrun.IndexPipe
@@ -549,3 +550,11 @@ example : Graphics.valid (fun p => if p = 0x8acc then 2 else rom p) 0x8acb = fal
   decide +kernel
 example : Graphics.valid (fun p => if p = 0x8a93 then 11 else rom p) 0x8a92 = false := by
   decide +kernel
+
+private theorem resetCode : QueueReset.Code rom := by
+  intro s x test
+  branch_refl
+
+theorem queueReset : type_of% (QueueReset.cursor resetCode) :=
+  QueueReset.cursor resetCode
+#print axioms queueReset
