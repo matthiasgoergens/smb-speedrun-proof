@@ -1,5 +1,5 @@
 import Std
-import Speedrun.Dash
+import Speedrun.DashWitness
 import Speedrun.Controller
 import Speedrun.World11
 import Speedrun.IntervalTimer
