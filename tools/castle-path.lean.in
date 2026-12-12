@@ -509,7 +509,7 @@ structure Ordinary (s : CPU) (x : Byte) : Prop where
   member : record s x ∈ enemyPositions {enemies} 0
   low : s.a = s.ram ((0x87+x.toNat)%256)
   loaded : 3072 ≤ right s
-  lag : right s + 129 ≤ 16*256+127
+  window : right s < 4576 ∨ record s x ∈ enemyPositions (List.take 47 {enemies}) 0
   tmp : ahead s ≤ right s + 48
   present : behind s x = false
   close : near s x = true
@@ -528,7 +528,12 @@ theorem noOrdinary (h : Ordinary s x) : False := by
   rw [positions] at mem
   simp at mem
   have := h.loaded
-  have := h.lag
+  rcases h.window with edge|early
+  · omega
+  have first : enemyPositions (List.take 47 {enemies}) 0 =
+      [944,1120,2048,2080,2224,2256,2480,2512] := by decide +kernel
+  rw [first] at early
+  simp at early
   omega
 
 #print axioms noOrdinary

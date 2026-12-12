@@ -219,6 +219,46 @@ The exception count remains an assumption. For example, removing
 a coin can select the secondary queue at $8A5D after reset. A
 22nd exception does not by itself imply that a shortcut exists.
 
+### Can the castle proof dispense with the stall limit?
+
+Yes. The generated Lean theorems `freeOptimal` and `freeInputOptimal`
+give the same minima of 17,865 to the axe and 17,844 to last input
+with no bound on scrolling stalls in 8-4. The last-input witness
+touches the axe at 17,866. The earlier camera argument remains a
+separate sufficient condition.
+
+[CastleUncapped](../Speedrun/CastleUncapped.lean) allows any camera
+position for the ROM transfer test. The five shortcut pairs must
+still pay the bypass movement costs. For other pairs Lean constructs
+a camera witness within the old limits that preserves eligibility
+and can only relax the return-distance requirement. This changes
+the witness used in the proof, never the actual recorded camera.
+
+For the finish, [the ROM proof](../tools/castle-path.lean.in)
+checks that the draw routine at $9A09 with object index 2 supplies
+$C5. Of all 256 possible bytes arriving at $DD26, exactly this one
+branches to the victory routine at $DE0E and writes mode 2, task 0.
+The py65 checks also exercise indices 3 and 4 for the chain and bridge.
+Assume the compared byte came from the collision buffer and that
+victory requires this path. [AxeTile](../Speedrun/AxeTile.lean)
+starts with clear cells and saved slots. It allows arbitrary writes
+of other values, stale cells and two saved blocks that can be restored
+at any time. Every fresh $C5 must come from an axe record in this
+room. The proof does not verify every possible RAM writer.
+
+The underwater stream has no axe. The castle stream has one at
+column 301. Outside the final room assume its draw requires the
+parser to have reached at least column 257, allowing 44 columns
+of lookahead. This is the largest slack the argument permits.
+Start no later than the room checkpoint with task zero. Allow
+rewinds of 64 columns and any number of parser calls with arbitrary
+scroll credit and queue selection, even after byte wrap. Assume
+column advances follow the dispatch and pass the same loop checks
+as above. Lean proves that only tasks 1 and 5 can advance the
+column and neither can cross the checkpoint at 96, 176 or 256.
+This excludes a premature axe even if Mario gets far ahead of
+the parser. The final room still uses the movement bound below.
+
 ### Can enemies fill all six slots?
 
 The ROM visits slots 0 through 5 at $AF01–$AF0F. The local theorem
@@ -259,11 +299,13 @@ The proof for the page 12 entrance uses the following assumptions.
   the fourth site. Assume it passes only occupied slots. Then the
   launch must use an index below 5.
 * Model ordinary enemy allocation by the stream positions and both
-  comparisons at $C1B6 and $C1CB. Require a screen right edge from
-  3,072 to 4,094 inclusive and the same lookahead assumptions as
-  for transfer selection. The nearest ordinary records are at
-  2,512 and 4,624. Lean excludes all 13 ordinary records, even
-  allowing the full 48 pixels of lookahead.
+  comparisons at $C1B6 and $C1CB. Require a screen right edge of at
+  least 3,072 and the same lookahead assumptions as for transfers.
+  If the edge is below 4,576, even 48 pixels of lookahead cannot
+  reach the next ordinary record at 4,624. Otherwise assume that
+  before launch the ordinary record comes from the first 47 bytes
+  of the stream. Lean checks their last ordinary position is 2,512,
+  already behind the screen. This alternative needs no camera cap.
 * Account for all changes to the last live byte through these
   allocations, ordinary fish, completed end commands or clears.
   Assume the plant search and fish test use the slot subsequently
