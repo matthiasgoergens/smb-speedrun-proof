@@ -50,7 +50,7 @@ def main():
                      "selectorChain", "directionModel", "jumpTree", "launchModel", "landing",
                      "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
                      "moveModel", "motionCalls", "motionCap", "motionOpening",
-                     "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe"):
+                     "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe", "backgroundCap"):
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")

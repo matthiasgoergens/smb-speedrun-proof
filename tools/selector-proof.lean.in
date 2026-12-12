@@ -1,4 +1,4 @@
-import Speedrun.Background
+import Speedrun.BackgroundCap
 import Speedrun.Impede
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
@@ -196,3 +196,8 @@ example : certificate (fun p => if p = 0xdc85 then 0x57 else rom p) bgPCs = fals
   decide +kernel
 example : certificate (fun p => if p = 0xde02 then 0x20 else rom p) bgPCs = false := by
   decide +kernel
+
+theorem backgroundCap {es} :
+    type_of% (Background.cap (es := es) motionCode impedeBlock bgChecked) :=
+  Background.cap motionCode impedeBlock bgChecked
+#print axioms backgroundCap

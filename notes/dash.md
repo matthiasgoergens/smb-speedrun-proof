@@ -76,7 +76,7 @@ build checks the interpreter and the general theorems. Running the
 script also proves their premises for this cartridge. The local
 [template](../tools/selector-proof.lean.in) reduces the instruction
 tree and proves the remaining symbolic tests with `grind`. Lean checks
-the proof against the original interpreter expression. All 24 axiom
+the proof against the original interpreter expression. All 26 axiom
 reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 
 * $B0E9 splits the saved pad into A/B and directional inputs. Down
@@ -125,9 +125,29 @@ least 640 subpixels of room before leftward wrap through page zero.
 
 [`correctedCap`](../Speedrun/Impede.lean) extends this to one wall
 correction when position and signed speed have stayed unchanged since
-movement. Other RAM may change. These results still leave the number of
-calls, intervening writes, other collision handlers and post-correction
-state to be established along whole ROM executions.
+movement. Other RAM may change.
+
+[`backgroundSafe`](../Speedrun/Background.lean) checks the local
+control flow of PlayerBGCollision ($DC64–$DE02). Lean checks a list of
+192 instruction starts against the PRG. Every branch admits both
+successors and the proof covers every finite returning or tail-exiting
+path, with no bound on loop iterations. The foot check can jump to
+$DF4B at $DD41. The side check can call it at $DDFF, immediately
+followed by RTS. Neither path can reach a second direct correction.
+Redirecting the state store at $DC84 to the speed byte or changing
+the RTS at $DE02 to a JSR opcode invalidates the certificate.
+
+[`backgroundCap`](../Speedrun/BackgroundCap.lean) composes this result
+with movement. It assumes position and signed speed survive until
+$DC64 and through the eleven listed helper destinations. Direct stores
+may write any byte to their decoded RAM addresses. The proof allows
+both correction sites and paths without a correction. It excludes
+external transfers to coin ($DE05), axe ($DE0E) and climbing ($DE2E)
+handlers. The local decoder assumes normal call returns and an intact
+stack. Its correspondence to CPU execution, the helper contracts and
+the treatment of those three exits remain to be proved. The separate
+platform collision call at $DC11 lies outside this result. A bound for
+one background invocation therefore leaves the whole tick open.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
 flags needed here. It checks the modelled JSR destinations and uses a
