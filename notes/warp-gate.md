@@ -406,11 +406,72 @@ and count from the interpreter alone and recovers a classified
 path with that exact PC and CPU state. The count measures 6502 instructions.
 Converting to cycles or frames would require a timing model.
 
-We still assume correct room loading and entry at $C144.
+The load check below establishes the pointer and initial cursor
+at room setup. We still assume entry at $C144 and preservation
+of the relevant fields between setup and the first parser call.
 The proof stops before executing the exit instruction. The next
 segments have their own checks and assumptions. The interpreter
 omits interrupt timing, bus effects and the PPU. A proof that
 the whole running game satisfies those assumptions remains open.
+
+### Can stale RAM change the first record?
+
+The [room setup proof](../tools/warp-load.lean.in) starts at $8FE4
+with arbitrary RAM and registers except for the selected area at
+$0750. It covers both values of bit 7. The pointers after the two
+header bytes are as follows.
+
+| Area | Object stream | Enemy stream |
+| --- | --- | --- |
+| $40 or $C0 | $AC37 | $A0D8 |
+| $41 or $C1 | $ACDA | $A105 |
+| $2F or $AF | $A9D0 | $9FFA |
+
+* `preparePair` checks the call to $90CC with Y equal to $4B.
+  [RoomClear](../Speedrun/RoomClear.lean) checks the fixed instructions
+  and models the nested loops directly. The proof of `cleared`
+  accounts for the indirect store writing over its own pointer.
+  The loop zeroes $0000–$015F and $0200–$074B inclusive. In particular
+  it clears all six live flags, cursor $0739, loop flag $0745 and
+  warp control $06D6 while preserving $0750. The interpreter checks
+  that this holds through the page and timer setup to $902F.
+* `headerPair` executes the pointer lookup at $9C22 and the header
+  reads, including the nested call to $9C09. `loadedPair` joins
+  this to the reset. `finishPair` checks that the remaining
+  instructions from $9032 to the return at $9060 preserve the
+  pointers and the fields above, for either difficulty branch.
+* `loadedHead` applies `cpuHead` at cursor zero to any parser state
+  that agrees on those fields with the completed load. Other RAM
+  and registers can differ. The world and camera indices are free
+  parameters of the initial trace.
+
+This uses a hand translation of the fixed clear loop with a byte
+check. There is no instruction-by-instruction refinement proof for
+that loop yet. The interpreter models subroutine boundaries and
+a separate data stack. We assume ordinary returns, no interrupts
+during these fragments and no stack aliasing. Room selection and
+execution between the return and parser entry remain separate
+obligations.
+
+Run `uv run tools/check_warp_load.py "$rom"` to compare py65 against
+an independent prediction at $902F, $9032 and $9060. All 544 cases
+matched on all 2,048 RAM bytes and the stack pointer at each stop.
+The cases cross 34 areas, both high bits and eight deterministic
+fixtures with dirty RAM. Four fixtures exercise the difficulty
+threshold and wrap the task byte. The harness detected changes
+to the clear length, type mask, pointer increment and final $FB
+write at the predicted addresses. These are isolated CPU tests.
+They do not establish which states a controller can reach.
+
+For a separate negative check, override one lookup at a time
+in the generated Lean definitions after the PRG digest check.
+The kernel rejected each modified declaration.
+
+| Lookup | Change | Failed theorem |
+| --- | --- | --- |
+| `loadRom` at $8FE5 | Start Y at $38 | `startClear` |
+| `headerRom` at $9CAA | Advance by one | `headerPair` |
+| `loadRom` at $905B and $905C | Redirect the store to $06D6 | `finishPair` |
 
 ### Can an ordinary spawn create another trigger?
 
