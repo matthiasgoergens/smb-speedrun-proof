@@ -82,6 +82,8 @@ by other helpers and a scroll counter funded by actual camera
 motion. They do not prove that every CPU trace respects those
 conditions or that every path to World 4 uses this lookup.
 
+The same commands now check [the foot probes and pipe selection](pipe-contact.md).
+
 ## Replay results
 
 The experiment asks whether any gate consumes unpaid scroll, any

@@ -14,8 +14,8 @@ Let X be horizontal position in 256ths of a pixel, t the tick from
 15 updates after the last wall push. First consider a direct approach.
 The [parser and warp register](warp-gate.md) require the screen
 origin to reach at least 2,816 pixels. Assume Mario reaches at
-least that origin plus L pixels before returning to a pipe
-position strictly below 2,861. A pixel of extra lead adds two
+least that origin plus L pixels. The [pipe contact proof](pipe-contact.md)
+places entry strictly below 2,861 on a potential earlier bus. A pixel of extra lead adds two
 pixels to the round trip.
 
 [Freeze.cost](../Speedrun/Freeze.lean) proves that at the start of
