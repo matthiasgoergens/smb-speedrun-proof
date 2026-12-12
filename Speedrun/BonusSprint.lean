@@ -185,7 +185,7 @@ private theorem fast_window (lo : 1 ≤ hold) (hi : hold ≤ 32) :
 
 structure Sprint (start : Nat) (s : Nat → Air) (hold : Nat) : Prop where
   run : ∃ x v, RunIn x v start ∧ x start = (s 0).x ∧ v start = (s 0).velocity.units
-  right : 25 ≤ signedByte (s 0).velocity.speed
+  initial : 25 ≤ signedByte (s 0).velocity.speed ∨ (37 ≤ start ∧ Slowed (s 0))
   duration : 1 ≤ hold ∧ hold ≤ 32
   bounded : ∀ i < 14, (s i).velocity.bounded false
   move : ∀ i < 14,
@@ -197,16 +197,24 @@ structure Sprint (start : Nat) (s : Nat → Air) (hold : Nat) : Prop where
 theorem early_stop (p : Sprint start s hold) (early : start ≤ 40) :
     37 ≤ start ∧ (s 14).x < 60 * 256 ∧ (s 14).velocity.units ≤ 6399 := by
   obtain ⟨x,v,run,pos,vel⟩ := p.run
-  have right := p.right
-  obtain ⟨late, bound⟩ := sprint_position run early (by rw [vel]; unfold Velocity.units; omega)
+  have launch : (37 ≤ start ∧ 9488 ≤ (s 0).x ∧ 25 ≤ signedByte (s 0).velocity.speed) ∨
+      (37 ≤ start ∧ Slowed (s 0)) := by
+    rcases p.initial with right | stale
+    · obtain ⟨late, bound⟩ := sprint_position run early (by rw [vel]; unfold Velocity.units; omega)
+      exact .inl ⟨late, pos ▸ bound, right⟩
+    · exact .inr stale
+  have late : 37 ≤ start := by omega
   obtain ⟨lower, upper, clear⟩ := fast_window p.duration.1 p.duration.2
   have wall := p.wall lower upper
   have step (i : Nat) (hi : i < 14) := p.move i hi (fun j hj => clear j (by omega))
   have retained (i : Nat) (hi : i ≤ 9) :
       Slowed (s i) ∨ (25 ≤ signedByte (s i).velocity.speed ∧
-        (s 0).x + 400 * (i : Int) ≤ (s i).x) := by
+        9488 + 400 * (i : Int) ≤ (s i).x) := by
     induction i with
-    | zero => exact .inr ⟨right, by simp⟩
+    | zero =>
+      rcases launch with ⟨_,bound,right⟩ | ⟨_,slow⟩
+      · exact .inr ⟨right, by simpa using bound⟩
+      · exact .inl slow
     | succ i ih =>
       rcases ih (by omega) with slow | ⟨fast, gain⟩
       · exact .inl (slowed_step slow (step i (by omega)).1).1
