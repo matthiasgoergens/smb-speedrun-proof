@@ -56,30 +56,4 @@ theorem leaves_band (y v : Nat → Int) (speed : 864 ≤ v 234)
   have := deep 237 (by decide) (by decide)
   omega
 
-/-- No limit on the number of contacts. Only constrain vertical
-motion from tick 225 through the last deep check. -/
-def TailRoom (last : Nat) (h : History) : Prop :=
-  ∃ n k delay rise start finish a b, ∃ y v : Nat → Int,
-    Approach n start.x ∧ 32 ≤ n ∧ start.x < -512 ∧ Runs CappedFoot k start finish ∧
-    Floor finish a ∧ Runs Floor delay a b ∧ TimedRise b h rise ∧
-    n+k+1+delay+rise ≤ last ∧ 0 ≤ v 225 ∧
-    (∀ i, 225 ≤ i → i < n+k → TailStep i (y i) (v i) (y (i+1)) (v (i+1))) ∧
-    (∀ i, n < i → i ≤ n+k → 165*256 ≤ y i ∧ y i < 176*256)
-
-theorem tail_no_improvement (route : Route.PipeRoute first bonus last walk load)
-    (underground : 111 ≤ bonus) (room : TailRoom last h) (door : h.atDoor walk) :
-    1942 ≤ load := by
-  apply Nat.le_of_not_gt
-  intro earlier
-  obtain ⟨n,k,delay,rise,start,finish,a,b,y,v,approach,late,outside,feet,
-    land,waits,grab,clock,falling,steps,deep⟩ := room
-  have budget := long_fall_deadline route underground earlier door approach late
-    outside feet land waits grab clock
-  have speed := tail_speed y v falling (fun i lo hi => steps i lo (by omega))
-    (deep 234 (by omega) (by omega)).1
-  exact leaves_band y v speed (fun i lo hi => steps i (by omega) (by omega))
-    (fun i lo hi => deep i (by omega) (by omega))
-
 end Speedrun.World11.Castle
-
-#print axioms Speedrun.World11.Castle.tail_no_improvement

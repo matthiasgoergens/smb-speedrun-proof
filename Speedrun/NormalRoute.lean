@@ -2,7 +2,7 @@ import Speedrun.BonusSprint
 import Speedrun.BonusDetour
 import Speedrun.ReturnWitness
 import Speedrun.Slide
-import Speedrun.PoleTail
+import Speedrun.VerticalRoute
 
 namespace Speedrun.World11.Bonus
 
