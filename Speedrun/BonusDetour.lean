@@ -11,6 +11,30 @@ def retreat : Nat → Int
 def leftFoot (k : Nat) : Bool :=
   decide (retreat k < 13 * 256 ∧ (entry k).y / 256 % 16 < 5)
 
+/-- The last X here is before the contact correction. The left
+probe adds three pixels and the wall ends before pixel 16. -/
+theorem left_contact (x : Nat → Int) (origin : x 0 = 24 * 256)
+    (speed : ∀ i < k, x (i+1) ≥ x i + 16 * ((-304 * ((i : Int)+1)) / 256))
+    (hit : x k + 3 * 256 < 16 * 256)
+    (landing : (entry k).y / 256 % 16 < 5) :
+    leftFoot k = true ∧ 18 ≤ k := by
+  have bound : retreat k ≤ x k := by
+    clear hit landing
+    induction k with
+    | zero => rw [origin]; decide
+    | succ j ih =>
+      have prev := ih (fun i hi => speed i (by omega))
+      have dx := speed j (by omega)
+      rw [retreat]
+      omega
+  have possible : leftFoot k = true := decide_eq_true ⟨by omega, landing⟩
+  refine ⟨possible, ?_⟩
+  by_cases early : k < 18
+  · have table : (List.range 18).all (fun i => !leftFoot i) = true := by decide +kernel
+    have := List.all_eq_true.mp table k (List.mem_range.mpr early)
+    simp [possible] at this
+  · omega
+
 def level (k : Nat) : Int := (entry k).y / 4096 * 4096
 
 /-- Allow the largest retained fraction on the snapped tile. The
