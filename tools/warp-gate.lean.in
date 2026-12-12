@@ -1,5 +1,6 @@
 import Lean
 import Speedrun.WorldStore
+import Speedrun.EnemyInit
 import Speedrun.Trigger
 import Speedrun.WarpCursor
 import Speedrun.Selector
@@ -634,6 +635,119 @@ theorem exitCode (s : CPU) (i : Fin 6) (test : Nat → Bool) :
   split <;> rfl
 
 #print axioms exitCode
+
+def initRom (pc : Nat) :=
+  if 0xc2f1 ≤ pc ∧ pc < 0xc36b then (#{ordinary} : Array Nat)[pc-0xc2f1]!
+  else if 0xc71b ≤ pc ∧ pc < 0xc784 then (#{group} : Array Nat)[pc-0xc71b]!
+  else if 0xc82b ≤ pc ∧ pc < 0xc881 then (#{platforms} : Array Nat)[pc-0xc82b]!
+  else prg pc
+
+theorem initSafe : EnemyInit.certificate initRom = true := by decide +kernel
+
+def selectGroup (s : CPU) (test : Byte → Bool) :=
+  run initRom (.before 0xc732) (fun m => test (m 1)) 15 0xc71b s
+
+theorem groupCode (s : CPU) :
+    selectGroup s (fun b => b == 0 || b == 2 || b == 6) = true := by
+  have h : selectGroup s (fun b => b == 0 || b == 2 || b == 6) =
+      choose (ge (arithmetic s.a 55 false true).1 4) true
+        (choose (equal (s.ram 0x76a) 0) true true) := by rfl
+  rw [h]
+  simp [choose]
+
+/-- Recover the data restrictions on the two ID stores from the
+copy and the Goomba substitution. -/
+theorem memberCode (s : CPU) (test : Byte → Bool) :
+    execute initRom (.before 0xc75d) (fun t => test t.a) 2 0xc75b s 0 [] =
+        test (s.ram 1) ∧
+    (s.a ≠ 52 → execute parserRom (.before 0xc208) (fun t => t.a != 52) 6 0xc1fd s 0 [] = true) := by
+  refine ⟨rfl,?_⟩
+  intro id
+  change choose (inv (equal s.a 6)) (s.a != 52)
+    (choose (equal (s.ram 0x76a) 0) (s.a != 52) true) = true
+  rw [show (s.a != 52) = true by simpa using id]
+  simp [choose]
+
+#print axioms groupCode
+#print axioms memberCode
+
+def InitEntry (pc : Nat) (m : RAM) :=
+  pc = 0xc208 ∨ (pc = 0xc732 ∧ ∃ s, ∀ test, selectGroup s test = test (m 1))
+
+theorem ordinarySafe (path : EnemyInit.Path initRom pc m n) (entry : InitEntry pc m) :
+    (∀ i ∈ EnemyInit.fields, m i = n i) ∧
+    ∀ j : Fin 6, n (22+j.val) = 52 →
+      m (22+j.val) = 52 ∧ m (15+j.val) = n (15+j.val) := by
+  have mem : pc ∈ EnemyInit.pcs := by
+    rcases entry with rfl|⟨rfl,_⟩ <;> decide
+  refine ⟨fun _ => EnemyInit.preserves initSafe path mem,fun j => EnemyInit.noNew initSafe path mem ?_ j⟩
+  rcases entry with rfl|⟨rfl,s,out⟩
+  · intro h
+    contradiction
+  intro _ bad
+  have h := groupCode s
+  rw [out,bad] at h
+  contradiction
+
+#print axioms ordinarySafe
+
+/-- Stop immediately before setting the live byte. At this point
+the old ID has already been overwritten, even for group spawns
+that wrap the horizontal position. Neither path changes X. -/
+theorem beforeFlag (s : CPU) (j : Fin 6) (test : Byte → Bool) :
+    let x := BitVec.ofNat 8 j.val
+    let post := fun t : CPU => test (t.ram (22+j.val))
+    execute initRom (.before 0xc20c) post 3 0xc208 s x [] = test s.a ∧
+    execute initRom (.before 0xc77a) post 18 0xc75d s x [] = test s.a := by
+  match j with
+  | 0 | 1 | 2 | 3 | 4 | 5 => exact ⟨rfl,rfl⟩
+
+#print axioms beforeFlag
+
+/-- The exit feeds its observed cursor to the next parser event.
+An ordinary initialiser that clears its slot may stall on the pair. -/
+theorem ordinaryStep {{read : WarpRecord.Reader}} (prev : Trace rom base read r w col edge f i live n v)
+    (pair : read i = some (2,false)) (s : CPU) (slot : Fin 6)
+    (entry : InitEntry pc m) (path : EnemyInit.Path initRom pc m s.ram)
+    (start : (m 0x739).toNat = i)
+    (done : ∀ test, cursorExit s slot (if pc = 0xc208 then 0xc211 else 0xc784) test =
+      test next) :
+    Trace rom base read r w col edge f next live n v := by
+  have same := (ordinarySafe path entry).1 0x739 (by decide)
+  have one : Trace rom base read r w col edge f ((i+2)%256) live n v :=
+    .consume prev pair none (by simp)
+  have h := done (fun t => t == next)
+  obtain ⟨_,many,_,single⟩ := exitCode s slot (fun t => t == next)
+  split at h
+  · rw [single,← same,start] at h
+    split at h <;> simp at h <;> subst next <;> assumption
+  rw [many,← same,start] at h
+  simp at h
+  subst next
+  exact one
+
+#print axioms ordinaryStep
+
+def supported : List Nat → Bool
+  | [255] => true
+  | a::b::rest =>
+    if a % 16 = 14 then
+      match rest with
+      | [] => false
+      | _::tail => supported tail
+    else (EnemyInit.ids.contains (b%64) || (55 ≤ b%64 && b%64 < 63)) && supported rest
+  | _ => false
+
+theorem ordinaryIDs : supported {enemies} = true ∧ supported {under_enemies} = true ∧
+    supported {ground_enemies} = true := by decide +kernel
+
+#print axioms ordinaryIDs
+
+theorem pointerControl :
+    EnemyInit.certificate (fun p => if p = 0xc31a then 0xe9 else initRom p) = false := by
+  decide +kernel
+
+#print axioms pointerControl
 
 def enemyPtr (base : Nat) :=
   if base = 0xac37 then 0xa0d8 else if base = 0xacda then 0xa105 else 0x9ffa

@@ -337,9 +337,43 @@ all six slots at four branch endings. From $C19F after the page
 store and $C784 after the group loop it advances by two. From
 $C24D after the transfer it advances by three. At $C211 after
 initialisation it advances by two for a nonzero flag and stalls
-otherwise. All increments wrap at 256. We still need to prove
-the earlier branches select the correct ending with an unchanged
-cursor, including across non-trigger initialisers.
+otherwise. All increments wrap at 256.
+
+### Can an ordinary spawn create another trigger?
+
+[EnemyInit](../Speedrun/EnemyInit.lean) follows the single-enemy
+path from $C208 to $C211 and the group loop from $C732 to $C784.
+It allows either branch direction, any number of group iterations
+and any of six slots at each indexed store. Lean checks the
+instruction addresses against the supplied ROM. Calls include
+both the subroutine and its continuation. At $C27F the model
+follows the initialiser table for any of the six ordinary IDs
+or $34. The room check `ordinaryIDs` verifies that the aligned
+pairs contain only these IDs or group commands.
+
+The generated theorem `ordinarySafe` gives two results.
+
+* Neither path changes the enemy cursor, the enemy and object
+  pointers, the warp control byte or the loop flag. The control
+  `pointerControl` redirects a speed store to the enemy pointer
+  and fails the certificate.
+* If an ID is $34 afterwards, it was already $34 in that slot
+  and its live flag is unchanged. This includes dormant IDs in
+  empty slots. The group selection from $C71B stores 0, 2 or 6
+  in $01, which survives all iterations. A single ID other than
+  $34 can undergo the difficulty substitution without becoming
+  $34. Both paths write the ID before setting the live flag.
+
+The projection retains three data conditions on stores. The single
+ID differs from $34, the group ID comes from $01 and the flag
+store sees the new ID in the same slot. The local proofs
+`memberCode` and `beforeFlag` check these code segments separately.
+`ordinaryStep` combines a projected path with the exit code and
+uses the observed cursor to extend a warp trace or leave it in
+place. We still assume matched calls, the stated slot and table
+ranges, normal jump-table behaviour and the correct entry and
+exit for each record. Proving those links from the entire parser
+and excluding writes from unrelated routines remain open.
 
 ### Other ways of filling a slot
 
@@ -380,7 +414,21 @@ stack pointer and preserved warp control. These paired inputs
 cover each byte separately. A synthetic hard-mode-only record
 suppressed the spawn for secondary byte zero alone in 256 trials.
 
-Five mutations altering the skip width, slot guard, ID mask,
+For the 35 other pairs in the two underground rooms, start at
+$C1E5 with each vacant slot, all 32 occupancy masks of the other
+slots and both binary values of each difficulty byte. Keep a live
+trigger in the first occupied slot when there is one. Pair each
+fixture with vacant IDs of $FF and $34. This includes synthetic
+row-F and slot-5 paths after the earlier guards.
+
+All 26,880 pairs agreed on the allocations. There were 28 pairs
+with none, 21,924 with one, 3,920 with two and 1,008 with three.
+All 53,760 calls advanced by two and preserved both pointers and
+warp control. The test checks all six IDs and flags at return.
+It detects four mutations that overwrite the enemy pointer,
+select $34 in a group, leave a stale ID or shorten the group skip.
+
+Five further mutations altering the skip width, slot guard, ID mask,
 vine fallback and post-initialisation branch are all detected.
 Reversing the branch left the cursor at 42 with the trigger live.
 

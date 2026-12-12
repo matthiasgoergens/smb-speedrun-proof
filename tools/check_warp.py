@@ -84,6 +84,8 @@ def generate(prg):
         text=list(prg[0x16f2:0x1705]),
         victoryCode=list(prg[0x461:0x49f]),
         parserCode=list(prg[0x412f:0x426c]),
+        ordinary=list(prg[0x42f1:0x436b]), group=list(prg[0x471b:0x4784]),
+        platforms=list(prg[0x482b:0x4881]),
         groupExit=list(prg[0x4784:0x4787]),
         queueCode=list(prg[0x1720:0x1820]),
         enemyData=list(prg[0x1ffa:0x2133]),
@@ -109,6 +111,7 @@ def prove(rom, directory):
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
                  "noFirstLoop", "loopSafe", "recordScan", "exitCode", "stallControl", "oneActivation", "rewindControl", "cursorHop",
+                 "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
                  "queueWrite", "queueEmpty", "queueRead", "fallback",
                  "victory", "storeSound", "storeOptimal"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
