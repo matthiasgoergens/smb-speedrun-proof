@@ -1,3 +1,4 @@
+import Speedrun.Bonus
 import Speedrun.Runs
 import Speedrun.ReturnWitness
 import Speedrun.RouteWitness
