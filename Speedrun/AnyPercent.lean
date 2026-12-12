@@ -1,7 +1,6 @@
 import Speedrun.FourTwo
 import Speedrun.Wall
-import Speedrun.CastleTurn
-import Speedrun.Swim
+import Speedrun.CastlePath
 import Speedrun.WorldThree
 
 namespace Speedrun.Warps.AnyPercent
@@ -26,6 +25,13 @@ theorem castle_lower (h : Castle ticks) : 2644 ≤ ticks := by
 theorem castle_ref : Castle 2644 :=
   ⟨524,267,195,696,278,loop_ref,clip_ref,turn_ref,Swim.optimal.1,axe_ref,by decide⟩
 
+def CastleRoute (ticks : Nat) :=
+  ∃ rooms, CastlePath.Journey .start ticks rooms
+
+theorem Castle.route (h : Castle ticks) : CastleRoute ticks := by
+  obtain ⟨_,_,_,_,_,l,c,t,w,z,time⟩ := h
+  exact ⟨_,CastlePath.direct l c t w z time⟩
+
 /-- NTSC power-on to axe contact. The same split record must
 support all projections. Other world orders only pay coarse costs. -/
 def Model (ws : List Nat) (axe : Nat) :=
@@ -33,20 +39,34 @@ def Model (ws : List Nat) (axe : Nat) :=
     Aggregate.Route ws axe (Aggregate.allowance ws) ∨ Aggregate.Walk ws axe 4587 ∨
     Path WorldThree.Charge 1 ws axe) ∧
   (ws = target → ∃ d : Direct axe, Covered d ∧ Wall.Tunnel d.runOne ∧
-    FourTwo.Rooms d.runFour ∧ Castle d.last)
+    FourTwo.Rooms d.runFour ∧ CastleRoute d.last)
 
 theorem accepts : Model target 17865 :=
   ⟨.inl Warps.reference,fun _ =>
     ⟨referenceSplits,covered_reference,.inl Wall.reference,
-      FourTwo.attainable (by decide),castle_ref⟩⟩
+      FourTwo.attainable (by decide),castle_ref.route⟩⟩
 
 theorem direct_bound (d : Direct axe) (covered : Covered d)
     (tunnel : Wall.Tunnel d.runOne) (rooms : FourTwo.Rooms d.runFour)
-    (castle : Castle d.last) : 17865 ≤ axe := by
+    (castle : CastleRoute d.last) : 17865 ≤ axe := by
   have := remaining_budget covered
   have := Wall.split tunnel d.toFour
   have := FourTwo.split rooms d.toEight
-  have := castle_lower castle
+  obtain ⟨_,j⟩ := castle
+  have : 2644 ≤ d.last := CastlePath.lower j
+  omega
+
+/-- Even allowing delays in earlier stages, an axe tie requires
+the five-room sequence. The route may include arbitrary pipe trips. -/
+theorem castle_order (d : Direct axe) (covered : Covered d)
+    (tunnel : Wall.Tunnel d.runOne) (rooms : FourTwo.Rooms d.runFour)
+    (j : CastlePath.Journey .start d.last path) (fast : axe ≤ 17865) :
+    path = CastlePath.itinerary .start := by
+  have := remaining_budget covered
+  have := Wall.split tunnel d.toFour
+  have := FourTwo.split rooms d.toEight
+  apply CastlePath.forced j
+  change d.last < 2644 + 42
   omega
 
 theorem minimum (model : Model ws axe) : 17865 ≤ axe ∧ (axe = 17865 → ws = target) := by
@@ -73,5 +93,6 @@ theorem optimal : Model target 17865 ∧
   ⟨accepts,fun _ _ => minimum⟩
 
 end Speedrun.Warps.AnyPercent
+#print axioms Speedrun.Warps.AnyPercent.castle_order
 #print axioms Speedrun.Warps.AnyPercent.castle_lower
 #print axioms Speedrun.Warps.AnyPercent.optimal

@@ -55,6 +55,7 @@ theorem delayed_axe : AnyPercent.Model target 17866 := by
       (.inl (paid_iff.mpr (by decide))) (.axe (.inl (paid_iff.mpr (by decide)))))),
     fun _ => ⟨delayed,covered_reference,.inl Wall.reference,
       FourTwo.attainable (by decide),?_⟩⟩
+  apply AnyPercent.Castle.route
   obtain ⟨a,b,c,d,e,l,p,t,s,f,time⟩ := AnyPercent.castle_ref
   exact ⟨a,b,c,d,e,l,p,t,s,f,Nat.le_trans time (by decide)⟩
 
