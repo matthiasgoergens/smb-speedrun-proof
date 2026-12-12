@@ -59,7 +59,9 @@ def emit(rows, start, duration, label):
             raise ValueError(("fall", label, start, i))
         print(label, start, duration, i, offset, r[0x772], r[0x73c], r[0x71e],
               r[14], r[0x77f], r[0x7a0], r[0x6de],
-              (256*r[0x6d]+r[0x86])*256+r[0x400], r[0xce]*256+r[0x416])
+              (256*r[0x6d]+r[0x86])*256+r[0x400], r[0xce]*256+r[0x416],
+              r[0x57], r[0x705], r[0x45], r[0x9f]*256+r[0x433], r[0x700],
+              r[0x701]*256+r[0x702], r[0x456], r[0x1d])
 
 
 def main():
