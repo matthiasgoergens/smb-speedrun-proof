@@ -49,6 +49,25 @@ end Speedrun
 
 namespace Speedrun
 
+/-- Invert a nonempty run at its first edge. -/
+theorem Runs.uncons {step : State → State → Prop} (run : Runs step (k + 1) s t) :
+    ∃ u, step s u ∧ Runs step k u t := by
+  generalize heq : k + 1 = m at run
+  induction run generalizing k with
+  | zero => omega
+  | @tick j s v t previous edge ih =>
+    cases j with
+    | zero =>
+      cases previous
+      have : k = 0 := by omega
+      subst k
+      exact ⟨t, edge, .zero _⟩
+    | succ j =>
+      have ⟨u, first, tail⟩ := ih (k := j) rfl
+      have : k = j + 1 := by omega
+      subst k
+      exact ⟨u, first, .tick tail edge⟩
+
 /-- Each layer covers the states at its tick. It may include extra states. -/
 def checkLayers [BEq State] (successors : State → List State) (goal : State → Bool)
     (layer : List State) (rest : List (List State)) : Bool :=
@@ -66,24 +85,6 @@ theorem checkLayers_sound [BEq State] [LawfulBEq State]
     (checked : checkLayers successors goal layer rest = true)
     (startIn : start ∈ layer) (run : Runs step n start endpoint)
     (deadline : n ≤ rest.length) : goal endpoint = false := by
-  -- Split off the first edge, since each certificate layer covers the next tick.
-  have split {s t} {k : Nat} (r : Runs step (k + 1) s t) :
-      ∃ u, step s u ∧ Runs step k u t := by
-    generalize heq : k + 1 = m at r
-    induction r generalizing k with
-    | zero => omega
-    | @tick j s v t previous edge ih =>
-      cases j with
-      | zero =>
-        cases previous
-        have : k = 0 := by omega
-        subst k
-        exact ⟨t, edge, .zero _⟩
-      | succ j =>
-        have ⟨u, first, tail⟩ := ih (k := j) rfl
-        have : k = j + 1 := by omega
-        subst k
-        exact ⟨u, first, .tick tail edge⟩
   induction rest generalizing layer start n with
   | nil =>
     have : n = 0 := by simpa using deadline
@@ -99,7 +100,7 @@ theorem checkLayers_sound [BEq State] [LawfulBEq State]
       cases run
       exact checked.1 _ startIn
     | succ k =>
-      obtain ⟨u, first, tail⟩ := split run
+      obtain ⟨u, first, tail⟩ := run.uncons
       exact ih checked.2.2 (checked.2.1 _ startIn _ (covers first)) tail (by simpa using deadline)
 
 end Speedrun
@@ -176,3 +177,64 @@ theorem beats_exitTick_iff {offset ready witness : Nat} (full : 21 ≤ witness)
   omega
 
 end Speedrun
+
+namespace Speedrun
+
+/-- Check only the successors that can still meet the deadline under the potential. -/
+def checkPrunedLayers [BEq State] (successors : State → List State) (goal : State → Bool)
+    (remaining : State → Nat) (layer : List State) (rest : List (List State)) : Bool :=
+  layer.all (fun s ↦ !goal s) &&
+    match rest with
+    | [] => true
+    | next :: later =>
+      layer.all (fun s ↦
+        ((successors s).filter (fun t ↦ remaining t ≤ later.length)).all next.contains) &&
+        checkPrunedLayers successors goal remaining next later
+
+theorem checkPrunedLayers_sound [BEq State] [LawfulBEq State]
+    {step : State → State → Prop} (successors : State → List State) (goal : State → Bool)
+    (remaining : State → Nat)
+    (covers : ∀ ⦃s t⦄, step s t → t ∈ successors s)
+    (decrease : ∀ ⦃s t⦄, step s t → remaining s ≤ remaining t + 1)
+    (finish : ∀ ⦃s⦄, goal s = true → remaining s = 0)
+    {layer : List State} {rest : List (List State)}
+    (checked : checkPrunedLayers successors goal remaining layer rest = true)
+    (startIn : start ∈ layer) (run : Runs step n start endpoint)
+    (deadline : n ≤ rest.length) : goal endpoint = false := by
+  have neg : goal endpoint ≠ true → goal endpoint = false := by
+    cases goal endpoint <;> simp
+  apply neg
+  intro goalReached
+  have endRemaining := finish goalReached
+  induction rest generalizing layer start n with
+  | nil =>
+    have : n = 0 := by simpa using deadline
+    subst n
+    cases run
+    simp only [checkPrunedLayers, Bool.and_true, List.all_eq_true, Bool.not_eq_true'] at checked
+    exact Bool.noConfusion ((checked _ startIn).symm.trans goalReached)
+  | cons next later ih =>
+    simp only [checkPrunedLayers, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true',
+      List.contains_iff_mem, List.mem_filter, decide_eq_true_eq] at checked
+    cases n with
+    | zero =>
+      cases run
+      exact Bool.noConfusion ((checked.1 _ startIn).symm.trans goalReached)
+    | succ k =>
+      obtain ⟨u, first, tail⟩ := run.uncons
+      have left : k ≤ later.length := by simpa using deadline
+      have bound := tail.potential remaining decrease
+      rw [endRemaining, Nat.zero_add] at bound
+      exact ih checked.2.2 (checked.2.1 _ startIn _ ⟨covers first, Nat.le_trans bound left⟩) tail left
+
+end Speedrun
+
+#print axioms Speedrun.checkPrunedLayers_sound
+
+-- The two-tick chain can be discarded at a one-tick deadline.
+example : Speedrun.checkPrunedLayers (fun (s : Nat) => [s + 1]) (· == 2) (2 - ·)
+    [0] [[]] = true := by decide
+
+-- With two ticks left, the same omission would lose a feasible successor.
+example : Speedrun.checkPrunedLayers (fun (s : Nat) => [s + 1]) (· == 2) (2 - ·)
+    [0] [[], []] = false := by decide
