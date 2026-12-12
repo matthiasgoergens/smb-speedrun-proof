@@ -1,0 +1,199 @@
+"""Check NTSC 8-4 room projections on QuickNES and export opening traces."""
+
+import argparse
+from collections import Counter, deque
+from contextlib import closing
+import ctypes as c
+from itertools import islice
+from pathlib import Path
+import random
+import sys
+import tempfile
+
+from hop_search import PADS, state_api
+from replay import read_movie, read_rom, replay
+
+BOUNDARIES = ((15221, 15915, 16352, 16717, 17587, 17865),
+              (15221, 15916, 16356, 16725, 17598, 17879))
+TRANSFERS = (170, 170, 170, 174, 0)
+STARTS = (40, 1848, 3128, 56, 4152)
+
+
+def project(r):
+    x = 65536*r[109]+256*r[134]+r[1024]
+    v = ((r[87]+128) % 256-128)*256 + r[0x705]
+    return x, v, r[0x33], r[29], r[14], r[0x770], r[0x772]
+
+
+def check(room, rows):
+    x, v, _, _, engine, mode, task = zip(*rows)
+    if room == 5:
+        n = next((i for i, m in enumerate(mode) if m == 2), None)
+    else:
+        delay = TRANSFERS[room-1]
+        n = next((i for i in range(len(x)-delay)
+                  if engine[i] == (2 if room == 4 else 3) and task[i] == 3
+                  and x[i+delay] == 256*STARTS[room] and engine[i+delay] == 8
+                  and task[i+delay] == 3), None)
+    if n is None:
+        return "miss", engine[-1], x[-1]
+    if room == 1:
+        wrap = next((i for i in range(1, n+1) if x[i-1]-x[i] > 900*256), n+1)
+        x = x[:wrap] + tuple(a+1024*256 for a in x[wrap:])
+    dx = [x[i+1]-x[i] for i in range(n)]
+
+    def window(a, k, f, sign=1):
+        return 0 <= a <= n-k and all(
+            sign*dx[a+i] <= 16*min(40, f(i)) for i in range(k))
+
+    if x[0] != STARTS[room-1]*256 or v[0] != 0:
+        return "start", room, rows[0]
+    if room == 4:
+        if x[n] < 1075*256 or max(dx) > 384:
+            return "swim", n, x[n], max(dx)
+    elif room == 5:
+        if x[n] < 4804*256 or max(dx) > 640:
+            return "axe", n, x[n], max(dx)
+    elif room == 1:
+        if x[n] < 1300*256 or max(dx) > 640:
+            return "loop", n, x[n], max(dx)
+        for k in (30, 26):
+            if k == 30 and not window(0, 30, lambda i: min(24, 304*(i+1)//256)):
+                continue
+            if k == 26 and x[26] >= 61*256:
+                continue
+            if window(k, 9, lambda i: (6399+456*(i+1))//256):
+                return "exit", n, "loop", k, x[n]
+        return "landing", n, x[26], x[30]
+    elif room == 2:
+        for k in range(32, n-19):
+            if (2419*256 <= x[k] < 2419*256+192 and max(dx[:k]) <= 640
+                    and x[k+2] <= x[k]-256 and x[n] >= 2436*256
+                    and window(k+2, 18, lambda i: min(24, (711+416*i)//256))
+                    and all(a <= 640 for a in dx[k+20:])):
+                return "exit", n, "clip", k, x[k], x[n]
+        return "clip", n, x[n], [(i, a) for i, a in enumerate(x[:n]) if a//256 == 2419]
+    else:
+        if x[n] >= 3405*256:
+            return "pipe", n, x[n]
+        for p in range(57, n-26):
+            if max(dx[:p]) > 640 or min(dx[p:]) < -640:
+                continue
+            if x[p] >= 3457*256:
+                for lo, hi in ((0, 255), (256, 415)):
+                    def brake(i):
+                        j = 24-i
+                        return (hi+(416*j if j <= 14 else 416*13+456*(j-14)))//256
+
+                    def back(i):
+                        j = i+1
+                        return -((lo-416*min(j, 15)-456*max(0, j-15)
+                                  + (380 if j >= 17 else 0))//256)
+
+                    if window(p-25, 25, brake) and window(p, 27, back, -1):
+                        return "exit", n, "air", p, lo, x[p], x[n]
+            if min(x[p-6], x[p]) >= 3456*256:
+                def skid(i):
+                    j = 16-i
+                    return (2815+416*min(j, 9)+456*max(0, j-9))//256
+
+                def rest(i):
+                    j = i+1
+                    if j <= 17:
+                        return min(24, -((208-416*j)//256))
+                    return -((-6144-456*(j-17)+(228 if j >= 19 else 0))//256)
+
+                if window(p-23, 17, skid) and window(p, 27, rest, -1):
+                    return "exit", n, "ground", p, x[p], x[n]
+        return "turn", n, max(x[:n]), x[n]
+    return "exit", n, x[n]
+
+
+def run(core_path, path, rom, movie, index, room, output):
+    core = state_api(core_path)
+    start, end = BOUNDARIES[index][room-1:room+1]
+    duration = end-start-TRANSFERS[room-1]
+    pads = read_movie(movie, rom)[2:] + [(0, 0)]*256
+    pads = pads[:end+24]
+    rows = []
+    ram = None
+
+    def capture(frame, view):
+        nonlocal ram
+        ram = view
+        if frame >= start:
+            rows.append(project(view))
+
+    for _ in replay(core_path, path, rom, pads, after_frame=capture):
+        pass
+    expected = rows.copy()
+    rows.clear()
+    pending = deque(pads[:start])
+
+    def schedule():
+        while pending:
+            yield pending.popleft()
+
+    counts = Counter()
+    with closing(replay(core_path, path, rom, schedule(), after_frame=capture)) as frames:
+        for _ in islice(frames, start):
+            pass
+        size = core.retro_serialize_size()
+        saved = c.create_string_buffer(size)
+        if not size or not core.retro_serialize(saved, size):
+            raise ValueError("save failed")
+        for seed in range(-1, 64):
+            if not core.retro_unserialize(saved, size) or project(ram) != expected[0]:
+                raise ValueError("restore failed")
+            rng = random.Random(100*room+seed)
+            suffix = pads[start:]
+            edit = ()
+            if 0 <= seed < 32:
+                suffix = [(rng.choice(PADS), 0) for _ in range(40)]
+            elif seed >= 32:
+                i = rng.randint(duration-60, duration-1)
+                length, mask = rng.randint(1, 4), rng.choice(PADS)
+                if suffix[i:i+length] == [(mask, 0)]*length:
+                    mask ^= 128
+                suffix[i:i+length] = [(mask, 0)]*length
+                edit = i+1, length, mask
+            pending.extend(suffix)
+            del rows[1:]
+            for _ in suffix:
+                next(frames)
+            if seed < 0 and rows != expected:
+                raise ValueError("replay divergence")
+            if seed < 32:
+                air = False
+                for i, (x, v, face, state, *_) in enumerate(rows[:41]):
+                    kind = "right" if face == 1 else "jump" if air or state else "other"
+                    air = bool(state)
+                    print(index, room, seed, i, x, v, kind, file=output)
+            if 0 <= seed < 32:
+                continue
+            result = check(room, rows)
+            print(index, room, seed, *edit, *result)
+            counts[result[0]] += 1
+            if seed < 0 and result[:2] != ("exit", duration):
+                print("reference", room, result, file=sys.stderr)
+    print(movie.name, room, counts, file=sys.stderr)
+    return counts["exit"] + counts["miss"] == 33 and check(room, expected)[:2] == ("exit", duration)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("core", "rom", "happy", "maru", "openings"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    rom = read_rom(args.rom)
+    with tempfile.TemporaryDirectory() as directory, args.openings.open("w") as output:
+        path = Path(directory) / "game.nes"
+        path.write_bytes(rom)
+        results = [run(args.core, path, rom, m, i, room, output)
+                   for i, m in enumerate((args.happy, args.maru)) for room in range(1, 6)]
+        if not all(results):
+            raise SystemExit("uncovered exits")
+
+
+if __name__ == "__main__":
+    main()
