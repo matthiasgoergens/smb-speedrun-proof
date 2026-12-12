@@ -38,13 +38,23 @@ def check(directory, name, text, required, *, export=True):
             raise ValueError(f"missing proof or unexpected axioms for {theorem}")
 
 
+def continuation(prg):
+    return Path(__file__).with_name("continue.lean.in").read_text().format(
+        title=list(prg[0x26c:0x31d]), players=list(prg[0x1251:0x12aa]),
+        victory=list(prg[0x461:0x488]), pipe=list(prg[0x5f29:0x5f32]),
+        lookup=list(prg[0x1c13:0x1c22]), pointers=list(prg[0x1cb4:0x1d70]),
+        objects=list(prg[0x2e47:0x2ec0]), enemies=list(prg[0x2171:0x219b]))
+
+
 def prove(prg, directory):
     check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
           ["WorldCode.storeOptimal", "WorldCode.storeSound"])
+    check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
+          ["ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
     check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
           ["CastleCode.free_iff", "CastleCode.Critical.impossible"])
     check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),
-          ["GlobalRun.axeOptimal", "GlobalRun.inputOptimal"], export=False)
+          ["GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
 
 
 def main():
