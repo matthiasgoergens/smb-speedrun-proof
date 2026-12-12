@@ -7,8 +7,9 @@ Use every aligned record and terminator in the three warp rooms. Vary the
 slot, page latch, difficulty and distance from the right edge across both
 spawn boundaries. For transfers check both outcomes of the world comparison.
 Each case must match its predicted exit, ID where applicable, page and
-transfer state, and preserve all unrelated RAM. These are isolated CPU
-fixtures. No claim of reachability by controller input is made.
+transfer state, and preserve all unrelated RAM. Compare the registers,
+flags and selected RAM at the first exit with Lean's Selector.execute.
+These isolated CPU fixtures need not be reachable by controller input.
 """
 
 import argparse
@@ -21,7 +22,7 @@ import subprocess
 from py65.devices.mpu6502 import MPU
 
 from check_enemy_records import (
-    FALLBACK, OFFSET, PAGE_SELECT, PARSE, POINTER, PRIMARY, SECONDARY, STORE_ID,
+    FALLBACK, OFFSET, PAGE_SELECT, PARSE, POINTER, PRIMARY, RETURN, SECONDARY, STORE_ID,
     enemy_address, run, verify,
 )
 from prove_accel import PRG_DIGEST
@@ -33,6 +34,8 @@ TRANSFER, SKIP_THREE, SKIP_TWO = 0xC24D, 0xC25B, 0xC25E
 EXITS = {SLOT_REJECT, PAGE, GROUP, TRANSFER, SKIP_THREE, SKIP_TWO, STORE_ID, FALLBACK}
 ROOMS = {0x40: 0xA0D8, 0x41: 0xA105, 0x2F: 0x9FFA}
 BASE_PAGE = 0x37
+WATCH = (OFFSET, PAGE_SELECT, 0x073A, POINTER, POINTER+1, 0x06D6, 0x0750, 0x0751, 6, 7,
+         *(base+j for base in (0x6E, 0x87, 0xB6, 0xCF) for j in range(6)))
 
 
 def predict(first, second, slot, distance, latch, primary, secondary):
@@ -54,7 +57,7 @@ def predict(first, second, slot, distance, latch, primary, secondary):
     return STORE_ID, 2 if enemy == 6 and primary else enemy
 
 
-def check(cpu, area, offset, slot, distance, latch, primary, secondary, world):
+def check(cpu, area, offset, slot, distance, latch, primary, secondary, world, fixtures=None):
     m = cpu.memory
     ptr = ROOMS[area]
     first, second, third = m[ptr+offset:ptr+offset+3]
@@ -77,9 +80,15 @@ def check(cpu, area, offset, slot, distance, latch, primary, secondary, world):
     if enemy is not None:
         verify(label, cpu.a, enemy)
 
-    # Ignore the stacked return address and temporary position calculations.
-    # Compare the rest, including both pointers, cursor, warp byte and slots.
-    before[0x1FC:0x1FE] = m[0x1FC:0x1FE]
+    # run() pushes this word just before the first instruction.
+    before[0x1FC:0x1FE] = (RETURN-1).to_bytes(2, "little")
+    if fixtures is not None:
+        # Encode entry RAM as exceptions to the $A5 fill.
+        ram = [item for a, b in enumerate(before) if b != 0xA5 for item in (a, b)]
+        flags = [int(bool(cpu.p & bit)) for bit in (cpu.CARRY, cpu.ZERO, cpu.NEGATIVE)]
+        result = [cpu.a, cpu.y, *flags, *(m[a] for a in WATCH)]
+        fixtures.append([actual, slot, *result, *ram])
+    # Ignore temporary position calculations and check all unrelated RAM.
     if first != 0xFF and actual != SLOT_REJECT:
         before[6:8] = m[6:8]
         before[0x073A] = second % 64 if actual == PAGE else BASE_PAGE + advance
@@ -114,15 +123,28 @@ def controls(cpu, area, offset):
             m[addr] = original
 
 
-def compare_lean(prg, records, observed):
+def compare_lean(prg, records, observed, fixtures):
     inputs = [(ROOMS[area], i) for area, i in records]
     template = Path(__file__).with_name("enemy-head.lean.in").read_text()
     source = template.format(code=list(prg[0x4144:0x425E]), data=list(prg[0x1FFA:0x2133]),
                              records=inputs)
+    # One negative control per register, flag and cursor, then try to
+    # accept a later stop instead of the first one on a transfer.
+    first = next(row for row in fixtures if row[0] == TRANSFER)
+    negative = []
+    for index in range(2, 8):
+        bad = first.copy()
+        bad[index] ^= 1
+        negative.append(bad)
+    negative.append([SKIP_THREE, *first[1:]])
+    rows = "\n".join(" ".join(map(str, row)) for row in fixtures + negative)
+    template = Path(__file__).with_name("enemy-selector.lean.in").read_text()
+    source += template.format(watch=list(WATCH), rows=rows)
     result = subprocess.run(["lake", "env", "lean", "--stdin"], input=source, text=True,
                             stdout=subprocess.PIPE, check=True)
     allowed = set()
-    for line in result.stdout.splitlines():
+    lines = result.stdout.splitlines()
+    for line in lines[:-1]:
         ptr, offset, pc, enemy = map(int, line.split())
         if pc not in EXITS or (pc in (STORE_ID, GROUP)) != (enemy < 256):
             raise ValueError(("bad Lean handoff", line))
@@ -132,6 +154,10 @@ def compare_lean(prg, records, observed):
     if allowed - observed:
         raise ValueError(("untested Lean handoffs", sorted(allowed - observed)))
     print("distinct handoffs observed", len(observed), "allowed", len(allowed))
+    failures = [int(index) for index in lines[-1].split()]
+    verify("Selector.execute rejected rows", failures,
+           list(range(len(fixtures)+1, len(fixtures)+len(negative)+1)))
+    print("selector fixtures", len(fixtures), "rejected controls", len(negative))
 
 
 def main():
@@ -146,7 +172,9 @@ def main():
     totals = Counter()
     records = []
     observed = set()
-    print("area offset slot distance latch primary secondary world pc id")
+    fixtures = []
+    print("area offset slot distance latch primary secondary world pc id a y c z n",
+          *(f"ram_{a:04X}" for a in WATCH))
     for area, ptr in ROOMS.items():
         verify("enemy pointer", enemy_address(m, area), ptr)
         offset = 0
@@ -156,16 +184,17 @@ def main():
             records.append((area, offset))
             worlds = (third // 32, (third // 32 + 1) % 8) if transfer else (0,)
             for case in product(range(6), (-1, 0, 48, 49), (0, 1, 255), range(2), range(2), worlds):
-                pc, enemy = check(cpu, area, offset, *case)
+                pc, enemy = check(cpu, area, offset, *case, fixtures=fixtures)
                 totals[pc] += 1
                 observed.add((ptr, offset, pc, 256 if enemy is None else enemy))
-                print(f"{area:02X}", offset, *case, f"{pc:04X}", enemy)
+                print(f"{area:02X}", offset, *case, f"{pc:04X}", enemy,
+                      *fixtures[-1][2:7+len(WATCH)])
             if first == 0xFF:
                 break
             offset += 3 if transfer else 2
         else:
             raise ValueError(("unterminated stream", area))
-    compare_lean(prg, records, observed)
+    compare_lean(prg, records, observed, fixtures)
     verify("exit coverage", set(totals), EXITS - {SKIP_THREE})
     controls(cpu, *next((area, i) for area, i in records
                         if m[ROOMS[area]+i] % 16 == 14 and m[ROOMS[area]+i+1] >= 128))

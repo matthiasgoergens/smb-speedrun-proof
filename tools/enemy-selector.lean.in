@@ -1,0 +1,32 @@
+
+open Speedrun.Selector
+
+def initialRAM : List Nat → RAM
+  | [] => fun _ => 0xa5
+  | p::v::rest =>
+    let m := initialRAM rest
+    fun i => if i == p then BitVec.ofNat 8 v else m i
+  | [_] => panic! "incomplete RAM cell"
+
+/-- Mask exit opcodes so a wrong target cannot match a later stop.
+The actual exit is tested before instruction fetch. -/
+def untilExit (p : Nat) := if stop p then 256 else rom p
+
+def checkConcrete (row : List Nat) : Bool :=
+  let watch : List Nat := {watch}
+  match row with
+  | pc::slot::a::y::c::z::n::rest =>
+    let s : CPU := ⟨initialRAM (rest.drop watch.length),0,0,false,false,false⟩
+    execute untilExit (.before pc) (fun t =>
+      [t.a.toNat,t.y.toNat,t.carry.toNat,t.zero.toNat,t.negative.toNat] == [a,y,c,z,n] &&
+      watch.map (fun i => (t.ram i).toNat) == rest.take watch.length)
+      96 0xc144 s (BitVec.ofNat 8 slot) []
+  | _ => false
+
+#eval show IO Unit from do
+  let rows := "{rows}".splitOn "\n"
+  let mut failures := #[]
+  for line in rows, i in [1:rows.length+1] do
+    unless checkConcrete ((line.splitOn " ").map String.toNat!) do
+      failures := failures.push (toString i)
+  IO.println (String.intercalate " " failures.toList)
