@@ -151,6 +151,47 @@ theorem premature_restart :
   · have := bands hit
     omega
 
+/-- Enterable columns from page 7 up to the page 11 checkpoint. -/
+def raisedLips : List Nat := [132,152]
+
+theorem raised_bands (hit : Mouth.Contact raisedLips x) :
+    x ≤ 2124 ∨ (2436 ≤ x ∧ x ≤ 2444) ∨ 2628 ≤ x := by
+  obtain ⟨tile,clean,left,right⟩ := Mouth.samples hit
+  have col := clean _ left
+  have diff : (x+3)/16%32 ≠ (x+12)/16%32 := by
+    intro same
+    rw [same,right] at left
+    contradiction
+  simp [raisedLips] at col
+  omega
+
+/-- Before a rewind, allow earlier pipes after the destination
+record is read and charge only the return distance. At or beyond
+the checkpoint grant immediate entry, regardless of tile history.
+In either case the peak need only lead the relevant camera by 84. -/
+inductive RaisedAlternative (n : Nat) : Prop where
+  | other (hit : Mouth.Contact raisedLips x) (outside : x < 2436 ∨ 2444 < x)
+      (lead : x ≤ 2124 → 2241+84 ≤ peak) (pos : x ≤ peak)
+      (out : Travel 640 (peak-1848) a) (back : Travel 640 (peak-x) b)
+      (time : a+b ≤ n) : RaisedAlternative n
+  | late (camera : 2432 ≤ e) (lead : e+84 ≤ peak)
+      (out : Travel 640 (peak-1848) a) (time : a ≤ n) : RaisedAlternative n
+
+theorem raised_lower (h : RaisedAlternative n) : 268 ≤ n := by
+  cases h with
+  | other hit outside lead pos out back time =>
+    have := raised_bands hit
+    have := travel_bound out
+    have := travel_bound back
+    omega
+  | late camera lead out time =>
+    have := travel_bound out
+    omega
+
+theorem raised_boundary : RaisedAlternative 268 :=
+  .late (e := 2432) (peak := 2516) (a := 268) (by decide) (by decide)
+    (cruise (by decide)) (by decide)
+
 /-- Timing obligations apply only to edges making progress. A
 return through the first pipe starts farther right at X = 312.
 Give it instant full speed over the remaining 988 pixels. -/
@@ -158,7 +199,7 @@ def Work (r s : Room) (edge n : Nat) : Prop :=
   match r, s with
   | start, raised => Loop n
   | retry, raised => Travel 640 988 n
-  | raised, turn => Clip n
+  | raised, turn => Clip n ∨ RaisedAlternative n
   | turn, pool => CastleRuns.Turn n ∨ OtherMouth edge n ∨ RewoundTurn n
   | pool, final => Swim.Room n
   | _, _ => True
@@ -194,8 +235,11 @@ theorem charge (dest : Selected r s edge) (limit : Fence r edge) (work : Work r 
       omega
     all_goals omega
   · cases r <;> simp [Work,remaining,transfer,penalty,next] at h k work ⊢
-    · have := clip_lower work
-      omega
+    · rcases work with normal | alt
+      · have := clip_lower normal
+        omega
+      · have := raised_lower alt
+        omega
     all_goals omega
   · simp [remaining,transfer,penalty,next]
     rcases work with reverse | other | afterLoop
@@ -353,7 +397,7 @@ theorem direct (l : Loop a) (c : Clip b) (t : CastleRuns.Turn d)
   have back : Journey turn (d+170+(e+174+f)) [turn,pool,final] :=
     .pipe (s := pool) (n := d) (edge := 3345) (by change 3345 < 3840; decide) ⟨3648,by decide,by decide⟩ (.inl t) swim (by simp [transfer])
   have high : Journey raised (b+170+(d+170+(e+174+f))) [raised,turn,pool,final] :=
-    .pipe (s := turn) (n := b) (edge := 2315) (by change 2315 < 2560; decide) ⟨2544,by decide,by decide⟩ c back (by simp [transfer])
+    .pipe (s := turn) (n := b) (edge := 2315) (by change 2315 < 2560; decide) ⟨2544,by decide,by decide⟩ (.inl c) back (by simp [transfer])
   exact .pipe (s := raised) (n := a) (edge := 1170) (by change 1170 < 1280; decide) ⟨1328,by decide,by decide⟩ l high
     (by simp [transfer]; omega)
 
