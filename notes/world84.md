@@ -583,9 +583,9 @@ A queued launch would have to appear in the current passage's log.
   forward history used by `Fish.single`. That leaves no second
   launch for slot 4.
 
-The sweep timing, population accounting, queue history and plant
-removal remain projections. In particular this does not establish
-that every possible input supplies such a sweep. The lifetime
+The next section derives the timing from the normal game loop.
+Population accounting, queue history and plant removal remain
+projections. The lifetime
 argument above remains available when early service is unknown.
 
 Run the CPU grid with the World ROM and the replay with the
@@ -613,6 +613,69 @@ slot 5 occupants. Rising and defeated states preserved the launch
 index. Forcing three or four busy lower slots changed it to 3 or
 4 respectively. These interventions share a checkpoint and do not
 establish that those RAM contents are reachable through inputs.
+
+### When must the sweep run?
+
+[Third.timely](../tools/third-loop.lean.in) gives a second way to
+establish early service. In this projection the first ordinary
+sweep runs **in column 221 itself, on task 3**. No numerical delay
+assumption is needed. Pauses and early returns may last arbitrarily
+long. The argument applies to paths that subsequently get past 221.
+
+* [SweepClock.afterIssue](../Speedrun/SweepClock.lean) combines the
+  odd-column phase with the checked parser dispatch to $93FC.
+  The incoming task must be 4. The decrement at $92BF leaves 3
+  without changing the column.
+* A small control-flow interpreter reads $AEF6 through $AF0F from
+  the cartridge. Either the mode check returns before the parser
+  or the loop calls $C047 with X from 0 through 5 in order before
+  reaching $AF10. The two branch outcomes are checked in Lean.
+  Changing the slot limit to three or branching over the loop
+  changes the visit list. The interpreter assumes normal helper
+  returns and preservation of the slot index across calls.
+* `SweepClock.deadline` records each sweep before granting arbitrary
+  subsequent parser progress. A return without a sweep preserves
+  column and task. Thus even granting a jump to the end after
+  one sweep cannot avoid the first six dispatches. `Capture`
+  still assumes the task, column and pending 20 survive until
+  the first vacancy, the population accounting above and faithful
+  recording of consumption. `exampleTimed` checks a synthetic
+  history with an early return, three plants and slot 5 occupied.
+
+There is another parser caller at $86E9 during screen construction.
+[ScreenSetup.setupBound](../Speedrun/ScreenSetup.lean) starts at
+page 12 or earlier, low column zero, task zero. The cartridge sets
+the batch counter to 11 at $902A. Each batch has eight calls and
+two increments. The continuation test decrements the counter only
+when the task returns to zero. With k the counter and t the task,
+Lean bounds the current column plus 2k plus the increments left
+in this batch by 216. A fresh task zero counts as two increments.
+This excludes issue at 221 during such a build. Assume the projected
+task, counter and column updates cover all writes, with no re-entry
+after the negative-counter exit.
+
+The model excludes victory mode, a new area load between issue
+and dispatch, and untracked control flow. The distinction matters.
+A synthetic setup **starting at 221** on task 4 advances to 222
+with the command pending and no sweep. Victory mode can also call
+the gate at $83EC before dispatching slot 0 alone. Neither control
+establishes a playable bypass.
+
+Run `uv run tools/check_sweep_clock.py "$rom"` for the CPU checks.
+They execute the parser and selected NMI code with sprite waits
+disabled, omitting most of the prologue. All 1,024 timer and pause
+cases and 384 occupancy and score cases preserved sweep order.
+They include synthetic incoming task 8, which leaves task 7 and
+skips consumption. The odd-column proof excludes that phase.
+
+For setup the test checks all 96 calls at each of pages 0 through
+12 using an empty object stream, then the dry stream at 0 and 12.
+The page 12 run ended at 216. The empty stream uses the cartridge
+terminator because the tile buffer overwrote an earlier RAM fixture
+at $0610. An exploratory dry-stream start at page 2 failed to finish
+the first task within 40,000 instructions in the catch-up loop.
+The setup theorem bounds entries even when a handler never returns.
+It gives no termination guarantee.
 
 ### Can enemies fill all six slots?
 
