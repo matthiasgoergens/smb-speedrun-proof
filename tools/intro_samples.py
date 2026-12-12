@@ -51,6 +51,12 @@ def emit(rows, start, duration, label):
         paused = bool(r[0x776] & 1)
         if active != (offset == duration) or paused != (200 < i <= 200+delay):
             raise ValueError((label, start, i, active, paused))
+        if duration == 542 and 165 <= offset < 499:
+            expected = (0, 7, 0 if offset < 318 else 32, 176, 0)
+            if tuple(r[k] for k in (0x752, 0x710, 0x3c4, 0xce, 0x71a)) != expected:
+                raise ValueError(("automatic walk", label, start, i))
+        if duration == 542 and 525 <= offset < 542 and (r[0x752], r[0x710]) != (0, 1):
+            raise ValueError(("fall", label, start, i))
         print(label, start, duration, i, offset, r[0x772], r[0x73c], r[0x71e],
               r[14], r[0x77f], r[0x7a0], r[0x6de],
               (256*r[0x6d]+r[0x86])*256+r[0x400], r[0xce]*256+r[0x416])

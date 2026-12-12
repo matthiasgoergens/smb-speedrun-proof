@@ -9,6 +9,10 @@ def code (pc : Nat) :=
   else if 0x8693 ≤ pc ∧ pc < 0x8704 then (#{screenStep} : Array Nat)[pc-0x8693]!
   else if 0x8745 ≤ pc ∧ pc < 0x8752 then (#{screenInc} : Array Nat)[pc-0x8745]!
   else if 0x856d ≤ pc ∧ pc < 0x858b then (#{screenTable} : Array Nat)[pc-0x856d]!
+  else if 0xb069 ≤ pc ∧ pc < 0xb09b then (#{entrance} : Array Nat)[pc-0xb069]!
+  else if 0xb0d3 ≤ pc ∧ pc < 0xb0e9 then (#{ready} : Array Nat)[pc-0xb0d3]!
+  else if 0xb21f ≤ pc ∧ pc < 0xb233 then (#{sideControl} : Array Nat)[pc-0xb21f]!
+  else if 0xddd7 ≤ pc ∧ pc < 0xde05 then (#{reloadPipe} : Array Nat)[pc-0xddd7]!
   else 256
 
 def dispatch (task : Nat) :=
@@ -176,6 +180,77 @@ theorem display (s : CPU) (mode : s.ram 0x770 = 1) :
   rw [eq,mode]
   simp [choose,inv,equal]
 
+
+/-- Normal area entrance, before the automatic walk touches the
+pipe. The value already in the controller slot can be arbitrary. -/
+def entrance (s : CPU) (y kind : Byte) :=
+  ((s.store 0x752 0).store 0xce y).store 0x710 kind
+
+theorem forcedRight (s : CPU) (test : Byte → Bool) :
+    run code (.before 0xb0e9) (fun m => test (m 0x6fc)) 18 0xb069
+      ((entrance s 176 7).store 0x3c4 0) = test 1 := by branch_refl
+
+theorem falling (s : CPU) (y : Byte) (low : y.toNat < 48) (test : Byte → Bool) :
+    run code (.before 0xb0e9) (fun m => test (m 0x6fc)) 18 0xb069
+      (entrance s y 1) = test 0 := by
+  have eq : run code (.before 0xb0e9) (fun m => test (m 0x6fc)) 18 0xb069
+      (entrance s y 1) = choose (inv (ge y 48)) (test 0) false := by branch_refl
+  have t : ∀ b : Byte, b.toNat < 48 → inv (ge b 48) = true := by decide +kernel
+  rw [eq,t y low]
+  simp [choose]
+
+theorem control (s : CPU) (kind : Byte) (ok : kind = 0 ∨ kind = 1)
+    (test : Byte → Bool) :
+    check code (fun m => test (m 14)) 24 0xb069 (entrance s 48 kind) = test 8 := by
+  rcases ok with rfl|rfl <;> branch_refl
+
+theorem sideCall (s : CPU) :
+    run code (.call 0xb08d 0xb21f) (fun _ => true) 16 0xb069
+      ((entrance s 176 7).store 0x3c4 32) = true := by branch_refl
+
+def side (s : CPU) (test : Byte → Byte → Bool) :=
+  execute code (.call 0xb22f 0xb0e6) (fun t => test t.a (t.ram 0x57))
+    11 0xb21f s 0 []
+
+theorem aligned (s : CPU) (test : Byte → Byte → Bool) :
+    side s test = if (s.ram 0x86).toNat % 16 = 0 then test 0 0 else test 1 8 := by
+  have eq : side s test = choose (inv (equal (mask (s.ram 0x86) 15) 0))
+      (test 1 8) (test (mask (s.ram 0x86) 15) (mask (s.ram 0x86) 15)) := by branch_refl
+  have maskTest : ∀ b : Byte, mask b 15 = 0 ↔ b.toNat % 16 = 0 := by decide +kernel
+  simp only [eq,← maskTest]
+  generalize mask (s.ram 0x86) 15 = b
+  by_cases h : b = 0
+  · rw [h]; simp [choose,inv,equal]
+  simp only [choose,inv,equal,Bool.not_eq_true',beq_eq_false_iff_ne,
+    h,ne_eq,not_false_eq_true,↓reduceIte]
+
+def collision (s : CPU) (test : Byte → Bool) :=
+  run code (.before 0xddf0) (fun m => test (m 0x6de)) 13 0xddd7 s
+
+theorem reloadTimer (s : CPU) (test : Byte → Bool) :
+    collision s test = if (s.ram 0x86).toNat % 16 = 0 then test (s.ram 0x6de)
+      else if s.ram 0x71a = 0 then test 160 else test 52 := by
+  have eq : collision s test = choose (equal (mask (s.ram 0x86) 15) 0)
+      (test (s.ram 0x6de)) (choose (equal (s.ram 0x71a) 0) (test 160) (test 52)) := by
+    branch_refl
+  have maskTest : ∀ b : Byte, mask b 15 = 0 ↔ b.toNat % 16 = 0 := by decide +kernel
+  simp only [eq,choose,equal,beq_iff_eq,maskTest]
+
+
+def sideExit (s : CPU) (test : Bool → Byte → Bool) :=
+  run code (.before 0xb315) (fun m => test true (m 0x6de)) 6 0xb090 s ||
+    check code (fun m => test false (m 0x6de)) 6 0xb090 s
+
+theorem decrement (s : CPU) (test : Bool → Byte → Bool) :
+    sideExit s test = test (s.ram 0x6de == 1) (s.ram 0x6de - 1) := by
+  let b := s.ram 0x6de - 1
+  have eq : sideExit s test = (choose (inv (equal b 0)) false (test true b) ||
+      choose (inv (equal b 0)) (test false b) false) := by branch_refl
+  have f : ∀ v : Byte, inv (equal (v-1) 0) = !(v == 1) := by decide +kernel
+  rw [eq,show inv (equal b 0) = !(s.ram 0x6de == 1) from f _]
+  change _ = test _ b
+  cases (s.ram 0x6de == 1) <;> simp [choose]
+
 end ScreenCode
 
 #print axioms ScreenCode.start
@@ -189,3 +264,10 @@ end ScreenCode
 #print axioms ScreenCode.visit_iff
 #print axioms ScreenCode.optimal
 #print axioms ScreenCode.bus
+#print axioms ScreenCode.forcedRight
+#print axioms ScreenCode.falling
+#print axioms ScreenCode.control
+#print axioms ScreenCode.sideCall
+#print axioms ScreenCode.aligned
+#print axioms ScreenCode.reloadTimer
+#print axioms ScreenCode.decrement

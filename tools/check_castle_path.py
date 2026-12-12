@@ -24,6 +24,8 @@ def generate(prg):
     template += Path(__file__).with_name("random-clock.lean.in").read_text()
     template += Path(__file__).with_name("final-collision.lean.in").read_text()
     return template.format(
+        entrance=list(prg[0x3069:0x309b]), ready=list(prg[0x30d3:0x30e9]),
+        sideControl=list(prg[0x321f:0x3233]), reloadPipe=list(prg[0x5dd7:0x5e05]),
         menu=list(prg[0x245:0x258]), decrement=list(prg[0x100:0x119]),
         screenInit=list(prg[0x102a:0x102f]), screenEnd=list(prg[0x89d:0x8ae]),
         screenStep=list(prg[0x693:0x704]), screenInc=list(prg[0x745:0x752]),
@@ -62,7 +64,9 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("ScreenCode.start", "ScreenCode.init", "ScreenCode.arm",
+        for name in ("ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",
+                     "ScreenCode.sideCall", "ScreenCode.aligned", "ScreenCode.reloadTimer",
+                     "ScreenCode.decrement", "ScreenCode.start", "ScreenCode.init", "ScreenCode.arm",
                      "ScreenCode.waitGate", "ScreenCode.columns", "ScreenCode.timer",
                      "ScreenCode.expiry", "ScreenCode.display", "ScreenCode.visit_iff",
                      "ScreenCode.optimal", "ScreenCode.bus", "RandomClock.seed", "RandomClock.correct", "RandomClock.ranges",
