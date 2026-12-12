@@ -95,7 +95,7 @@ def prove(prg, directory):
           ["GlobalRun.movement", "GlobalRun.viaLeft_eq", "GlobalRun.Sample.groundExample",
            "GlobalRun.Sample.climb", "GlobalRun.mappedOptimal",
            "GlobalRun.mappedLower", "GlobalRun.mappedInput",
-           "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.window",
+           "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.Approach.late", "GlobalRun.window",
            "GlobalRun.raisedWork", "GlobalRun.chronological", "GlobalRun.chronologicalInput",
            "GlobalRun.retryBound", "GlobalRun.noRetry",
            "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)

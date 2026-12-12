@@ -191,41 +191,71 @@ end GlobalRun
 namespace GlobalRun
 open Speedrun.Selector Speedrun.Warps.Raised CastlePath
 
-/-- A first-pass observation at the wall. The tile argument is
-required only when the cursor has passed 152 but not reached the
-first possible loop checkpoint. The camera has not rewound since landing. -/
-def ByWall (origin n : Nat) (P : Prop) : Prop :=
-  ∃ (allow : Nat → Nat → Prop) (limit e col r t exceptions : Nat) (s : CPU) (old peak x k : Nat),
+open Speedrun.World11
+
+/-- The same dash bounds both the landing and the saved X at the
+last camera advance up to landing. Allow nine pixels of additional
+displacement when comparing the saved position with a dash sample. -/
+def Approach (origin k : Nat) (d : Int) :=
+  32 ≤ k ∧ ∃ p : Nat → Dash.Sample, (p 0).x ≤ 10240 ∧ (p 0).v ≤ 0 ∧
+    (∀ i < k, Dash.Step i (p i) (p (i+1))) ∧ d ≤ (p k).x - 10240 ∧
+    ∃ (s : CPU) (old i : Nat), passedLead s ∧ old ≤ origin ∧ origin ≤ old+4 ∧ i ≤ k ∧
+      ((old : Int) + (s.ram 0x755).toNat)*256 ≤ (p i).x + (1848-40+9)*256
+
+theorem Approach.run (h : Approach origin k d) : CastleRuns.Run k d := by
+  obtain ⟨lo,p,start,rest,steps,last,_⟩ := h
+  exact ⟨lo,p,start,rest,steps,last⟩
+
+theorem Approach.late (h : Approach origin k d) (camera : 2432 ≤ e)
+    (advance : e ≤ origin+20) (time : k ≤ n) : RaisedAlternative n := by
+  obtain ⟨lo,p,start,rest,steps,_,s,old,i,pass,_,rate,idx,saved⟩ := h
+  have := scrollLead s pass
+  have pos := (Dash.bound p i start rest (fun j hj => steps j (by omega))).1
+  by_cases short : i < 32
+  · have coarse (m : Nat) : Dash.reach m ≤ 10240+640*(m : Int) := by
+      induction m with
+      | zero => decide
+      | succ m ih => rw [Dash.reach]; omega
+    have := coarse i
+    omega
+  have eq := Dash.tail (i-32)
+  rw [show 32+(i-32) = i by omega] at eq
+  exact .late camera (peak := e+84) (Nat.le_refl _) (cruise (by omega)) (Nat.le_refl n)
+
+#print axioms Approach.late
+
+/-- The landing fixes the camera. Each subsequent wall move
+allows up to four pixels of forward scroll without a rewind. -/
+def ByWall (origin move : Nat) (P : Prop) : Prop :=
+  ∃ (allow : Nat → Nat → Prop) (limit e col r t exceptions : Nat),
     Ticks allow limit e col r t exceptions ∧ exceptions ≤ 21 ∧
-    origin ≤ e ∧
-    passedLead s ∧ old + (s.ram 0x755).toNat ≤ peak ∧ e ≤ old+4 ∧
-    x ≤ 1848+12 ∧ Travel 640 (peak-x) k ∧ 8+k ≤ n ∧
+    origin ≤ e ∧ e ≤ origin+4*move ∧
     (153 ≤ col → col < 176 → P)
 
-theorem window (arrival : Camera.Arrival origin i) (obs : ByWall origin n P) : P ∨ RaisedAlternative n := by
-  obtain ⟨allow,limit,e,col,r,t,exceptions,s,old,peak,x,k,
-    path,budget,visible,pass,saved,advance,opening,out,time,read⟩ := obs
+theorem window (run : Approach origin k d) (arrival : Camera.Arrival origin i)
+    (obs : ByWall origin move P) (early : move ≤ 5) (time : k ≤ n) :
+    P ∨ RaisedAlternative n := by
+  obtain ⟨allow,limit,e,col,r,t,exceptions,path,budget,visible,advance,read⟩ := obs
   obtain ⟨_,_,h⟩ := metered path budget
   have := Camera.bound arrival
   have := CastleMeter.lag h
   by_cases before : col < 176
   · exact .inl (read (by omega) before)
   have := CastleMeter.balance h
-  obtain ⟨lead,speed⟩ := raisedFromScroll s pass saved advance opening out time
-  exact .inr (.late (by omega : 2432 ≤ e) lead speed (Nat.le_refl n))
+  exact .inr (run.late (e := e) (by omega) (by omega) time)
 
 /-- Each observation can have its own parser exceptions and camera.
 Even a single late observation pays for the entire room. -/
 theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
-    (run : CastleRuns.Run k (a.x - 1848*256))
+    (run : Approach origin k (a.x - 1848*256))
     (arrival : Camera.Arrival origin i)
-    (touch : ByWall origin (k+5+j) (Land slots arc a b i))
-    (one : ByWall origin (k+5+j) (MoveAt slots arc 1 a b s c mem0 mem1))
-    (two : ByWall origin (k+5+j) (MoveAt slots arc 2 s c t d mem1 mem2))
-    (three : ByWall origin (k+5+j) (MoveAt slots arc 3 t d u e mem2 mem3))
-    (four : ByWall origin (k+5+j) (MoveAt slots arc 4 u e v f mem3 mem4))
-    (five : ByWall origin (k+5+j) (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
+    (touch : ByWall origin 0 (Land slots arc a b i))
+    (one : ByWall origin 1 (MoveAt slots arc 1 a b s c mem0 mem1))
+    (two : ByWall origin 2 (MoveAt slots arc 2 s c t d mem1 mem2))
+    (three : ByWall origin 3 (MoveAt slots arc 3 t d u e mem2 mem3))
+    (four : ByWall origin 4 (MoveAt slots arc 4 u e v f mem3 mem4))
+    (five : ByWall origin 5 (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
     (down : j = 15 → (p j).air = false →
@@ -236,9 +266,12 @@ theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
   by_cases late : RaisedAlternative (k+5+j)
   · have := raised_lower late
     exact ⟨.inr late,by omega⟩
-  have here {P : Prop} (obs : ByWall origin (k+5+j) P) := (window arrival obs).resolve_right late
-  obtain ⟨clip,cost⟩ := raisedFromMap slots arc run (here touch) (here one) (here two)
-    (here three) (here four) (here five) steps land down pipe
+  have here {P : Prop} {m : Nat} (obs : ByWall origin m P) (early : m ≤ 5) :=
+    (window run arrival obs early (by omega : k ≤ k+5+j)).resolve_right late
+  obtain ⟨clip,cost⟩ := raisedFromMap slots arc run.run
+    (here touch (by decide)) (here one (by decide)) (here two (by decide))
+    (here three (by decide)) (here four (by decide)) (here five (by decide))
+    steps land down pipe
   exact ⟨.inl clip,cost⟩
 
 #print axioms window

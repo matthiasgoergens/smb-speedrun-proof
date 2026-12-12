@@ -5,14 +5,14 @@ open Speedrun.Selector Speedrun.Warps.Raised CastlePath CastleRuns
 inductive Traversal : Nat → Prop where
   | climb (slots : Nat → Fin 6) (arc : Ascent)
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
-    (run : CastleRuns.Run k (a.x - 1848*256))
+    (run : Approach origin k (a.x - 1848*256))
     (arrival : Camera.Arrival origin i)
-    (touch : ByWall origin (k+5+j) (Land slots arc a b i))
-    (one : ByWall origin (k+5+j) (MoveAt slots arc 1 a b s c mem0 mem1))
-    (two : ByWall origin (k+5+j) (MoveAt slots arc 2 s c t d mem1 mem2))
-    (three : ByWall origin (k+5+j) (MoveAt slots arc 3 t d u e mem2 mem3))
-    (four : ByWall origin (k+5+j) (MoveAt slots arc 4 u e v f mem3 mem4))
-    (five : ByWall origin (k+5+j) (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
+    (touch : ByWall origin 0 (Land slots arc a b i))
+    (one : ByWall origin 1 (MoveAt slots arc 1 a b s c mem0 mem1))
+    (two : ByWall origin 2 (MoveAt slots arc 2 s c t d mem1 mem2))
+    (three : ByWall origin 3 (MoveAt slots arc 3 t d u e mem2 mem3))
+    (four : ByWall origin 4 (MoveAt slots arc 4 u e v f mem3 mem4))
+    (five : ByWall origin 5 (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
     (down : j = 15 → (p j).air = false →
@@ -160,16 +160,19 @@ theorem arrival : Camera.Arrival 2308 1 := by
 
 /-- A timing witness in the relaxed scroll model, ending at the observed
 camera and cursor. The nine skips need not be the actual gate calls. -/
-theorem observe (h : P) : ByWall 2308 267 P := by
+theorem observe {move : Nat} (h : P) : ByWall 2308 move P := by
   have paid (i : Nat) : Ticks (fun _ _ => True) 166 (2272+4*i) 166 (4*i) 0 i := by
     induction i with
     | zero => exact .load (by decide) (by decide)
     | succ i ih =>
       rw [Nat.mul_succ,← Nat.add_assoc]
       exact .skip ih (by decide : 4 ≤ 4)
-  exact ⟨_,166,2308,166,36,0,9,cpu 0,2304,2419,1860,238,paid 9,
-    by decide,by decide,by unfold passedLead; decide +kernel,by decide,by decide,
-    by decide,cruise (by decide),by decide,fun _ _ => h⟩
+  exact ⟨_,166,2308,166,36,0,9,paid 9,by decide,by decide,by omega,fun _ _ => h⟩
+
+theorem approach_ok : Approach 2308 246 (2419*256+48 - 1848*256) := by
+  refine ⟨by decide,Speedrun.World11.Dash.witness,by decide,by decide,
+    fun i hi => Speedrun.World11.Dash.witness_steps i (by omega),by decide,
+    cpu 0,2304,245,by unfold passedLead; decide +kernel,by decide,by decide,by decide,by decide⟩
 
 def pos (delta speed : Int) (air := true) : State :=
   ⟨2419*256+delta,speed,2,1,true,air⟩
@@ -256,10 +259,9 @@ theorem climb (slots : Nat → Fin 6) : Traversal 267 := by
     (t := pos (-208) 248) (u := pos (-176) 704) (v := pos (-112) 1120)
     (d := false) (e := false) (f := false) (g := false)
     (mem2 := (38,1)) (mem3 := (2,1)) (mem4 := (4,1)) (mem5 := (6,1)) slots arc
-    (run_ok (by decide) (by decide) ?_) arrival (observe (touch slots)) (observe (rebound slots))
+    approach_ok arrival (observe (touch slots)) (observe (rebound slots))
     (observe ?_) (observe ?_) (observe ?_) (observe ?_)
     steps (fun h => by contradiction) (fun h => by contradiction) pipe
-  · decide
   · refine ⟨2419*256-208,248,.coast (idle 114) rfl (by unfold Saved.Begin; decide) rfl rfl ?_,
       .inl (by decide)⟩
     intro test
