@@ -1,4 +1,4 @@
-"""Check the NTSC 1-2 warp layout in Lean, then trace the parser in QuickNES."""
+"""Check the NTSC warp layouts in Lean, then trace the parser in QuickNES."""
 
 import argparse
 from collections import Counter
@@ -19,29 +19,36 @@ def prove(rom, directory):
     prg = rom[16:32784]
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
-    objects = list(prg[0x2c37:0x2cd8])
-    if objects[-1] != 0xfd or 0xfd in objects[:-1:2]:
-        raise ValueError("unexpected 1-2 stream boundary")
-    enemies = list(prg[0x20d8:0x2105])
-    i = 0
-    while i < len(enemies) and enemies[i] != 0xff:
-        i += 3 if enemies[i] % 16 == 14 else 2
-    if i != len(enemies)-1 or enemies[-1] != 0xff:
-        raise ValueError("unexpected enemy stream boundary")
+    rooms = {}
+    for room, start, end, first, last in (
+            ("objects", 0x2c37, 0x2cd7, 0x20d8, 0x2104),
+            ("under", 0x2cda, 0x2d78, 0x2105, 0x2132),
+            ("ground", 0x29d0, 0x29fe, 0x1ffa, 0x1ffa)):
+        data = list(prg[start:end+1])
+        if data[-1] != 0xfd or 0xfd in data[:-1:2]:
+            raise ValueError(("object boundary", room))
+        records = list(prg[first:last+1])
+        i = 0
+        while i < len(records) and records[i] != 0xff:
+            i += 3 if records[i] % 16 == 14 else 2
+        if i != len(records)-1 or records[-1] != 0xff:
+            raise ValueError(("enemy boundary", room))
+        rooms[room] = data
+        rooms["enemies" if room == "objects" else room+"_enemies"] = records
     numbers = list(prg[0x7f2:0x801])
-    earlier = objects.copy()
+    earlier = rooms["objects"].copy()
     earlier[-3] -= 32  # Move the last command two columns left.
     source = directory / "Gate.lean"
     template = Path(__file__).with_name("warp-gate.lean.in").read_text()
     source.write_text(template.format(code=list(prg[0x5f0c:0x5f29]), numbers=numbers,
-                                      objects=objects, earlier=earlier,
+                                      earlier=earlier,
                                       save=list(prg[0x3d02:0x3d0f]),
                                       restore=list(prg[0x3ee2:0x3ef6]),
                                       draw=list(prg[0x18dd:0x1930]),
                                       rows=list(prg[0x14d6:0x1508]),
                                       gate=list(prg[0x2f6f:0x2f93]),
                                       column=list(prg[0x12db:0x12f7]),
-                                      enemies=enemies))
+                                      text=list(prg[0x16f2:0x1705]), **rooms))
     result = subprocess.run(
         ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(source)],
         text=True, stdout=subprocess.PIPE,
@@ -49,7 +56,7 @@ def prove(rom, directory):
     print(result.stdout, file=sys.stderr, end="")
     result.check_returncode()
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
-                 "saveCell", "restoreCell"):
+                 "saveCell", "restoreCell", "warpLookup", "textWrite"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
         if expected not in result.stdout.splitlines():
             raise ValueError(f"missing warp proof for {name}")

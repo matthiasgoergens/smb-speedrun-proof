@@ -12,6 +12,7 @@ def prg (pc : Nat) : Nat :=
   else if 0x94d6 ≤ pc ∧ pc < 0x9508 then (#{rows} : Array Nat)[pc-0x94d6]!
   else if 0xbd02 ≤ pc ∧ pc < 0xbd0f then (#{save} : Array Nat)[pc-0xbd02]!
   else if 0xbee2 ≤ pc ∧ pc < 0xbef6 then (#{restore} : Array Nat)[pc-0xbee2]!
+  else if 0x96f2 ≤ pc ∧ pc < 0x9705 then (#{text} : Array Nat)[pc-0x96f2]!
   else 256
 
 example : table = {numbers} := by decide +kernel
@@ -268,3 +269,42 @@ theorem restoreCell (s : CPU) (slot : Fin 2) (test : Byte → Byte → Byte → 
 
 #print axioms saveCell
 #print axioms restoreCell
+
+
+example : scan {under} 0 = [.lock 196, .warp 230] ∧ spawns {under_enemies} = 1 ∧
+    scan {ground} 0 = [.warp 70] ∧ spawns {ground_enemies} = 0 := by decide +kernel
+
+theorem textWrite (s : CPU) (test : Byte → Bool) :
+    run prg (.before 0x9705) (fun m => test (m 0x6d6)) 12 0x96f2 s =
+    test (if s.ram 0x75f = 0 then 4 else if s.ram 0x74e = 1 then 6 else 5) := by
+  change choose (equal (s.ram 0x75f) 0) (test 4)
+    (choose (inv (equal (BitVec.ofNat 8 ((s.ram 0x74e).toNat+255)) 0))
+      (test 5) (test 6)) = _
+  have eq : BitVec.ofNat 8 ((s.ram 0x74e).toNat+255) = 0 ↔ s.ram 0x74e = 1 := by
+    generalize s.ram 0x74e = b
+    revert b
+    decide +kernel
+  simp [choose,equal,inv]
+  split <;> try split
+  all_goals simp_all
+
+def slot (i : Byte) : Byte :=
+  BitVec.ofNat 8 ((BitVec.ofNat 8 (prg (0x87f2+i.toNat))).toNat+255)
+
+theorem warpLookup (s : CPU) (test : Byte → Bool) (c : Byte)
+    (hc : c = 1 ∨ c = 4 ∨ c = 5 ∨ c = 6) :
+    run prg (.before 0xdf29) (fun m => test (m 0x75f)) 18 0xdf0c (s.store 0x6d6 c) =
+    test (BitVec.ofNat 8 (destination c.toNat (s.ram 0x86).toNat - 1)) := by
+  let i := (mask c 3 <<< 1) <<< 1
+  change choose (equal c 0) false
+    (choose (inv (ge (s.ram 0x86) 96)) (test (slot i))
+      (choose (inv (ge (s.ram 0x86) 160)) (test (slot (i+1))) (test (slot (i+1+1))))) = _
+  have small : (s.ram 0x86).toNat < 256 := BitVec.isLt _
+  dsimp only [i]
+  rcases hc with rfl|rfl|rfl|rfl <;>
+    simp [choose,equal,inv,ge,BitVec.le_def,mask,destination,Nat.mod_eq_of_lt small] <;>
+    split <;> try split
+  all_goals rfl
+
+#print axioms textWrite
+#print axioms warpLookup
