@@ -1,5 +1,5 @@
 import Speedrun.Scroll
-import Speedrun.WarpGate
+import Speedrun.Mouth
 import Speedrun.CastleTurn
 import Speedrun.Tunnel
 
@@ -11,10 +11,10 @@ walking-speed clamp. The fast reversal uses the same two residual
 speed bins as 8-4, but the last 15 moves can start with a clamp. -/
 def brake (v : Int) (i : Nat) := (v+416*(14-(i : Int)))/256
 
-def air (lo hi : Int) (t n : Nat) (pos peak : Int) :=
+def air (lo hi : Int) (t n x : Nat) (pos peak : Int) :=
   Stretch 15 (brake hi) (peak-pos) ∧ t+15+27 ≤ n ∧
   ∃ d, Stretch 27 (back lo) d ∧
-    peak - d - 640*((n : Int)-t-42) < 2861*256
+    peak - d - 640*((n : Int)-t-42) ≤ (x : Int)
 
 def jump (i : Nat) : Int :=
   let j := (i : Int)+1
@@ -23,19 +23,21 @@ def jump (i : Nat) : Int :=
 
 /-- After the ground skid allow two moves covering up to an eighth
 of a pixel back, then a walking-speed jump. -/
-def ground (t n : Nat) (pos peak : Int) :=
+def ground (t n x : Nat) (pos peak : Int) :=
   Stretch 17 skid (peak-pos) ∧ t+17+2+32 ≤ n ∧
   ∃ d, Stretch 32 jump d ∧
-    peak - 32 - d - 640*((n : Int)-t-51) < 2861*256
+    peak - 32 - d - 640*((n : Int)-t-51) ≤ (x : Int)
 
 def Route (n : Nat) :=
-  ∃ t pos lead peak edge, Scroll.Approach t pos lead ∧ WarpGate.Entry WarpGate.layout edge ∧
+  ∃ t pos lead peak edge x, Scroll.Approach t pos lead ∧ Mouth.Entry n edge x ∧
     ((edge : Int)+lead)*256 ≤ peak ∧
-    (air 0 255 t n pos peak ∨ air 256 415 t n pos peak ∨ ground t n pos peak)
+    (air 0 255 t n x pos peak ∨ air 256 415 t n x pos peak ∨ ground t n x pos peak)
 
 theorem lower (path : Route n) : 1273 ≤ n := by
-  obtain ⟨t,pos,lead,peak,edge,p,gate,scroll,branches⟩ := path
-  have := WarpGate.threshold gate
+  by_cases early : n ≤ 1272
+  case neg => omega
+  obtain ⟨t,pos,lead,peak,edge,x,p,gate,scroll,branches⟩ := path
+  obtain ⟨border,mouth⟩ := Mouth.bounds gate early
   have := Scroll.cost p
   rcases branches with ⟨w,time,d,r,pipe⟩ | ⟨w,time,d,r,pipe⟩ | ⟨w,time,d,r,pipe⟩
   · rw [stretch_iff,show span 15 (brake 255) = 2832 by decide] at w
@@ -67,7 +69,7 @@ private theorem motion : Recovery x speed bank 304 152 := by
   exact ⟨fun _ _ => rfl,fun i h => bounds ⟨i,h⟩,fun i h => steps ⟨i,h⟩⟩
 
 theorem reference : Route 1280 := by
-  refine ⟨1219,750704,128,753664,2816,?_,WarpGate.exact_edge,by decide,.inr (.inl
+  refine ⟨1219,750704,128,753664,2816,732352,?_,Mouth.witness (by decide) (by decide),by decide,.inr (.inl
     ⟨stretch_iff.mpr (by decide),by decide,9152,stretch_iff.mpr (by decide),by decide⟩)⟩
   apply Scroll.direct
   exact ⟨1085,685168,2563,x,56560,by decide,by decide +kernel,by decide +kernel,
@@ -103,7 +105,7 @@ private theorem recovery : Recovery position velocity (fun _ => 0) 228 0 := by
   exact ⟨fun _ _ => rfl,fun _ _ => by decide,fun i h => by simpa using steps ⟨i,h⟩⟩
 
 theorem same_bus : Route 1287 ∧ Card 19 3 (542 + 1287 + 48) 2037 := by
-  refine ⟨⟨1223,752192,125,755152,2816,?_,WarpGate.exact_edge,by decide,.inr (.inl
+  refine ⟨⟨1223,752192,125,755152,2816,732112,?_,Mouth.witness (by decide) (by decide),by decide,.inr (.inl
     ⟨stretch_iff.mpr (by decide),by decide,9136,stretch_iff.mpr (by decide),by decide⟩)⟩,
     2034,by decide,by decide,by decide⟩
   apply Scroll.direct
