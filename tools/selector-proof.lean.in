@@ -1,4 +1,4 @@
-import Speedrun.BackgroundCap
+import Speedrun.Helper
 import Speedrun.Impede
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
@@ -201,3 +201,55 @@ theorem backgroundCap {es} :
     type_of% (Background.cap (es := es) motionCode impedeBlock bgChecked) :=
   Background.cap motionCode impedeBlock bgChecked
 #print axioms backgroundCap
+
+-- Both the BIT at $E3EB and the overlapping LDA at $E3EC are reachable.
+private def helperPCs : List Nat :=
+  [0x9be1, 0x9be2, 0x9be3, 0x9be4, 0x9be5, 0x9be6, 0x9be7, 0x9bea,
+   0x9bec, 0x9bed, 0x9bef, 0x9bf0, 0x9bf3, 0x9bf5, 0xdebd, 0xdebf,
+   0xdec1, 0xdec3, 0xdec4, 0xdec7, 0xdec9, 0xdecb, 0xdece, 0xded0,
+   0xded3, 0xded5, 0xded8, 0xded9, 0xdedc, 0xdedd, 0xdedf, 0xdee1,
+   0xdee3, 0xdee4, 0xdee6, 0xdee7, 0xdee8, 0xdeea, 0xdeec, 0xdeee,
+   0xdef0, 0xdef2, 0xdef4, 0xdef6, 0xdef8, 0xdefa, 0xdefc, 0xdeff,
+   0xdf01, 0xdf03, 0xdf05, 0xdf07, 0xdf09, 0xdf0c, 0xdf0f, 0xdf11,
+   0xdf13, 0xdf14, 0xdf15, 0xdf16, 0xdf18, 0xdf1a, 0xdf1c, 0xdf1d,
+   0xdf1f, 0xdf21, 0xdf22, 0xdf25, 0xdf26, 0xdf29, 0xdf2c, 0xdf2f,
+   0xdf32, 0xdf34, 0xdf36, 0xdf38, 0xdf3b, 0xdf3e, 0xdf41, 0xdf44,
+   0xdf47, 0xdf4a, 0xdf8f, 0xdf92, 0xdf95, 0xdf9a, 0xdf9d, 0xdfa0,
+   0xdfa1, 0xdfa3, 0xdfa5, 0xdfa7, 0xdfa9, 0xdfaa, 0xdfab, 0xdfad,
+   0xdfaf, 0xdfb0, 0xdfb1, 0xdfb3, 0xdfb4, 0xdfb5, 0xdfb6, 0xdfb7,
+   0xdfb8, 0xe3e8, 0xe3e9, 0xe3eb, 0xe3ec, 0xe3ee, 0xe3f0, 0xe3f1,
+   0xe3f3, 0xe3f6, 0xe3f7, 0xe3f9, 0xe3fb, 0xe3fd, 0xe3ff, 0xe401,
+   0xe402, 0xe404, 0xe405, 0xe406, 0xe407, 0xe408, 0xe40b, 0xe40d,
+   0xe40f, 0xe410, 0xe413, 0xe415, 0xe416, 0xe418, 0xe41a, 0xe41b,
+   0xe41d, 0xe41f, 0xe421, 0xe422, 0xe424, 0xe426, 0xe429, 0xe42b,
+   0xe42d, 0xe42f, 0xe431]
+
+private theorem helperChecked : coverage rom helperPCs = true := by decide +kernel
+
+theorem helperPreserves {head : RAM → RAM → Prop} (keep : ∀ m n, head m n → Same m n) :
+    Preserves (withHead rom head) := helper_preserves helperChecked keep
+#print axioms helperPreserves
+
+theorem ordinaryCap {es} {head : RAM → RAM → Prop} (keep : ∀ m n, head m n → Same m n)
+    (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
+    (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
+    (bounded : (velocity s.ram).bounded false)
+    (table : ∃ mode fast intro turn,
+      limits s.ram = Speedrun.NES.physics false mode fast intro turn)
+    (left : 640 ≤ coord s.ram) {m n}
+    (entry : ∀ test : Int → Int → Bool,
+      motion rom air s x (fun r _ => test (coord r) (Speedrun.NES.signedByte (velocity r).speed)) =
+        test (coord m) (Speedrun.NES.signedByte (velocity m).speed))
+    (path : Background.Path rom 0xdc64 es) (normal : Ordinary es)
+    (run : Effects rom (withHead rom head) es m n) :
+    coord n - coord s.ram ≤ 640 :=
+  backgroundCap air s x buttons filtered bounded table left entry (helperPreserves keep)
+    path normal run
+#print axioms ordinaryCap
+
+-- A nested store in the block probe must not be able to corrupt X.
+example : coverage (fun p => if p = 0x9bf4 then 0x86 else rom p) helperPCs = false := by
+  decide +kernel
+-- Redirect the nested call from the probe to the wall handler.
+example : coverage (fun p => if p = 0xe409 then 0x4b else if p = 0xe40a then 0xdf else rom p)
+    helperPCs = false := by decide +kernel
