@@ -1,4 +1,4 @@
-"""Replay an NTSC power-on FM2 movie in a libretro core and emit post-frame CPU RAM."""
+"""Replay a power-on FM2 movie at its native rate and emit post-frame CPU RAM."""
 
 import argparse
 import base64
@@ -60,7 +60,7 @@ def read_rom(path):
         return archive.read(names[0])
 
 
-def read_movie(path, rom):
+def read_movie(path, rom, region="NTSC"):
     header = {}
     frames = []
     for line in path.read_text(encoding="utf-8-sig").splitlines():
@@ -99,7 +99,9 @@ def read_movie(path, rom):
             raise ValueError(f"unsupported FM2 {name}")
     if header.get("port1") not in ("0", "1"):
         raise ValueError("unsupported FM2 port1")
-    for name in ("palFlag", "fourscore", "port2", "binary", "startsFromSavestate",
+    if header.get("palFlag", "0") != ("1" if region == "PAL" else "0"):
+        raise ValueError(f"FM2 region does not match requested {region} timing")
+    for name in ("fourscore", "port2", "binary", "startsFromSavestate",
                  "microphone", "FDS"):
         if header.get(name, "0") != "0":
             raise ValueError(f"unsupported FM2 {name}")
@@ -111,15 +113,19 @@ def read_movie(path, rom):
     return frames
 
 
-def replay(core_path, rom_path, rom, frames):
+def replay(core_path, rom_path, rom, frames, region="NTSC"):
     core = c.CDLL(str(core_path.resolve()))
     pads = (0, 0)
+    region_option = region.encode("ascii")
 
     def environment(command, data):
         if command == GET_VARIABLE:
             variable = CoreVariable.from_address(data)
-            if variable.key == b"quicknes_up_down_allowed":
+            if variable.key in (b"quicknes_up_down_allowed", b"fceumm_up_down_allowed"):
                 variable.value = b"enabled"
+                return True
+            if variable.key == b"fceumm_region":
+                variable.value = region_option
                 return True
         return command == SET_PIXEL_FORMAT
 
@@ -160,6 +166,8 @@ def replay(core_path, rom_path, rom, frames):
     core.retro_get_memory_size.restype = c.c_size_t
     core.retro_api_version.argtypes = []
     core.retro_api_version.restype = c.c_uint
+    core.retro_get_region.argtypes = []
+    core.retro_get_region.restype = c.c_uint
     if core.retro_api_version() != 1:
         raise ValueError("unsupported libretro API version")
 
@@ -170,6 +178,8 @@ def replay(core_path, rom_path, rom, frames):
         if not core.retro_load_game(c.byref(info)):
             raise ValueError("emulator could not load the ROM")
         try:
+            if core.retro_get_region() != (1 if region == "PAL" else 0):
+                raise ValueError(f"core did not load the game in {region} mode")
             pointer = core.retro_get_memory_data(SYSTEM_RAM)
             if not pointer or core.retro_get_memory_size(SYSTEM_RAM) != 0x800:
                 raise ValueError("expected the core to expose 2 KiB of CPU RAM")
@@ -188,6 +198,7 @@ def main():
     parser.add_argument("--core", type=Path, required=True)
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--movie", type=Path, required=True)
+    parser.add_argument("--region", choices=("NTSC", "PAL"), default="NTSC")
     parser.add_argument("--input-skip", type=int, default=0,
                         help="skip this many leading neutral FM2 rows")
     parser.add_argument("--frames", type=int, help="emit the first N emulator frames")
@@ -198,7 +209,7 @@ def main():
         rom = read_rom(args.rom)
         if len(rom) < 16 or not rom.startswith(b"NES\x1a"):
             raise ValueError("expected an iNES ROM")
-        frames = read_movie(args.movie, rom)
+        frames = read_movie(args.movie, rom, args.region)
         if not 0 <= args.input_skip < len(frames):
             raise ValueError("--input-skip must be smaller than the movie length")
         if any(first or second for first, second in frames[:args.input_skip]):
@@ -217,7 +228,8 @@ def main():
             # FCEUmm may require a physical path even if given an in-memory ROM.
             rom_path = Path(directory) / "game.nes"
             rom_path.write_bytes(rom)
-            for row, values in enumerate(replay(args.core, rom_path, rom, frames), start=1):
+            samples = replay(args.core, rom_path, rom, frames, args.region)
+            for row, values in enumerate(samples, start=1):
                 writer.writerow((row, row + args.input_skip, *values))
     except (OSError, ValueError, zipfile.BadZipFile) as error:
         parser.exit(1, f"{error}\n")

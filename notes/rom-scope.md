@@ -14,8 +14,8 @@ PAL is ahead by 2.151 seconds in publication time and 2.333 seconds
 under the listed RTA timing. Those are verified publication figures,
 with game differences that include acceleration and flagpole behaviour.
 A lower bound on the World ROM therefore supplies a regional result.
-The PAL benchmark is currently sourced from the publication. Local
-replay still requires the matching Europe Rev A dump and a PAL core.
+The supplied Europe ZIP matches the movie's PRG+CHR checksum and the
+[local replay](../tools/README.md) uses native PAL timing.
 [TASVideos PAL ROM identity](https://tasvideos.org/Games/1/Versions/View/280)
 
 Speedrun.com splits NES Any% and Warpless by NTSC and PAL. As checked

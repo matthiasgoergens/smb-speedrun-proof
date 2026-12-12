@@ -41,3 +41,16 @@ example : loadAfterFlagArm 1819 16 = 1942 := by decide
 end Speedrun.World11
 
 #print axioms Speedrun.World11.beats_reference_load_iff
+
+namespace Speedrun.World11
+
+/-- FCEUmm PAL replay convention. The European Rev A interval clock reloads
+to 17. An earlier World 1-2 load on the observed grid requires arm ≤ 1486. -/
+theorem beats_pal_reference_load_iff (arm phase : Nat) (valid : phase ≤ 17)
+    (grid : (arm + phase) % 18 = 10) :
+    arm + phase + 92 < 1596 ↔ arm ≤ 1486 := by
+  omega
+
+end Speedrun.World11
+
+#print axioms Speedrun.World11.beats_pal_reference_load_iff

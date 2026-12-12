@@ -2,6 +2,7 @@ import Std
 import Speedrun.Controller
 import Speedrun.World11
 import Speedrun.IntervalTimer
+import Speedrun.FlagExit
 
 namespace Speedrun
 
@@ -281,3 +282,24 @@ theorem Runs.pad {step : State → State → Prop} (run : Runs step n start endp
 end Speedrun
 
 #print axioms Speedrun.Runs.displacement
+
+namespace Speedrun.World11
+
+/-- All projected PAL post-arm paths, including paths with stalled timers,
+require an early arm to improve the reference load on the observed clock grid. -/
+theorem early_arm_of_earlier_pal_load (arm phase elapsed : Nat) (valid : phase ≤ 17)
+    (grid : (arm + phase) % 18 = 10)
+    (run : Runs (fun s t : NES.FlagExit ↦
+      ∃ enabled update musicDone, s.tick 17 enabled update musicDone = t)
+      elapsed (.waiting ⟨phase, 6⟩) .loaded)
+    (earlier : arm + elapsed < 1596) : arm ≤ 1486 := by
+  have cost := run.potential (fun state ↦ state.remaining 17) (by
+    intro s t edge
+    obtain ⟨enabled, update, musicDone, rfl⟩ := edge
+    exact s.tick_remaining 17 enabled update musicDone)
+  simp [NES.FlagExit.remaining, NES.IntervalTimer.wait] at cost
+  exact (beats_pal_reference_load_iff arm phase valid grid).mp (by omega)
+
+end Speedrun.World11
+
+#print axioms Speedrun.World11.early_arm_of_earlier_pal_load

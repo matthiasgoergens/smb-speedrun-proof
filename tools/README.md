@@ -74,3 +74,26 @@ gain and one-frame axe loss. The result is faster under last-input
 timing and slower under axe timing. The decision whether it obsoletes
 the publication depends on the category's timing convention.
 [Prior investigation](https://github.com/mrwatts88/smb1-tas/blob/f64848d9a9419161930ef735e66d3024da7722ac/docs/experiments/N1-bowser-reroll.md)
+
+## Europe Rev A replay
+
+Use the input movie from [the PAL publication](https://tasvideos.org/6622M)
+(SHA-256 `0ab92da7140648baed257fd7cb0f8c61fb12d0384315d2d0ddc3dd60d8f483c9`).
+The supplied Europe ZIP matches the movie's PRG+CHR MD5
+`ba39dde63ab209b1bc751e0535e72b18`. The archive and ROM stay untracked.
+
+Build [FCEUmm](https://github.com/libretro/libretro-fceumm) at
+`fb919fb6fa881aaa6279b765d480220579e5c606` using `nice ionice make -j4`.
+Use native PAL and no skipped input rows.
+
+```sh
+nice ionice uv run --no-project tools/replay.py \
+  --core /path/to/fceumm_libretro.so --region PAL \
+  --rom 'Super Mario Bros. (Europe).zip' \
+  --movie /path/to/happylee-supermariobros-europe-warps.fm2 > pal.csv
+```
+
+Two independent FCEUmm processes gave identical traces. The first
+World 1-2 row was 1596 and the first `mode=2` row was 14759. These
+are one-based FCEUmm frames. The FM2 has 14760 rows. The core
+allows both opposite-direction pairs in this TAS replay.

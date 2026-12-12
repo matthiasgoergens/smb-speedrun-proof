@@ -1,11 +1,12 @@
 # Super Mario Bros. TAS optimality
 
-The target is the NTSC **warps** publication by HappyLee. TASVideos reports
-17,671 frames under RTA timing. The proof must fix the start, finish, legal
+The cross-region target is HappyLee's European PAL Rev A **warps**
+publication. The supplied World NTSC ROM and HappyLee's NTSC publication
+provide a second regional target. The proof must fix the start, finish, legal
 input timing and clock before comparing runs. World 1-1 is the first
 milestone, including both the pipe and surface routes and transition to
 1-2. A bound from a fixed initial state of 1-1 only applies to that state.
-[Published movie](https://tasvideos.org/1715M)
+[PAL movie](https://tasvideos.org/6622M) · [NTSC movie](https://tasvideos.org/1715M)
 
 The existing smb1-tas investigation reports a 368-step witness to the
 bonus-room pipe and a dry 367-step search in its enemy-aware room model
@@ -46,8 +47,7 @@ two replays have different game frame bytes at the transition.
 [The pipe search notes](notes/pipe-search.md) record the independent
 367-step reproduction and its remaining proof obligations.
 
-For the cross-region target, the fastest known published ordinary NES
-warps run is on Europe Rev A in PAL mode. The local replay and
-World 1-1 deadline use the supplied NTSC ROM. See
+Both supplied ROMs replay through the 8-4 axe and have a projected
+World 1-1 exit deadline. See
 [ROM scope and timing](notes/rom-scope.md) for the category comparison
 and [exit deadline](notes/world11-exit.md) for the verified NTSC clock.
