@@ -61,7 +61,7 @@ def main():
                      "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer", "areaPointer",
                      "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
                      "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
-                     "parserHelpers", "queueInvariant", "queuePipe"):
+                     "parserHelpers", "warpMeter", "queueInvariant", "queuePipe"):
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")

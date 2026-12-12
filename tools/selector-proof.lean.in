@@ -1,3 +1,4 @@
+import Speedrun.WarpMeter
 import Speedrun.QueuePipe
 import Speedrun.Palette
 import Speedrun.AreaStreak
@@ -855,6 +856,12 @@ theorem parserHelpers {s next out} : type_of%
     (AreaWrites.project (s := s) (next := next) (out := out) areaHelpers areaCode) :=
   AreaWrites.project areaHelpers areaCode
 #print axioms parserHelpers
+
+theorem warpMeter {s next out edge c} : type_of%
+    (Speedrun.Warps.WarpGate.parser_step (s := s) (next := next) (out := out)
+      (edge := edge) (c := c) areaHelpers areaCode) :=
+  Speedrun.Warps.WarpGate.parser_step areaHelpers areaCode
+#print axioms warpMeter
 
 -- Break the axe control constant or change an indexed store base to
 -- hit the parser task. Both must invalidate local certificates.
