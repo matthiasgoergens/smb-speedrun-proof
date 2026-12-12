@@ -12,6 +12,19 @@ inductive Travel : Nat → Int → Int → Int → Int → Bool → Prop where
       (reverse : backwards = false → -128 ≤ z-y)
       (camera : z/256 - k - (y/256 - m) ≤ max 0 (z/256 - y/256)) :
       Travel (n+1) x l z k (decide (z < y))
+  /-- A push ending at rest. Allow a one-pixel lead loss on
+  slow impacts, or any forward move under the cap with no loss. -/
+  | push (prev : Travel n x l y m backwards)
+      (contact : (z-y ≤ 128 ∧ m-1 ≤ k) ∨ (z-y ≤ 640 ∧ m ≤ k)) :
+      Travel (n+1) x l z k false
+  /-- A faster rightward impact can advance the camera before
+  the one-pixel correction. Pair it with a locked frame ending
+  at rest or travelling right. -/
+  | impact (prev : Travel n x l y m backwards)
+      (hit : z-y ≤ 384 ∧ m-1 ≤ k)
+      (locked : q/256 - j ≤ z/256 - k)
+      (slow : (-256 ≤ q-z ∧ q-z ≤ -128) ∨ (0 ≤ q-z ∧ q-z ≤ 384)) :
+      Travel (n+2) x l q j false
 
 /-- In a leftward stretch the fractional part can turn a short
 step into a full pixel of lost lead. Save the unused rounding
@@ -27,6 +40,27 @@ theorem loss (h : Travel n x l y m b) :
     rw [Int.natCast_add,Int.natCast_one,Int.mul_add]
     cases b <;> by_cases step : z < y <;>
       simp [reserve,step] at ih reverse ⊢ <;> omega
+  | push prev contact ih =>
+    simp only [reserve,Bool.false_eq_true,↓reduceIte] at ih ⊢
+    split at ih <;> omega
+  | @impact n x l y m b z k q j prev hit locked slow ih =>
+    have : q/256 ≥ z/256 - 1 := by omega
+    have : 0 ≤ q-z → q/256 ≥ z/256 := by omega
+    simp only [reserve,Bool.false_eq_true,↓reduceIte] at ih ⊢
+    split at ih <;> omega
+
+/-- HappyLee prefix, A alone on ticks 1146 and 1147. The first
+update alone would refute the loss bound, even with zero reserve.
+The locked second update restores the bound. -/
+theorem paired_example :
+    640 - (703728 - 703344 : Int) < 512*(128-127) ∧
+    (∀ b, ¬ Travel 1 703344 128 703728 127 b) ∧
+    Travel 2 703344 128 703472 126 false := by
+  refine ⟨by decide,?_,.impact (z := 703728) (k := 127) .start
+    (by decide) (by decide) (by decide)⟩
+  intro b h
+  have := loss h
+  cases b <;> simp [reserve] at this
 
 /-- A prefix may finish at any point before braking. Even if
 the free section reduces the lead, the score cannot improve. -/
