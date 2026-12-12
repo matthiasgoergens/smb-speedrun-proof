@@ -12,6 +12,43 @@ structure Step (y v z w : Nat) : Prop where
     (1 ≤ (z/256)%256 ∧ (z/256)%256 ≤ 15 ∧ 227 ≤ v%256 ∧ w = v+29-256)
   high : v < 1024 → w ≤ v+29
 
+/-- Byte arithmetic of the downward update. The second addition
+affects only the fraction. Only target 15 matters for a wrap. -/
+def gravity (v : Nat) :=
+  if v+13 ≥ 1280 ∧ (v+13)%256 ≥ 128 then 1280 else v+13
+
+def adjust (target : Nat → Nat) (z a : Nat) :=
+  let delta := (z/256 + 384 - target (a%256/16))%256
+  if 121 ≤ delta ∧ delta ≤ 135 then a/256*256 + (a+16)%256 else a
+
+theorem downward (target : Nat → Nat) (last : target 15 = 8)
+    (inside : y+v < 512*256) :
+    Step y v (y+v) (adjust target (y+v) (gravity v)) := by
+  refine ⟨rfl, inside, ?_, ?_, ?_⟩
+  · intro fast
+    unfold adjust gravity
+    dsimp
+    split <;> split <;> omega
+  · intro slow
+    rw [show gravity v = v+13 by unfold gravity; split <;> omega]
+    unfold adjust
+    dsimp
+    split
+    · by_cases high : 240 ≤ (v+13)%256
+      · rw [show (v+13)%256/16 = 15 by omega, last] at *
+        right
+        omega
+      · left
+        omega
+    · exact .inl (by omega)
+  · intro slow
+    rw [show gravity v = v+13 by unfold gravity; split <;> omega]
+    unfold adjust
+    dsimp
+    split <;> omega
+
+#print axioms downward
+
 inductive Live : Nat → Nat → Nat → Prop where
   | stop (inside : y < 512*256) : Live y v 0
   | tick (step : Step y v z w) (rest : Live z w n) : Live y v (n+1)
