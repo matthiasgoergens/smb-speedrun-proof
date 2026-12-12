@@ -108,7 +108,8 @@ def prove(prg, directory):
         finish=list(prg[0x1573:0x157b]))
     check(directory, "PipeCode", pipes,
           ["GlobalRun.Pipe.fresh", "GlobalRun.Pipe.cached", "GlobalRun.Pipe.position",
-           "GlobalRun.Pipe.accounting", "GlobalRun.Pipe.injected", "GlobalRun.Pipe.three"])
+           "GlobalRun.Pipe.accounting", "GlobalRun.Pipe.injected", "GlobalRun.Pipe.three",
+           "GlobalRun.Pipe.covered", "GlobalRun.Pipe.sampleLive"])
     third = Path(__file__).with_name("third-loop.lean.in").read_text()
     third = third.replace("@INITIAL@", str(list(prg[0x102a:0x102f])))
     third = third.replace("@BATCH@", str(list(prg[0x6e9:0x6f9])))

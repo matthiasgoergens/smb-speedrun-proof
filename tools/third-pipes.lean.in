@@ -264,4 +264,74 @@ theorem three : Passage 221 72 [255,0,255,0,255,0] [2,1,0] := by
 
 #print axioms three
 
+abbrev Bank := Fin 6 → Byte
+
+def bank (s : CPU) : Bank := fun j => s.ram ((15+(BitVec.ofNat 8 j.val).toNat)%256)
+
+/-- Stop after the indexed live-byte store, before the Y helper.
+The preceding store to the vertical page cannot alias a live byte. -/
+def put (s : CPU) (i : Fin 6) (test : Bank → Bool) :=
+  execute rom (.call 0x9919 0x9bd3) (fun t => test (bank t))
+    4 0x9913 s (BitVec.ofNat 8 i.val) []
+
+theorem putCode (s : CPU) (i : Fin 6) (test : Bank → Bool) :
+    put s i test = test (fun j => if j = i then 1 else bank s j) := by
+  let x := (BitVec.ofNat 8 i.val).toNat
+  change test (bank ((s.store ((182+x)%256) 1).store ((15+x)%256) 1)) = _
+  congr 1
+  funext j
+  have small (k : Fin 6) : (BitVec.ofNat 8 k.val).toNat = k.val := by
+    simp [Nat.mod_eq_of_lt (show k.val < 256 by omega)]
+  simp only [bank,CPU.store,x,small]
+  rw [ite_eq_right (show (15+j.val)%256 ≠ (182+i.val)%256 by omega)]
+  simp only [show ((15+j.val)%256 = (15+i.val)%256) ↔ j = i by omega]
+
+/-- Keep the live bytes across a passage. Between writes allow
+arbitrary removals and changes to nonzero flags. Slot 5 can start
+occupied, including after a rewind. -/
+inductive Live : List (Fin 6) → Bank → Prop where
+  | start (empty : ∀ i : Fin 6, i.val < 5 → flags i = 0) : Live [] flags
+  | change (prev : Live writes flags) (noFill : ∀ i, flags i = 0 → next i = 0) :
+      Live writes next
+  | write (s : CPU) (i : Fin 6) (prev : Live writes (bank s))
+      (effect : ∀ test, put s i test = test next) : Live (i::writes) next
+
+theorem covered (h : Live writes flags) (i : Fin 6) (low : i.val < 5)
+    (busy : flags i ≠ 0) : i ∈ writes := by
+  induction h with
+  | start empty => exact (busy (empty i low)).elim
+  | change _ noFill ih => exact ih (fun h => busy (noFill i h))
+  | write s j _ effect ih =>
+    by_cases same : i = j
+    · simp [same]
+    have eq := effect (fun m => m i == 0)
+    rw [putCode] at eq
+    simp only [ite_eq_right same] at eq
+    exact List.mem_cons_of_mem _ (ih (fun zero =>
+      busy (eq_of_beq (eq.symm.trans (by rw [zero]; decide)))))
+
+#print axioms covered
+
+private def filled (s : CPU) (i : Fin 6) :=
+  (s.store ((182+(BitVec.ofNat 8 i.val).toNat)%256) 1).store
+    ((15+(BitVec.ofNat 8 i.val).toNat)%256) 1
+
+private theorem fill (s : CPU) (i : Fin 6) (prev : Live writes (bank s)) :
+    Live (i::writes) (bank (filled s i)) :=
+  .write s i prev (fun _ => rfl)
+
+theorem sampleLive : Live [2,1,0]
+    (bank ((((Fish.seed.store 15 1).store 16 1).store 17 1).store 20 1)) := by
+  let s := Fish.seed.store 20 1
+  have start : Live [] (bank s) := by
+    apply Live.start
+    unfold s bank
+    decide +kernel
+  have endState := fill _ 2 (fill _ 1 (fill s 0 start))
+  refine Live.change endState ?_
+  unfold filled s bank
+  decide +kernel
+
+#print axioms sampleLive
+
 end GlobalRun.Pipe

@@ -280,7 +280,8 @@ to the first vacant slot, and its consumption logged. -/
 def Capture (log : List (Fin 6)) (c : Nat) (t : Byte) (visits : List Nat) :=
   ∃ (busy : List (Fin 6)) (states : Fin 6 → CPU), Supply c busy ∧
     (∀ i : Fin 6, i.val < 4 → i.val ∈ visits →
-      (∀ j : Fin 6, j.val ≤ i.val → ¬ vacant (states j) j) → i ∈ busy) ∧
+      (∀ j : Fin 6, j.val ≤ i.val → ¬ vacant (states j) j) →
+        i ∈ busy ∨ Pipe.Live busy (Pipe.bank (states i))) ∧
     (∀ i : Fin 6, i.val ∈ visits → First states i →
       parserCol (states i).ram = c ∧ (states i).ram 0x71f = t ∧
       (states i).ram 0x6cd = 20 ∧ (launch (states i) i = true → i ∈ log))
@@ -309,7 +310,11 @@ theorem timely (h : Timed log) : Early log := by
   have visited (i : Fin 6) : i.val ∈ SweepClock.slots :=
     (show ∀ j : Fin 6, j.val ∈ SweepClock.slots by decide +kernel) i
   refine ⟨used,n,221,busy,states,history,count,cols,⟨start,issue,by omega⟩,
-    fun i small => cover i small (visited i),?_⟩
+    ?_,?_⟩
+  · intro i small occupied
+    rcases cover i small (visited i) occupied with mem|live
+    · exact mem
+    exact Pipe.covered live i (by omega) (occupied i (Nat.le_refl _))
   intro i empty
   obtain ⟨col,task,queue,save⟩ := seen i (visited i) empty
   refine ⟨col,queue,.inl ⟨?_,.inr ?_⟩,save⟩
@@ -342,10 +347,15 @@ theorem exampleTimed : Fish.History 76 [] 0 [3] ∧ Timed [3] := by
   simp at eq
   obtain ⟨rfl,rfl,rfl⟩ := eq
   refine ⟨[2,1,0],fun _ => s,.inr ⟨_,_,Pipe.three⟩,?_,?_⟩
-  · intro i small _ occupied
-    have ne : i ≠ 3 := by rintro rfl; exact occupied 3 (by decide) rfl
-    simp
-    omega
+  · intro i _ _ _
+    right
+    have eq : Pipe.bank s = Pipe.bank busy := by
+      funext j
+      unfold s busy Pipe.bank
+      revert j
+      decide +kernel
+    rw [eq]
+    exact Pipe.sampleLive
   · intro i _ first
     have eq : i = 3 := by
       have small := first.1
