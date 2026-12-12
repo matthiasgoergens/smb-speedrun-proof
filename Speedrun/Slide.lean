@@ -29,9 +29,9 @@ def step (s : State) : State :=
 
 def Tick (s t : State) : Prop := t = s ∨ t = step s
 
-theorem slide_time (run : Runs Tick n (grab y dummy) finish)
+theorem flag_distance (run : Runs Tick n (grab y dummy) finish)
     (high : y < 162*256) (byte : dummy < 256) (done : finish.released = true) :
-    61 ≤ n := by
+    122*256 ≤ dummy + 511*n := by
   have bounds : finish.player < 162*256 ∧ finish.flag ≤ 48*256 + dummy + 511*(n+1) ∧
       (finish.released = true → 170*256 ≤ 48*256 + dummy + 511*n) := by
     clear done
@@ -61,6 +61,17 @@ theorem slide_time (run : Runs Tick n (grab y dummy) finish)
       · exact ⟨low, by dsimp; omega, by simp⟩
   have := bounds.2.2 done
   omega
+
+theorem slide_time (run : Runs Tick n (grab y dummy) finish)
+    (high : y < 162*256) (byte : dummy < 256) (done : finish.released = true) :
+    61 ≤ n ∧ (dummy < 61 → 62 ≤ n) := by
+  have := flag_distance run high byte done
+  omega
+
+-- The weaker bound is necessary when the initial dummy is unknown.
+example : (Nat.repeat step 61 (grab 0 61)).released = true := by decide +kernel
+example : (Nat.repeat step 61 (grab 0 60)).released = false := by decide +kernel
+example : (Nat.repeat step 62 (grab 0 0)).released = true := by decide +kernel
 
 /-- After the second side change, allow even the running cap and
 the largest doubled acceleration at every step. -/
