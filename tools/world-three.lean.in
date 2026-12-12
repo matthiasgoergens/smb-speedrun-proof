@@ -1,4 +1,6 @@
+import Lean
 import Speedrun.LateWorlds
+import Speedrun.Maze
 
 open Speedrun.Warps.WorldThree
 
@@ -70,3 +72,67 @@ theorem lateValid : LateWorlds.Valid late := by
 
 #print axioms lateAddresses
 #print axioms lateValid
+
+open Speedrun.Selector Speedrun.Warps.Maze
+
+def mazeRom (pc : Nat) :=
+  if 0xc06b ≤ pc ∧ pc < 0xc0eb then (#{guard} : Array Nat)[pc-0xc06b]!
+  else if 0x9bf8 ≤ pc ∧ pc < 0x9c03 then (#{offsets} : Array Nat)[pc-0x9bf8]!
+  else 256
+
+elab "maze_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+  let g ← Lean.Elab.Tactic.getMainGoal
+  let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq?
+    | throwError "expected equality"
+  g.assign (← Lean.Meta.mkEqRefl rhs)
+
+private theorem selected (s : CPU) (h : matchEntry mazeRom s = true) :
+    (BitVec.ofNat 8 (mazeRom (0xc06b+s.y.toNat))) = 6 := by
+  have path : matchEntry mazeRom s =
+      choose (inv (equal 6 (BitVec.ofNat 8 (mazeRom (0xc06b+s.y.toNat)))))
+        false true := by maze_refl
+  rw [path] at h
+  have same (a b : Byte) : choose (inv (equal a b)) false true = true → b = a := by
+    intro yes
+    unfold choose at yes
+    split at yes
+    · contradiction
+    rename_i hit
+    simp [inv,equal] at hit
+    exact hit.symm
+  exact same _ _ h
+
+def effect (s : CPU) : Restart :=
+  ⟨BitVec.ofNat 8 (mazeRom (0x9bf8+s.y.toNat)),
+    (arithmetic (s.ram 0x72a) 4 false true).1,0,
+    (arithmetic (s.ram 0x71a) 4 false true).1,
+    (arithmetic (s.ram 0x725) 4 false true).1⟩
+
+theorem restore (s : CPU) (test : Restart → Bool) :
+    check mazeRom (fun m => test (Speedrun.Warps.Maze.read m)) 30 0xc08c s =
+      test (effect s) := by maze_refl
+
+theorem mazeCode : Code mazeRom late.seven.castle := by
+  rintro s out ⟨bound,hit,post⟩
+  have ans := post (fun r => decide (r = out))
+  rw [restore s (fun r => decide (r = out))] at ans
+  simp at ans
+  subst out
+  have world := selected s hit
+  have entries : ∀ i : Fin 11, BitVec.ofNat 8 (mazeRom (0xc06b+i.val)) = 6 →
+      BitVec.ofNat 8 (mazeRom (0x9bf8+i.val)) = 14 ∨
+      BitVec.ofNat 8 (mazeRom (0x9bf8+i.val)) = 50 := by decide +kernel
+  have sub : ∀ b : Byte, (arithmetic b 4 false true).1 = b-4 := by decide +kernel
+  refine ⟨rfl,sub _,sub _,?_⟩
+  let page := (effect s).page.toNat
+  change columns 66 (late.seven.castle.objects.drop
+    (BitVec.ofNat 8 (mazeRom (0x9bf8+s.y.toNat))).toNat) page = [205]
+  rcases entries ⟨_,bound⟩ world with h | h
+  · rw [h]
+    change columns 66 (late.seven.castle.objects.drop 16) 2 = [205]
+    decide +kernel
+  · rw [h]
+    change columns 66 (late.seven.castle.objects.drop 52) 6 = [205]
+    decide +kernel
+
+#print axioms mazeCode
