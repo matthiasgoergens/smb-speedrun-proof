@@ -28,11 +28,11 @@ inductive Hop : Nat → Nat → Prop where
 
 /-- A world includes all costs from its load to the next world's
 load. World 1 starts at power-on. World 8 ends at axe contact. -/
-inductive Trip : Nat → List Nat → Nat → Prop where
-  | axe : Pays 8 n → Trip 8 [8] n
-  | via : Hop w v → Pays w a → Trip v ws b → Trip w (w::ws) (a+b)
+inductive Path (pay : Nat → Nat → Prop) : Nat → List Nat → Nat → Prop where
+  | axe : pay 8 n → Path pay 8 [8] n
+  | via : Hop w v → pay w a → Path pay v ws b → Path pay w (w::ws) (a+b)
 
--- Closed numerical certificates, checked again after any edit to the bills.
+abbrev Trip := Path Pays
 
 private theorem charge (p : Pays w n) : total (bill w) ≤ n := by
   rcases p with main | ⟨rfl,alt⟩
@@ -41,41 +41,47 @@ private theorem charge (p : Pays w n) : total (bill w) ≤ n := by
 
 def target := [1,4,8]
 
-private def Remaining (w : Nat) (ws : List Nat) (n : Nat) : Prop :=
+def alternative (c : Nat → Nat) :=
+  c 1 + min (c 3 + c 4) (min (c 4 + c 7) (c 5 + c 7)) + c 8
+
+private def Remaining (c : Nat → Nat) (w : Nat) (ws : List Nat) (n : Nat) : Prop :=
   match w with
-  | 1 => 12070 ≤ n ∧ (ws = target ∨ 17999 ≤ n)
-  | 2 | 3 => 14867 ≤ n
-  | 4 => 8938 ≤ n ∧ (ws = [4,8] ∨ 15570 ≤ n)
-  | 5 | 6 | 7 => 15570 ≤ n
-  | 8 => ws = [8] ∧ 8938 ≤ n
+  | 1 => ws = target ∨ alternative c ≤ n
+  | 2 | 3 => c 3 + c 4 + c 8 ≤ n
+  | 4 => c 4 + c 8 ≤ n ∧ (ws = [4,8] ∨ c 4 + c 7 + c 8 ≤ n)
+  | 5 => c 5 + c 7 + c 8 ≤ n
+  | 6 | 7 => c 7 + c 8 ≤ n
+  | 8 => ws = [8] ∧ c 8 ≤ n
   | _ => False
 
-private theorem remaining (run : Trip w ws n) : Remaining w ws n := by
-  have one : total (bill 1) = 3132 := by decide +kernel
-  have three : total (bill 3) = 5929 := by decide +kernel
-  have seven : total (bill 7) = 6632 := by decide +kernel
-  have eight : total (bill 8) = 8938 := by decide +kernel
+private theorem remaining {pay : Nat → Nat → Prop} (c : Nat → Nat)
+    (lower : ∀ {i k}, pay i k → c i ≤ k) (run : Path pay w ws n) :
+    Remaining c w ws n := by
   induction run with
-  | axe pay =>
-    exact ⟨rfl,eight ▸ charge pay⟩
+  | axe pay => exact ⟨rfl,lower pay⟩
   | via hop pay _ ih =>
-    have cost := charge pay
+    have cost := lower pay
     cases hop with
     | one h =>
       simp at h
       rcases h with rfl|rfl|rfl|rfl|rfl <;>
-        simp [Remaining,target] at ih ⊢ <;> grind
+        simp [Remaining,target,alternative] at ih ⊢ <;> grind
     | four h =>
       simp at h
       rcases h with rfl|rfl|rfl|rfl|rfl <;>
         simp [Remaining] at ih ⊢ <;> grind
     | _ => simp [Remaining] at ih ⊢ <;> omega
 
+theorem other_bound {pay : Nat → Nat → Prop} (c : Nat → Nat)
+    (lower : ∀ {i k}, pay i k → c i ≤ k) (run : Path pay 1 ws n)
+    (other : ws ≠ target) : alternative c ≤ n :=
+  Or.resolve_left (remaining c lower run) other
+
 /-- No faster run can choose another world itinerary. There is no
 hypothesis that a reference split is optimal or that an early arrival
 is preferable to a late one with different carried state. -/
 theorem detour (run : Trip 1 ws n) (other : ws ≠ target) : 17999 ≤ n :=
-  ((remaining run).2.resolve_left other)
+  other_bound (fun i => total (bill i)) charge run other
 
 theorem forced (run : Trip 1 ws n) (fast : n ≤ 17865) : ws = target := by
   apply Classical.byContradiction
@@ -100,7 +106,26 @@ theorem tight : Trip 1 [1,3,4,8] 17999 ∧ Trip 1 target 12070 := by
     (.via (a := 5929) .three (.inl (paid_iff.mpr (by decide))) last),
     .via (.one (by decide)) start last⟩
 
+/-- Independent relaxation. Charge a short run in World 4, or in
+5-3 and 5-4 on the early warp to World 5. Give away all of 8-4. -/
+def freeCastle : Nat → List Stage
+  | 4 => [flag 2800 400, ⟨700,0,542,0⟩]
+  | 5 => [flag 2300 300, ⟨2150,0,0,0⟩]
+  | 8 => (bill 8).take 3
+  | w => bill w
+
+def Early (w n : Nat) :=
+  Paid (freeCastle w) n ∨
+  (w = 1 ∧ Paid [flag 3000 400, ⟨2300,0,542+48,0⟩] n)
+
+theorem before_castle (run : Path Early 1 ws n) (other : ws ≠ target) : 18187 ≤ n := by
+  refine other_bound (fun i => total (freeCastle i)) ?_ run other
+  rintro i k (p | ⟨rfl,p⟩)
+  · exact paid_lower p
+  · exact Nat.le_trans (by decide +kernel) (paid_lower p)
+
 end Speedrun.Warps
+#print axioms Speedrun.Warps.before_castle
 #print axioms Speedrun.Warps.forced
 #print axioms Speedrun.Warps.reference
 #print axioms Speedrun.Warps.tight
