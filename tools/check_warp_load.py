@@ -1,12 +1,14 @@
 # /// script
 # dependencies = ["py65==1.2.0"]
 # ///
-"""Check the World ROM's room setup from $8FE4 through the return to $9032.
+"""Check the World ROM's room setup from $8FE4 to the outer RTS at $9060.
 
-For every table entry and both area high bits, pair four synthetic RAM
-fixtures across the two page sources and both page parities. Start with
+For every table entry and both area high bits, use four synthetic RAM
+fixtures across the two page sources and both page parities. Repeat
+with explicit difficulty, checkpoint and task-counter boundary cases. Start with
 dirty cursors, slots and warp control. Require exact agreement on all
-2 KiB before and after the pointer routine, including the stack residue.
+2 KiB before and after the pointer routine and at the outer return,
+including the stack residue.
 These are isolated 6502 runs with no interrupts or decimal arithmetic.
 """
 
@@ -72,23 +74,39 @@ class RamMismatch(ValueError):
         super().__init__(label, "address, expected, actual", differences)
 
 
-def check(cpu, area, fixture):
+def predict_finish(ram):
+    if ram[0x76A] or (ram[0x75F], ram[0x75C]) >= (4, 2):
+        ram[0x6CC] = (ram[0x6CC] + 1) % 256
+    if ram[0x75B]:
+        ram[0x710] = 2
+    ram[0xFB] = 128
+    ram[0x774] = 1
+    ram[0x772] = (ram[0x772] + 1) % 256
+
+
+def check(cpu, area, fixture, boundary=False):
     rng = random.Random(0x8FE4 + fixture)
     m = cpu.memory
     m[:2048] = [rng.randrange(1, 256) for _ in range(2048)]
     m[0x750], m[0x752] = area, (0, 0, 1, 255)[fixture]
     m[0x75B], m[0x751] = (0, 255, 0, 1)[fixture], (1, 0, 254, 31)[fixture]
+    if boundary:
+        m[0x76A] = 0
+        m[0x75F], m[0x75C] = ((3, 255), (4, 1), (4, 2), (5, 0))[fixture]
+        m[0x772] = 255
     cpu.pc = 0x8FE4
     cpu.sp = sp = (0x63, 0xFD, 0xFF, 0xA5)[fixture]
     cpu.a, cpu.x, cpu.y, flags = rng.randbytes(4)
     cpu.p = (flags | cpu.UNUSED) & ~cpu.DECIMAL
     expected = m[:2048]
-    for stop, limit in ((0x902F, 20000), (0x9032, 100)):
+    for stop, limit in ((0x902F, 20000), (0x9032, 100), (0x9060, 24)):
         if stop == 0x902F:
             predict_clear(expected, sp)
-        else:
+        elif stop == 0x9032:
             predict_header(m, expected, sp)
-        label = f"area ${area:02X}, fixture {fixture}, stop ${stop:04X}"
+        else:
+            predict_finish(expected)
+        label = f"area ${area:02X}, fixture {fixture}, {boundary=}, stop ${stop:04X}"
         for _ in range(limit):
             if cpu.pc == stop:
                 break
@@ -102,9 +120,10 @@ def check(cpu, area, fixture):
 
 
 def controls(cpu):
-    # Shorten the clear, discard area bit 6, or advance by one header byte.
+    # Shorten the clear, discard area bit 6, advance by one header byte,
+    # or write zero to $FB instead of $80.
     for address, value, target in ((0x8FE5, 0x38, 0x739), (0x9C0A, 0x20, 0xE9),
-                                   (0x9CAA, 1, 0xE7)):
+                                   (0x9CAA, 1, 0xE7), (0x9055, 0, 0xFB)):
         check(cpu, 0xC0, 0)
         saved = cpu.memory[address]
         cpu.memory[address] = value
@@ -133,9 +152,9 @@ def main():
     for kind, count in enumerate(ROOM_COUNTS):
         for number in range(count):
             area = 32 * kind + number
-            for high, fixture in product((0, 128), range(4)):
-                check(cpu, area + high, fixture)
-            print(f"area ${area:02X} and ${area+128:02X} passed all four fixtures")
+            for high, fixture, boundary in product((0, 128), range(4), (False, True)):
+                check(cpu, area + high, fixture, boundary)
+            print(f"area ${area:02X} and ${area+128:02X} passed all eight fixtures")
 
 
 if __name__ == "__main__":
