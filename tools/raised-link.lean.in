@@ -103,3 +103,60 @@ theorem raisedFromMap (slots : Nat → Fin 6) (arc : Ascent)
 #print axioms cells
 #print axioms raisedFromMap
 end GlobalRun
+
+namespace GlobalRun
+open Speedrun.Selector Speedrun.Warps.Raised CastlePath
+
+/-- A first-pass observation at the wall. The tile argument is
+required only when the cursor has passed 152 but not reached the
+first possible loop checkpoint. Use the visible right-hand probe
+at X+13, the last scroll gate and a relaxed eight-tick opening. -/
+def ByWall (n : Nat) (P : Prop) : Prop :=
+  ∃ (allow : Nat → Nat → Prop) (limit e col r t exceptions : Nat) (s : CPU) (old peak x k : Nat),
+    Ticks allow limit e col r t exceptions ∧ exceptions ≤ 21 ∧
+    2419 + 13 ≤ e + 255 ∧
+    passedLead s ∧ old + (s.ram 0x755).toNat ≤ peak ∧ e ≤ old+4 ∧
+    x ≤ 1848+12 ∧ Travel 640 (peak-x) k ∧ 8+k ≤ n ∧
+    (153 ≤ col → col < 176 → P)
+
+theorem window (obs : ByWall n P) : P ∨ RaisedAlternative n := by
+  obtain ⟨allow,limit,e,col,r,t,exceptions,s,old,peak,x,k,
+    path,budget,visible,pass,saved,advance,opening,out,time,read⟩ := obs
+  obtain ⟨_,_,h⟩ := metered path budget
+  have := CastleMeter.lag h
+  by_cases before : col < 176
+  · exact .inl (read (by omega) before)
+  have := CastleMeter.balance h
+  obtain ⟨lead,speed⟩ := raisedFromScroll s pass saved advance opening out time
+  exact .inr (.late (by omega : 2432 ≤ e) lead speed (Nat.le_refl n))
+
+/-- Each observation can have its own parser exceptions and camera.
+Even a single late observation pays for the entire room. -/
+theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
+    {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
+    (run : CastleRuns.Run k (a.x - 1848*256))
+    (touch : ByWall (k+5+j) (Land slots arc a b))
+    (one : ByWall (k+5+j) (MoveAt slots arc 1 a b s c))
+    (two : ByWall (k+5+j) (MoveAt slots arc 2 s c t d))
+    (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e))
+    (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f))
+    (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g))
+    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (steps : Moves p buttons j)
+    (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
+    (down : j = 15 → (p j).air = false →
+      ∃ s t : CPU, s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ s.ram 0x1d = 0 ∧
+        ScreenCode.PipeTile.enter s t (buttons 14))
+    (pipe : 2436*256 ≤ (p j).x) :
+    Work .raised .turn edge (k+5+j) ∧ 267 ≤ k+5+j := by
+  by_cases late : RaisedAlternative (k+5+j)
+  · have := raised_lower late
+    exact ⟨.inr late,by omega⟩
+  have here {P : Prop} (obs : ByWall (k+5+j) P) := (window obs).resolve_right late
+  obtain ⟨clip,cost⟩ := raisedFromMap slots arc run (here touch) (here one) (here two)
+    (here three) (here four) (here five) air rise last steps land down pipe
+  exact ⟨.inl clip,cost⟩
+
+#print axioms window
+#print axioms raisedWork
+end GlobalRun

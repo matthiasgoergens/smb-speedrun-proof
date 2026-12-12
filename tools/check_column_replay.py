@@ -25,6 +25,7 @@ def sweep(core_path, path, rom, expected, movie, index):
     previous = 0
     checking = False
     results = []
+    wall = []
     ram = None
 
     def schedule():
@@ -51,6 +52,12 @@ def sweep(core_path, path, rom, expected, movie, index):
                 raise ValueError(("parser", frame, col, cursor, want, cells, writes))
         if col >= 153 and cells != expected[153][1]:
             raise ValueError(("resident", frame, col, cells))
+        x = 256*view[0x6d] + view[0x86]
+        if 2419 <= x <= 2422 and view[29] == 0 and view[206] in (96, 112) and not view[0x490] & 1:
+            edge = 256*view[0x71a] + view[0x71c]
+            if edge+255 < 2432 or not 153 <= col < 176:
+                raise ValueError(("wall window", frame, x, edge, col))
+            wall.append((edge, col))
         results.append((col, frame))
         previous = col
 
@@ -70,17 +77,18 @@ def sweep(core_path, path, rom, expected, movie, index):
                 raise ValueError("could not restore")
             previous, checking = 136, True
             results.clear()
+            wall.clear()
             trial = pads[start:start+266]
             if offset >= 0:
                 trial[offset:offset+16] = [(mask, 0)]*16
             pending.extend(trial)
             for _ in trial:
                 next(frames)
-            if len(results) != 266 or (offset < 0 and previous < 153):
+            if len(results) != 266 or (offset < 0 and (previous < 153 or not wall)):
                 raise ValueError(("incomplete trial", movie, offset, mask, previous))
             print(movie.name, offset, mask, len(results), previous,
                   len({col for col, _ in results if 136 < col <= 153}),
-                  sum(col >= 153 for col, _ in results))
+                  sum(col >= 153 for col, _ in results), *wall)
 
 
 def main():

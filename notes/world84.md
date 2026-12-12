@@ -648,6 +648,20 @@ The full-run theorem still takes a projected castle path as input.
 The new result supplies its `CastleRuns.Clip` condition for paths
 meeting these hypotheses.
 
+For a first pass, `GlobalRun.window` assumes the right probe at
+X = 2419 + 13 is visible, at most 21 parser exceptions, at most
+12 pixels of progress in the opening eight ticks and the stated
+scroll and travel bounds. The cursor must have passed column 152.
+At column 176 or later, reaching the first rewind checkpoint
+already costs at least 268 ticks. Hence `GlobalRun.raisedWork`
+requires the landing and five movement checks only for columns
+153 through 175. Prior rewinds need separate accounting.
+
+In the replay check, 38 trials including both controls reached
+X = 2419–2422 grounded at Y = 96 or 112 with Right masked.
+All matching observations had camera origin 2308 and cursor 166.
+These samples support the visibility assumption without proving it.
+
 [ColumnCPU](../Speedrun/ColumnCPU.lean) executes the instructions
 used by the column renderer. It models A, X, Y, carry, negative,
 zero, the program counter, a local stack and selected RAM bytes.
