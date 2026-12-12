@@ -82,5 +82,33 @@ theorem pair (code : TestCode rom) (s : CPU) :
   simp only [choose,equal,inv,beq_iff_eq,Bool.not_eq_true',beq_eq_false_iff_ne]
   grind
 
+
+/-- Combine the two address calculations with the pipe branch.
+The two probes sample a shared row, and the caller passes those
+bytes intact in $01 and $00. The row may contain stale tiles. -/
+theorem sampled (front : Front rom) (back : Buffer.Code rom) (code : TestCode rom)
+    (s slots : CPU) (i : Fin 3) (read : Byte → Byte → Byte)
+    (clean : ∀ j < 32, read (address j) 5 = 16 → j ∈ columns.map (·%32))
+    (samples : ∀ right : Bool,
+      probe rom {s with y := BitVec.ofNat 8 (7*i.val + right.toNat)}
+        (fun lo hi => read lo hi == slots.ram (if right then 0 else 1)) = true)
+    (success : accepts rom slots = true) : Feet columns (pixel s) := by
+  obtain ⟨_,r,l⟩ := (pair code slots).mp success
+  have a := samples false
+  have b := samples true
+  rw [foot front back] at a b
+  simp only [Bool.false_eq_true,↓reduceIte,beq_iff_eq,l,r] at a b
+  refine ⟨fun j => if j < 32 then (read (address j) 5).toNat else 0,?_,?_,?_⟩
+  · intro j hj
+    dsimp only at hj
+    split at hj
+    · exact clean j (by omega) (BitVec.eq_of_toNat_eq hj)
+    · contradiction
+  · simp only [Nat.mod_lt _ (by decide : 0 < 32),↓reduceIte,a]
+    rfl
+  · simp only [Nat.mod_lt _ (by decide : 0 < 32),↓reduceIte,b]
+    rfl
+
 end Speedrun.Warps.Mouth
 #print axioms Speedrun.Warps.Mouth.foot
+#print axioms Speedrun.Warps.Mouth.sampled

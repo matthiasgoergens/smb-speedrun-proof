@@ -44,7 +44,7 @@ def prove(rom, directory):
     )
     print(result.stdout, file=sys.stderr, end="")
     result.check_returncode()
-    for name in ("fromCode", "four", "gateCredit", "colAdvance"):
+    for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
         if expected not in result.stdout.splitlines():
             raise ValueError(f"missing warp proof for {name}")
@@ -53,6 +53,17 @@ def prove(rom, directory):
 def sample(r):
     return (r[0x71a]*256+r[0x71c], r[0x73d], 16*r[0x725]+r[0x726],
             r[0x71f], r[0x723], r[0x6d6], r[0x72c])
+
+
+def check_lips(r):
+    """Every possible foot row, including stale columns from earlier pages."""
+    data = bytes(r)[0x500:0x6a0]
+    i = data.find(b"\x10")
+    while i >= 0:
+        col = (16 if i >= 208 else 0) + i%16
+        if col not in (7, 18, 22, 26):
+            raise ValueError(("unexpected pipe lip", col, i, r[0x725], r[0x726]))
+        i = data.find(b"\x10", i+1)
 
 
 def check(prev, row):
@@ -123,6 +134,7 @@ def run(core, path, rom, movie, maru):
                 print(movie.name, label, frame-CONTROL, "reset", *sample(r), 0)
                 return
             fell |= 2 <= r[181] < 128
+            check_lips(r)
             row = sample(r)
             if r[231]+256*r[232] != 0xac37 or r[233]+256*r[234] != 0xa0d8:
                 raise ValueError(("stream pointer", frame))
@@ -150,6 +162,10 @@ def run(core, path, rom, movie, maru):
             if r[0x75f] == 3:
                 if r[14] != 3 or row[5] != 4 or r[0x86] >= 96 or row[0] < 2816:
                     raise ValueError(("destination", row))
+                x = 256*r[109]+r[134]
+                base = 0x5d0 + (r[206]//16)*16
+                if not (2852 <= x <= 2860 and r[base+2] == 16 and r[base+3] == 17):
+                    raise ValueError(("bad pipe contact", frame, x, r[206]))
                 entered = True
             counts[event] += 1
             print(movie.name, label, frame-CONTROL, event, *row, int(entered))

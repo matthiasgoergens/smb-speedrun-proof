@@ -1,5 +1,6 @@
 import Speedrun.Selector
 import Speedrun.WarpMeter
+import Speedrun.Mouth
 open Speedrun.Selector Speedrun.Warps.WarpGate
 
 def prg (pc : Nat) : Nat :=
@@ -160,3 +161,35 @@ theorem colAdvance (s : CPU) (test : Nat → Bool)
 
 #print axioms gateCredit
 #print axioms colAdvance
+
+open Speedrun.Warps
+
+theorem onlyLeft (s : CPU) (c : Byte) (warp : branch c s = false) :
+    (s.ram 0x86).toNat < 96 := by
+  by_cases z : c = 0
+  · rw [z,zero] at warp
+    contradiction
+  have eq : branch c s = checks s c := by
+    unfold branch
+    rw [ite_eq_right z]
+    rfl
+  have masked : mask c 3 = 0 ∨ mask c 3 = 1 ∨ mask c 3 = 2 ∨ mask c 3 = 3 := by
+    clear z warp eq
+    revert c
+    unfold mask
+    decide +kernel
+  by_cases h : ge (s.ram 0x86) 96 = true
+  · rw [eq,checks,h] at warp
+    simp only [choose,equal,inv,beq_iff_eq,z,↓reduceIte,Bool.not_true,Bool.false_eq_true] at warp
+    split at warp <;> rcases masked with a|a|a|a <;> rw [a] at warp <;> contradiction
+  simp [ge,BitVec.le_def] at h
+  exact h
+
+theorem contact (s : CPU) (c : Byte) (warp : branch c s = false)
+    (pos : x%256 = (s.ram 0x86).toNat)
+    (feet : Mouth.Feet (Mouth.pipes {objects} 0) x) :
+    292 ≤ x%512 ∧ x%512 ≤ 300 := by
+  rw [show Mouth.pipes {objects} 0 = Mouth.columns by decide +kernel] at feet
+  exact Mouth.band feet (pos ▸ onlyLeft s c warp)
+
+#print axioms contact
