@@ -47,6 +47,10 @@ def check(label, trace):
     last = 3
     first = castle = final = spawn = draw = None
     holds = []
+    cuts = iter(((0, 0, "control"), (0, 1, "1-2"), (3, 0, "4-1"),
+                 (3, 1, "4-2"), (7, 0, "8-1"), (7, 1, "8-2"),
+                 (7, 2, "8-3"), (7, 3, "castle")))
+    cut = next(cuts)
     for frame in range(3, len(trace)):
         now = trace[frame]
         if frame > 3:
@@ -65,10 +69,15 @@ def check(label, trace):
         x = 256*now[109] + now[134]
         if frame == 3:
             event = "seed"
-        elif not first and control:
-            first, event = frame, "control"
-        elif not castle and dry:
-            castle, event = frame, "castle"
+        elif cut and (now[0x75f], now[0x75c]) == cut[:2] and (
+                (now[0x770], now[0x772], now[14]) == (1, 0, 5) if cut[2] in ("1-2", "4-2")
+                else control):
+            event = cut[2]
+            cut = next(cuts, None)
+            if event == "control":
+                first = frame
+            elif event == "castle":
+                castle = frame
         elif not final and dry and x == 4152:
             final, event = frame, "final"
         elif final and not spawn and now[16] and now[23] == 45:
