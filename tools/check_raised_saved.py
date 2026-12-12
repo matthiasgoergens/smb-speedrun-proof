@@ -6,6 +6,8 @@ edits. Keep opposite directions enabled. Check each frame boundary,
 including the contact once per fixture. Fail on a single mismatch for
 positive speed bytes. Require a stale running magnitude at speed byte
 zero after five held A inputs as a control.
+Check the final camera advance up to landing and the edge and scroll
+bounds throughout the five updates.
 Counts describe the schedules, which share prefixes, not independent
 samples of reachable play. Standard output retains individual rows.
 """
@@ -46,10 +48,17 @@ def fixture(core_path, path, rom, movie, index, height):
     core = state_api(core_path)
     counts = Counter()
     ram = None
+    approach = []
+    start = BOUNDARIES[index][1]
+
+    def camera():
+        return 256*ram[0x71a]+ram[0x71c]
 
     def capture(frame, view):
         nonlocal ram
         ram = view
+        if start <= frame <= contact:
+            approach.append((frame-start, camera(), ram[0x755], project(ram)[0]))
 
     def inputs():
         while pending:
@@ -58,9 +67,12 @@ def fixture(core_path, path, rom, movie, index, height):
     def observe(case, tick, pad):
         x, v, face, state, engine, mode, task = project(ram)
         saved, moving = ram[0x700], ram[0x45]
+        edge = 256*ram[0x71b]+ram[0x71d]
         row = (index, height, case, tick, pad, ram[0x6fc], x, ram[0xce],
-               v, saved, moving, face, state, ram[0x490])
+               v, saved, moving, face, state, ram[0x490], camera(), edge)
         print(*row)
+        if edge != camera()+255 or not origin <= camera() <= origin+4*tick:
+            raise ValueError(("camera", origin, row))
         if (engine, mode, task) != (8, 1, 3):
             raise ValueError(("not playing", row))
         if tick == 5 and not released(x, v, face):
@@ -81,6 +93,15 @@ def fixture(core_path, path, rom, movie, index, height):
         if not (2419*256 <= x < 2423*256 and 0 <= v < 256 and
                 ram[0xce] == height and ram[0x490] & 1 == 0):
             raise ValueError(("contact", x, v, ram[0xce], ram[0x490]))
+        origin = camera()
+        advances = [(before, after) for before, after in zip(approach, approach[1:])
+                    if before[1] < after[1]]
+        before, after = advances[-1]
+        _, old, lead, pos = before
+        print("last advance", index, height, before, after, file=sys.stderr)
+        if not (origin == after[1] <= old+4 and lead >= 80 and
+                (old+lead)*256 <= pos+9*256):
+            raise ValueError(("last scroll", origin, before, after))
         observe(-1, 0, pads[contact-1][0])
         root = bytes(ram)
         size = core.retro_serialize_size()
@@ -109,7 +130,7 @@ def main():
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     rom = read_rom(args.rom)
-    print("movie height case tick pad filtered x y v saved moving face state mask")
+    print("movie height case tick pad filtered x y v saved moving face state mask origin edge")
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
