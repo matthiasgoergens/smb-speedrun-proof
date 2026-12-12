@@ -73,11 +73,14 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0x18 => next (pc+1) {s with carry := false}
     | 0x38 => next (pc+1) {s with carry := true}
     | 0x69 => next (pc+2) (s.calculate imm true)
+    | 0xe9 => next (pc+2) (s.calculate imm false)
     | 0x6d => next (pc+3) (s.calculate (s.ram addr) true)
     | 0xed => next (pc+3) (s.calculate (s.ram addr) false)
     | 0x49 => next (pc+2) (s.lda (s.a ^^^ imm))
     | 0x4a => next (pc+1) {s.lda (s.a >>> 1) with carry := s.a.getLsbD 0}
     | 0xaa => resume (pc+1) {s with zero := equal s.a 0, negative := s.a.msb} s.a stack
+    | 0xa8 => next (pc+1) (s.ldy s.a)
+    | 0x98 => next (pc+1) (s.lda s.y)
     | 0x8a => next (pc+1) (s.lda x)
     | 0xa2 => resume (pc+2) {s with zero := equal imm 0, negative := imm.msb} imm stack
     | 0xa6 =>
@@ -118,6 +121,14 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0xa5 => next (pc+2) (s.lda (s.ram arg))
     | 0xad => next (pc+3) (s.lda (s.ram addr))
     | 0xb9 => next (pc+3) (s.lda (BitVec.ofNat 8 (rom (addr + s.y.toNat))))
+    | 0xd9 => next (pc+3) (s.cmp (BitVec.ofNat 8 (rom (addr + s.y.toNat))))
+    | 0xb1 =>
+      let ptr := (s.ram arg).toNat + 256 * (s.ram ((arg+1)%256)).toNat
+      let effective := (ptr + s.y.toNat) % 65536
+      if effective ≥ 0x8000 then
+        next (pc+2) (s.lda (BitVec.ofNat 8 (rom effective)))
+      else if effective < 0x800 then next (pc+2) (s.lda (s.ram effective))
+      else false
     | 0x85 => next (pc+2) (s.store arg s.a)
     | 0x8d => next (pc+3) (s.store addr s.a)
     | 0x8c => next (pc+3) (s.store addr s.y)

@@ -1,3 +1,4 @@
+import Speedrun.HeadDispatch
 import Speedrun.Helper
 import Speedrun.Impede
 import Speedrun.LaunchBound
