@@ -19,6 +19,15 @@ def timer (d : Direction) (x leftPage : Nat) : Nat :=
 
 def delay (byte : Nat) : Nat := if byte = 0 then 256 else byte
 
+/-- Remaining calls after DEC and BNE, including a wrap from zero.
+Zero after the decrement exits immediately. -/
+def remaining (byte : Nat) : Nat := (byte + 255) % 256
+
+theorem decrement (byte : Nat) (valid : byte < 256) :
+    remaining byte + 1 = delay byte := by
+  unfold remaining delay
+  split <;> omega
+
 def cost : Direction → Nat
   | down => 48
   | across => 160
@@ -40,6 +49,11 @@ by BNE is allowed on every call. Reloading the side timer can
 delay expiry. The projection saturates at the required cost. -/
 def Count (d : Direction) (s t : Nat) : Prop :=
   0 < s ∧ (t + 1 = s ∨ t = s ∨ (d = across ∧ t = 159))
+
+theorem ordinary_dec (d : Direction) (byte : Nat) (valid : byte < 256) :
+    Count d (delay byte) (remaining byte) := by
+  have dec := decrement byte valid
+  exact ⟨by omega, .inl dec⟩
 
 theorem count_time (run : Runs (Count d) n start 0)
     (init : cost d ≤ start) : cost d ≤ n := by
@@ -133,9 +147,19 @@ theorem one_stall : Masked 1 := by
   exact ⟨0,29781,32054,33660,by decide,by decide,by rw [NES.AreaClear.exact_cost]; decide,
     fun _ _ => by decide⟩
 
+/-- The screen has not scrolled past Mario and a side probe hits
+the pipe mouth in the first copy of the block buffer. -/
+def SideContact (x page : Nat) : Prop :=
+  256 * page ≤ x ∧ ∃ offset, (offset = 2 ∨ offset = 13) ∧
+    208 ≤ x + offset ∧ x + offset < 224
+
+theorem contact_page (hit : SideContact x page) : page = 0 ∧ 195 ≤ x ∧ x ≤ 221 := by
+  obtain ⟨scroll, offset, probe, lo, hi⟩ := hit
+  omega
+
 def Leg (d : Direction) (enabled stalls : Nat) : Prop :=
   ∃ x page wait setup,
-    (d = across → page = 0) ∧
+    (d = across → SideContact x page) ∧
     Runs (Count d) wait (delay (timer d x page)) 0 ∧
     (after d setup).done = true ∧ wait + setup ≤ enabled ∧ Masked stalls
 
@@ -143,7 +167,8 @@ theorem leg_time (leg : Leg d enabled stalls) :
     cost d + areaTime d ≤ enabled ∧ 1 ≤ stalls := by
   obtain ⟨x,page,wait,setup,localPage,run,ready,elapsed,
     start,next,blank,enable,period,length,clear,miss⟩ := leg
-  have timerBound := count_time run (timer_cost d x page localPage).1
+  have timerBound := count_time run
+    (timer_cost d x page (fun h => (contact_page (localPage h)).1)).1
   have screenBound := ready_time d ready
   have edge := NES.AreaClear.missed_edge start next blank enable period length clear
   exact ⟨by omega, miss edge.1 edge.2⟩
@@ -152,7 +177,8 @@ theorem descent : Leg down 90 1 := by
   exact ⟨916,3,48,42,by simp,countdown down 48,by decide +kernel,by decide,one_stall⟩
 
 theorem side : Leg across 281 1 := by
-  exact ⟨196,0,160,121,by simp,countdown across 160,by decide +kernel,by decide,one_stall⟩
+  exact ⟨196,0,160,121,fun _ => ⟨by decide,13,by decide,by decide,by decide⟩,
+    countdown across 160,by decide +kernel,by decide,one_stall⟩
 
 end Speedrun.World11.Transfer
 
