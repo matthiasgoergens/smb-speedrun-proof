@@ -1,4 +1,4 @@
-"""Probe the 4-2 warp room on NTSC QuickNES and export opening checks."""
+"""Probe both 4-2 rooms on NTSC QuickNES and export opening checks."""
 
 import argparse
 from collections import Counter, deque
@@ -12,8 +12,6 @@ import tempfile
 
 from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
-
-FORK, END = 370, 530
 
 
 def project(r):
@@ -52,10 +50,41 @@ def check(rows):
     return "exit", t, n, v[t], x[t+11], push, x[n]
 
 
+def main_room(rows):
+    x, _, task, world, _, _ = zip(*rows)
+    n = next((i for i in range(len(x)-75) if task[i] == 3 and
+              task[i+75] == 8 and x[i+75] == 24*256 and world[i+75] == 3), None)
+    if n is None:
+        return "miss", task[-1], world[-1], x[-1]
+    if n < 56 or x[0] > 40*256 or x[n] < 1348*256:
+        return "geometry", n, x[0], x[n]
+    dx = [x[i+1]-x[i] for i in range(n)]
+
+    def window(a, k, bound):
+        return all(dx[a+i] <= min(640, 16*(bound(i)//256)) for i in range(k))
+
+    def reset(a):
+        return window(a, 21, lambda i: 255+456*(i+1))
+
+    if max(dx) > 640 or not window(0, 50, lambda i: 152+152*min(i+1, 34)+456*max(0, i-33)):
+        return "opening", n, max(dx)
+    if not window(n-6, 6, lambda i: 4095+456*(5-i)):
+        return "stop", n, dx[-6:]
+    for a in range(50, n-6-40+1):
+        if x[a+19]-x[a] <= 17*256 and reset(a+19):
+            return "exit", n, "drift", a, x[n]
+    hits = [a for a in range(50, n-6-23+1) if x[a+2]-x[a] <= 640 and reset(a+2)]
+    if hits and hits[-1]-hits[0] >= 23:
+        return "exit", n, "twice", hits[0], hits[-1], x[n]
+    return "offset", n, hits
+
+
 def run(core_path, path, rom, movie, start, output):
+    roof = output is not None
+    fork, end = (370, 530) if roof else (180, 700)
     core = state_api(core_path)
-    pads = read_movie(movie, rom)[2:start+END+2]
-    root = start+FORK
+    pads = read_movie(movie, rom)[2:start+end+2]
+    root = start+fork
     rows = []
     ram = None
 
@@ -68,14 +97,15 @@ def run(core_path, path, rom, movie, start, output):
     for _ in replay(core_path, path, rom, pads, after_frame=capture):
         pass
     expected = rows.copy()
-    if rows[0][:4] != (24*256, 0, 8, 3):
-        raise ValueError(rows[0])
-    air = False
-    for i, (x, v, _, _, face, state) in enumerate(rows[:33]):
-        kind = "right" if face == 1 else "jump" if air or state else "other"
-        air = bool(state)
-        # Translate by 16 pixels for the 1-1 dash checker.
-        print(movie.name, i, x+4096, v, kind, file=output)
+    if roof:
+        if rows[0][:4] != (24*256, 0, 8, 3):
+            raise ValueError(rows[0])
+        air = False
+        for i, (x, v, _, _, face, state) in enumerate(rows[:33]):
+            kind = "right" if face == 1 else "jump" if air or state else "other"
+            air = bool(state)
+            # Translate by 16 pixels for the 1-1 dash checker.
+            print(movie.name, i, x+4096, v, kind, file=output)
     rows.clear()
     pending = deque(pads[:root])
 
@@ -92,32 +122,37 @@ def run(core_path, path, rom, movie, start, output):
         if not size or not core.retro_serialize(saved, size):
             raise ValueError("save failed")
         for seed in range(-1, 64):
-            if not core.retro_unserialize(saved, size) or project(ram) != expected[FORK]:
+            if not core.retro_unserialize(saved, size) or project(ram) != expected[fork]:
                 raise ValueError("restore failed")
             suffix = pads[root:]
             edit = ()
             if seed >= 0:
                 rng = random.Random(seed)
-                tick = rng.randint(371, 427)
+                if roof:
+                    tick = rng.randint(371, 427)
+                elif seed < 32:
+                    tick = rng.randint(190, 226) if seed < 16 else rng.randint(360, 390)
+                else:
+                    tick = rng.randint(565, 587)
                 length = rng.randint(1, 4)
                 mask = rng.choice(PADS)
-                j = tick-FORK-1
+                j = tick-fork-1
                 if suffix[j:j+length] == [(mask, 0)]*length:
                     mask ^= 128
                 suffix[j:j+length] = [(mask, 0)]*length
                 edit = tick, length, mask
             pending.extend(suffix)
-            del rows[FORK+1:]
+            del rows[fork+1:]
             for _ in suffix:
                 next(frames)
-            if len(rows) != END+1 or (seed < 0 and rows != expected):
+            if len(rows) != end+1 or (seed < 0 and rows != expected):
                 raise ValueError("replay divergence")
-            result = check(rows)
+            result = check(rows) if roof else main_room(rows)
             counts[result[0]] += 1
-            print(movie.name, seed, *edit, *result)
+            print(movie.name, start, seed, *edit, *result)
             if seed == -1 and result[0] != "exit":
                 raise ValueError(result)
-    print(movie.name, counts, file=sys.stderr)
+    print(movie.name, start, counts, file=sys.stderr)
     return counts["exit"] + counts["miss"] == 65
 
 
@@ -132,6 +167,8 @@ def main():
         path.write_bytes(rom)
         results = [run(args.core, path, rom, m, start, output)
                    for m, start in ((args.happy, 7245), (args.maru, 7242))]
+        results.extend(run(args.core, path, rom, m, 6582, None)
+                       for m in (args.happy, args.maru))
         if not all(results):
             raise SystemExit("uncovered exits")
 
