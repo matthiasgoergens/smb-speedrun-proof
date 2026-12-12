@@ -22,7 +22,8 @@ def generate(prg):
     return template.format(table=list(prg[0x1cb4:0x1d70]),
         enemies=list(prg[0x1e1f:0x1e1f+58]), pool=list(prg[0x219b:0x219b+20]),
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
-        code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
+        bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
+        slots=list(prg[0x4047:0x406b]), code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
 
 
 def prove(prg):
@@ -33,7 +34,7 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("rewind", "shift", "fence", "locations", "layout",
+        for name in ("rewind", "shift", "air", "playerGuard", "fence", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
                     "does not depend on any axioms", "depends on axioms: [propext]",
@@ -91,8 +92,7 @@ def exercise(prg):
         print("first", slot, [first[x] for x in records])
 
 
-def play(core, rom, movie):
-    pads = read_movie(movie, rom)[2:]
+def variants(pads):
     # Run through the second and third loops without entering a pipe.
     second = pads[:16181] + [(385, 0)] + [(129, 0)]*78
     third = (pads[:16488] + [(129, 0)]*33 + [(385, 0)]*30 + [(129, 0)]*35
@@ -103,6 +103,12 @@ def play(core, rom, movie):
     retry = (pads[:16487] + [(64, 0)] + pads[16488:16530] + pads[16531:16540]
              + [(32, 0)]*9 + [(0, 0)]*170)
 
+    return second, third, far, retry
+
+
+def play(core, rom, movie):
+    pads = read_movie(movie, rom)[2:]
+    second, third, far, retry = variants(pads)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)

@@ -32,6 +32,9 @@ theorem layout :
 def rom (pc : Nat) :=
   if 0xc06b ≤ pc ∧ pc < 0xc1d5 then (#{code} : Array Nat)[pc-0xc06b]!
   else if 0x9bf8 ≤ pc ∧ pc < 0x9c03 then (#{reset} : Array Nat)[pc-0x9bf8]!
+  else if 0xdc64 ≤ pc ∧ pc < 0xdc98 then (#{bg} : Array Nat)[pc-0xdc64]!
+  else if 0xdd47 ≤ pc ∧ pc < 0xdd4d then (#{snap} : Array Nat)[pc-0xdd47]!
+  else if 0xc047 ≤ pc ∧ pc < 0xc06b then (#{slots} : Array Nat)[pc-0xc047]!
   else 256
 
 def request (fuel pc : Nat) (s : CPU) :=
@@ -163,6 +166,86 @@ theorem shift (s : CPU) (test : Byte → Bool) :
   congr 1
 
 #print axioms shift
+def active (s : CPU) := s.ram 0x716 = 0 ∧ s.ram 14 = 8
+
+def moving (y : Byte) (m : RAM) := m 0x1d != 0 && m 0xce == y
+
+theorem air (s : CPU) (ok : active s) :
+    run rom (.before 0xdc86) (moving (s.ram 0xce)) 17 0xdc64 s = true := by
+  let k := s.ram 0x1d
+  let y := s.ram 0xce
+  change choose (inv (equal (s.ram 0x716) 0)) false
+    (choose (equal (s.ram 14) 11) false
+    (choose (inv (ge (s.ram 14) 4)) false
+    (choose (inv (equal (s.ram 0x704) 0)) (true && y == y)
+    (choose (equal k 0) (true && y == y)
+    (choose (inv (equal k 3)) (k != 0 && y == y) (true && y == y)))))) = true
+  rw [ok.1,ok.2]
+  simp [choose,equal,inv,ge]
+  grind
+
+#print axioms air
+def collision (s : CPU) (t : CPU) :=
+  ∀ test : Byte → Byte → Bool,
+    run rom (.before 0xdc86) (fun m => test (m 0xce) (m 0x1d)) 17 0xdc64 s =
+      test (t.ram 0xce) (t.ram 0x1d)
+
+/-- From the floor probe to the guard allow any number of Y
+alignments, leaving the movement state completely unconstrained. -/
+inductive Floor : Byte → Byte → Prop where
+  | same : Floor y y
+  | align {{s : CPU}} (prev : Floor y (s.ram 0xce))
+      (write : ∀ test : Byte → Bool,
+        run rom (.before 0xdd4d) (fun m => test (m 0xce)) 4 0xdd47 s = test z) :
+      Floor y z
+
+theorem floorBound (f : Floor y z) : z.toNat ≤ y.toNat := by
+  induction f with
+  | same => exact Nat.le_refl _
+  | @align z s _ write ih =>
+    have bound : ∀ b : Byte, (mask 240 b).toNat ≤ b.toNat := by
+      unfold mask
+      decide +kernel
+    have eq := write (fun v => decide (v.toNat ≤ (s.ram 0xce).toNat))
+    change decide ((mask 240 (s.ram 0xce)).toNat ≤ (s.ram 0xce).toNat) = _ at eq
+    exact Nat.le_trans (of_decide_eq_true (eq.symm.trans (decide_eq_true (bound _)))) ih
+
+def Player (g : CPU) :=
+  ∃ s t, active s ∧ collision s t ∧
+    ((∀ test : Byte → Byte → Bool,
+       run rom .rts (fun m => test (m 0xce) (m 0x1d)) 10 0xdc86 t =
+         test (g.ram 0xce) (g.ram 0x1d)) ∨
+     (run rom (.before 0xdc98) (fun _ => true) 10 0xdc86 t = true ∧
+       Floor (t.ram 0xce) (g.ram 0xce)))
+
+theorem outsideTile (t : CPU) (land : t.ram 0x1d ≠ 0)
+    (out : ∀ test : Byte → Byte → Bool,
+      run rom .rts (fun m => test (m 0xce) (m 0x1d)) 10 0xdc86 t =
+        test y k) : k ≠ 0 := by
+  have h := out (fun _ v => v == 0)
+  change choose (inv (equal (t.ram 0xb5) 1)) (t.ram 0x1d == 0)
+    (choose (inv (ge (t.ram 0xce) 207)) false (t.ram 0x1d == 0)) = _ at h
+  have ne : (t.ram 0x1d == 0) = false := beq_eq_false_iff_ne.mpr land
+  rw [ne] at h
+  simpa [choose] using h
+
+theorem playerGuard (p : Player g) : g.ram 0xce ≠ 240 ∨ g.ram 0x1d ≠ 0 := by
+  obtain ⟨s,t,ok,c,done|⟨gate,f⟩⟩ := p
+  · have h := c (fun y k => k != 0 && y == s.ram 0xce)
+    have a : (t.ram 0x1d != 0 && t.ram 0xce == s.ram 0xce) = true :=
+      h.symm.trans (air s ok)
+    exact .inr (outsideTile t (by simpa using (Bool.and_eq_true_iff.mp a).1) done)
+  · change choose (inv (equal (t.ram 0xb5) 1)) false
+      (choose (inv (ge (t.ram 0xce) 207)) true false) = true at gate
+    simp [choose,inv,ge,BitVec.le_def] at gate
+    have := floorBound f
+    left
+    intro eq
+    rw [eq] at this
+    change 240 ≤ _ at this
+    omega
+
+#print axioms playerGuard
 def page : CastlePath.Room → Nat
   | .start | .retry => 6
   | .raised => 11
@@ -175,7 +258,7 @@ def step (p x y : Nat) :=
   y ≤ x+1 ∧ (x = 16*p → x < y →
     ∃ s : CPU, s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧
       s.ram 0x726 = 0 ∧ s.ram 0x745 ≠ 0 ∧
-      (s.ram 0xce ≠ 240 ∨ s.ram 0x1d ≠ 0) ∧ request 39 0xc0cc s = false)
+      Player s ∧ request 39 0xc0cc s = false)
 
 theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
     (h : Speedrun.Runs (step p) n first col) (load : first ≤ 16*p) : col ≤ 16*p := by
@@ -189,7 +272,7 @@ theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
     have key : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16 := by
       rw [hi]
       rcases cp with rfl|rfl|rfl <;> decide
-    have := rewind 0 s w f low key y
+    have := rewind 0 s w f low key (playerGuard y)
     simp [miss] at this
 
 theorem fence (h : Speedrun.Runs (step (page r)) n first col)
