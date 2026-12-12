@@ -95,16 +95,22 @@ theorem window (run : Rise a n y v) (neg : v n < 0)
 uninterrupted vertically through the last pre-collision sample.
 Only require a base step while the lower side probe sees the base. -/
 def JumpGrab (s : Fall) (h : History) (n : Nat) : Prop :=
-  ∃ y v x height, ∃ (path : Nat → Hop),
+  ∃ y v x height w, ∃ (path : Nat → Hop),
     Rise s.absolute n y v ∧
     contact x (y n / 256) (decide (v n < 0)) = some height ∧ 162 ≤ height ∧
     path 0 = s.toHop ∧
     (∀ i, i+1 < n → 168 ≤ y (i+1) / 256 → BaseStep (path i) (path (i+1))) ∧
-    GrabStep (path (n-1)) h
+    let before := path (n-1)
+    w ≤ max 0 before.v + 456 ∧ w / 256 ≤ 40 ∧
+    before.x + 16 * (w / 256) = (x - 3158)*256 + h.fraction.val ∧
+    (before.v < 0 → w / 256 ≤ 0 → h.direction = 2) ∧
+    (before.v < 0 → 0 < w / 256 → h.direction = 1 ∧ (h.absolute.val : Int) = w / 256)
 
 theorem timed (jump : JumpGrab s h n) : TimedRise s h n := by
-  obtain ⟨y,v,x,height,path,run,hit,low,init,base,grab⟩ := jump
-  obtain ⟨neg,_,lo,hi,_⟩ := immediate hit low
+  obtain ⟨y,v,x,height,w,path,run,hit,low,init,base,speed,cap,pos,left,fresh⟩ := jump
+  obtain ⟨neg,_,lo,hi,xlo,xhi,_⟩ := immediate hit low
+  have grab : GrabStep (path (n-1)) h :=
+    ⟨w,speed,cap,by omega,by omega,by omega,left,fresh⟩
   have times := window run (of_decide_eq_true neg) lo hi
   obtain ⟨start,launch,first,move,g⟩ := run
   have m₁ := move 0 (by omega)

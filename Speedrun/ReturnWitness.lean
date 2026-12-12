@@ -1,4 +1,4 @@
-import Speedrun.Return
+import Speedrun.PoleWindow
 import Speedrun.RouteWitness
 
 namespace Speedrun.World11.Castle
@@ -38,6 +38,24 @@ private def contact₃ : Descent := ⟨⟨⟨352,108⟩,1,true,true⟩,173⟩
 private def floorState : Fall := ⟨⟨128,12⟩,2,false,false⟩
 def grabHistory : History := ⟨2,1,true,80⟩
 
+private theorem final_jump : Window.JumpGrab floorState grabHistory 3 := by
+  let y : Nat → Int := fun i => [45056,44032,43040,42160][i]?.getD 0
+  let v : Nat → Int := fun i => [-1024,-992,-880,-768][i]?.getD 0
+  let path : Nat → Hop := fun i =>
+    if i = 0 then floorState.toHop else if i = 1 then ⟨112,-196⟩ else ⟨96,-196⟩
+  refine ⟨y,v,3158,164,-196,path,?_,?_,by decide,rfl,?_,?_,by decide,?_,?_,?_⟩
+  · refine ⟨?_,?_,?_,?_,?_⟩
+    all_goals dsimp only [y,v]
+    all_goals first | decide | (intro i hi; have : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+                                rcases this with rfl | rfl | rfl <;> decide)
+  · unfold y v Window.contact
+    decide
+  · intro i hi _
+    have : i = 0 ∨ i = 1 := by omega
+    rcases this with rfl | rfl <;> exact ⟨-196, by unfold path; decide⟩
+  all_goals unfold path
+  all_goals decide
+
 theorem return_reference : ReturnRoom 240 grabHistory := by
   refine ⟨233, 3, 0, 3, before, contact₃, floorState, floorState, 2, ?_, by decide,
     ?_, by decide, .zero _, ?_, by decide⟩
@@ -48,8 +66,7 @@ theorem return_reference : ReturnRoom 240 grabHistory := by
     have b : Descend contact₁ contact₂ := ⟨by decide, by decide, by decide, -1, by decide⟩
     have c : Descend contact₂ contact₃ := ⟨by decide, by decide, by decide, 0, by decide⟩
     exact .tick (.tick (.tick (.zero _) a) b) c
-  · exact .inr ⟨rfl, ⟨112,-196⟩, ⟨96,-196⟩,
-      ⟨-196, by decide⟩, ⟨-196, by decide⟩, ⟨-196, by decide⟩⟩
+  · exact Window.timed final_jump
 
 def ModelledPipe (load : Nat) : Prop :=
   ∃ first bonus last walk h,
