@@ -18,6 +18,7 @@ def prg (pc : Nat) : Nat :=
   else if 0xc998 ≤ pc ∧ pc < 0xc9b0 then (#{erase} : Array Nat)[pc-0xc998]!
   else if 0xc208 ≤ pc ∧ pc < 0xc2f1 then (#{init} : Array Nat)[pc-0xc208]!
   else if 0xc88f ≤ pc ∧ pc < 0xc8d6 then (#{dispatch} : Array Nat)[pc-0xc88f]!
+  else if 0x8e04 ≤ pc ∧ pc < 0x8e19 then (#{jump} : Array Nat)[pc-0x8e04]!
   else 256
 
 example : table = {numbers} := by decide +kernel
@@ -420,3 +421,73 @@ theorem activation (s : CPU) (i : Fin 6) (test : Byte → Byte → Byte → Byte
 #print axioms initialise
 #print axioms advance
 #print axioms activation
+
+
+@[irreducible] def branchTo (ret : List Byte) (test : Nat → Bool) (s : CPU) :=
+  execute prg (.before 0x8e16) (fun t => test ((t.ram 6).toNat + 256*(t.ram 7).toNat))
+    16 0x8e04 s 0 ret
+
+example : prg 0x8e16 = 0x6c ∧ word 0x8e17 = 6 ∧ prg 0xc22d = 0x60 := by decide +kernel
+
+theorem jumpHead (s : CPU) (f : CPU → Bool) (n : Nat) (lo hi : Byte) :
+    execute prg (.before 0x8e16) f (n+6) 0x8e04 s 0 [lo,hi] =
+    execute prg (.before 0x8e16) f n 0x8e0c
+      ⟨((s.store 4 lo).store 5 hi).ram,hi,s.a <<< 1,equal hi 0,s.a.msb,hi.msb⟩ 0 [] := by
+  rfl
+
+theorem jumpLow (s : CPU) (f : CPU → Bool) (n : Nat) (carry : Bool) (lo hi y byte : Byte)
+    (fetch : (lo.toNat + 256 * hi.toNat + (y+1).toNat) % 65536 ≥ 0x8000)
+    (read : BitVec.ofNat 8 (prg ((lo.toNat + 256 * hi.toNat + (y+1).toNat) % 65536)) = byte) :
+    execute prg (.before 0x8e16) f (n+3) 0x8e0c
+      ⟨((s.store 4 lo).store 5 hi).ram,hi,y,equal hi 0,carry,hi.msb⟩ 0 [] =
+    execute prg (.before 0x8e16) f n 0x8e11
+      ⟨(((s.store 4 lo).store 5 hi).store 6 byte).ram,byte,y+1,equal byte 0,carry,byte.msb⟩ 0 [] := by
+  have plus : BitVec.ofNat 8 (y.toNat + 1) = y+1 := by clear fetch read; revert y; decide +kernel
+  subst byte
+  change (if (lo.toNat + 256*hi.toNat + (BitVec.ofNat 8 (y.toNat+1)).toNat) % 65536 ≥ 0x8000 then _ else _) = _
+  simp only [plus, fetch, ↓reduceIte]
+  rfl
+
+theorem jumpHigh (s : CPU) (test : Nat → Bool) (carry : Bool) (lo hi y byte upper : Byte)
+    (fetch : (lo.toNat + 256 * hi.toNat + (y+1+1).toNat) % 65536 ≥ 0x8000)
+    (read : BitVec.ofNat 8 (prg ((lo.toNat + 256 * hi.toNat + (y+1+1).toNat) % 65536)) = upper) :
+    execute prg (.before 0x8e16) (fun t => test ((t.ram 6).toNat + 256*(t.ram 7).toNat)) 7 0x8e11
+      ⟨(((s.store 4 lo).store 5 hi).store 6 byte).ram,byte,y+1,equal byte 0,carry,byte.msb⟩ 0 [] =
+    test (byte.toNat + 256*upper.toNat) := by
+  have plus : BitVec.ofNat 8 ((y+1).toNat + 1) = y+1+1 := by clear fetch read; revert y; decide +kernel
+  subst upper
+  change (if (lo.toNat + 256*hi.toNat + (BitVec.ofNat 8 ((y+1).toNat+1)).toNat) % 65536 ≥ 0x8000 then _ else _) = _
+  simp only [plus, fetch, ↓reduceIte]
+  rfl
+
+theorem initJump (s : CPU) (test : Nat → Bool) (ha : s.a = 52) :
+    branchTo [0x81,0xc2] test s = test 0xc2f0 := by
+  unfold branchTo
+  rw [show 16 = 10 + 6 by decide, jumpHead, ha, show 10 = 7 + 3 by decide, jumpLow _ _ _ _ _ _ _ 0xf0 (by decide) (by decide +kernel),
+    jumpHigh _ _ _ _ _ _ _ 0xc2 (by decide) (by decide +kernel)]
+  rfl
+theorem runJump (s : CPU) (test : Nat → Bool) (ha : s.a = 32) :
+    branchTo [0x91,0xc8] test s = test 0xb7a4 := by
+  unfold branchTo
+  rw [show 16 = 10 + 6 by decide, jumpHead, ha, show 10 = 7 + 3 by decide, jumpLow _ _ _ _ _ _ _ 0xa4 (by decide) (by decide +kernel),
+    jumpHigh _ _ _ _ _ _ _ 0xb7 (by decide) (by decide +kernel)]
+  rfl
+
+theorem dispatch34 (s : CPU) (i : Fin 6) (test : Nat → Bool) :
+    execute prg (.call 0xc27f 0x8e04) (branchTo [0x81,0xc2] test) 4 0xc26c
+      (s.store (22+i.val) 52) (BitVec.ofNat 8 i.val) [] = test 0xc2f0 ∧
+    execute prg (.call 0xc88f 0x8e04) (branchTo [0x91,0xc8] test) 1 0xc88f
+      (s.lda (52-20)) (BitVec.ofNat 8 i.val) [] = test 0xb7a4 := by
+  constructor
+  · have taken : ge 52 21 = true := by simp [ge]
+    match i with
+    | 0 | 1 | 2 | 3 | 4 | 5 =>
+      change choose (ge 52 21) _ _ = _
+      rw [taken]
+      unfold choose
+      apply initJump
+      rfl
+  · apply runJump
+    rfl
+
+#print axioms dispatch34
