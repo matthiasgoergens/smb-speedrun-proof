@@ -378,6 +378,39 @@ def itinerary : Room → List Room
 private theorem extend (h : next r = some s) : itinerary r = r :: itinerary s := by
   cases r <;> simp [next] at h <;> subst s <;> rfl
 
+/-- A tie leaves no spare tick at any transfer. Apply recursively
+to the remaining journey. The two middle rooms must use their
+ordinary timing rules even when other mouths and rewinds are free
+of any braking or wall-clipping constraints. -/
+theorem tight_pipe (limit : Fence r edge) (dest : Selected r s edge)
+    (work : Work r s edge n) (rest : Journey s k rooms)
+    (fast : n + transfer r + k ≤ remaining r) :
+    next r = some s ∧ n + transfer r + k = remaining r ∧ k = remaining s ∧
+    (r = raised → n = 267 ∧ ¬ RaisedAlternative n) ∧
+    (r = turn → n = 195 ∧ ¬ OtherMouth edge n ∧ ¬ RewoundTurn n) := by
+  have debt := charge dest limit work
+  have tail := lower rest
+  unfold penalty at debt
+  split at debt
+  · rename_i forward
+    refine ⟨forward,by omega,by omega,?_,?_⟩
+    · rintro rfl
+      simp [next] at forward
+      subst s
+      simp [remaining,transfer] at fast debt tail
+      exact ⟨by omega,fun h => by have := raised_lower h; omega⟩
+    · rintro rfl
+      simp [next] at forward
+      subst s
+      have gate : 3345 ≤ edge := by
+        obtain ⟨_,mem,read⟩ := dest
+        simp [land,address] at mem
+        omega
+      simp [remaining,transfer] at fast debt tail
+      exact ⟨by omega,fun h => by have := other_mouth h gate; omega,
+        fun h => by have := rewind_lower h; omega⟩
+  · omega
+
 theorem forced (j : Journey r ticks rooms) (fast : ticks ≤ remaining r) :
     rooms = itinerary r := by
   induction j with
@@ -389,13 +422,8 @@ theorem forced (j : Journey r ticks rooms) (fast : ticks ≤ remaining r) :
     have := bypass_cost dest b
     omega
   | pipe limit dest work rest clock ih =>
-    have debt := charge dest limit work
-    have := lower rest
-    unfold penalty at debt
-    split at debt
-    · rename_i forward
-      rw [extend forward,ih (by omega)]
-    · omega
+    obtain ⟨forward,_,tail,_⟩ := tight_pipe limit dest work rest (Nat.le_trans clock fast)
+    rw [extend forward,ih (Nat.le_of_eq tail)]
 
 /-- Choose the maximum camera positions seen on the reference
 path. Extra elapsed time can be charged on the first transfer. -/
@@ -430,5 +458,6 @@ end Speedrun.Warps.CastlePath
 #print axioms Speedrun.Warps.CastlePath.other_mouth
 #print axioms Speedrun.Warps.CastlePath.shortcut
 #print axioms Speedrun.Warps.CastlePath.bypass_cost
+#print axioms Speedrun.Warps.CastlePath.tight_pipe
 #print axioms Speedrun.Warps.CastlePath.forced
 #print axioms Speedrun.Warps.CastlePath.lower
