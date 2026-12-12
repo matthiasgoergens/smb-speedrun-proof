@@ -19,6 +19,8 @@ OFFSET, PAGE_SELECT = 0x0739, 0x073B
 POINTER = 0xE9
 FLAG, ID = 0x0F, 0x16
 VINE_FLAG, FRENZY = 0x0398, 0x06CB
+PRIMARY, SECONDARY, WARP = 0x076A, 0x06CC, 0x06D6
+DIFFICULTY = 0xC1E5
 PARSE, IN_BOUNDS, MASK_ID = 0xC144, 0xC164, 0xC1F1
 STORE_ID, GROUP, CANONICAL_SKIP = 0xC208, 0xC22E, 0xC250
 FALLBACK, INITIALISE = 0xC216, 0xC226
@@ -26,11 +28,11 @@ QUEUE, QUEUE_TABLE, QUEUE_WRITE, QUEUE_READ = 0x06CD, 0x9720, 0x972B, 0xC12F
 RETURN = 0x7FFF
 
 
-def run(cpu, start, ends, *, a=0, x=0, y=0):
+def run(cpu, start, ends, *, a=0, x=0, y=0, limit=40):
     cpu.pc, cpu.a, cpu.x, cpu.y = start, a, x, y
     cpu.sp, cpu.p = 0xFD, cpu.UNUSED
     cpu.stPushWord(RETURN - 1)
-    for _ in range(40):
+    for _ in range(limit):
         if cpu.pc in ends:
             return cpu.pc
         cpu.step()
@@ -109,6 +111,51 @@ def masked_id(cpu, offset, second):
     return enemy
 
 
+def trigger(cpu, area, offset, slot, primary, secondary, entry, *, gated=False):
+    """Enter after slot and page checks. Include the real jump table and returns."""
+    m = cpu.memory
+    m[:2048] = [0] * 2048
+    ptr = enemy_address(m, area)
+    if gated:
+        # RAM copy with the hard-mode-only bit set on the same record.
+        m[0x200+offset:0x202+offset] = m[ptr+offset:ptr+offset+2]
+        ptr = 0x200
+        m[ptr+offset+1] |= 0x40
+    m[POINTER:POINTER+2] = [ptr % 256, ptr // 256]
+    m[8], m[OFFSET], m[PAGE_SELECT] = slot, offset, 1
+    m[PRIMARY], m[SECONDARY], m[WARP] = primary, secondary, 0xA5
+    m[ID:ID+6] = [0xFF] * 6
+    m[0x1E+slot] = 0xFF
+    run(cpu, entry, {RETURN}, x=slot, y=offset + (entry == MASK_ID), limit=64)
+    spawn = not (gated and entry == DIFFICULTY and secondary == 0)
+    flags, ids = [0] * 6, [0xFF] * 6
+    if spawn:
+        flags[slot], ids[slot] = 1, 0x34
+    case = (area, offset, slot, primary, secondary, entry, gated)
+    actual = (cpu.sp, cpu.x, m[OFFSET], m[PAGE_SELECT], m[WARP],
+              m[FLAG:FLAG+6], m[ID:ID+6], m[0x1E+slot])
+    verify(f"trigger {case}", actual,
+           (0xFD, slot, offset+2, 0, 0xA5, flags, ids, 0 if spawn else 0xFF))
+    return spawn
+
+
+def trigger_paths(cpu, candidates):
+    # Exercise each byte value of both flags in paired trials. The two
+    # difficulty checks are disjoint for a type-$34 record.
+    for area, offsets in candidates.items():
+        for offset in offsets:
+            for slot in range(6):
+                for primary in range(256):
+                    secondary = 255 - primary
+                    for entry in (MASK_ID, DIFFICULTY):
+                        trigger(cpu, area, offset, slot, primary, secondary, entry)
+                    print(f"trigger area={area:02x} offset={offset} slot={slot} "
+                          f"primary={primary} secondary={secondary} both=spawn")
+    for secondary in range(256):
+        spawned = trigger(cpu, 0x40, 42, 0, 0, secondary, DIFFICULTY, gated=True)
+        print(f"gated secondary={secondary} spawn={int(spawned)}")
+
+
 def fallback(cpu, buffer_id, vine, expected):
     memory = cpu.memory
     memory[FRENZY], memory[VINE_FLAG], memory[ID] = buffer_id, vine, 0xFF
@@ -172,6 +219,7 @@ def controls(cpu):
         (0xC157, 0x06, "slot guard", lambda: guard(cpu, 0, 0x01, 0x34)),
         (0xC1F4, 0xFF, "ID mask", lambda: masked_id(cpu, 0, 0xB4)),
         (0xC223, 0x34, "vine fallback", lambda: fallback(cpu, 0, 1, 0x2F)),
+        (0xC213, 0xF0, "post-init cursor", lambda: trigger(cpu, 0x40, 42, 0, 0, 0, MASK_ID)),
     ):
         first = 0x0E if label == "skip width" else 0x01
         second = 0x34 if label == "slot guard" else 0xB4
@@ -230,6 +278,7 @@ def main():
                 raise ValueError(f"unterminated stream for area ${area:02x}")
     verify("type-34 catalogue", candidates, {0x40: [42], 0x41: [40]})
     print(f"alternate advances: {dict(totals)}")
+    trigger_paths(cpu, candidates)
     queue(cpu)
     controls(cpu)
     print(f"checked {totals['records']} records and {totals['terminators']} terminators; "
