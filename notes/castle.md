@@ -125,3 +125,67 @@ sequences. The 11,392 grabs all retained moving direction 2.
 The earliest task 2 was frame 1412. The other 54,144 sequences did
 not grab by 1287. This search covers one launch state and input
 alphabet. It leaves earlier changes to the run-up open.
+
+## Falling into the base
+
+[Castle.descent_deadline](../Speedrun/PoleContact.lean) rules out the
+240 and 241 tick cases above for a class of rising grabs. Under the
+same route, bonus and dismount assumptions, loading 1-2 before frame
+1942 then requires a last room of at most **239 ticks**.
+
+The player starts left of X = 3156. In the deep foot band Y = 165
+through 175, descending at least four pixels per tick allows at most
+three updates. The contact model allows moving left into a push to
+the right. Such a push clears integer speed and masks Left, limiting
+the next push. [PoleFall](../Speedrun/PoleFall.lean) bounds X on
+landing and after any number of modelled floor updates by
+3158 + 159/256. With recorded absolute speed at least 25, X must
+still be strictly below 3158. This excludes a fast two-tick rising
+grab. For a three-tick rise, [PoleHop](../Speedrun/PoleHop.lean)
+excludes the history required for the 125-tick castle walk.
+
+`motion_of_update` derives the speed inequalities from the NTSC
+byte model for bounded initial speeds, allowing skipped friction
+and a stale absolute speed. Contact geometry, the initial position,
+vertical descent, floor behaviour and rising grab sequence remain
+assumptions. Slower falls, earlier contacts, other grab sequences and
+ways to bypass the castle sequence still need investigation.
+
+### Emulator check
+
+From HappyLee frame 1279 and Maru frame 1284, branch over all four
+choices of horizontal input for each of four ticks. The digits 0 to 3
+encode neutral, Left, Right and both. Other buttons remain released.
+These are 256 branches per root with shared prefixes. The sampler
+compares restored reference RAM with fresh power-on play.
+
+```sh
+nice ionice lake build
+nice ionice uv run --no-project tools/fall_samples.py \
+  /path/to/quicknes_libretro.so 'Super Mario Bros. (World).zip' \
+  /path/to/happylee-supermariobros,warped.fm2 \
+  /path/to/maru-rtarules.fm2 > /tmp/fall.txt
+nice ionice lake env lean --run tools/fall-model.lean /tmp/fall.txt
+```
+
+Rows contain branch, tick, X relative to 3158 in 1/256 pixels,
+packed velocity, absolute speed, moving left, Left masked, Y, player
+state, collision bits 0 and 1, left and right speed limit bytes and
+friction adder. Lean uses the observed table parameters, previous
+mask and branch input to recompute velocity before contact. It checks
+absolute speed, horizontal displacement and retained force on all
+2,048 updates. Away from the wall it allows either a one-pixel push
+with integer speed reset or unimpeded motion. Additional contact
+constraints apply to the following counts.
+
+| Root | Foot at X ≥ 3156 | Landing at X ≥ 3155 |
+| --- | ---: | ---: |
+| HappyLee | 704/768 | 224/256 |
+| Maru | 664/768 | 190/256 |
+
+All branches landed on tick four. Each root reached at most X = 3158.5,
+or 3154.4375 with recorded speed at least 25. The checker rejected
+three separate corruptions of HappyLee rows, changing X by one subpixel
+at 0000 tick 1, force from 80 to 81 at 0000 tick 4 and absolute speed
+from 2 to 25 at 0102 tick 4. The sweeps test two particular approaches.
+They cannot establish that all reachable approaches satisfy the model.
