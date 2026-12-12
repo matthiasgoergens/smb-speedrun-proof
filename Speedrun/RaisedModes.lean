@@ -100,6 +100,19 @@ theorem fiveModes (contact : 2419*256 ≤ a.x) (near : a.x < 2423*256) (forward 
   | clear => exact .inl ⟨by omega,top⟩
   | away | push => exact .inr ⟨zx,by omega⟩
 
+/-- The stronger claim about the second speed fails in this
+relaxation. Lose two sixteenths and recover just one with a skid
+reset. No claim of reachability from power-on is made. -/
+theorem skidExample :
+    ∃ a s t : State, a.x = 2419*256 ∧ a.v = 0 ∧ Move a true s false ∧
+      Move s false t false ∧ t.v = 456 ∧ t.x = 2419*256-16 := by
+  refine ⟨⟨2419*256,0,2,1,true,false⟩,⟨2419*256-32,-456,2,2,true,true⟩,
+    ⟨2419*256-16,456,1,1,true,false⟩,rfl,rfl,?_,?_,rfl,rfl⟩
+  · exact ⟨_,.friction (v := 0) (air := true) (blocked := true) ⟨0,0⟩ .run true true 2 (by unfold Velocity.bounded; decide)
+      (by decide) (.inl rfl) (by decide) (by decide),.clear (by decide) (by decide) (by decide)⟩
+  · exact ⟨456,.friction ⟨0,0⟩ .run true true 1 (by unfold Velocity.bounded; decide)
+      (by decide) (.inr ⟨rfl,rfl⟩) (by decide) (by decide),.clear (by decide) rfl rfl⟩
+
 end Speedrun.Warps.Raised
 
 #print axioms Speedrun.Warps.Raised.directed_rule
