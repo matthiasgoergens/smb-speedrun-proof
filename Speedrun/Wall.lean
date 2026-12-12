@@ -70,6 +70,18 @@ theorem reference : Route 1280 := by
     .high ⟨14368,stretch_iff.mpr (by decide),by decide,by decide⟩
       (by decide) (by decide) ⟨speed,bank,motion⟩ (by decide)⟩
 
+/-- Keep the coin detour and permit both wall approaches. -/
+def Tunnel (ticks : Nat) :=
+  Route ticks ∨ ∃ n, Travel 640 2550 n ∧ n + 48 + 42 + 52 + 121 ≤ ticks
+
+theorem split (path : Tunnel ticks) (card : Card 19 3 (542 + ticks + 48) elapsed) :
+    2037 ≤ elapsed := by
+  rcases path with path | detour
+  · have := lower path
+    obtain ⟨_,grid,lo,hi⟩ := card
+    omega
+  · exact Warps.Turn.split (.inr detour) card
+
 end Speedrun.Warps.Wall
 #print axioms Speedrun.Warps.Wall.lower
 #print axioms Speedrun.Warps.Wall.reference

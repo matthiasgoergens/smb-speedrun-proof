@@ -1,4 +1,5 @@
 import Speedrun.FourTwo
+import Speedrun.Wall
 import Speedrun.CastleTurn
 import Speedrun.Swim
 
@@ -28,18 +29,19 @@ theorem castle_ref : Castle 2644 :=
 support all projections. Other world orders only pay coarse costs. -/
 def Model (ws : List Nat) (axe : Nat) :=
   (Trip 1 ws axe ∨ Path Early 1 ws axe) ∧
-  (ws = target → ∃ d : Direct axe, Covered d ∧ Warps.Turn.Tunnel d.runOne ∧
+  (ws = target → ∃ d : Direct axe, Covered d ∧ Wall.Tunnel d.runOne ∧
     FourTwo.Rooms d.runFour ∧ Castle d.last)
 
 theorem accepts : Model target 17865 :=
   ⟨.inl Warps.reference,fun _ =>
-    ⟨referenceSplits,covered_reference,Warps.Turn.reference,
+    ⟨referenceSplits,covered_reference,.inl Wall.reference,
       FourTwo.attainable (by decide),castle_ref⟩⟩
 
 theorem direct_bound (d : Direct axe) (covered : Covered d)
-    (tunnel : Warps.Turn.Tunnel d.runOne) (rooms : FourTwo.Rooms d.runFour)
+    (tunnel : Wall.Tunnel d.runOne) (rooms : FourTwo.Rooms d.runFour)
     (castle : Castle d.last) : 17865 ≤ axe := by
-  have := Warps.Turn.budget covered tunnel
+  have := remaining_budget covered
+  have := Wall.split tunnel d.toFour
   have := FourTwo.split rooms d.toEight
   have := castle_lower castle
   omega
