@@ -130,7 +130,26 @@ each of six slots. All 240,048 outcomes matched.
 For the ordinary route the local theorem `fence` assumes the
 parser starts before the checkpoint, advances at most one column
 per step and cannot advance past it without an armed check missing
-the rewind. It excludes the exceptional pair on that check.
+the rewind. Lean now derives exclusion of (240, 0) from the
+following conditions on that check.
+
+* Assume ordinary player collision handling at $DC64 with engine
+  state 8 and collisions enabled. On the early return path Lean
+  proves a nonzero movement state. Assume this state and Y persist
+  until dispatch. The tile path requires Y below 207. Allow any
+  subsequent movement state and any number of floor alignments at
+  $DD47, assuming no other changes to Y. Lean proves each alignment
+  can only decrease Y or leave it unchanged.
+* Assume the dispatcher reaches $C047 with a vacant slot on task
+  0 or a column increment task. Lean proves it calls the loop check.
+  Existence of that vacancy and a nonzero loop flag remain open.
+
+The py65 checks cover 50,176 collision inputs, all 256 alignment
+inputs and 3,072 dispatcher inputs. With collisions disabled, the
+synthetic (240, 0) control bypasses the rewind on page 16. With
+collisions enabled the same starting pair causes a rewind.
+
+The camera bound in `fence` is separate.
 It allows camera X + 384 to exceed 16 times the parser column by
 up to 127 pixels. These conditions imply camera X below 1,280,
 2,560 or 3,840 respectively. Finishing without entering the final
@@ -157,6 +176,34 @@ right and jumping again reached the far pipe at X = 3,652 after
 268 movement ticks. It gave control underwater at X = 56 after
 another 170. The schedules were found by exploring input changes
 and then replayed without save states. They test specific cases.
+
+### Instruction traces
+
+Use a second clean checkout of the [pinned core](../tools/README.md)
+at `$traced` and the stock shared library at `$core`.
+
+```sh
+nice ionice -c 3 git -C "$traced" apply --unidiff-zero "$PWD/tools/quicknes-loop.patch"
+nice ionice -c 3 make --directory="$traced" --jobs=3
+nice ionice -c 3 uv run tools/check_loop_trace.py "$core" \
+  "$traced/quicknes_libretro.so" "$rom" "$happy" > /tmp/loop.log
+```
+
+The five paths above and a fall control are joined by 32 edits to
+the page 16 approach. Hold each A/B/Left/Right combination for 40
+ticks after frame 16,573 or 16,684, then B+Right for 200 ticks.
+The first group all missed the final check and the second all
+reached it. These exploratory outcomes are now regression checks.
+The 38 streams share prefixes. All 640,790 frame comparisons matched
+across 2 KiB of RAM. There were 110 active early returns and 48,028
+tile entries. The fall control reached Y = 240 on frames 16,557 and
+16,621 in movement state 2, away from the checkpoint.
+
+At the loop instruction itself all 56 checks rewound, including
+38 on page 6, one on page 11 and 17 on page 16. On page 6 Y was
+102 by the time of the check, three pixels above the pre-frame
+position in the table. The traces test the collision and dispatch
+assumptions on these paths only.
 
 ## Where the bounds come from
 

@@ -41,7 +41,8 @@ def streams(pads):
     yield "fall", pads[:16488] + [(129, 0)]*170, [6]
     for start in (16573, 16684):
         for mask in PADS:
-            yield f"{start}-{mask}", third[:start] + [(mask, 0)]*40 + [(129, 0)]*200, None
+            stream = third[:start] + [(mask, 0)]*40 + [(129, 0)]*200
+            yield f"{start}-{mask}", stream, [6] if start == 16573 else [6, 16]
 
 
 def inspect(label, tick, events, counts, loops):
@@ -70,7 +71,7 @@ def inspect(label, tick, events, counts, loops):
         return
     vacant = next((e for e in events if e.pc == 0xc047 and not e.live), None)
     guard = at(0xc0cc)
-    if not vacant or vacant.task % 8 == 7 or not guard or guard.x != vacant.x:
+    if not vacant or vacant.task not in (0, 1, 5) or not guard or guard.x != vacant.x:
         raise ValueError(("missing guard", tick, events))
     if not bg or bg.engine != 8 or bg.disabled or not end:
         raise ValueError(("collision bypass", tick, events))
@@ -97,7 +98,11 @@ def main():
             counts = Counter()
             loops = []
 
+            frame_count = 0
+
             def capture(frame, ram):
+                nonlocal frame_count
+                frame_count += 1
                 if count.value > len(samples) or bytes(ram) != reference[frame-1]:
                     raise ValueError(("trace mismatch or overflow", label, frame))
                 if count.value:
@@ -110,10 +115,11 @@ def main():
             count.value = 0
             for _ in replay(args.traced, path, rom, pads, after_frame=capture):
                 pass
+            if len(reference) != len(pads) or frame_count != len(reference):
+                raise ValueError(("truncated replay", label, len(reference), frame_count))
             if label == "fall" and counts["y240"] != 2:
                 raise ValueError(("fall control", counts))
-            allowed = [expected] if expected is not None else [[6], [6, 16]]
-            if loops not in allowed:
+            if loops != expected:
                 raise ValueError(("loops", label, loops, expected))
             print("total", label, len(reference), counts["early"], counts["tiles"],
                   counts["y240"], loops, flush=True)
