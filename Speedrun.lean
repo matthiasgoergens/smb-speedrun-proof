@@ -1,3 +1,4 @@
+import Speedrun.LastInput
 import Speedrun.AnyPercent
 import Speedrun.FourTwo
 import Speedrun.Warpless
