@@ -671,11 +671,9 @@ speed byte).
 
 `Raised.of_rule` bounds each next velocity and displacement from
 the ordinary acceleration rule with its opening-only conditions
-disabled. This permits switching to running on landing. For an
-entry on tick 20, assume the last move either uses grounded Down
-with no horizontal input after filtering or lands from air with
-incoming packed velocity below 6400. Grounded Down at high speed
-forces braking by at least 152. Earlier candidate entries need
+disabled. This permits switching to running on landing. At an
+entry on tick 20, the bound uses grounded braking or an airborne
+approach below running speed. Earlier candidate entries need
 no last-input restriction.
 
 Lean checks the finite table in `Raised.frontier` by covering
@@ -686,8 +684,54 @@ Taking both maxima independently would allow 246 + 27 = 273
 sixteenths. The joint bound on tick 20 is **272**. Measured from
 strictly below X = 2419 this is short of X = 2436. The reset
 branch starts with four pixels already charged to the same table.
-The proof still needs the contact, fifth-tick state, subsequent
-movement bounds and final Down conditions to cover arbitrary play.
+
+### Can Mario land at running speed on tick 20?
+
+[`Raised.finish`](../Speedrun/RaisedLanding.lean) derives the final
+speed condition. Count moves from the wall contact. At tick 16,
+the frontier bounds packed velocity by 6159. An uninterrupted
+airborne sequence starting below 6400 cannot reach 6400. To
+enter on tick 20 from the air with running speed therefore needs
+a fast ground move on tick 17, 18 or 19 followed by a departure.
+
+* A jump starts at −1024 or −1280 and can gain at most 144
+  vertical velocity units per move. Even after three moves it
+  is still rising. The ROM branch at $DD22 skips landing while
+  the vertical speed byte is negative.
+* A walk-off without upward movement must start at Y = 64 to
+  land at the lip. Ground positions are assumed aligned to
+  16 pixels, no higher than the lip. In the last three moves
+  Mario cannot gain more than 7.5 horizontal pixels. Even for
+  a final X of 2428, every possible fast departure is at
+  2420 ≤ X < 2436. The small player's right foot at X + 12
+  reads column 152. The ROM lookup at $E3E8 gives cell $0618
+  throughout this interval. A left pipe lip there precludes
+  an empty right foot.
+
+If the final move instead uses grounded movement, the input
+routine at $B0E9 clears both direction bytes for Down combined
+with horizontal input. The pipe test at $DEE8 requires Down
+to survive. Grounded entry therefore has zero horizontal input
+and at high speed loses at least 152 packed units to braking.
+
+The generated `ScreenCode.PipeTile.raisedEntry` theorem supplies
+the 267-tick clip charge. `Raised.of_frames` supplies the
+acceleration rules from ordinary frame updates. Coverage still
+requires the initial wall and fifth-tick conditions, horizontal
+motion and launch flags, and the link between each segment and
+the same play. For a fast late departure followed by entry we
+assume either an ordinary unimpeded jump with the final speed
+tested by the game, or a walk-off with the stated alignment,
+no upward impulse and a missing right foot at lip height.
+This assumes the lip cell persists and the floor dispatcher
+would support a grounded player there. A head collision,
+external impulse or altered tile history needs separate treatment.
+
+The py65 test runs input preparation and the two-foot floor
+dispatcher on 2,592 combinations of X = 2419–2445, present or
+absent lips, three vertical speeds, two initial movement states
+and eight direction masks. The 832 supported cases include
+90 pipe entries. The intervening movement is supplied by the test.
 
 ### Turnaround
 
@@ -782,7 +826,8 @@ For post-contact edits use the same arguments as the contact sweep.
 nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
   "$core" "$rom" "$happy" "$maru" > /tmp/held.txt
 nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
-  "$core" "$rom" "$happy" "$maru" --final > /tmp/final-masks.txt
+  "$core" "$rom" "$happy" "$maru" --final --steps /tmp/clip-steps.txt > /tmp/final-masks.txt
+nice ionice -c 3 lake env lean --run tools/clip-check.lean /tmp/clip-steps.txt
 nice ionice -c 3 uv run --no-project tools/clip_sweep.py \
   "$core" "$rom" "$happy" "$maru" --approach > /tmp/approach.txt
 ```
@@ -797,9 +842,18 @@ The second check keeps each movie through tick 16 and exhausts
 all 16⁴ sequences of A, B, Left and Right on ticks 17–20, adding
 Down on tick 20. Neither prefix yielded a tick-20 entry. In
 576 HappyLee trials Mario reached X ≥ 2436 while airborne.
-The closest grounded gaps were 1/16 pixel for HappyLee and 9/16
+All 576 were rising. Of these, 384 jumped on tick 18, 160 on
+tick 19 and 32 on tick 20. The closest grounded gaps were 1/16 pixel for HappyLee and 9/16
 for Maru. These results apply only to the fixed prefixes and
 button sets. The logs give every input and outcome.
+
+The Lean checker replays each distinct horizontal transition on
+ticks 6–20 from its observed initial state, saved pad and previous
+A/B bits. All 16,678 distinct transitions matched, including
+fractional speed, facing and the run timer. The 1,966,080
+observations include repeated prefixes. Changing one output
+subpixel, one packed velocity unit or the facing direction
+in the first row caused the checker to reject it.
 
 The third check uses the B and Right edit from the near miss
 on each reference. Replace any single movement mask from 69 ticks

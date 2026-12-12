@@ -51,7 +51,8 @@ pipes, [other raised-room entrances](notes/world84.md#alternatives-to-clipping-t
 the later water pipe and walking past both early loops.
 The [raised-pipe climb](notes/world84.md#running-on-the-raised-pipe)
 allows running on the pipe after an input edit broke the earlier
-walking-speed assumption.
+walking-speed assumption. The [final landing argument](notes/world84.md#can-mario-land-at-running-speed-on-tick-20)
+checks the right foot, vertical speed and Down input branches.
 The [local ROM check](notes/world84.md#local-code-and-replay-checks)
 reproves both global timing results using the castle parser and
 transfer projections from the supplied PRG. The
