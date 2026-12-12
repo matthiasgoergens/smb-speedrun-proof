@@ -41,7 +41,9 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
-                     "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit", "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
+                     "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "flow_iff", "pick_iff", "journey_iff", "run_iff", "axeOptimal", "inputOptimal",
                      "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (

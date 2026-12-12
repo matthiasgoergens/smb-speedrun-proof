@@ -1,3 +1,4 @@
+import Speedrun.FirstHop
 import Speedrun.WarpCursor
 import Speedrun.WarpMeter
 import Speedrun.CastlePath
@@ -834,3 +835,119 @@ theorem waterGate (h : Selected .turn .pool edge) (limit : Fence .turn edge) :
 #print axioms waterGate
 #print axioms locations
 #print axioms layout
+
+/-- Use the parser history in place of the room camera bound. -/
+def Flow (r : CastlePath.Room) (edge : Nat) :=
+  r = .pool ∨ r = .final ∨ ∃ n first col,
+    Speedrun.Runs (step (page r)) n first col ∧
+    first ≤ 16*page r ∧ edge+384 ≤ 16*col+127
+
+theorem flow_iff (r : CastlePath.Room) (edge : Nat) : Flow r edge ↔ Fence r edge := by
+  constructor
+  · rintro (rfl|rfl|⟨_,_,_,h,start,lag⟩)
+    · trivial
+    · trivial
+    exact fence h start lag
+  intro h
+  by_cases pool : r = .pool
+  · exact .inl pool
+  by_cases final : r = .final
+  · exact .inr (.inl final)
+  have walk (n : Nat) (le : n ≤ 16*page r) : Speedrun.Runs (step (page r)) n 0 n := by
+    induction n with
+    | zero => exact .zero _
+    | succ n ih => exact .tick (ih (by omega)) ⟨by omega,by intro eq; omega⟩
+  refine .inr (.inr ⟨_,_,_,walk (16*page r) (by omega),by omega,?_⟩)
+  cases r <;> simp [Fence,page] at * <;> omega
+
+/-- A transfer must have an accepted comparison at some previous
+camera position. Permit any eligible record to remain selected. -/
+def Pick (r dest : CastlePath.Room) (edge : Nat) :=
+  ∃ (start s : CPU) (slot : Fin 6),
+    let x := BitVec.ofNat 8 slot.val
+    s.a = s.ram ((0x87+x.toNat)%256) ∧
+    (∀ test : Nat → Bool, run rom (.before 0xc175)
+      (fun m => test (pair (m 6) (m 7))) 9 0xc164 start = test (ahead s)) ∧
+    right start = right s ∧ right s ≤ edge+255 ∧
+    (behind s x = true ∨ near s x = true) ∧
+    (record s x, address dest) ∈ (if r = .pool then scan {pool} 0 else scan {enemies} 0)
+
+/-- Synthetic comparison state for the reverse inclusion. -/
+def atRecord (k : Nat) : CPU :=
+  let ram (a : Nat) : Byte := BitVec.ofNat 8 (match a with
+    | 0x71b => (k-48)/256
+    | 0x71d => k-48
+    | 6 | 0x6e => k/256
+    | 7 | 0x87 => k
+    | _ => 0)
+  ⟨ram,ram 0x87,0,false,false,false⟩
+
+def creditValue (s : CPU) :=
+  let lo := arithmetic (s.ram 0x71d) 48 true false
+  let hi := arithmetic (s.ram 0x71b) 0 true lo.2
+  pair hi.1 (mask lo.1 240)
+
+theorem recordState (h : k ∈ [896,1328,2128,2544,3392,3648,4592,1056]) :
+    let s := atRecord k
+    (∀ test : Nat → Bool, run rom (.before 0xc175)
+      (fun m => test (pair (m 6) (m 7))) 9 0xc164 s = test (ahead s)) ∧
+    right s = k-48 ∧ near s 0 = true ∧ record s 0 = k := by
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at h
+  have checks : creditValue (atRecord k) = ahead (atRecord k) ∧
+      right (atRecord k) = k-48 ∧ near (atRecord k) 0 = true ∧ record (atRecord k) 0 = k := by
+    rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide +kernel
+  refine ⟨?_,checks.2⟩
+  intro test
+  change test (creditValue (atRecord k)) = _
+  exact congrArg test checks.1
+
+theorem pick_iff (r d : CastlePath.Room) (edge : Nat) : Pick r d edge ↔ Selected r d edge := by
+  constructor
+  · rintro ⟨a,s,i,lo,setup,stable,camera,accepted,mem⟩
+    exact selected r d a s (BitVec.ofNat 8 i.val) lo setup stable camera accepted mem
+  rintro ⟨k,mem,reach⟩
+  have ok : k ∈ [896,1328,2128,2544,3392,3648,4592,1056] := by
+    split at mem <;> simp [land,water] at mem ⊢ <;> grind
+  obtain ⟨setup,eq,yes,pos⟩ := recordState ok
+  refine ⟨atRecord k,atRecord k,0,rfl,setup,rfl,by omega,.inr yes,?_⟩
+  change (record (atRecord k) 0, address d) ∈ _
+  rw [pos,layout.1,layout.2.1]
+  exact mem
+
+#print axioms flow_iff
+#print axioms pick_iff
+
+theorem journey_iff (r : CastlePath.Room) (n : Nat) (rooms : List CastlePath.Room) :
+    JourneyWith Flow Pick r n rooms ↔ Journey r n rooms :=
+  ⟨fun j => j.project (fun a b => (flow_iff a b).mp) (fun a b c => (pick_iff a b c).mp),
+   fun j => j.project (fun a b => (flow_iff a b).mpr) (fun a b c => (pick_iff a b c).mpr)⟩
+
+def CheckedCastle (n : Nat) := ∃ rooms, JourneyWith Flow Pick .start n rooms
+abbrev CheckedRun := AnyPercent.ModelWith CheckedCastle
+
+theorem run_iff (ws : List Nat) (axe : Nat) : CheckedRun ws axe ↔ AnyPercent.Model ws axe := by
+  have castle (n : Nat) : CheckedCastle n ↔ AnyPercent.CastleRoute n :=
+    exists_congr (journey_iff .start n)
+  exact ⟨fun h => h.project (fun n => (castle n).mp),fun h => h.project (fun n => (castle n).mpr)⟩
+
+theorem axeOptimal : CheckedRun Speedrun.Warps.target 17865 ∧
+    ∀ ws axe, CheckedRun ws axe → 17865 ≤ axe ∧ (axe = 17865 → ws = Speedrun.Warps.target) :=
+  ⟨(run_iff _ _).mpr AnyPercent.accepts,
+    fun ws axe h => AnyPercent.minimum ((run_iff ws axe).mp h)⟩
+
+def CheckedInput (ws : List Nat) (last axe : Nat) :=
+  CheckedRun ws axe ∧ last ≤ axe ∧
+    ∃ a h n, Coast.Jump last axe a h n ∧ FirstHop.Scene axe a h n
+
+theorem inputOptimal : CheckedInput Speedrun.Warps.target 17844 17866 ∧
+    ∀ ws last axe, CheckedInput ws last axe → 17844 ≤ last := by
+  have same (ws last axe) : CheckedInput ws last axe ↔ FirstHop.Model ws last axe := by
+    unfold CheckedInput FirstHop.Model
+    rw [run_iff]
+  exact ⟨(same _ _ _).mpr FirstHop.optimal.1,
+    fun ws last axe h => FirstHop.optimal.2 ws last axe ((same ws last axe).mp h)⟩
+
+#print axioms journey_iff
+#print axioms run_iff
+#print axioms axeOptimal
+#print axioms inputOptimal
