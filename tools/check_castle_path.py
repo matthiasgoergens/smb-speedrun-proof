@@ -49,7 +49,7 @@ def prove(prg):
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
                      "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
                      "fishLimit", "stopClears", "sites", "reserved", "available",
-                     "axePage", "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
+                     "resetCursor", "axeRecordBound", "axePage", "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
                      "free_iff", "freeOptimal", "freeInputOptimal",
                      "metered", "clockMinimum", "clockInput",
                      "scrollGate", "areaCode", "meterStep", "columnStep",
@@ -163,6 +163,34 @@ def exercise_slots(cpu):
     print("plants", 64, "fish", 6*256, "queue", 48)
 
 
+def exercise_pages(cpu):
+    ram = cpu.memory
+    for index, page in product((8, 9, 10), range(256)):
+        cpu.pc, cpu.y = 0xc0ae, index
+        ram[0x72a:0x72d] = [page, 1, 104]
+        reach(cpu, {0xc0cb})
+        if ram[0x72a:0x72d] != [(page-4) % 256, 0, (10, 38, 64)[index-8]]:
+            raise ValueError(("object reset", index, page, ram[0x72a:0x72d]))
+    ram[0xe7], ram[0xe8] = 0xfc, 0xa3
+    for offset, page, latch in product(range(0, 110, 2), (0, 12, 255), (0, 1, 255)):
+        a, b = ram[0xa3fc+offset:0xa3fe+offset]
+        cpu.pc, cpu.y, cpu.a = 0x9522, offset+1, b
+        ram[0x72a:0x72d] = [page, latch, offset]
+        reach(cpu, {0x9554, 0x955d, 0x956e})
+        expected = (page, latch)
+        if not latch:
+            if b >= 128:
+                expected = ((page+1) % 256, 1)
+            elif a % 16 == 13 and b < 64:
+                expected = (b % 32, 1)
+        if tuple(ram[0x72a:0x72c]) != expected:
+            raise ValueError(("object page", offset, page, latch, expected))
+        cpu.pc = 0x9589
+        reach(cpu, {0x9594})
+        if ram[0x72a:0x72d] != [expected[0], 0, offset+2]:
+            raise ValueError(("object advance", offset, page, latch))
+
+
 def exercise_axe(cpu):
     ram = cpu.memory
     # Exercise every parser page and low nibble with and without
@@ -192,6 +220,7 @@ def exercise(prg):
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    exercise_pages(cpu)
     exercise_axe(cpu)
     exercise_camera(cpu)
     exercise_slots(cpu)

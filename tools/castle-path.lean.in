@@ -1,3 +1,4 @@
+import Speedrun.ObjectPage
 import Lean
 import Speedrun.CastleMeter
 import Speedrun.FirstHop
@@ -1293,9 +1294,11 @@ def pageRom (pc : Nat) :=
   if 0x961d ≤ pc ∧ pc < 0x9656 then (#{axePage} : Array Nat)[pc-0x961d]!
   else markRom pc
 
-def activate (s : CPU) :=
+def activateAt (s : CPU) (cursor : Byte) :=
   run pageRom (.before 0x9656) (fun _ => true) 16 0x961d
-    (((s.store 0xe7 0xfc).store 0xe8 0xa3).store 0x72c 104)
+    (((s.store 0xe7 0xfc).store 0xe8 0xa3).store 0x72c cursor)
+
+def activate (s : CPU) := activateAt s 104
 
 theorem axePage (s : CPU) : activate s = true ↔
     s.ram 0x72a = s.ram 0x725 ∧ s.ram 0x728 = 0 ∧ s.ram 0x726 = 13 := by
@@ -1311,12 +1314,95 @@ theorem axePage (s : CPU) : activate s = true ↔
 
 #print axioms axePage
 
+def freshCursor (r : CastlePath.Room) (start p : Nat) :=
+  (start = 0 ∧ p = 0) ∨
+  (r ≠ .pool ∧ ∃ s : CPU, (s.y = 8 ∨ s.y = 9 ∨ s.y = 10) ∧
+    (s.y = 10 → 14 ≤ (s.ram 0x72a).toNat ∧ (s.ram 0x72a).toNat ≤ 253) ∧
+    run rom .rts (fun m =>
+      (m 0x72c).toNat == start && (m 0x72a).toNat == p && m 0x72b == 0) 12 0xc0ae s = true)
+
+theorem resetCursor (s : CPU) (test : Byte → Byte → Byte → Bool) :
+    run rom .rts (fun m => test (m 0x72c) (m 0x72a) (m 0x72b)) 12 0xc0ae s =
+      test (BitVec.ofNat 8 (rom (0x9bf8+s.y.toNat)))
+        (BitVec.ofNat 8 ((s.ram 0x72a).toNat+252)) 0 := by
+  branch_refl
+
+theorem resetRange (h : freshCursor r start p) :
+    (start = 0 ∧ p = 0) ∨
+    (r ≠ .pool ∧ (start = 10 ∨ start = 38 ∨ (start = 64 ∧ 10 ≤ p ∧ p ≤ 249))) := by
+  rcases h with load|⟨land,s,idx,pre,reset⟩
+  · exact .inl load
+  refine .inr ⟨land,?_⟩
+  have eq := resetCursor s (fun a b c => a.toNat == start && b.toNat == p && c == 0)
+  have ok := eq.symm.trans reset
+  simp only [Bool.and_eq_true,beq_iff_eq] at ok
+  obtain ⟨⟨off,page⟩,_⟩ := ok
+  rw [← off,← page]
+  rcases idx with a|a|a
+  · rw [a]
+    left
+    decide +kernel
+  · rw [a]
+    right
+    left
+    decide +kernel
+  · rw [a]
+    refine .inr (.inr ⟨by decide +kernel,?_⟩)
+    have := pre a
+    simp only [BitVec.toNat_ofNat]
+    omega
+
+def areaData (r : CastlePath.Room) : List Nat :=
+  if r = .pool then {wet} else {objects}
+
+def axeRecord (r : CastlePath.Room) (cursor obj : Nat) :=
+  ∃ start p off, freshCursor r start p ∧ start+off = cursor ∧
+    ObjectPage.Find 66 ((areaData r).drop start) p off obj
+
+theorem suffix (p : Nat) :
+    ObjectPage.locations 66 (List.drop 64 {objects}) p 64 =
+      [(104,(p+6)%256)] := by
+  change [(104,((((((p+1)%256+1)%256+1)%256+1)%256+1)%256+1)%256)] = _
+  simp [Nat.mod_add_mod]
+
+theorem axeRecordBound (h : axeRecord r cursor obj) :
+    r ≠ .pool ∧ cursor = 104 ∧ obj ≥ 16 := by
+  obtain ⟨start,p,off,reset,rfl,path⟩ := h
+  have recd := path.sound start
+  unfold areaData at recd
+  split at recd
+  · rename_i wet
+    rcases resetRange reset with ⟨rfl,rfl⟩|⟨land,_⟩
+    · rw [show ObjectPage.locations 66 (List.drop 0 {wet}) 0 0 = [] by decide +kernel] at recd
+      simp at recd
+    exact (land wet).elim
+  rename_i land
+  refine ⟨land,?_⟩
+  rcases resetRange reset with ⟨rfl,rfl⟩|⟨_,rfl|rfl|⟨rfl,lo,hi⟩⟩
+  · rw [show ObjectPage.locations 66 (List.drop 0 {objects}) 0 0 =
+      [(104,18)] by decide +kernel] at recd
+    simp at recd
+    omega
+  · rw [show ObjectPage.locations 66 (List.drop 10 {objects}) p 10 =
+      [(104,18)] by rfl] at recd
+    simp at recd
+    omega
+  · rw [show ObjectPage.locations 66 (List.drop 38 {objects}) p 38 =
+      [(104,18)] by rfl] at recd
+    simp at recd
+    omega
+  rw [suffix] at recd
+  simp at recd
+  omega
+
+#print axioms resetCursor
+#print axioms axeRecordBound
+
 def source (r : CastlePath.Room) (v : Nat) :=
-  ∃ s col, material s v = true ∧
-    col ∈ (if r = .pool then WorldThree.columns 66 {wet} 0
-           else WorldThree.columns 66 {objects} 0) ∧
-    ∃ u, (u.ram 0x72a).toNat = col/16 ∧ activate u = true ∧
-      (r = .final ∨ ∃ t, Columns (page r) (parserCol u.ram) t)
+  ∃ s u : CPU, material s v = true ∧
+    axeRecord r (u.ram 0x72c).toNat (u.ram 0x72a).toNat ∧
+    activateAt u (u.ram 0x72c) = true ∧
+    (r = .final ∨ ∃ t, Columns (page r) (parserCol u.ram) t)
 
 def finish (r : CastlePath.Room) :=
   ∃ buf addr s, AxeTile.History (source r) buf ∧ buf.ram addr = s.a.toNat ∧ victory s = true
@@ -1324,12 +1410,10 @@ def finish (r : CastlePath.Room) :=
 theorem finalOnly (r : CastlePath.Room) (h : finish r) : r = .final := by
   obtain ⟨buf,addr,s,hist,read,hit⟩ := h
   rw [(hitAxe s).mp hit] at read
-  obtain ⟨_,col,_,record,u,obj,active,reach⟩ := (AxeTile.origin hist).1 addr read
-  rw [layout.2.2.1,layout.2.2.2.1] at record
-  split at record
-  · simp at record
-  rename_i land
-  simp at record
+  obtain ⟨_,u,_,record,active,reach⟩ := (AxeTile.origin hist).1 addr read
+  obtain ⟨land,offset,obj⟩ := axeRecordBound record
+  have cursor : u.ram 0x72c = 104 := BitVec.eq_of_toNat_eq offset
+  rw [cursor] at active
   rcases reach with done|⟨t,path⟩
   · exact done
   by_cases hf : r = .final
@@ -1339,16 +1423,20 @@ theorem finalOnly (r : CastlePath.Room) (h : finish r) : r = .final := by
   have bound := (stopped cp path).1
   unfold parserCol at bound
   obtain ⟨same,_,low⟩ := (axePage u).mp active
-  rw [same,record] at obj
+  rw [same] at obj
+  rw [low] at bound
+  change 16*(u.ram 0x725).toNat + 13 ≤ _ at bound
   omega
 
 theorem canFinish : finish .final := by
   let s : CPU := ⟨fun _ => 0,197,0,false,false,false⟩
   have src : source .final 197 := by
-    let u := ((s.store 0x72a 18).store 0x725 18).store 0x726 13
-    refine ⟨s,301,(drawAxe s _).mpr rfl,?_,u,rfl,(axePage u).mpr ?_,.inl rfl⟩
-    · simp [layout.2.2.1]
-    exact ⟨rfl,rfl,rfl⟩
+    let u := (((s.store 0x72a 18).store 0x725 18).store 0x726 13).store 0x72c 104
+    refine ⟨s,u,(drawAxe s _).mpr rfl,?_,(axePage u).mpr ⟨rfl,rfl,rfl⟩,.inl rfl⟩
+    have mem : (104,18) ∈ ObjectPage.locations 66 ((areaData .final).drop 0) 0 0 := by
+      decide +kernel
+    obtain ⟨off,eq,path⟩ := ObjectPage.Find.exists_of_mem mem
+    exact ⟨0,0,off,.inl ⟨rfl,rfl⟩,eq,path⟩
   exact ⟨_,109,s,.draw .clear 109 src,rfl,(hitAxe s).mpr rfl⟩
 
 #print axioms finalOnly
