@@ -5,24 +5,28 @@ namespace Speedrun.Selector
 
 open World11.Accel NES
 
-/-- Caller obligations at the two routine boundaries. The timer is
-already decremented when the horizontal selector is called. -/
-structure Entry (ram : RAM) (s : Frame) (i : Input) : Prop where
+structure Shared (ram : RAM) (s : Frame) : Prop where
   absolute : (ram 0x700).toNat = s.magnitude
   running : (ram 0x703).toNat = s.running
   moving : (ram 0x45).toNat = s.moving
   face : (ram 0x33).toNat = s.face
+
+/-- The timer has already decremented on entry to the selector. -/
+structure SelectorEntry (ram : RAM) (s : Frame) (i : Input) : Prop extends Shared ram s where
   timer : (ram 0x783).toNat = s.timer - 1
   direction : (ram 0xc).toNat = i.mask.val
   button : ((ram 0xa &&& 64) != 0) = (i.pad / 64 % 2 == 1)
   air : (ram 0x1d != 0) = i.air
+
+/-- The selector may have refreshed the timer before this call. -/
+structure AnimationEntry (ram : RAM) (s : Frame) (i : Input) : Prop extends Shared ram s where
   pad : (ram 0x6fc).toNat = i.pad
   speed : (ram 0x57).toNat = s.velocity.speed.val
   force : (ram 0x705).toNat = s.velocity.force.val
 
 variable {rom : ROM} {s : Frame} {i : Input} {ram : RAM}
 
-theorem animation_model (verified : Animation rom) (e : Entry ram s i)
+theorem animation_model (verified : Animation rom) (e : AnimationEntry ram s i)
     (ground : i.air = false) (a y : Byte) (z c : Bool) :
     check rom (fun m => both (equal (m 0x703) (BitVec.ofNat 8 (s.nextRunning i)))
       (both (equal (m 0x45) (BitVec.ofNat 8 (if s.skid i then s.face else s.moving)))
@@ -62,4 +66,44 @@ theorem animation_model (verified : Animation rom) (e : Entry ram s i)
     · rfl
     · exact BitVec.eq_of_toNat_eq h.symm
 
+theorem selector_model (verified : Selector rom) (e : SelectorEntry ram s i)
+    (land : ram 0x74e ≠ 0) (normal : ram 0xe ≠ 7) (a y : Byte) (z c : Bool) :
+    let p := physics false (s.mode i) s.fast false s.turn
+    check rom (fun m => both
+      (equal (m 0x783) (BitVec.ofNat 8 (if s.refresh i then 10 else s.timer - 1)))
+      (both (equal (m 0x450) ⟨p.left⟩) (both (equal (m 0x456) ⟨p.right⟩)
+      (both (equal (m 0x702) (BitVec.ofNat 8 p.adder))
+        (equal (m 0x701) (BitVec.ofNat 8 (p.adder / 256)))))))
+      48 0xb51c ⟨ram,a,y,z,c⟩ = true := by
+  have same : (ram 0xc == ram 0x45) = (i.mask.val == s.moving) := by
+    rw [Bool.eq_iff_iff]
+    simp [← BitVec.toNat_inj,e.direction,e.moving]
+  have active : (ram 0x783 != 0) = decide (0 < s.timer - 1) := by
+    rw [Bool.eq_iff_iff]
+    simp [← BitVec.toNat_inj,e.timer]
+    omega
+  have pace : s.mode i = .run ∨ s.mode i = .walk := by
+    unfold Frame.mode
+    split <;> split <;> simp
+  apply verified ram a y z c land normal (decide (s.mode i = .run)) s.fast s.turn
+  · rw [e.air,same,e.button,active]
+    rw [Bool.eq_iff_iff]
+    simp [Frame.mode,BitVec.le_def,e.absolute]
+    split <;> simp <;> omega
+  · rw [Bool.eq_iff_iff]
+    simp [Frame.fast,← BitVec.toNat_inj,BitVec.le_def,e.absolute,e.running]
+  · rw [Bool.eq_iff_iff]
+    simp [Frame.turn,← BitVec.toNat_inj,e.face,e.moving]
+  · have ground : (ram 0x1d == 0) = !i.air := by rw [Bool.eq_iff_iff,← e.air]; simp
+    rw [ground,same,e.button]
+    unfold Frame.refresh
+    split
+    · rfl
+    · rw [← e.timer]; simp
+  all_goals
+    rcases pace with h | h <;> rw [h] <;> cases s.fast <;> cases s.turn <;> decide
+
 end Speedrun.Selector
+
+#print axioms Speedrun.Selector.animation_model
+#print axioms Speedrun.Selector.selector_model

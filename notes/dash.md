@@ -53,6 +53,56 @@ from an early arrival then puts every step on or above the line.
 The room clock needs only an abstract arrival of the right duration,
 so `Candidate.arrival` can pad the 368-tick witness for slower routes.
 
+## Checking two routines against a local cartridge
+
+Run from the repository root with the World NTSC ZIP. Neither check
+uses a movie or samples states from a run.
+
+```sh
+nice ionice -c 3 lake build
+nice ionice -c 3 uv run --no-project tools/prove_accel.py \
+  'Super Mario Bros. (World).zip'
+nice ionice -c 3 uv run --no-project tools/check_accel_calls.py \
+  'Super Mario Bros. (World).zip'
+```
+
+The first script checks the PRG digest and inserts the local bytes at
+$B440–$B449 and $B51C–$B5CB into a temporary Lean file. The ordinary
+build checks the interpreter and the general theorems. Running the
+script also proves their premises for this cartridge. The local
+[template](../tools/selector-proof.lean.in) reduces the instruction
+tree and proves the remaining symbolic tests with `grind`. Lean checks
+the proof against the original interpreter expression. All four axiom
+reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
+
+* $B51C selects both speed limits and the two acceleration bytes and
+  updates the running timer. The proof assumes non-water terrain and
+  excludes engine subroutine 7. It includes air movement.
+* $B58F updates the running flag, movement direction, speed and force
+  during ground movement. Changing the skid threshold from 11 to 10
+  prevents the reset on a checked speed-10 reversal.
+
+The [contracts](../Speedrun/SelectorSpec.lean) quantify over all RAM
+values and incoming A, Y, zero and carry. The [model proofs](../Speedrun/SelectorModel.lean)
+translate the selected outputs to `Frame` under explicit entry conditions.
+These include a consistent absolute speed, the caller's direction and B
+bits, and the decremented timer at selector entry. Proving those entry
+conditions for every reachable call remains open.
+
+The [interpreter](../Speedrun/Selector.lean) covers the instructions and
+flags needed here. It stops at RTS and assumes uninterrupted execution
+with ordinary RAM and fixed cartridge tables. It does not check cycle
+timing, stack returns, unrelated outputs or the rest of the caller.
+The extraction script and the instruction semantics remain trusted.
+
+The second script independently runs the same routines in py65 and
+compares them with the executable Lean model. All 172,032 selector
+and 69,120 animation cases matched. The cases cross boundary speeds,
+both extremes of fractional force and different controller histories
+represented by direction, facing, timer and running state. Mutating
+the air, skid and running thresholds in memory changed the expected
+outputs in all three controls.
+
 ## Why the constraints matter
 
 Tick zero is QuickNES post-frame 194 at x = 40 with zero packed

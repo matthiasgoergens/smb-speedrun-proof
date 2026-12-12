@@ -41,7 +41,7 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        for name in ("animation", "selector"):
+        for name in ("animation", "selector", "animationModel", "selectorModel"):
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")
