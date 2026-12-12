@@ -1,0 +1,218 @@
+# Which NTSC routes can beat frame 17,865?
+
+The target here is **axe contact** in the World NTSC ROM, measured
+from power-on in QuickNES with the [published movie alignment](../tools/README.md).
+It differs from the last necessary input, the sprite disappearance
+and native PAL timing. The two main results have different scopes.
+
+* [WarpRoute](../Speedrun/WarpRoute.lean) rules out every other
+  world order in a relaxed graph. This includes walking through
+  all worlds and taking the early World 5 warp.
+* [WholeRun](../Speedrun/WholeRun.lean) reduces a faster run on
+  1 → 4 → 8 to four remaining cases under additional assumptions.
+  The current model **allows** frame 17,844. It is too permissive
+  to certify the full time.
+
+## World order without assuming optimal splits
+
+The graph uses displayed world numbers. Ordinary progression goes to
+the next world. From 1-2 allow Worlds 2, 3, 4, 5 and the NES Minus
+World. From 4-2 allow Worlds 5, 6, 7, 8 and even another edge to
+Minus World. The latter has only a self loop, so induction on finite
+finishing trips excludes it. This is a route assumption based on the
+[warp and area tables](https://github.com/mrwatts88/smb1-tas/blob/main/docs/warp-model.md).
+An unexpected cross-world edge, a way out of Minus World, a title
+continue to a later world, memory corruption or completion outside
+8-4 could invalidate it. The model assumes detours, deaths and
+restarts still pay the listed minimum travel and timing costs.
+
+Let c(i) be a lower bound for World i from load to next world
+load, including startup in World 1 and ending at the axe in World 8.
+Lean proves `other_bound` for arbitrary non-negative c. Every
+different finishing itinerary costs at least
+
+```
+c(1) + c(8) + min(c(3) + c(4), c(4) + c(7), c(5) + c(7)).
+```
+
+This accounts for the possibility of bypassing World 4 entirely.
+It never compares Mario's state at two different world entries.
+
+[WorldCosts](../Speedrun/WorldCosts.lean) gives instant acceleration,
+free backwards movement, no castle walk and no obstacles. The
+ordinary cap is 2.5 pixels per frame. Only the first argument's
+8-4 swim uses 1.5. Movement need only cover the stated net distances,
+excluding teleports. For a flag stage the charge is 154 entry frames,
+136 finish frames, movement and the remaining timer conversion.
+Allow three free timer drops plus one per 24 movement ticks rounded
+up. Moving more slowly to reduce the timer cannot lower that cost.
+The 136 allows less than the ordinary 33 plus 107 finish ticks.
+
+| World | First bound | Free 8-4 bound |
+| --- | ---: | ---: |
+| 1 | 3,132 | 3,132 |
+| 2 | 0 | 0 |
+| 3 | 5,929 | 5,929 |
+| 4 | 0 | 2,582 |
+| 5 | 0 | 2,328 |
+| 6 | 0 | 0 |
+| 7 | 6,632 | 6,632 |
+| 8 | 8,938 | 6,544 |
+| Cheapest different order | **17,999** | **18,187** |
+
+The first relaxation admits 1 → 3 → 4 → 8 in exactly 17,999 and
+1 → 4 → 8 in 12,070 (`tight`). The second charges only the first
+three stages of World 8. Thus an arbitrary improvement in 8-4 still
+cannot rescue another itinerary in the second model. Either argument
+suffices. Both work without the detailed 1-1 proof.
+
+### Geometry and timing premises
+
+These are deliberately rounded down from ordinary stage geometry.
+They are inputs to the proof. Lean does not derive them from a ROM
+reachability calculation. Each pair below is distance in pixels and
+initial timer credit. The latter is zero when conversion is omitted.
+
+| Stage | Distance / timer | Other charges or relaxation |
+| --- | --- | --- |
+| 1-1 | 1,500 / 400 or 3,000 / 400 | Add 360 transfer frames only in the first case |
+| 1-2 | 2,300 / 0 | 542 intro and 48 exit |
+| 3-1, 3-2, 3-3 | 2,400 / 400, 3,250 / 300, 2,320 / 300 | Ordinary flags |
+| 3-4 | 2,150 / 0 | Entry 154 |
+| 4-1, 4-2 | 2,800 / 400, 700 / 0 | Second argument only, 542 intro in 4-2 |
+| 5-3, 5-4 | 2,300 / 300, 2,150 / 0 | Second argument only, no 5-4 entry charge |
+| 7-1, 7-2, 7-3 | 2,300 / 400, 2,900 / 0, 3,500 / 300 | 542 intro in 7-2, allow running speed underwater |
+| 7-4 | 3,200 / 0 | Entry 154 |
+| 8-1, 8-2, 8-3 | 5,700 / 300, 3,200 / 400, 3,320 / 300 | Ordinary flags |
+| 8-4 | 2,300 land and 960 swim / 0 | First argument only, 154 entry and 680 transfers |
+
+For example the 8-1 bonus pipe is near X = 1664, the return near
+1848 and the pole near 6016. Even omitting movement in the coin
+room leaves about 1,624 + 4,152 pixels on the surface. In 8-4 use
+unwrapped progress through the first room's loop-back. The 680 is
+four changes at 48 + 122. The final side pipe can cost more.
+A shortcut that skips such a room motivates the independent second
+argument. The two movies exercise neither World 3 nor World 7.
+
+
+## What remains on 1 → 4 → 8
+
+`Direct` models eight intervals. A flag exit can use the first
+eligible load and carry excess delay into the next interval. The
+card rule advances the enabled clock to phase 1 with a 21-frame
+period, allowing additional elapsed time. It assumes phase 19 at
+ordinary flag loads, three mandatory lost frames from the 1-2 intro
+to 4-1 control, four from the 4-2 intro to 8-1 control and one on
+a normal level card. Extra stalls must be removable without losing
+the projected inequalities. Routes that change the number or type
+of loads must separately justify this projection.
+
+| Interval | Reference frames | Result in the model |
+| --- | ---: | --- |
+| Boot to 1-2 load | 1,942 | [NormalRoute](normal-route.md) minimum |
+| 1-2 load to 4-1 control | 2,037 | Earlier bus needs at most 1,272 movement ticks |
+| 4-1 control to 4-2 load | 2,061 | Minimum |
+| 4-2 load to 8-1 control | 1,891 | Earlier bus needs at most 1,051 combined movement ticks |
+| 8-1 control to 8-2 control | 3,046 | Minimum including card |
+| 8-2 control to 8-3 control | 2,143 | Earlier bus needs grab plus door within 1,477 ticks |
+| 8-3 control to 8-4 control | 2,101 | Minimum including card |
+| 8-4 control to axe | 2,644 | Unquantised |
+
+`joint` charges 9,150 frames for the four bounded intervals.
+The other four must total at most 8,714 to improve, even if the
+runner deliberately loses time in a level to set up later gains.
+`shortlist` proves at least one remaining deadline must be beaten
+or met. The deadlines are necessary, possibly incompatible. No
+independence of segment optima is assumed.
+
+* In 1-2 charge 542 frames before control and 48 after warp entry.
+  The coin detour needs at least 2,550 pixels outside the coin
+  room and 263 transfer ticks. This alone exceeds 1,272. Direct
+  travel to the warp pipes remains open.
+* In 4-2 use two down pipes, the 27-frame warp zone entrance and
+  the same intro. The reference uses 588 + 476 movement ticks.
+  Other ways of reaching the warp zone, including the vine, need
+  either this timing projection or their own comparison.
+* In 8-2 the finish after the grab must take at most 96 ticks.
+  A bonus detour loses even if the door costs zero. The one-tick
+  finish is the important exception to ordinary castle geometry.
+  `earlyBullet` changes only this segment, granting a grab on tick
+  1,476 and the door one tick later. It catches the previous bus.
+  This is a counterexample to **time optimality in the relaxation**.
+  It supplies no enemy trajectory, collision alignment or input movie.
+* In 8-4 even one tick matters. The direct model currently leaves
+  that interval free. The first world-order proof uses only its
+  coarse movement and transfer bounds.
+
+### Why the other flag stages close
+
+[FlagStages](../Speedrun/FlagStages.lean) reuses the standing-start
+[Dash](dash.md) bound and the phase-one exit clock. On the surface
+4-1 and 8-1 require X at least 3584 and 6000 respectively, measured
+before any pole snap. Ordinary immediate dismounts use the small
+castle history bound of 125 ticks. A slide plus dismount costs at
+least 132. The alternative pipe cases charge 3,000 or 5,700 pixels
+of travel, 263 enabled transfer ticks and allow two extra timer
+drops. A preliminary 2,900-pixel bound in 4-1 did not suffice for
+this transfer estimate. Its two exterior distances are approximately
+2112 − 40 and 3584 − 2616. The proof assumes 3,000 of those 3,040
+pixels survive contact offsets. [FlagWitness](../Speedrun/FlagWitness.lean)
+constructs attaining paths in the movement relaxation.
+
+[Hammer](../Speedrun/Hammer.lean) uses 8-3's longer castle walk.
+A high grab requires reaching X = 3414, at least 61 slide ticks,
+25 ticks for the side changes and 119 pixels at walking speed.
+A low grab uses the 1-1 rising collision rules translated to this
+pole. Within three pixels of the base the launch must have at most
+zero integer rightward speed. The rising grab therefore requires
+reaching X = 3414 before the last two or three ticks. It takes at
+least 1,369 ticks to grab and 146 to reach the door. The proof
+assumes the ordinary uninterrupted timer and at least 20 extra
+ticks for fireworks at 243. It leaves alternative dismounts and
+ways to suppress or alter the countdown outside its scope.
+
+Lean checks two attaining 8-3 projections. HappyLee reaches the pole
+after 1,367 ticks and uses 173 more to the door. Maru takes 1,393
+and 147. Both reach the door on frame 14,660. The projections use
+relaxed prefixes. The low-grab witness checks the last three movement
+updates against Maru's observed positions and velocity constraints.
+
+## Reproduction
+
+Use the [pinned QuickNES core and movies](../tools/README.md).
+The scripts print individual observations and leave ROMs and inputs
+local. Supply the two FM2 files in HappyLee, Maru order.
+
+```sh
+nice ionice -c 3 lake build --quiet
+nice ionice -c 3 uv run --no-project tools/world_splits.py \
+  "$core" "$rom" "$happy" "$maru" > /tmp/world-splits.txt
+nice ionice -c 3 uv run --no-project tools/flag_samples.py \
+  "$core" "$rom" "$happy" "$maru" > /tmp/flags.txt
+nice ionice -c 3 lake env lean --run tools/dash.lean --flags /tmp/flags.txt
+nice ionice -c 3 uv run --no-project tools/hammer_clock.py \
+  "$core" "$rom" "$happy" "$maru" > /tmp/hammer-clock.txt
+```
+
+| Movie | 4-1 load | 4-1 control | 8-1 load | 8-1 control | Axe |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HappyLee | 3,812 | 3,979 | 7,769 | 7,931 | 17,865 |
+| Maru | 3,815 | 3,979 | 7,772 | 7,931 | 17,879 |
+
+Check each projected movement step against `Dash.Step`. Use the
+minimum required X at contact in place of the forced animation
+position. For 4-1 and 8-1 also replace the first 32 controlled inputs
+with generated masks, excluding Start and Select. Each stage uses
+seeds 0–31 from HappyLee's entry and 32–63 from Maru's, adding the
+control frame to the seed. The 17,560 steps include 4,096 generated
+ones. No mismatch occurred. Changing the first 4-1 step to a gain
+of 641 subpixels caused exactly one rejection. Prefixes overlap.
+The check covers the sampled movement constraints. Other stage
+hypotheses remain open.
+
+On both 8-3 entries, compare the original RAM with setting the last
+timer digit to 2, 3 or 4 immediately after grabbing the pole. A
+delay below 20 at 243 would contradict the assumed fireworks cost.
+The observed extra delays beyond conversion and flag raising were
+0, 65 and 0 on each entry. Original 244 and 242 had zero extra delay.
+The controls are synthetic RAM edits, not controller solutions.
