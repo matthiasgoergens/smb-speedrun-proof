@@ -29,7 +29,7 @@ def ground (t n : Nat) (pos peak : Int) :=
     peak - 32 - d - 640*((n : Int)-t-51) < 2861*256
 
 def Route (n : Nat) :=
-  ∃ t pos lead peak edge, Scroll.Approach t pos lead ∧ WarpGate.Entry [198] edge ∧
+  ∃ t pos lead peak edge, Scroll.Approach t pos lead ∧ WarpGate.Entry WarpGate.layout edge ∧
     ((edge : Int)+lead)*256 ≤ peak ∧
     (air 0 255 t n pos peak ∨ air 256 415 t n pos peak ∨ ground t n pos peak)
 

@@ -3,15 +3,24 @@ import Std
 namespace Speedrun.Warps.WarpGate
 
 /-- Process two-byte objects up to the terminator, keeping only
-warp commands. A page-select bit takes priority over a row-13
+lock and warp commands. A page-select bit takes priority over a row-13
 page assignment. The caller checks the stream ends on a boundary. -/
-def scan : List Nat → Nat → List Nat
+inductive Command where
+  | lock (column : Nat)
+  | warp (column : Nat)
+  deriving DecidableEq
+
+def scan : List Nat → Nat → List Command
   | a :: b :: rest, page =>
     if a = 0xfd then [] else
     let next := if 128 ≤ b then (page+1)%256
                 else if a%16 = 13 ∧ b < 64 then b%32 else page
     let tail := scan rest next
-    if a%16 = 13 ∧ b%128 = 0x45 then (16*next+a/16) :: tail else tail
+    if a%16 ≠ 13 then tail else
+    match b%128 with
+    | 0x45 => .warp (16*next+a/16) :: tail
+    | 0x46 | 0x47 => .lock (16*next+a/16) :: tail
+    | _ => tail
   | _, _ => []
 
 /-- Values used for the four possible low-bit pairs of the warp
@@ -60,38 +69,52 @@ a batch. The task counter is observed after the decrement. -/
 def Parsed (edge col : Nat) :=
   ∃ r t, Meter edge r col t ∧ (t = 7 ∨ t = 3)
 
-/-- The two ways to change $06D6 in normal 1-2 play. Ignore order
-between parse calls, requiring only that each one fits under the
-largest screen origin reached before pipe entry. -/
-inductive Register (columns : List Nat) (edge : Nat) : Nat → Nat → Prop where
-  | load : Register columns edge 0 0
-  | bump (prev : Register columns edge n value) :
-      Register columns edge (n+1) ((value+1)%256)
-  | write (prev : Register columns edge n value)
-      (member : col ∈ columns) (bound : s ≤ edge) (call : Parsed s col) :
-      Register columns edge n 4
+def layout : List Command := [.lock 178, .warp 198]
 
-theorem early (reg : Register [198] edge n value) (low : edge < 2816) :
-    value ≤ n := by
+/-- Project the sequential object stream onto scroll locks and
+warp text. Each command can be skipped or consumed once. An enemy
+activation needs the lock and clears it. No flagpole in this room. -/
+inductive Register (commands : List Command) (edge : Nat) :
+    List Command → Bool → Nat → Prop where
+  | load : Register commands edge commands false 0
+  | skip (prev : Register commands edge (cmd :: rest) locked v) :
+      Register commands edge rest locked v
+  | toggle (prev : Register commands edge (.lock c :: rest) locked v)
+      (bound : s ≤ edge) (call : Parsed s c) :
+      Register commands edge rest (!locked) v
+  | bump (prev : Register commands edge rest true v) :
+      Register commands edge rest false ((v+1)%256)
+  | write (prev : Register commands edge (.warp c :: rest) locked v)
+      (bound : s ≤ edge) (call : Parsed s c) :
+      Register commands edge rest (!locked) 4
+
+theorem early (reg : Register layout edge rest locked v) (low : edge < 2816) :
+    List.Sublist rest layout ∧ v + locked.toNat + rest.length ≤ 2 := by
   induction reg with
-  | load => decide
-  | bump => omega
-  | write prev member bound call ih =>
+  | load => exact ⟨.refl _,by decide⟩
+  | skip prev ih =>
+    exact ⟨.trans (List.sublist_cons_self _ _) ih.1,by simp at ih; omega⟩
+  | @toggle c rest lock v s prev bound call ih =>
+    refine ⟨.trans (List.sublist_cons_self _ _) ih.1,?_⟩
+    cases lock <;> simp at ih ⊢ <;> omega
+  | bump prev ih =>
+    exact ⟨ih.1,by simp at ih ⊢; omega⟩
+  | @write c rest locked v s prev bound call ih =>
+    have member := ih.1.subset (List.mem_cons_self (a := Command.warp c) (l := rest))
+    simp [layout] at member
     obtain ⟨r,t,m,core⟩ := call
-    simp at member
     have := paid m
     have := aligned m
     omega
 
-/-- Permit three activations of the enemy that increments the
-warp control byte, even though a normal run uses only one. -/
-def Entry (columns : List Nat) (edge : Nat) :=
-  ∃ n value pixel, Register columns edge n value ∧ n < 4 ∧ destination value pixel = 4
+def Entry (commands : List Command) (edge : Nat) :=
+  ∃ rest locked value pixel, Register commands edge rest locked value ∧
+    destination value pixel = 4
 
-theorem threshold (e : Entry [198] edge) : 2816 ≤ edge := by
-  obtain ⟨n,value,pixel,reg,few,dest⟩ := e
+theorem threshold (e : Entry layout edge) : 2816 ≤ edge := by
+  obtain ⟨rest,locked,value,pixel,reg,dest⟩ := e
   by_cases low : edge < 2816
-  · have := early reg low
+  · have := (early reg low).2
     exact False.elim (needs_write (control := value) (by omega) dest)
   omega
 
@@ -104,10 +127,13 @@ theorem batches (n : Nat) : Meter (32*n) 0 (24+2*n) 0 := by
     have finish := start.tick.tick.tick.tick.tick.tick.tick
     simpa [Nat.mul_succ, Nat.add_assoc] using finish
 
-theorem exact_edge : Entry [198] 2816 := by
-  refine ⟨1,4,0,.write (.bump .load) (col := 198) (s := 2816) (by simp) (by decide)
-    ⟨0,7,?_,.inl rfl⟩,by decide,by decide⟩
-  exact .batch (.scroll (d := 32) (batches 87) (by decide))
+theorem exact_edge : Entry layout 2816 := by
+  have toggle : Parsed 2496 178 := by
+    exact ⟨0,7,.batch (.scroll (d := 32) (batches 77) (by decide)),.inl rfl⟩
+  have text : Parsed 2816 198 := by
+    exact ⟨0,7,.batch (.scroll (d := 32) (batches 87) (by decide)),.inl rfl⟩
+  exact ⟨[],true,4,44,.write (.bump (.toggle .load (by decide) toggle)) (by decide) text,
+    by decide⟩
 
 end Speedrun.Warps.WarpGate
 #print axioms Speedrun.Warps.WarpGate.threshold
