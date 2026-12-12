@@ -129,6 +129,11 @@ def prove(prg, directory):
            "GlobalRun.Third.servedEarly", "GlobalRun.Third.fourthFree",
            "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
+    front = Path(__file__).with_name("front-spawn.lean.in").read_text()
+    check(directory, "FrontCode", scoped(front, "FrontCode"),
+          ["FrontCode.flame", "FrontCode.bowser", "FrontCode.allocation",
+           "FrontCode.selected", "FrontCode.project", "FrontCode.checked",
+           "FrontCode.attainable", "FrontCode.equivalent"])
     global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
@@ -140,6 +145,7 @@ def prove(prg, directory):
            "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.Approach.late", "GlobalRun.window",
            "GlobalRun.raisedWork", "GlobalRun.chronological", "GlobalRun.chronologicalInput",
            "GlobalRun.correctedOptimal", "GlobalRun.correctedInputOptimal",
+           "GlobalRun.allocatedInputOptimal",
            "GlobalRun.relaxedOptimal", "GlobalRun.relaxedInputOptimal",
            "GlobalRun.retryBound", "GlobalRun.noRetry",
            "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)

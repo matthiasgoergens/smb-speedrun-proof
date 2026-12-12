@@ -1,0 +1,167 @@
+import CastleCode
+import Speedrun.Front
+
+open Speedrun.Selector Speedrun.Warps CastleCode
+set_option maxRecDepth 4096
+set_option maxHeartbeats 2000000
+
+def start (s : CPU) (cursor latch slot : Byte) (edge : Int) :=
+  (((((lateStart s cursor).store 0x73a 18).store 0x73b latch).store
+    0x71b 18).store 0x71d (BitVec.ofInt 8 edge)).store 8 slot
+
+/-- Observe the parser just before the initialisation call. -/
+def launch (s : CPU) (slot : Byte) (test : Byte → Byte → Nat → Byte → Bool) :=
+  execute lateRom (.call 0xc20e 0xc226) (fun t =>
+    test (t.ram (0x0f+slot.toNat)) (t.ram (0x16+slot.toNat))
+      (record t slot) (t.ram (0xcf+slot.toNat))) 120 0xc0cc s slot []
+
+theorem flame (s : CPU) (e : Int) (lo : 4640 ≤ e) (hi : e ≤ 4643)
+    (test : Byte → Byte → Nat → Byte → Bool) :
+    launch (start s 51 1 0 e) 0 test = test 1 21 4688 176 := by
+  have : e = 4640 ∨ e = 4641 ∨ e = 4642 ∨ e = 4643 := by omega
+  rcases this with rfl|rfl|rfl|rfl <;> branch_refl
+
+theorem bowser (s : CPU) (e : Int) (lo : 4672 ≤ e) (hi : e ≤ 4673)
+    (test : Byte → Byte → Nat → Byte → Bool) :
+    launch (start s 53 0 1 e) 1 test = test 1 45 4720 128 := by
+  have : e = 4672 ∨ e = 4673 := by omega
+  rcases this with rfl|rfl <;> branch_refl
+
+#print axioms flame
+#print axioms bowser
+
+/-- Take each snapshot at its own slot visit, allowing previous AI
+calls to change the flags and task. Assume ascending slot order. -/
+def visit (s : CPU) (i : Fin 6) :=
+  called s i fun m => execute rom (.before 0xc0cc) (fun _ => true)
+    6 0xc053 {s with ram := m} (BitVec.ofNat 8 i.val) []
+
+def order (states : Fin 6 → CPU) :=
+  [0,1,2,3,4,5].find? fun i => visit (states i) i
+
+theorem freeVisit (s : CPU) (i : Fin 6) (empty : vacant s i)
+    (task : mask (s.ram 0x71f) 7 ≠ 7) : visit s i = true := by
+  unfold visit
+  rw [dispatchGuard s i empty]
+  change choose (equal (mask (s.ram 0x71f) 7) 7) false true = true
+  simp [choose,equal]
+  exact task
+
+theorem busy (s : CPU) (flag : s.ram 0x0f ≠ 0) : visit s 0 = false := by
+  have stop (f : Byte) (k : Bool) (h : f ≠ 0) :
+      choose f.msb false (choose (equal f 0) k false) = false := by
+    simp [choose,equal]
+    exact fun _ eq => (h eq).elim
+  exact stop (s.ram 0x0f) (execute rom (.before 0xc0cc) (fun _ => true)
+    6 0xc053 s 0 []) flag
+
+structure Visits (x : Nat → Int) (u t : Nat) (a b : Fin 6 → CPU) : Prop where
+  pace : Front.Pace x
+  earlier : Front.First x 4640 u
+  later : Front.First x 4672 t
+  free : vacant (a 0) 0
+  ready : mask ((a 0).ram 0x71f) 7 ≠ 7
+  holds : t ≤ u+13 →
+    launch (start (a 0) 51 1 0 (Front.right x u)) 0
+      (fun flag id _ _ => id != 21 || flag == (b 0).ram 0x0f) = true
+  next : vacant (b 1) 1
+  enabled : mask ((b 1).ram 0x71f) 7 ≠ 7
+
+theorem allocation (v : Visits x u t a b) :
+    order a = some 0 ∧ order b = some 1 ∧
+    ∀ test, launch (start (b 1) 53 0 1 (Front.right x t)) 1 test =
+      test 1 45 4720 128 := by
+  obtain ⟨_,_,gap,lo,hi,l,r⟩ := Front.windows v.pace v.earlier v.later
+  have held := v.holds gap
+  rw [flame _ _ lo hi] at held
+  have flag : (1 : Byte) = (b 0).ram 0x0f := by simpa using held
+  have skip := busy (b 0) (by rw [← flag]; decide)
+  refine ⟨?_,?_,bowser _ _ l r⟩
+  · simp [order,List.find?,freeVisit _ _ v.free v.ready]
+  · simp [order,List.find?,skip,freeVisit _ _ v.next v.enabled]
+
+#print axioms allocation
+
+/-- Constrain the draw index only when the selected parser actually
+produces a live Bowser at the expected coordinates. -/
+def assigned (b : Fin 6 → CPU) (edge : Int) (slot : Fin 6) :=
+  ∀ i, order b = some i →
+    let index := BitVec.ofNat 8 i.val
+    launch (start (b i) 53 0 index edge) index
+      (fun flag id x y => flag == 1 && id == 45 && x == 4720 && y == 128) = true →
+    slot = i
+
+theorem selected (v : Visits x u t a b) (h : assigned b (Front.right x t) slot) :
+    slot = 1 := by
+  obtain ⟨_,pos,run⟩ := allocation v
+  apply h 1 pos
+  change launch (start (b 1) 53 0 1 (Front.right x t)) 1 _ = true
+  rw [run]
+  rfl
+
+/-- Use the selected index for the range lookup. The clock describes
+the first two random bytes, regardless of the selected slot. -/
+def rule (t : Nat) (width : Int) :=
+  ∃ x u a b slot, ∃ s : CPU, Visits x u t a b ∧ assigned b (Front.right x t) slot ∧
+    DrawClock.Schedule RandomClock.step t (s.ram 0x7a8).toNat ∧
+    execute RandomClock.code (.before 0xd0ea)
+      (fun z => ((z.ram 0x6dc).toNat : Int) == width) 6 0xd0de s (BitVec.ofNat 8 slot.val) [] = true
+
+theorem project (h : rule t width) : RandomClock.rule t width := by
+  obtain ⟨x,u,a,b,slot,s,v,choice,clock,read⟩ := h
+  have eq := selected v choice
+  subst slot
+  exact ⟨s,clock,read⟩
+
+def Scene (axe : Nat) (a : Coast.Arc) (h n : Nat) :=
+  ∃ counter : Byte, ∀ i : Nat, i ≤ 1 →
+    let phase := counter + BitVec.ofNat 8 i
+    phase.getLsbD 0 = false → FirstHop.SceneFor rule i (Critical.survival phase) axe a h n
+
+theorem checked (s : Scene axe a h n) : Critical.Scene axe a h n := by
+  obtain ⟨counter,checks⟩ := s
+  refine ⟨counter,?_⟩
+  intro i small phase even early long
+  obtain ⟨t,w,f,d,spawn,r,rest⟩ := checks i small even early long
+  exact ⟨t,w,f,d,spawn,project r,rest⟩
+
+#print axioms project
+#print axioms checked
+
+/-- A consistent pair of visits, independent of the collision assumption. -/
+theorem attainable : rule 168 17 := by
+  obtain ⟨x,p,early,late⟩ := Front.examplePath
+  let empty : CPU := ⟨fun _ => 0,0,0,false,false,false⟩
+  let a := fun (_ : Fin 6) => empty
+  let b := fun (_ : Fin 6) => empty.store 0x0f 1
+  have v : Visits x 155 168 a b := by
+    refine ⟨p,early,late,rfl,?_,?_,rfl,?_⟩
+    · decide +kernel
+    · intro _
+      obtain ⟨_,_,_,lo,hi,_⟩ := Front.windows p early late
+      rw [flame _ _ lo hi]
+      rfl
+    · decide +kernel
+  obtain ⟨s,clock,read⟩ := RandomClock.attainable
+  refine ⟨x,155,a,b,1,s,v,?_,clock,read⟩
+  intro i pos _ _
+  exact Option.some.inj ((allocation v).2.1.symm.trans pos)
+
+#print axioms attainable
+
+/-- The allocation assumptions preserve the original set of scenes
+after projecting away the visit snapshots. -/
+theorem equivalent : Scene axe a h n ↔ Critical.Scene axe a h n := by
+  refine ⟨checked,?_⟩
+  rintro ⟨counter,checks⟩
+  refine ⟨counter,?_⟩
+  intro i small phase even early long
+  obtain ⟨t,w,f,d,spawn,r,rest⟩ := checks i small even early long
+  have eq := FirstHop.spawn_time spawn
+  subst t
+  have width := RandomClock.forced w r
+  subst w
+  exact ⟨168,17,f,d,spawn,attainable,rest⟩
+
+#print axioms selected
+#print axioms equivalent

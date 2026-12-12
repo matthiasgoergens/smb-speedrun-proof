@@ -2,6 +2,7 @@ import Speedrun.Lookahead
 import WorldCode
 import Markers
 import CastleCode
+import FrontCode
 import ResumeCode
 
 open Speedrun.Warps WorldCode CastleCode
@@ -264,6 +265,17 @@ theorem correctedInputOptimal : CorrectedInput target [2816,768] 17844 17866 0 �
   rw [ite_eq_right direct] at price ⊢
   omega
 
+def AllocatedInput (ws es : List Nat) (last axe k : Nat) :=
+  Corrected ws es axe k ∧ last ≤ axe ∧
+    ∃ a h n, Coast.Jump last axe a h n ∧ FrontCode.Scene axe a h n
+
+theorem allocatedInputOptimal : AllocatedInput target [2816,768] 17844 17866 0 ∧
+    ∀ ws es last axe k, AllocatedInput ws es last axe k →
+      (if ws = target then 17844 else 17846) ≤ last ∧
+      (last = 17844 → ws = target ∧ k = 0) := by
+  simpa only [AllocatedInput,FrontCode.equivalent,CorrectedInput] using correctedInputOptimal
+
+#print axioms allocatedInputOptimal
 #print axioms correctedOptimal
 #print axioms correctedInputOptimal
 #print axioms relaxedOptimal
