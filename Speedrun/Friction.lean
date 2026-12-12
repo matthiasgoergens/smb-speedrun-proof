@@ -115,22 +115,48 @@ private theorem adjust_gain (v : Velocity) (p : Physics) (add : Bool)
   unfold Velocity.units
   cases add <;> simp only [Velocity.units, Bool.false_eq_true, ↓reduceIte] at eq <;> omega
 
-theorem Velocity.friction_gain (v : Velocity) (mode : Pace) (fast intro turn : Bool)
-    (masked : Fin 4) (h : v.bounded false) :
-    (v.friction (physics false mode fast intro turn) masked).units ≤ max 0 v.units + 456 := by
-  have limits :
+private theorem ntsc_limits (mode : Pace) (fast intro turn : Bool) :
       let p := physics false mode fast intro turn
       (-40 ≤ signedByte p.left ∧ signedByte p.left < 0) ∧
       (0 < signedByte p.right ∧ signedByte p.right ≤ 40) ∧ p.adder ≤ 456 := by
-    cases mode <;> cases fast <;> cases intro <;> cases turn <;> decide
-  obtain ⟨left, right, adder⟩ := limits
+  cases mode <;> cases fast <;> cases intro <;> cases turn <;> decide
+
+theorem Velocity.friction_gain (v : Velocity) (mode : Pace) (fast intro turn : Bool)
+    (masked : Fin 4) (h : v.bounded false) :
+    (v.friction (physics false mode fast intro turn) masked).units ≤ max 0 v.units + 456 := by
+  obtain ⟨left, right, adder⟩ := ntsc_limits mode fast intro turn
   unfold friction
   repeat' split
   · omega
   all_goals exact adjust_gain v _ _ h left right adder
+
+/-- Braking from nonnegative velocity cannot overshoot by more than
+two speed units. From integer speed zero, masking Left prevents
+overshoot entirely. -/
+theorem Velocity.friction_brake (v : Velocity) (mode : Pace) (fast intro turn : Bool)
+    (masked : Fin 4) (h : v.bounded false) (forward : 0 ≤ v.units) :
+    let d := signedByte (v.friction (physics false mode fast intro turn) masked).speed;
+    -2 ≤ d ∧ (v.units ≤ 255 → masked.val < 2 → 0 ≤ d) := by
+  obtain ⟨left, right, adder⟩ := ntsc_limits mode fast intro turn
+  generalize physics false mode fast intro turn = p at *
+  simp only [bounded, speedLimit, Bool.false_eq_true, ↓reduceIte] at h
+  have eq := fun add => (v.adjust_exact p add (by omega) (by omega) (by omega) (by omega)).1
+  have zero : v.units ≤ 255 → v.speed.val = 0 := by
+    simp only [units, signedByte] at forward ⊢
+    split at forward <;> split <;> omega
+  have raw : 0 ≤ signedByte v.speed := by unfold units at forward; omega
+  dsimp only [friction]
+  split
+  · split
+    · omega
+    · rw [eq]
+      split <;> omega
+  · rw [eq]
+    by_cases bit : masked.val % 2 = 1 <;> simp [bit] <;> omega
 
 end Speedrun.NES
 
 #print axioms Speedrun.NES.Velocity.adjust_exact
 #print axioms Speedrun.NES.Velocity.friction_bounded
 #print axioms Speedrun.NES.Velocity.friction_gain
+#print axioms Speedrun.NES.Velocity.friction_brake
