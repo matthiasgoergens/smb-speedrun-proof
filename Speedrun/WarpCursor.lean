@@ -16,9 +16,16 @@ allow a rewind, regardless of page, world, player position or state. -/
 def bypass (rom : ROM) (s : CPU) (flag : Byte) :=
   run rom (.before 0xc12f) (fun _ => true) 3 0xc0cc (s.store 0x745 flag)
 
+/-- Additional guard for World 1. Grant any flag and page, and
+continue through the eleven-entry search when necessary. -/
+def firstBypass (rom : ROM) (s : CPU) (flag : Byte) :=
+  run rom (.before 0xc12f) (fun _ => true) 63 0xc0cc
+    ((s.store 0x745 flag).store 0x75f 0)
+
 structure Safe (rom : ROM) (base : Nat) : Prop where
   clear : ∀ s, mark rom base s 0 (· == 0) = true
   exit : ∀ s, bypass rom s 0 = true
+  first : ∀ s f, firstBypass rom s f = true
 
 /-- Model the enemy offset as a wrapping byte. Each cursor update
 reads its record at that offset in the original stream. The final
@@ -26,11 +33,13 @@ three state indices are live slots, activations and warp control. -/
 inductive Trace (rom : ROM) (base : Nat) (stream : List Nat) (r : Room) (w col edge : Nat) :
     Byte → Nat → List (Fin 6) → Nat → Nat → Prop where
   | load : Trace rom base stream r w col edge 0 0 [] 0 0
+  | dirty (first : w = 1) : Trace rom base stream r w col edge f 0 [] 0 0
   | command (prev : Trace rom base stream r w col edge f i live n v)
       (s : CPU) (read : ∀ test, mark rom base s f test = test g) :
       Trace rom base stream r w col edge g i live n v
   | rewind (prev : Trace rom base stream r w col edge f i live n v)
-      (s : CPU) (fail : bypass rom s f = false) :
+      (s : CPU) (fail : bypass rom s f = false)
+      (world : w = 1 → firstBypass rom s f = false) :
       Trace rom base stream r w col edge 0 0 [] n v
   | skip (prev : Trace rom base stream r w col edge f i live n v)
       (read : stream.drop i = a::b::tail) (data : a ≠ 255) (ordinary : a%16 ≠ 14) :
@@ -59,16 +68,24 @@ private theorem advance {stream : List Nat} (short : stream.length < 256)
 
 theorem project (safe : Safe rom base) (short : stream.length < 256)
     (p : Trace rom base stream r w col edge f i live n v) :
-    f = 0 ∧ Play stream r w col edge (stream.drop i) live n v := by
+    (f = 0 ∨ w = 1) ∧ Play stream r w col edge (stream.drop i) live n v := by
   induction p with
-  | load => exact ⟨rfl,by simpa using (Play.load (stream := stream) (r := r)
-      (w := w) (col := col) (edge := edge))⟩
+  | load => exact ⟨.inl rfl,.load⟩
+  | dirty first => exact ⟨.inr first,.load⟩
   | command _ s read ih =>
-    rw [ih.1] at read
+    rcases ih with ⟨clear|first,p⟩
+    case inr => exact ⟨.inr first,p⟩
+    rw [clear] at read
     have := safe.clear s
     rw [read] at this
-    exact ⟨by simpa using this,ih.2⟩
-  | rewind _ s fail ih => rw [ih.1,safe.exit] at fail; contradiction
+    exact ⟨.inl (by simpa using this),p⟩
+  | rewind _ s fail world ih =>
+    rcases ih.1 with clear|first
+    · rw [clear,safe.exit] at fail
+      contradiction
+    · have := world first
+      rw [safe.first] at this
+      contradiction
   | @skip f i live n v a b tail _ read data row ih =>
     rw [advance short (k := 2) (record := [a,b]) read rfl (by decide)]
     exact ⟨ih.1,.skip (read ▸ ih.2) data row⟩
@@ -91,12 +108,12 @@ theorem once (safe : Safe rom base) (short : stream.length < 256)
 can consume the same single enemy record twice. -/
 theorem reuse (s : CPU) (setFlag : ∀ test, mark rom base s 0 test = test 1)
     (loop : bypass rom s 1 = false) (r : Room) :
-    Trace rom base [7,52,255] r 1 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
-  have go (n v : Nat) (p : Trace rom base [7,52,255] r 1 0 0 0 0 [] n v) :
-      Trace rom base [7,52,255] r 1 0 0 0 2 [] (n+1) ((v+1)%256) :=
+    Trace rom base [7,52,255] r 4 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
+  have go (n v : Nat) (p : Trace rom base [7,52,255] r 4 0 0 0 0 [] n v) :
+      Trace rom base [7,52,255] r 4 0 0 0 2 [] (n+1) ((v+1)%256) :=
     .fire (left := []) (right := []) (slot := 0)
       (.spawn (a := 7) (b := 52) (tail := [255]) p rfl (by decide) (by decide) (by decide))
-  exact ⟨go 1 1 (.rewind (.command (go 0 0 .load) s setFlag) s loop),by decide⟩
+  exact ⟨go 1 1 (.rewind (.command (go 0 0 .load) s setFlag) s loop (by simp)),by decide⟩
 
 end Speedrun.Warps.WarpCursor
 #print axioms Speedrun.Warps.WarpCursor.once

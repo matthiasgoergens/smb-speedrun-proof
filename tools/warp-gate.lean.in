@@ -497,7 +497,7 @@ open Speedrun.Warps.WarpCursor
 
 def loopRom (pc : Nat) :=
   if 0x95d2 ≤ pc ∧ pc < 0x95dd then (#{loopCode} : Array Nat)[pc-0x95d2]!
-  else if 0xc0cc ≤ pc ∧ pc < 0xc0d1 then (#{loopGuard} : Array Nat)[pc-0xc0cc]!
+  else if 0xc06b ≤ pc ∧ pc < 0xc0e3 then (#{loopGuard} : Array Nat)[pc-0xc06b]!
   else if 0xac37 ≤ pc ∧ pc < 0xad37 then (#{firstWindow} : Array Nat)[pc-0xac37]!
   else if 0xacda ≤ pc ∧ pc < 0xadda then (#{fourthWindow} : Array Nat)[pc-0xacda]!
   else if 0xa9d0 ≤ pc ∧ pc < 0xaad0 then (#{groundWindow} : Array Nat)[pc-0xa9d0]!
@@ -528,6 +528,55 @@ theorem markCode (s : CPU) (base : Nat) (lo : 0x8000 ≤ base) (hi : base < 0xff
   rw [addr]
   simp [isLoop,choose,equal,inv,mask]
 
+private theorem searchWorld (k : Nat) (bound : k ≤ 11) (s : CPU)
+    (world : s.ram 0x75f = 0) (index : s.y.toNat = k) :
+    run loopRom (.before 0xc12f) (fun _ => true) (5*k+3) 0xc0d8 s = true := by
+  induction k generalizing s with
+  | zero =>
+    change choose (BitVec.ofNat 8 (s.y.toNat+255)).msb true _ = true
+    rw [index]
+    unfold choose
+    rfl
+  | succ k ih =>
+    rw [show 5*(k+1)+3 = (5*k+3)+5 by omega]
+    let y := BitVec.ofNat 8 (s.y.toNat+255)
+    have iy : y.toNat = k := by simp [y,index]; omega
+    have pos : y.msb = false := by
+      rw [BitVec.msb_eq_decide]
+      simp [iy]
+      omega
+    have miss : inv (equal (s.ram 0x75f) (BitVec.ofNat 8 (loopRom (0xc06b+y.toNat)))) = true := by
+      rw [world,iy]
+      have table : ∀ j : Fin 11, (BitVec.ofNat 8 (loopRom (0xc06b+j.val))) ≠ 0 := by decide +kernel
+      simp [inv,equal]
+      exact Ne.symm (table ⟨k,by omega⟩)
+    change choose y.msb _ (choose
+      (inv (equal (s.ram 0x75f) (BitVec.ofNat 8 (loopRom (0xc06b+y.toNat))))) _ _) = true
+    rw [pos,miss]
+    unfold choose
+    apply ih (by omega)
+    · exact world
+    · exact iy
+
+private theorem entryWorld (s : CPU) (n : Nat) :
+    run loopRom (.before 0xc12f) (fun _ => true) (n+6) 0xc0cc s =
+      choose (equal (s.ram 0x745) 0) true (choose (inv (equal (s.ram 0x726) 0)) true
+        (run loopRom (.before 0xc12f) (fun _ => true) (n+1) 0xc0d8
+          ((s.lda (s.ram 0x726)).ldy 11))) := by rfl
+
+theorem noFirstLoop (s : CPU) (f : Byte) : firstBypass loopRom s f = true := by
+  unfold firstBypass
+  rw [show 63 = 57 + 6 by decide, entryWorld]
+  have h := searchWorld 11 (by decide)
+    ((((s.store 0x745 f).store 0x75f 0).lda (s.ram 0x726)).ldy 11) rfl rfl
+  change choose _ true (choose _ true
+    (run loopRom (.before 0xc12f) (fun _ => true) (5*11+3) 0xc0d8
+      ((((s.store 0x745 f).store 0x75f 0).lda (s.ram 0x726)).ldy 11))) = true
+  rw [h]
+  simp [choose]
+
+#print axioms noFirstLoop
+
 set_option maxHeartbeats 8000000 in
 theorem loopSafe (base : Nat) (room : base = 0xac37 ∨ base = 0xacda ∨ base = 0xa9d0) :
     Safe loopRom base := by
@@ -540,6 +589,7 @@ theorem loopSafe (base : Nat) (room : base = 0xac37 ∨ base = 0xacda ∨ base =
   · intro s
     change choose (equal 0 0) true false = true
     simp [choose,equal]
+  · exact noFirstLoop
 
 theorem oneActivation
     (p : Trace loopRom 0xac37 {enemies} (decode 0x40 {objects} {enemies}) 1 col edge f i live n v) :
@@ -550,7 +600,7 @@ theorem oneActivation
   exact Speedrun.Warps.WarpSpawn.threshold h decoded count dest
 
 theorem rewindControl (s : CPU) (y : s.y = 51) (r : Room) :
-    Trace loopRom 0xa212 [7,52,255] r 1 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
+    Trace loopRom 0xa212 [7,52,255] r 4 0 0 0 2 [] 2 2 ∧ destination 2 44 = 8 := by
   apply reuse s _ _ r
   · intro test
     rw [markCode s _ (by decide) (by decide),y]

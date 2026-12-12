@@ -84,7 +84,7 @@ def prove(rom, directory):
                                       column=list(prg[0x12db:0x12f7]),
                                       text=list(prg[0x16f2:0x1705]),
                                       loopCode=list(prg[0x15d2:0x15dd]),
-                                      loopGuard=list(prg[0x40cc:0x40d1]),
+                                      loopGuard=list(prg[0x406b:0x40e3]),
                                       castleLoop=prg[0x2212+51],
                                       jump=list(prg[0xe04:0xe19]),
                                       fire=list(prg[0x37a3:0x37b8]),
@@ -99,7 +99,7 @@ def prove(rom, directory):
     result.check_returncode()
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
-                 "loopSafe", "oneActivation", "rewindControl", "cursorHop"):
+                 "noFirstLoop", "loopSafe", "oneActivation", "rewindControl", "cursorHop"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
         if expected not in result.stdout.splitlines():
             raise ValueError(f"missing warp proof for {name}")

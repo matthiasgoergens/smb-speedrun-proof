@@ -233,3 +233,57 @@ ranged from 983 to 1,058. In HappyLee's unedited replay the flag
 was set on tick 984 with cursor 42. The cursor reached 44 on that
 tick. The increment and erase ran on tick 1,059. These related
 traces test event order and give no estimate of glitch probability.
+
+## Can the castle loop rewind the enemy cursor?
+
+[WarpCursor](../Speedrun/WarpCursor.lean) gives the enemy parser a
+wrapping byte offset. Each update reads the record at that offset.
+The parser may rewind to zero and clear all live slots if the loop
+check lets it through. A rewind preserves the activation count and
+warp control. This would allow the same record to fire again.
+
+The local Lean proof uses two properties of the World PRG.
+
+* The row-13 decoder at $95D2 masks the object byte with $7F.
+  Only $4B and $CB can increment the loop flag at $0745. Starting
+  from the object pointers $AC37, $ACDA and $A9D0, none of the
+  256 possible Y offsets in any window selects either byte. This
+  includes misaligned offsets and bytes past the stream terminator.
+  With the flag initially clear, the branch at $C0CF skips the
+  loop code. World 4 needs this argument because it has castle loops.
+* In World 1 even a nonzero flag is safe. The local theorem
+  `noFirstLoop` executes the search at $C0CC. It either exits
+  early or compares the zero-based world number against all eleven
+  entries in reverse order. None is zero. The proof allows arbitrary
+  column, page, height, player state and initial flag.
+
+For the three rooms, the extracted enemy streams including the
+terminator have 45, 46 and 1 bytes respectively. With correct
+two-byte and three-byte consumption the offset cannot wrap. Lean
+projects these runs into `WarpSpawn.Play`. The local theorem
+`cursorHop` checks the world store for an active warp and bounds
+activations by one. The 1-2 theorem `oneActivation` also recovers
+the 2,816-pixel camera threshold. A control combines the castle
+loop command at $A245 with a synthetic single warp record. The
+relaxed World 4 model then permits two activations.
+
+These results assume the indicated room pointers, a stable world
+during the search and entry through the modelled routines. They do
+not exclude stray RAM writes, other sources of enemy IDs, entry in
+the middle of a routine or incorrect record widths. The dirty flag
+case is allowed only in World 1. In World 4 the usual area clear
+must reset the flag and only the modelled commands may set it.
+
+### Independent instruction checks
+
+    nice ionice uv run tools/check_loop.py WORLD_ROM > /tmp/loop-prg.txt
+
+[check_loop.py](../tools/check_loop.py) uses py65 to exercise all
+256 offsets at each of the three object pointers and at the World 4
+castle pointer. Use World 4, column zero, page five and a failing
+height to make any loop visible. The enemy cursor stayed at 44 for
+all 768 warp-room cases. Castle offsets 51 and 95 reset it to zero.
+As a second control, try all 255 nonzero initial flags with a normal
+object byte. Every World 1 trial preserved the cursor, and every
+World 4 trial rewound it. These are isolated routine inputs, not
+claims of controller reachability.
