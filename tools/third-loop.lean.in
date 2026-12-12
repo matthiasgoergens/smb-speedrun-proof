@@ -1,3 +1,5 @@
+import Speedrun.FishLife
+import Speedrun.CastleMeter
 import PlantCode
 import FishCode
 import Speedrun.ThirdLoop
@@ -5,13 +7,29 @@ import Speedrun.ThirdLoop
 namespace GlobalRun.Third
 open Speedrun.Warps Speedrun.Selector CastleCode
 
-/-- Require every surviving queued allocation to refer to a slot
-actually written during the same traversal. No bound on the number
-of launches is assumed here. -/
+/-- A downward fish left in slot 5 by the preceding four-page reset.
+Allow one final update reaching page 2 before the next cleanup.
+Charge camera motion without gravity against the remaining slack. -/
+def Carry :=
+  ∃ allow limit b prior r t d b' camera r' t' d' missed n y v,
+    CastleMeter.History allow limit b prior 256 r t d ∧
+    CastleMeter.History allow limit b' camera 256 r' t' d' ∧
+    b + missed ≤ 40 ∧ camera + 1024 ≤ prior + 4*(n+1) + missed ∧
+    FishLife.Live y v n
+
+theorem noCarry : ¬ Carry := by
+  rintro ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,first,last,slack,rate,live⟩
+  have := CastleMeter.lag first
+  have := CastleMeter.balance last
+  have := FishLife.lifetime live
+  omega
+
+/-- Slot 4 is cleared on rewind. Allow a previous fish in slot 5
+subject to the gravity and camera accounting above. -/
 def Writers (a b : Byte) :=
   ∃ c active q log i j, Fish.History c active q log ∧
     Plant.Cause 4 a i ∧ Plant.Cause 5 b j ∧
-    (i = 1 → 4 ∈ log) ∧ (j = 1 → 5 ∈ log)
+    (i = 1 → 4 ∈ log) ∧ (j = 1 → 5 ∈ log ∨ Carry)
 
 theorem budget (h : Writers a b) : Plant.Bank a b := by
   obtain ⟨_,_,_,log,i,j,path,four,five,left,right⟩ := h
@@ -22,7 +40,7 @@ theorem budget (h : Writers a b) : Plant.Bank a b := by
   apply Nat.le_of_not_gt
   intro both
   have l := left (by omega)
-  have r := right (by omega)
+  have r := (right (by omega)).resolve_right noCarry
   cases log with
   | nil => simp at l
   | cons x xs =>
