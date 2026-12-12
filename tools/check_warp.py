@@ -83,6 +83,7 @@ def prove(rom, directory):
                                       gate=list(prg[0x2f6f:0x2f93]),
                                       column=list(prg[0x12db:0x12f7]),
                                       text=list(prg[0x16f2:0x1705]),
+                                      victoryCode=list(prg[0x461:0x49f]),
                                       parserCode=list(prg[0x412f:0x426c]),
                                       queueCode=list(prg[0x1720:0x1820]),
                                       enemyData=list(prg[0x1ffa:0x2133]),
@@ -103,7 +104,8 @@ def prove(rom, directory):
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
                  "noFirstLoop", "loopSafe", "recordScan", "oneActivation", "rewindControl", "cursorHop",
-                 "queueWrite", "queueEmpty", "queueRead", "fallback"):
+                 "queueWrite", "queueEmpty", "queueRead", "fallback",
+                 "victory", "storeSound", "storeOptimal"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
         if expected not in result.stdout.splitlines():
             raise ValueError(f"missing warp proof for {name}")

@@ -1,4 +1,5 @@
 import Lean
+import Speedrun.WorldStore
 import Speedrun.WarpCursor
 import Speedrun.Selector
 import Speedrun.WarpMeter
@@ -20,6 +21,7 @@ def prg (pc : Nat) : Nat :=
   else if 0xc208 ≤ pc ∧ pc < 0xc2f1 then (#{init} : Array Nat)[pc-0xc208]!
   else if 0xc88f ≤ pc ∧ pc < 0xc8d6 then (#{dispatch} : Array Nat)[pc-0xc88f]!
   else if 0x8e04 ≤ pc ∧ pc < 0x8e19 then (#{jump} : Array Nat)[pc-0x8e04]!
+  else if 0x8461 ≤ pc ∧ pc < 0x849f then (#{victoryCode} : Array Nat)[pc-0x8461]!
   else 256
 
 example : table = {numbers} := by decide +kernel
@@ -635,15 +637,14 @@ theorem rewindControl (s : CPU) (y : s.y = 51) (r : Room) :
 
 /-- A single conclusion for all three rooms. The stream is selected
 together with its object base, not just by a matching spawn count. -/
-theorem cursorHop (s : CPU) (r : Room)
-    (room : (base = 0xac37 ∧ r = decode 0x40 {objects} {enemies} ∧ stream = {enemies}) ∨
+def WarpRoom (base : Nat) (r : Room) (stream : List Nat) :=
+    (base = 0xac37 ∧ r = decode 0x40 {objects} {enemies} ∧ stream = {enemies}) ∨
       (base = 0xacda ∧ r = decode 0x41 {under} {under_enemies} ∧ stream = {under_enemies}) ∨
-      (base = 0xa9d0 ∧ r = decode 0x2f {ground} {ground_enemies} ∧ stream = {ground_enemies}))
-    (load : Load starts catalogue w r.area)
+      (base = 0xa9d0 ∧ r = decode 0x2f {ground} {ground_enemies} ∧ stream = {ground_enemies})
+
+theorem cursorActive (r : Room) (room : WarpRoom base r stream)
     (p : Trace loopRom base (reader base) r w col edge f i live n v) (on : v ≠ 0) :
-    n ≤ 1 ∧ ∃ target : Byte, Speedrun.Warps.Hop w (target.toNat+1) ∧
-      run prg (.before 0xdf29) (fun m => m 0x75f == target) 18 0xdf0c
-        (s.store 0x6d6 (BitVec.ofNat 8 v)) = true := by
+    n ≤ 1 ∧ r ∈ catalogue ∧ Active r w edge v := by
   have safe := loopSafe base (by rcases room with h|h|h <;> simp [h.1])
   have cert : Speedrun.Warps.WarpRecord.checked (reader base) 0 stream = true := by
     rcases room with ⟨rfl,_,rfl⟩|⟨rfl,_,rfl⟩|⟨rfl,_,rfl⟩
@@ -658,7 +659,16 @@ theorem cursorHop (s : CPU) (r : Room)
     · exact ⟨by decide,rfl,by decide,List.mem_of_getElem? (l := catalogue) (i := 18) rfl⟩
   obtain ⟨short,counted,limit,mem⟩ := data
   exact ⟨Speedrun.Warps.WarpSpawn.once (project cert safe short p).2.2 limit,
-    spawnHop r s load mem (project cert safe short p).2.2 counted on⟩
+    mem,active (project cert safe short p).2.2 counted on⟩
+
+theorem cursorHop (s : CPU) (r : Room) (room : WarpRoom base r stream)
+    (load : Load starts catalogue w r.area)
+    (p : Trace loopRom base (reader base) r w col edge f i live n v) (on : v ≠ 0) :
+    n ≤ 1 ∧ ∃ target : Byte, Speedrun.Warps.Hop w (target.toNat+1) ∧
+      run prg (.before 0xdf29) (fun m => m 0x75f == target) 18 0xdf0c
+        (s.store 0x6d6 (BitVec.ofNat 8 v)) = true := by
+  obtain ⟨few,mem,proof⟩ := cursorActive r room p on
+  exact ⟨few,storedHop r s load mem proof⟩
 
 #print axioms cursorHop
 
@@ -724,3 +734,89 @@ theorem fallback (s : CPU) (i : Fin 6) (test : Byte → Byte → Byte → Bool) 
 #print axioms queueEmpty
 #print axioms queueRead
 #print axioms fallback
+
+open Speedrun.Warps.WorldStore
+
+def controlSource (w edge v : Nat) :=
+  ∃ base r stream col f i live n,
+    WarpRoom base r stream ∧ Load starts catalogue w r.area ∧
+    Trace loopRom base (reader base) r w col edge f i live n v ∧ v ≠ 0
+
+abbrev storeStep := Change prg controlSource
+
+theorem victory (s : CPU) (test : Byte → Bool) :
+    run prg (.call 0x847b 0x9c03) (fun m => test (m 0x75f)) 11 0x8461 s =
+      if s.ram 0x7a1 = 0 ∧ (s.ram 0x75f).toNat < 7 then
+        test (BitVec.ofNat 8 ((s.ram 0x75f).toNat+1))
+      else false := by
+  let blocked := choose (equal (mask (s.ram 0x6fc ||| s.ram 0x6fd) 64) 0) false false
+  change choose (inv (equal (s.ram 0x7a1) 0)) false
+    (choose (ge (s.ram 0x75f) 7) blocked (test (BitVec.ofNat 8 ((s.ram 0x75f).toNat+1)))) = _
+  simp [blocked,choose,inv,equal,ge,BitVec.le_def]
+  grind
+
+theorem storeSound : Sound storeStep := by
+  intro w u edge step
+  cases step with
+  | castle s b stored =>
+    have h := stored (fun out => out == b)
+    rw [victory s (· == b)] at h
+    split at h
+    · rename_i guard
+      simp at h
+      subst b
+      simp only [BitVec.toNat_ofNat]
+      rw [Nat.mod_eq_of_lt (by omega)]
+      exact ordinary _ (by omega) (by omega)
+    · simp at h
+  | @pipe w edge v s b control stored =>
+    obtain ⟨base,r,stream,col,f,i,live,n,room,load,p,on⟩ := control
+    obtain ⟨_,mem,active⟩ := cursorActive r room p on
+    have src := source catalogueValid.1 catalogueValid.2 load mem active
+    have cases : v = 1 ∨ v = 4 ∨ v = 5 ∨ v = 6 := by omega
+    have allowed : BitVec.ofNat 8 v = 1 ∨ BitVec.ofNat 8 v = 4 ∨
+        BitVec.ofNat 8 v = 5 ∨ BitVec.ofNat 8 v = 6 := by
+      rcases cases with rfl|rfl|rfl|rfl <;> decide
+    have h := stored (fun out => out == b)
+    rw [warpLookup s (· == b) _ allowed] at h
+    have small : v < 256 := by omega
+    simp [Nat.mod_eq_of_lt small] at h
+    have legal := Speedrun.Warps.WorldStore.pipe catalogueValid.1 catalogueValid.2
+      load mem active (s.ram 0x86).toNat
+    have range := hopRange legal.1
+    subst b
+    rw [show (BitVec.ofNat 8 (destination v (s.ram 0x86).toNat - 1)).toNat+1 =
+      destination v (s.ram 0x86).toNat by simp; omega]
+    exact legal
+
+def leftPipe : CPU := ⟨fun _ => 0,0,0,false,false,false⟩
+
+theorem firstStore : storeStep 1 4 2816 := by
+  apply Change.pipe (v := 4) leftPipe 3
+  · refine ⟨0xac37,decode 0x40 {objects} {enemies},{enemies},198,0,0,[],0,
+      .inl ⟨rfl,rfl,rfl⟩,.inl (by decide),?_,by decide⟩
+    exact .write .load (by decide +kernel) (Nat.le_refl _)
+      ⟨0,7,.batch (.scroll (d := 32) (batches 87) (by decide)),.inl rfl⟩
+  · intro test
+    exact warpLookup leftPipe test _ (.inr (.inl rfl))
+
+theorem fourthStore : storeStep 4 8 768 := by
+  apply Change.pipe (v := 6) leftPipe 7
+  · refine ⟨0xa9d0,decode 0x2f {ground} {ground_enemies},{ground_enemies},70,0,0,[],0,
+      .inr (.inr ⟨rfl,rfl,rfl⟩),.inr ⟨decode 0x41 {under} {under_enemies},
+        List.mem_of_getElem? (l := catalogue) (i := 26) rfl,by decide +kernel⟩,?_,by decide⟩
+    exact .write .load (by decide +kernel) (Nat.le_refl _)
+      ⟨0,7,.batch (.scroll (d := 32) (batches 23) (by decide)),.inl rfl⟩
+  · intro test
+    exact warpLookup leftPipe test _ (.inr (.inr (.inr rfl)))
+
+theorem storeOptimal :
+    Model storeStep Speedrun.Warps.target [2816,768] 17865 ∧
+    ∀ ws es frames, Model storeStep ws es frames → 17865 ≤ frames ∧
+      (frames = 17865 → ws = Speedrun.Warps.target ∧
+        ∃ a b, es = [a,b] ∧ 2816 ≤ a ∧ 768 ≤ b) :=
+  ⟨accepts firstStore fourthStore,fun _ _ _ => minimum storeSound⟩
+
+#print axioms victory
+#print axioms storeSound
+#print axioms storeOptimal
