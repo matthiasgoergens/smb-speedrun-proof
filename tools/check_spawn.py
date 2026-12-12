@@ -1,4 +1,4 @@
-"""Audit the warp enemy projection against instruction-level QuickNES events."""
+"""Audit invisible Warp Zone trigger spawns against instruction-level QuickNES events."""
 
 import argparse
 from collections import Counter

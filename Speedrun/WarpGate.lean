@@ -130,7 +130,7 @@ def spawns : List Nat → Nat
     else (if b%64 = 0x34 then 1 else 0) + spawns rest
 
 /-- Alternative accounting for arbitrary scroll locks, including
-PlayerHole. Count a token for each warp enemy. Activation erases
+PlayerHole. Count a token for each invisible Warp Zone trigger (enemy type $34). Activation erases
 the object, and no other source of that enemy is modelled. -/
 inductive Enemy (commands : List Command) (edge : Nat) : Nat → Nat → Prop where
   | load : Enemy commands edge 0 0
