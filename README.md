@@ -47,7 +47,8 @@ the [1-2 wall clip and scroll freeze](notes/wall.md),
 [8-2 enemy and contact rules](notes/rebound.md).
 The [castle route proof](notes/world84.md) requires another 2,644
 frames and forces the five-room sequence for a tie. It allows wrong
-pipes, the later water pipe and walking past both early loops.
+pipes, [other raised-room entrances](notes/world84.md#alternatives-to-clipping-the-raised-pipe),
+the later water pipe and walking past both early loops.
 The [local ROM check](notes/world84.md#local-code-and-replay-checks)
 reproves both global timing results using the castle parser and
 transfer projections from the supplied PRG. The

@@ -22,6 +22,9 @@ route. The last castle has no further 21-frame rounding.
 
 [CastlePath.forced](../Speedrun/CastlePath.lean) proves that a tie
 requires this sequence of rooms under the assumptions below.
+Its `tight_pipe` lemma also forces exact transfer costs along a
+tying journey. The raised room must take 267 ticks and the
+turnaround 195. Neither room can use the alternative branches.
 The model charges at least 48 + 122 ticks for each down pipe and
 52 + 122 for the side pipe. It allows arbitrary extra time. The room witnesses are mathematical paths in
 relaxed movement constraints. They need not have jointly realisable
@@ -83,6 +86,55 @@ more in 1,315 ticks, enters the water at the very first opportunity,
 then pays 170 + 1,148 ticks. This example need not be playable.
 An unmodelled way past the **third** loop could reach the axe
 without swimming. The proof still depends on excluding that.
+
+### Alternatives to clipping the raised pipe
+
+Only X = 2,436–2,444 before a rewind needs the detailed wall
+argument for the move from page 7 to page 12. The ROM stream
+between columns 112 and 176 has enterable pipes at columns 132
+and 152. Assuming clean banks and writes covered by `Lip.History`,
+`raised_bands` puts every other contact at X ≤ 2,124 or X ≥ 2,628.
+This includes stale copies of both pipes. After the first rewind
+we drop all pipe geometry and grant immediate entry.
+
+The following two lower bounds use a weak opening from X = 1,848.
+Allow 12 pixels in eight ticks and 2.5 pixels per tick thereafter.
+[`raised_opening`](../Speedrun/CastlePath.lean) derives the first
+allowance from eight dash steps from rest, with nine extra pixels
+for initial offset or pushes. The last camera advance must pass
+the comparison of saved screen X at $0755 against 80. Lean executes
+the branch at $AFA2 in the supplied PRG. Assume the saved offset
+plus the old camera is no higher than the peak X reached, and
+that the camera advances at most four pixels. The peak then leads
+the new camera by at least 76 pixels. The eight pixels lost at
+startup count towards the outbound cost only.
+
+* **Earlier pipe.** Selecting page 12 needs camera X ≥ 2,241.
+  Mario must reach at least 2,317 and return at least 193 pixels.
+  Even granting instant reversal, 469 + 193 pixels of travel
+  plus eight pixels lost at startup require **268 ticks**.
+  The later alias needs 780 pixels of outward travel alone.
+* **Rewind.** From entry column 136 the first matching checkpoint
+  is at least column 176. The same parser balance and exception
+  assumptions as in the turnaround room give camera X ≥ 2,432.
+  Mario must reach at least 2,508. Covering 660 pixels with the
+  opening allowance again requires **268 ticks**. The arithmetic
+  bound is tight in the relaxation. The ordinary clip takes 267.
+
+The generated theorems `raisedOther` and `rewindRaised` supply
+the corresponding room costs. They assume the relevant camera,
+parser and movement histories belong to the same play. They leave
+the reachability of a faster clip in the ordinary band open.
+
+The QuickNES check holds each of the 16 combinations of A, B,
+Left and Right for the opening eight ticks after frame 15,915.
+The largest peak X was 1,849.875 with B and Right. In a separate
+test on the loop branch, hold each mask for 40 ticks after frame
+16,240 and resume B and Right. All 16 variants rewound after
+345–404 ticks with peaks 105–121 pixels ahead of the last camera.
+These tests share a prefix and do not cover arbitrary input.
+The script prints each mask and opening peak, then the rewind
+frame, camera, peak X and difference for the late edit.
 
 ### Pipe entrances in the turnaround room
 
