@@ -475,6 +475,100 @@ theorem stopClears (s : CPU) (test : Byte → Bool) : endFrenzy s test = test 0 
 #print axioms fishLimit
 #print axioms stopClears
 
+/-- Both decorative and enterable vertical pipes can allocate a plant. -/
+def plants : List Nat → Nat → List Nat
+  | a :: b :: rest, p =>
+    if a = 0xfd then [] else
+    let page := if 128 ≤ b then (p+1)%256
+                else if a%16 = 13 ∧ b < 64 then b%32 else p
+    let tail := plants rest page
+    if a%16 < 12 ∧ 112 ≤ b%128 then (16*page+a/16) :: tail else tail
+  | _, _ => []
+
+def plantSites := (plants (List.drop 64 {objects}) 12).filter (· < 256)
+
+theorem sites : plantSites = [195,204,212,228] ∧
+    (WorldThree.columns 72 (List.drop 64 {objects}) 12).filter (· < 256) = [221] ∧
+    (WorldThree.columns 74 (List.drop 64 {objects}) 12).filter (· < 256) = [234] := by
+  decide +kernel
+
+/-- Charge each new lower-slot occupant before the first launch to
+a fresh plant site. Despawns may reduce the population arbitrarily. -/
+inductive BeforeLaunch : List Nat → Nat → Prop where
+  | start : BeforeLaunch [] 0
+  | plant (prev : BeforeLaunch used n) (site : col ∈ plantSites)
+      (fresh : col ∉ used) : BeforeLaunch (col :: used) (n+1)
+  | drop (prev : BeforeLaunch used n) (le : m ≤ n) : BeforeLaunch used m
+
+theorem population (h : BeforeLaunch used n) :
+    used.Nodup ∧ (∀ col ∈ used, col ∈ plantSites) ∧ n ≤ used.length := by
+  induction h with
+  | start => simp
+  | plant _ site fresh ih =>
+    obtain ⟨once,ok,count⟩ := ih
+    simp [fresh,once,site,count]
+    exact ok
+  | drop _ le ih => exact ⟨ih.1,ih.2.1,Nat.le_trans le ih.2.2⟩
+
+/-- The pending launch passes only occupied lower slots. -/
+def Launch (slot : Fin 6) :=
+  ∃ used n, BeforeLaunch used n ∧ slot.val ≤ n
+
+theorem launchLimit (h : Launch slot) : slot.val < 5 := by
+  obtain ⟨used,n,path,lower⟩ := h
+  obtain ⟨once,subset,count⟩ := population path
+  have bound := List.Nodup.length_le_of_subset once subset
+  rw [sites.1] at bound
+  change used.length ≤ 4 at bound
+  omega
+
+/-- Project changes to the live byte at $14. Other enemy activity
+may affect the first five slots arbitrarily after launch. The
+queued launch may set a live bit even when the fish cap rejects it. -/
+inductive LastSlot : Byte → Prop where
+  | empty : LastSlot 0
+  | plant (prev : LastSlot b) (slot : Fin 6) (found : Search slot.val) :
+      LastSlot (if slot.val = 5 then 1 else b)
+  | launch (prev : LastSlot b) (slot : Fin 6) (first : Launch slot) :
+      LastSlot (if slot.val = 5 then 1 else b)
+  | fish (prev : LastSlot b) (slot : Fin 6) (s : CPU) (pass : fishAllowed s slot = true) :
+      LastSlot (if slot.val = 5 then 1 else b)
+  | stop (s : CPU) (effect : ∀ test : Byte → Bool, endFrenzy s test = test c) : LastSlot c
+
+theorem reserved (h : LastSlot b) : b = 0 := by
+  induction h with
+  | empty => rfl
+  | plant _ slot found ih =>
+    have := plantLimit found
+    rw [ite_eq_right (by omega : slot.val ≠ 5), ih]
+  | launch _ slot first ih =>
+    have := launchLimit first
+    rw [ite_eq_right (by omega : slot.val ≠ 5), ih]
+  | fish _ slot s pass ih =>
+    have := fishLimit s slot pass
+    rw [ite_eq_right (by omega : slot.val ≠ 5), ih]
+  | @stop c s effect =>
+    have eq := effect (fun v => v == 0)
+    rw [stopClears] at eq
+    simpa using eq.symm
+
+#print axioms sites
+#print axioms reserved
+
+/-- If the page 16 sweep completes without an earlier rewind,
+consider its last dispatch. The other loops retain the vacancy premise. -/
+def opportunity (p : Nat) (s : CPU) (slot : Fin 6) :=
+  if p = 16 then slot = 5 ∧ LastSlot (s.ram 0x14) else vacant s slot
+
+theorem available (h : opportunity p s slot) : vacant s slot := by
+  unfold opportunity at h
+  split at h
+  · obtain ⟨rfl,h⟩ := h
+    exact reserved h
+  exact h
+
+#print axioms available
+
 def page : CastlePath.Room → Nat
   | .start | .retry => 6
   | .raised => 11
@@ -485,7 +579,7 @@ def page : CastlePath.Room → Nat
 Leaving the checkpoint to the right requires a missed rewind. -/
 def step (p x y : Nat) :=
   y ≤ x+1 ∧ (x = 16*p → x < y →
-    ∃ (s : CPU) (slot : Fin 6), vacant s slot ∧ eligible s ∧
+    ∃ (s : CPU) (slot : Fin 6), opportunity p s slot ∧ eligible s ∧
       s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧
       s.ram 0x726 = 0 ∧ parsed p (s.ram 0x745) ∧
       Player s ∧ service s slot = false)
@@ -502,7 +596,7 @@ theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
     have key : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16 := by
       rw [hi]
       rcases cp with rfl|rfl|rfl <;> decide
-    have := serviced s slot free inc w (armedFlag cp f) low key y
+    have := serviced s slot (available free) inc w (armedFlag cp f) low key y
     simp [miss] at this
 
 theorem fence (h : Speedrun.Runs (step (page r)) n first col)
