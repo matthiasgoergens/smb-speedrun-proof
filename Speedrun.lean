@@ -1,5 +1,4 @@
-import Speedrun.MoveModel
-import Speedrun.FrictionModel
+import Speedrun.MotionCap
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain
 import Speedrun.NormalRoute

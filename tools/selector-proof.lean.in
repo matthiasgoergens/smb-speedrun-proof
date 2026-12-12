@@ -1,4 +1,4 @@
-import Speedrun.MoveModel
+import Speedrun.MotionCap
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Lean
@@ -15,41 +15,52 @@ def rom : ROM := fun pc =>
 
 -- Ask the kernel to check reflexivity directly on the branch tree.
 -- This avoids expanding all of the unreachable swimming branches.
+elab "branch_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let some (_, _, rhs) := (← g.getType).eq? | throwError "expected equality"
+    g.assign (← Lean.Meta.mkEqRefl rhs)
+
 theorem jumpTree : JumpTree rom := by
   intro m a y z c n test
-  run_tac do
-    let g ← Lean.Elab.Tactic.getMainGoal
-    g.assign (← Lean.Meta.mkEqRefl (← g.getType).appArg!)
+  branch_refl
 #print axioms jumpTree
 
 theorem frictionBlock : FrictionBlock rom := by
   intro s post
-  run_tac do
-    let g ← Lean.Elab.Tactic.getMainGoal
-    g.assign (← Lean.Meta.mkEqRefl (← g.getType).appArg!)
+  branch_refl
 #print axioms frictionBlock
 theorem frictionModel : type_of% (friction_model frictionBlock) := friction_model frictionBlock
 #print axioms frictionModel
 
 theorem moveEntry : MoveEntry rom := by
   intro fuel s x post
-  run_tac do
-    let g ← Lean.Elab.Tactic.getMainGoal
-    g.assign (← Lean.Meta.mkEqRefl (← g.getType).appArg!)
+  branch_refl
 #print axioms moveEntry
 
 theorem moveBodyProof : MoveBody rom := by
   intro m x y z c n post
-  run_tac do
-    let g ← Lean.Elab.Tactic.getMainGoal
-    g.assign (← Lean.Meta.mkEqRefl (← g.getType).appArg!)
+  branch_refl
 #print axioms moveBodyProof
 theorem moveModel : type_of% (move_model moveEntry moveBodyProof) :=
   move_model moveEntry moveBodyProof
 #print axioms moveModel
 
-theorem padBlock : PadBlock rom := by intro s post; rfl
-theorem directionBlock : DirectionBlock rom := by intro s post; rfl
+theorem motionCalls : MotionCalls rom := by
+  constructor
+  · intro s post; branch_refl
+  · intro s post; branch_refl
+  · intro s post; branch_refl
+  · intro s post air pc; cases air <;> branch_refl
+#print axioms motionCalls
+
+theorem motionCode : MotionCode rom := ⟨motionCalls,frictionBlock,moveEntry,moveBodyProof⟩
+theorem motionCap : type_of% (motion_cap motionCode) := motion_cap motionCode
+theorem motionOpening : type_of% (motion_opening motionCode) := motion_opening motionCode
+#print axioms motionCap
+#print axioms motionOpening
+
+theorem padBlock : PadBlock rom := by intro s post; branch_refl
+theorem directionBlock : DirectionBlock rom := by intro s post; branch_refl
 #print axioms padBlock
 #print axioms directionBlock
 
@@ -77,7 +88,7 @@ elab "execute_rom" : tactic => withMainContext do
   goal.assign next
   replaceMainGoal [next.mvarId!]
 
-theorem crouchBlock : CrouchBlock rom := by intro s post; rfl
+theorem crouchBlock : CrouchBlock rom := by intro s post; branch_refl
 #print axioms crouchBlock
 
 theorem jumpGate : JumpGate rom := gate_of_tree jumpTree
