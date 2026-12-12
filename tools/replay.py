@@ -29,6 +29,11 @@ RAM_FIELDS = {
     "player_page": 0x006D,
     "player_x": 0x0086,
     "player_y": 0x00CE,
+    "star_flag_task": 0x0746,
+    "timer_control": 0x0747,
+    "pause_status": 0x0776,
+    "event_music": 0x07B1,
+    **{f"enemy_interval_{slot}": 0x0796 + slot for slot in range(6)},
 }
 
 

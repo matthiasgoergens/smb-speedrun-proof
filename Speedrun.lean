@@ -1,6 +1,7 @@
 import Std
 import Speedrun.Controller
 import Speedrun.World11
+import Speedrun.IntervalTimer
 
 namespace Speedrun
 

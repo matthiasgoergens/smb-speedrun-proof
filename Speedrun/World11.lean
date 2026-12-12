@@ -17,3 +17,27 @@ theorem atBonusPipe_iff (x : Nat) :
 end Speedrun.World11
 
 #print axioms Speedrun.World11.atBonusPipe_iff
+
+namespace Speedrun.World11
+
+/-- With the interval clock enabled and the music wait already satisfied,
+the area load occurs on the tick after the six-count timer expires. -/
+def loadAfterFlagArm (arm phase : Nat) : Nat :=
+  arm + phase + 107
+
+/-- QuickNES replay convention. The observed World 1-1 exit grid has
+(arm + phase) mod 21 = 8. To beat the reference transition on frame 1942,
+the timer must be armed on frame 1814 or earlier. -/
+theorem beats_reference_load_iff (arm phase : Nat) (valid : phase ≤ 20)
+    (grid : (arm + phase) % 21 = 8) :
+    loadAfterFlagArm arm phase < 1942 ↔ arm ≤ 1814 := by
+  unfold loadAfterFlagArm
+  omega
+
+-- The two observed arm events reach the same load frame.
+example : loadAfterFlagArm 1815 20 = 1942 := by decide
+example : loadAfterFlagArm 1819 16 = 1942 := by decide
+
+end Speedrun.World11
+
+#print axioms Speedrun.World11.beats_reference_load_iff
