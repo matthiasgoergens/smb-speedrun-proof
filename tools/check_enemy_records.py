@@ -22,6 +22,7 @@ VINE_FLAG, FRENZY = 0x0398, 0x06CB
 PARSE, IN_BOUNDS, MASK_ID = 0xC144, 0xC164, 0xC1F1
 STORE_ID, GROUP, CANONICAL_SKIP = 0xC208, 0xC22E, 0xC250
 FALLBACK, INITIALISE = 0xC216, 0xC226
+QUEUE, QUEUE_TABLE, QUEUE_WRITE, QUEUE_READ = 0x06CD, 0x9720, 0x972B, 0xC12F
 RETURN = 0x7FFF
 
 
@@ -86,6 +87,32 @@ def fallback(cpu, buffer_id, vine, expected):
     end = run(cpu, FALLBACK, {INITIALISE, RETURN})
     verify("fallback result", (end, memory[ID], memory[OFFSET]),
            (RETURN if expected == 0xFF else INITIALISE, expected, 0x5A))
+
+
+def queue(cpu):
+    """Check both outcomes of the duplicate search for every table index."""
+    memory = cpu.memory
+    for index in range(256):
+        memory[0] = index
+        value = memory[QUEUE_TABLE + index]
+        if value == 0x34:
+            raise ValueError(f"queue source at {index} can supply a trigger")
+        for match in (None, 0, 1, 2, 3, 4):
+            memory[QUEUE] = 0x34
+            memory[ID:ID+5] = [value ^ 1] * 5
+            if match is not None:
+                memory[ID + match] = value
+            run(cpu, QUEUE_WRITE, {RETURN})
+            verify("queue write", memory[QUEUE], value if match is None else 0)
+        print(f"queue index={index:02x} value={value:02x} duplicate=00")
+    for slot in range(6):
+        for value in range(256):
+            memory[QUEUE], memory[ID+slot], memory[FLAG+slot] = value, 0xFF, 0
+            end = run(cpu, QUEUE_READ, {INITIALISE, PARSE}, x=slot)
+            expected = (INITIALISE, value, 1) if value else (PARSE, 0xFF, 0)
+            verify("queue read", (end, memory[ID+slot], memory[FLAG+slot]), expected)
+            verify("queue cleared", memory[QUEUE], 0)
+    print("queue read: all 256 bytes in all six slots, including injected type 34")
 
 
 def controls(cpu):
@@ -172,6 +199,7 @@ def main():
             else:
                 raise ValueError(f"unterminated stream for area ${area:02x}")
     verify("type-34 catalogue", candidates, {0x40: [42], 0x41: [40]})
+    queue(cpu)
     controls(cpu)
     print(f"checked {totals['records']} records and {totals['terminators']} terminators; "
           f"type-34 candidates {candidates}")
