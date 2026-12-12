@@ -2,6 +2,7 @@ import Speedrun.AutoCode
 import Speedrun.DecTimers
 import Speedrun.DrawClock
 import Speedrun.RaisedLanding
+import Speedrun.RaisedWall
 import Speedrun.RewindPage
 import Speedrun.ObjectPage
 import Speedrun.WarpCursor
