@@ -247,7 +247,8 @@ frames must match all eight pairs through 8-4 control and take
 exactly 2,644 frames in the five castle rooms. This projection
 uses the wall, roof and rebound proofs directly. It needs no
 separate 1-2 surface witness or second 8-2 finish witness. It
-still requires the local load and clock assumptions.
+uses the [screen task and timer model](intro.md) to derive the
+card timing and both 542-frame pipe intros.
 
 The other projection, `Direct`, models eight elapsed intervals.
 A flag exit can use the first

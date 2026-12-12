@@ -19,6 +19,8 @@ time in replay and reaches the axe one frame later than HappyLee.
 
 [NTSC movie](https://tasvideos.org/1715M) · [PAL movie](https://tasvideos.org/6622M)
 
+The [startup and entry proof](notes/intro.md) derives frame 194
+for first control and the 542-frame underground intros.
 The [world-order proof](notes/warps.md) rules out detours even
 with a free 8-4. The [1-2 parser proof](notes/warp-gate.md) derives
 the 2,816-pixel threshold for enabling World 4. The surviving

@@ -100,8 +100,9 @@ The [interval proof](../Speedrun/LegClock.lean) assumes that after
 removing frames that only rotate the register, the enabled ticks
 and missed rotations can be allocated to the following intervals.
 Each must still pay for its projected movement, flag and card
-rules. Each charged load needs a separate masked edge. The boot
-row is an assumed lower bound. Lean proves that **every tie**
+rules. Each charged load needs a separate masked edge.
+The [screen model](intro.md) derives the boot row and the card
+rule. Lean proves that **every tie**
 in this projection has exactly the counts below. The phases follow
 from the enabled ticks.
 
