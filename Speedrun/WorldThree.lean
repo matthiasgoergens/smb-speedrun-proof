@@ -31,13 +31,15 @@ def Valid (l : Layout) :=
 
 /-- Grant a free completion at the first eligible parser call.
 An area transfer could also bypass the rest of the stage. -/
-def Clear (s : StageData) (code edge : Nat) :=
+def ClearFor (world : Nat) (s : StageData) (code edge : Nat) :=
   (∃ col ∈ columns code s.objects 0, Parsed edge col) ∨
-    ∃ a, (3,a) ∈ WarpRooms.transfers s.enemies
+    ∃ a, (world,a) ∈ WarpRooms.transfers s.enemies
 
-theorem needed (ok : Match s code col) (h : Clear s code edge) :
+abbrev Clear := ClearFor 3
+
+theorem needed (ok : Match s code col) (h : ClearFor world s code edge) :
     16*(col+1) ≤ edge+384 := by
-  unfold Clear at h
+  unfold ClearFor at h
   rw [ok.1,ok.2] at h
   rcases h with ⟨c,mem,r,t,meter,task⟩ | ⟨_,bad⟩
   · simp at mem
@@ -107,7 +109,7 @@ example : Step ⟨128,0,0⟩ ⟨768,3,0⟩ ∧
 def Track (edge ticks credit : Nat) :=
   ∃ x y, Runs Step ticks ⟨x,0,0⟩ ⟨y,edge,credit⟩
 
-private theorem track_bound (h : Track edge ticks credit) :
+theorem track_bound (h : Track edge ticks credit) :
     256*edge ≤ 640*ticks + credit + 255 := by
   have amortised {a b : Frame} {n} (p : Runs Step n a b) :
       (b.edge : Int)*256 + b.x%256 + a.extra ≤
