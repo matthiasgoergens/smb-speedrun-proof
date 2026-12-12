@@ -172,12 +172,43 @@ def controls(prg):
         raise ValueError(("accepted invalid index", hex(pc)))
 
 
+def check_columns(events, counts):
+    previous = None
+    column = None
+    for frame, row in events:
+        pc, task = row[:2]
+        block = row[12]
+        if pc == 0xAF6F:
+            if previous != frame - 1:
+                column = None
+            previous = frame
+            incoming = block
+        elif pc == 0x92BF and task in (1, 5):
+            column = (incoming + 1) % 32
+            if block != column:
+                raise ValueError(("column did not wrap", frame, incoming, block))
+        elif pc == CORE:
+            offsets = []
+            counts["initial" if column is None else "linked"] += 1
+        elif pc == 0x94F7:
+            if block >= 32 or (column is not None and block != column):
+                raise ValueError(("column changed", frame, column, block))
+            low = block % 16 + (208 if block >= 16 else 0)
+            if row[7:9] != (low, 5):
+                raise ValueError(("pointer mismatch", frame, block, row[7:9]))
+            offsets.append(row[6])
+        elif pc == 0x92BF and task in (4, 8):
+            if offsets != list(range(0, 208, 16)):
+                raise ValueError(("unexpected offsets", frame, offsets))
+
+
 def measure(stock, traced, path, rom, first):
     core = c.CDLL(str(traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_area_count")
     samples = ((c.c_uint * 13) * 512).in_dll(core, "retro_area_samples")
     calls = Counter()
     indices = defaultdict(Counter)
+    columns_seen = Counter()
     matched = 0
     for seed in range(first, first + 64):
         frames = schedule(seed)
@@ -194,16 +225,17 @@ def measure(stock, traced, path, rom, first):
             matched += 1
             for row in samples[:count.value]:
                 print(seed, frame, frames[frame - 1][0], *row)
-                rows.append(tuple(row))
+                rows.append((frame, tuple(row)))
             count.value = 0
 
         count.value = 0
         for core_path, capture in [(stock, save), (traced, compare)]:
             for _ in replay(core_path, path, rom, frames, after_frame=capture):
                 pass
-        verify(rows, calls, indices)
-    print(first, matched, calls, {k: (v.total(), max(v)) for k, v in indices.items()}, file=sys.stderr)
-    if matched != 64 * 800 or len(calls) != 3 or not all(
+        verify((row for _, row in rows), calls, indices)
+        check_columns(rows, columns_seen)
+    print(first, matched, calls, columns_seen, {k: (v.total(), max(v)) for k, v in indices.items()}, file=sys.stderr)
+    if not columns_seen['linked'] or matched != 64 * 800 or len(calls) != 3 or not all(
         indices[key] for key in ("metatiles", "block_y", "objects", "objects_in_progress")
     ):
         raise ValueError("missing calibration")
@@ -225,7 +257,7 @@ def main():
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         print("seed frame pad pc task control scroll a x y low high opcode operand column block")
-        for first in (1088, 1472):
+        for first in (1088, 1472, 1536):
             measure(args.stock, args.traced, path, rom, first)
 
 
