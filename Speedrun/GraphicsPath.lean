@@ -19,6 +19,7 @@ def validBG (r : ROM) (p : Nat) :=
   | .edges xs => xs.all fun e => price e.1 + remaining e.2 ≤ remaining p
 
 structure Code (r : ROM) (bg hs pcs : List Nat) : Prop extends Score.Code r bg hs pcs where
+  widths : Status.table r = true
   draws : pcs.all (valid r) = true
   budget : bg.all (validBG r) = true
 
@@ -73,7 +74,10 @@ private theorem block {r : ROM} (code : Code r bg hs pcs)
   have ind := code.index.index
   simp only [Index.checked,Bool.and_eq_true,beq_iff_eq] at ind
   obtain ⟨s,t,tr⟩ := run
-  obtain ⟨sub,growth⟩ := project code.index.blocks code.draws ind.1 code.index.jump tr mem room
+  have initial : Status.holds (Status.tag a) m s := by
+    rcases entry with rfl|rfl <;> trivial
+  obtain ⟨sub,growth⟩ := project code.index.blocks code.widths code.draws ind.1
+    code.index.jump tr mem initial room
   refine ⟨?_,growth⟩
   rcases entry with rfl|rfl <;> exact ⟨s,t,sub⟩
 

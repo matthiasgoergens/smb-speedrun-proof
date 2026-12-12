@@ -509,7 +509,7 @@ example : Probe.valid (fun p => if p = 0xe41e then 7 else rom p) 0xe41d = false 
   decide +kernel
 
 private theorem graphicsCode : Graphics.Code rom bgPCs helperPCs blockPCs :=
-  ⟨scoreCode,by decide +kernel,by decide +kernel⟩
+  ⟨scoreCode,by decide +kernel,by decide +kernel,by decide +kernel⟩
 
 theorem graphicsBudget {es} : type_of% (Graphics.budget (es := es) graphicsCode) :=
   Graphics.budget graphicsCode
@@ -525,4 +525,18 @@ example : Graphics.validBG (fun p => if p = 0xdce7 then 0x20 else
   decide +kernel
 example : Graphics.valid (fun p => if p = 0x8642 then 0x4c else
     if p = 0x8643 then 0x3f else if p = 0x8644 then 0x86 else rom p) 0x8642 = false := by
+  decide +kernel
+
+-- Zero would wrap DEC to 255. Seven would exceed the loop budget.
+example : Graphics.Status.table (fun p => if p = 0x8ef5 then 0 else rom p) = false := by
+  decide +kernel
+example : Graphics.Status.table (fun p => if p = 0x8eff then 7 else rom p) = false := by
+  decide +kernel
+-- Reject a larger selector domain, a changed loop counter and a branch
+-- that jumps straight to INY, bypassing INX.
+example : Graphics.valid (fun p => if p = 0x8f17 then 7 else rom p) 0x8f16 = false := by
+  decide +kernel
+example : Graphics.valid (fun p => if p = 0x8f50 then 2 else rom p) 0x8f4f = false := by
+  decide +kernel
+example : Graphics.valid (fun p => if p = 0x8f52 then 0xfc else rom p) 0x8f51 = false := by
   decide +kernel
