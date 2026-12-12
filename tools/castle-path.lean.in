@@ -3,7 +3,8 @@ import Speedrun.CastleMeter
 import Speedrun.FirstHop
 import Speedrun.WarpCursor
 import Speedrun.WarpMeter
-import Speedrun.CastlePath
+import Speedrun.CastleUncapped
+import Speedrun.AxeTile
 import Speedrun.Selector
 
 open Speedrun.Selector Speedrun.Warps Speedrun.Warps.CastlePath
@@ -1216,3 +1217,139 @@ theorem clockInput (h : AnyPercent.ModelWith ClockCastle ws axe) (order : last �
 
 #print axioms clockMinimum
 #print axioms clockInput
+
+def axeRom (pc : Nat) :=
+  if 0x99f9 ≤ pc ∧ pc < 0x9a25 then (#{axeDraw} : Array Nat)[pc-0x99f9]!
+  else if 0xdd26 ≤ pc ∧ pc < 0xdd2d then (#{axeTest} : Array Nat)[pc-0xdd26]!
+  else if 0xde0e ≤ pc ∧ pc < 0xde18 then (#{axeWin} : Array Nat)[pc-0xde0e]!
+  else 256
+
+def material (s : CPU) (v : Nat) :=
+  execute axeRom (.before 0x9b7d) (fun t => t.a.toNat == v) 9 0x9a09 (s.store 0 2) 0 []
+
+theorem drawAxe (s : CPU) (v : Nat) : material s v = true ↔ v = 197 := by
+  have eq : material s v = (197 == v) := by branch_refl
+  rw [eq,beq_iff_eq,eq_comm]
+
+def victory (s : CPU) :=
+  run axeRom (.before 0xde18) (fun m => m 0x772 == 0 && m 0x770 == 2) 8 0xdd26 s
+
+theorem hitAxe (s : CPU) : victory s = true ↔ s.a = 197 := by
+  change choose (inv (equal s.a 197)) false true = true ↔ _
+  simp [choose,inv,equal]
+
+/-- The scroll byte and video control can vary freely at every call.
+Even a wrapped counter cannot change which tasks advance the column. -/
+inductive Columns (p : Nat) : Nat → Nat → Prop where
+  | load (start : c ≤ 16*p) : Columns p c 0
+  | rewind (prev : Columns p (c+64) t) : Columns p c t
+  | step (s : CPU) (eff : Effects) (next out : Byte)
+      (prev : Columns p c (s.ram 0x71f).toNat)
+      (run : ∀ test, cycle gateRom s eff test = test next out)
+      (check : WarpGate.dispatched s = 0x92db → advanceOK p c (s.ram 0x71f).toNat) :
+      Columns p (WarpGate.columnAfter s c) next.toNat
+
+theorem stopped (cp : p = 6 ∨ p = 11 ∨ p = 16) (h : Columns p c t) :
+    c ≤ 16*p ∧ t < 8 := by
+  induction h with
+  | load => omega
+  | rewind => omega
+  | @step c s eff next out _ run check ih =>
+    have eq := run (fun b _ => b == next)
+    rw [model areaCode s eff _ ih.2] at eq
+    have table : ∀ b : Byte, b.toNat < 8 →
+        (index (task b)).toNat < 8 ∧
+        (AreaCycle.target (index (task b)).toNat = 0x92db → b.toNat = 1 ∨ b.toNat = 5) :=
+      by decide +kernel
+    obtain ⟨small,inc⟩ := table _ ih.2
+    by_cases on : enters s = true
+    · simp [on,outcome] at eq
+      subst next
+      refine ⟨?_,small⟩
+      unfold WarpGate.columnAfter
+      split
+      · rename_i hit
+        have ok := check hit
+        simp [WarpGate.dispatched,on] at hit
+        by_cases atLimit : c = 16*p
+        · subst c
+          exact (closed cp _ (inc hit) ok).elim
+        omega
+      exact ih.1
+    simp [on] at eq
+    subst next
+    simpa [WarpGate.columnAfter,WarpGate.dispatched,on] using ih
+
+#print axioms drawAxe
+#print axioms hitAxe
+#print axioms stopped
+
+def source (r : CastlePath.Room) (v : Nat) :=
+  ∃ s col, material s v = true ∧
+    col ∈ (if r = .pool then WorldThree.columns 66 {wet} 0
+           else WorldThree.columns 66 {objects} 0) ∧
+    (r = .final ∨ ∃ c t, Columns (page r) c t ∧ col ≤ c+44)
+
+def finish (r : CastlePath.Room) :=
+  ∃ buf addr s, AxeTile.History (source r) buf ∧ buf.ram addr = s.a.toNat ∧ victory s = true
+
+theorem finalOnly (r : CastlePath.Room) (h : finish r) : r = .final := by
+  obtain ⟨buf,addr,s,hist,read,hit⟩ := h
+  rw [(hitAxe s).mp hit] at read
+  obtain ⟨_,col,_,record,reach⟩ := (AxeTile.origin hist).1 addr read
+  rw [layout.2.2.1,layout.2.2.2.1] at record
+  split at record
+  · simp at record
+  rename_i land
+  simp at record
+  rcases reach with done|⟨c,t,path,early⟩
+  · exact done
+  by_cases hf : r = .final
+  · exact hf
+  have cp : page r = 6 ∨ page r = 11 ∨ page r = 16 := by
+    cases r <;> simp [page] at land hf ⊢
+  have := (stopped cp path).1
+  omega
+
+theorem canFinish : finish .final := by
+  let s : CPU := ⟨fun _ => 0,197,0,false,false,false⟩
+  have src : source .final 197 := by
+    refine ⟨s,301,(drawAxe s _).mpr rfl,?_,.inl rfl⟩
+    simp [layout.2.2.1]
+  exact ⟨_,109,s,.draw .clear 109 src,rfl,(hitAxe s).mpr rfl⟩
+
+#print axioms finalOnly
+#print axioms canFinish
+
+def FreeCastle (n : Nat) := ∃ rooms, Uncapped finish Pick .start n rooms
+abbrev FreeRun := AnyPercent.ModelWith FreeCastle
+
+theorem free_iff (ws : List Nat) (axe : Nat) : FreeRun ws axe ↔ AnyPercent.Model ws axe := by
+  have castle (n : Nat) : FreeCastle n ↔ AnyPercent.CastleRoute n := by
+    constructor
+    · rintro ⟨rooms,path⟩
+      exact ⟨rooms,path.project finalOnly (fun a b c => (pick_iff a b c).mp)⟩
+    rintro ⟨rooms,path⟩
+    exact ⟨rooms,uncapped_of_journey path canFinish (fun a b c => (pick_iff a b c).mpr)⟩
+  exact ⟨fun h => h.project (fun n => (castle n).mp),fun h => h.project (fun n => (castle n).mpr)⟩
+
+theorem freeOptimal : FreeRun Speedrun.Warps.target 17865 ∧
+    ∀ ws axe, FreeRun ws axe → 17865 ≤ axe ∧ (axe = 17865 → ws = Speedrun.Warps.target) :=
+  ⟨(free_iff _ _).mpr AnyPercent.accepts,
+    fun ws axe h => AnyPercent.minimum ((free_iff ws axe).mp h)⟩
+
+def FreeInput (ws : List Nat) (last axe : Nat) :=
+  FreeRun ws axe ∧ last ≤ axe ∧
+    ∃ a h n, Coast.Jump last axe a h n ∧ FirstHop.Scene axe a h n
+
+theorem freeInputOptimal : FreeInput Speedrun.Warps.target 17844 17866 ∧
+    ∀ ws last axe, FreeInput ws last axe → 17844 ≤ last := by
+  have same (ws last axe) : FreeInput ws last axe ↔ FirstHop.Model ws last axe := by
+    unfold FreeInput FirstHop.Model
+    rw [free_iff]
+  exact ⟨(same _ _ _).mpr FirstHop.optimal.1,
+    fun ws last axe h => FirstHop.optimal.2 ws last axe ((same ws last axe).mp h)⟩
+
+#print axioms free_iff
+#print axioms freeOptimal
+#print axioms freeInputOptimal

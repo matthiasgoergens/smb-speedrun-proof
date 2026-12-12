@@ -25,6 +25,8 @@ def generate(prg):
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
+        axeDraw=list(prg[0x19f9:0x1a25]), axeTest=list(prg[0x5d26:0x5d2d]),
+        axeWin=list(prg[0x5e0e:0x5e18]),
         queueReset=list(prg[0x80:0xde]),
         gate=list(prg[0x2f6f:0x2f93]), cycle=list(prg[0x12b0:0x12f7]),
         jump=list(prg[0xe04:0xe19]),
@@ -46,6 +48,8 @@ def prove(prg):
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
                      "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
                      "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
+                     "free_iff", "freeOptimal", "freeInputOptimal",
                      "metered", "clockMinimum", "clockInput",
                      "scrollGate", "areaCode", "meterStep", "columnStep",
                      "flow_iff", "pick_iff", "journey_iff", "run_iff", "axeOptimal", "inputOptimal",
@@ -158,10 +162,27 @@ def exercise_slots(cpu):
     print("plants", 64, "fish", 6*256, "queue", 48)
 
 
+def exercise_axe(cpu):
+    ram = cpu.memory
+    for obj, row, tile in ((2, 6, 197), (3, 7, 12), (4, 8, 137)):
+        ram[0], cpu.pc = obj, 0x9a09
+        reach(cpu, {0x9b7d})
+        if (cpu.x, cpu.a) != (row, tile):
+            raise ValueError(("axe draw", obj, cpu.x, cpu.a))
+    for tile in range(256):
+        ram[0x770], ram[0x772] = 1, 3
+        cpu.a, cpu.pc = tile, 0xdd26
+        stop = reach(cpu, {0xdd2d, 0xde18})
+        expected = (0xde18, 2, 0) if tile == 197 else (0xdd2d, 1, 3)
+        if (stop, ram[0x770], ram[0x772]) != expected:
+            raise ValueError(("axe collision", tile, stop, ram[0x770], ram[0x772]))
+
+
 def exercise(prg):
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    exercise_axe(cpu)
     exercise_camera(cpu)
     exercise_slots(cpu)
 
