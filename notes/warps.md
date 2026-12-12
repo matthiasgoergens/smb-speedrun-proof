@@ -24,6 +24,83 @@ and native PAL timing. The results use progressively stronger assumptions.
   Adding the [five castle room projections](world84.md) gives
   a global minimum of 17,865 in this combined model.
 
+## Deriving world order from writes to $075F
+
+The local [combined proof](../tools/global-run.lean.in) reads the
+World NTSC PRG from a user-supplied cartridge image. It gives
+two conditional minima in QuickNES frames from power-on.
+
+| Theorem | Quantity | Minimum | Axe frame of witness |
+| --- | --- | ---: | ---: |
+| `GlobalRun.axeOptimal` | Axe contact | 17,865 | 17,865 |
+| `GlobalRun.inputOptimal` | Last necessary input | 17,844 | 17,866 |
+
+Run from the repository root with the pinned Lean toolchain.
+
+```sh
+nice ionice -c 3 lake build --quiet
+nice ionice -c 3 uv run --no-project tools/prove_global.py "$rom"
+nice ionice -c 3 uv run --no-project tools/check_world_store.py "$rom"
+```
+
+The first script checks the PRG digest, generates two temporary
+Lean modules and imports both into a third proof. It checks the
+reported axioms. The generated files include cartridge data and
+stay in a temporary directory. The Python extraction and the
+correspondence of the instruction model to the NES remain trusted.
+
+[WorldStore](../Speedrun/WorldStore.lean) starts in displayed World 1
+and finishes at the World 8 axe. Each intervening change must be
+one of two kinds of world-byte store. The output byte determines
+the next world. The proof quantifies over every finite log of
+these changes, with no list of allowed destinations in the input.
+
+* For an ordinary castle, execute from $8461 to the call to $9C03.
+  The timer must be zero and the old world byte below seven.
+  The game increments the byte. This path cannot advance out of
+  Minus World, whose byte is 35.
+* For a pipe, require a tagged load and a [warp parser
+  trace](warp-gate.md#which-records-can-create-a-trigger) in one
+  of the three warp rooms. Use the resulting nonzero control
+  byte and arbitrary horizontal position to run $DF0C through
+  the store at $DF26. Even a control value of 1 or 5 is allowed,
+  including the early warp to World 5.
+
+For every other order the proof applies the aggregate charge
+below or the separate full-walk distance bound. It obtains the
+graph edges from the two ROM routines. For 1 → 4 → 8 it uses
+the interval ledger and the [8-4 parser and axe
+test](world84.md). The last-input version adds the final jump
+and [collision assumptions](last-input.md). The same ROM
+supplies the code for the world stores, castle and collision check.
+
+An axe tie forces 1 → 4 → 8. The camera must reach at least 2,816
+pixels in the first warp room and 768 in the second. A single
+trigger increment from zero cannot select World 4 or 8, so a
+text write is necessary. The corresponding parser columns are
+198 in 1-2 and either 70 or 230 in 4-2. The two scroll bounds are
+attained separately in the projection by writing the text and
+selecting a left pipe. The log and movement ledger share the
+world order. They do not share a frame-by-frame camera state.
+These witnesses do not show that the pipes are reachable at
+exactly those scroll positions.
+
+As a calibration, `GlobalRun.walk` constructs all seven ordinary
+world changes from the ROM. Granting the distance-only walk
+discount of 4,587 pixels admits an axe time of 17,866. This is
+a deliberately optimistic cost for checking that the proof
+includes non-warp routes.
+
+The proof assumes that the stores cover every world change.
+It omits same-world activity from the log and assumes the
+movement and time charges survive such activity. It does not
+rule out a title continue, a player swap, unintended RAM writes
+or another way to finish. The independent py65 test checks all
+65,536 combinations of world and timer bytes and all 256 X bytes
+for each of six control values. Injecting control 2 reaches
+World 8 from the left pipe. Four mutations test sensitivity to
+the final-world guard, pipe boundary and both store addresses.
+
 ## World order without assuming optimal splits
 
 The graph uses displayed world numbers. Ordinary progression goes to

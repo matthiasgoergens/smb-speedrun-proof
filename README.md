@@ -19,6 +19,11 @@ time in replay and reaches the axe one frame later than HappyLee.
 
 [NTSC movie](https://tasvideos.org/1715M) · [PAL movie](https://tasvideos.org/6622M)
 
+The [combined ROM proof](notes/warps.md#deriving-world-order-from-writes-to-075f)
+derives the world order from modelled writes to the world byte and
+joins it to the castle and final collision checks. Run
+`uv run --no-project tools/prove_global.py "$rom"` after the build.
+
 The [startup and entry proof](notes/intro.md) derives frame 194
 for first control and the 542-frame underground intros.
 The [world-order proof](notes/warps.md) rules out detours even
