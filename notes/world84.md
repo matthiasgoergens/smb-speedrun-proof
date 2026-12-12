@@ -118,9 +118,9 @@ equivalence with the abstract castle model for **every** starting
 room, time and room sequence. `run_iff` carries this through to the
 world orders and full-game times. The forward direction uses the
 allocation, collision and parser arguments below. For the reverse
-direction, walk the parser up to its checkpoint and supply a
-synthetic comparison state for each transfer at the first camera
-position that admits it. These are independent witnesses. They
+direction, choose a synthetic aligned load, scroll to the requested
+camera position and supply a comparison state for each transfer
+at the first camera position that admits it. These are independent witnesses. They
 show that this change preserves the options in the relaxation.
 There is no proof that a single input stream realises them.
 
@@ -145,11 +145,9 @@ the exceptional pair is reachable in normal play. The same test
 checked all eight transfer coordinates at camera X = 0–5,000 for
 each of six slots. All 240,048 outcomes matched.
 
-For the ordinary route the local theorem `fence` assumes the
-parser starts before the checkpoint, advances at most one column
-per step and cannot advance past it without an armed check missing
-the rewind. Lean now derives exclusion of (240, 0) from the
-following conditions on that check.
+For the ordinary route the local theorem `fence` uses the scroll
+history below. An advance from a checkpoint requires a missed
+rewind. Lean rules this out under the following conditions.
 
 * Assume ordinary player collision handling at $DC64 with engine
   state 8 and collisions enabled. On the early return path Lean
@@ -158,8 +156,9 @@ following conditions on that check.
   subsequent movement state and any number of floor alignments at
   $DD47, assuming no other changes to Y. Lean proves each alignment
   can only decrease Y or leave it unchanged.
-* Assume an enemy sweep before crossing, on task 0 or a column
-  increment task. Lean proves a vacant slot calls the loop check.
+* Assume an enemy sweep before crossing, with the pending task
+  byte preserved. Lean derives that the column increments on task
+  1 or 5 and that a vacant slot then calls the loop check.
   At all three checkpoints the proof derives a vacancy under
   the allocation assumptions below.
 * Assume an ordered traversal of the object records as described
@@ -170,12 +169,55 @@ inputs and 3,072 dispatcher inputs. With collisions disabled, the
 synthetic (240, 0) control bypasses the rewind on page 16. With
 collisions enabled the same starting pair causes a rewind.
 
-The camera bound in `fence` is separate.
-It allows camera X + 384 to exceed 16 times the parser column by
-up to 127 pixels. These conditions imply camera X below 1,280,
-2,560 or 3,840 respectively. Finishing without entering the final
-room would require the axe marker within 640 pixels of the camera.
-Even the third limit precludes this.
+### How far can the camera get ahead?
+
+[CastleMeter](../Speedrun/CastleMeter.lean) starts with zero
+scroll remainder and no pending tasks. The parser starts 24
+columns ahead of the camera and at or before the checkpoint.
+A rewind subtracts 64 columns and 1,024 camera pixels together.
+Spending 32 scroll pixels starts eight tasks. Tasks 5 and 1 each
+advance one column. For camera X, column C, remainder R and task T,
+Lean proves exact accounting throughout the history.
+
+```
+X + 384 = 16 C + R + 16 ceil(T / 4)
+```
+
+Charge the outstanding delay D for every pixel scrolled during
+a missed task opportunity. On a serviced task with d pixels of
+scroll, reduce D by 4 − d down to zero. A free gate with no task
+and insufficient credit to start another batch clears the delay.
+Assume d ≤ 4 on serviced frames. Then R + 4 T ≤ 31 + D. Rounding
+up the task count to a whole column costs at most 12 more pixels.
+With D ≤ 84, the camera excess X + 384 − 16 C is at most 127.
+This implies X below 1,280, 2,560 or 3,840 respectively. Finishing
+without entering the final room would require the axe marker at
+4,816 within 640 pixels of the camera. Even the third limit
+precludes this.
+
+The local theorems `clockMinimum` and `clockInput` give the global
+lower bounds with a sufficient per-frame condition in place of
+the delay assumption. Allow up to four pixels of scroll per frame.
+Charge at most 21 scrolling frames per history for a missing gate
+or a queue selector that may have changed since reset. Rewinds
+retain the count. Each exception can add at most four pixels to D.
+A non-scrolling pause is free. This count has no connection to
+the 21-frame level timer.
+
+The ROM proof checks the queue reset at $80C6, the scroll gate
+at $AF6F, the task dispatch and decrement, and the column routine
+at $92DB. The gate blocks when $0773 is six. With no pending
+task the signed comparison accepts credit 32–159. The invariant
+bounds credit before the comparison by 119, excluding byte wrap
+and the unexpected rejection at 160. The py65 tests cover 4,096
+gate cases and all 4,096 page and column pairs including rollover.
+
+This assumes the scrolling increment reaches $073D, the helper
+projections preserve the relevant bytes, the unwrapped column
+tracks the page and column writes, and a rewind does not underflow.
+The exception count remains an assumption. For example, removing
+a coin can select the secondary queue at $8A5D after reset. A
+22nd exception does not by itself imply that a shortcut exists.
 
 ### Can enemies fill all six slots?
 
@@ -308,6 +350,16 @@ The 38 streams share prefixes. All 640,790 frame comparisons matched
 across 2 KiB of RAM. There were 110 active early returns and 48,028
 tile entries. The fall control reached Y = 240 on frames 16,557 and
 16,621 in movement state 2, away from the checkpoint.
+
+The camera checker followed 59,587 active castle frames across
+the 38 paths. All 59,472 gate calls saw the reset value and all
+56 rewinds preserved the balance. Every path had maximum scroll
+3, maximum remainder 31, maximum excess 39 and zero charged
+exceptions. A synthetic control starts a batch after accumulating
+31 pixels, serves three tasks at four pixels each and alternates
+missing gates with secondary queue selections. It reaches excess
+127 after 21 exceptions. The checker rejects the 22nd. These
+artificial states test the accounting independently of reachability.
 
 Before parser page 12 the trace checked 225,120 dispatches,
 266 ordinary spawns, 114 group allocations and 267 plant allocations.
