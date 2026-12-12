@@ -23,6 +23,7 @@ def generate(prg):
     return template.format(table=list(prg[0x1cb4:0x1d70]),
         enemies=list(prg[0x1e1f:0x1e1f+58]), pool=list(prg[0x219b:0x219b+20]),
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
+        decode=list(prg[0x15d2:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
         slots=list(prg[0x4047:0x405f]), code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
 
@@ -36,7 +37,7 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
-                     "dispatchGuard", "taskGuard", "locations", "layout",
+                     "decodeFlag", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
                     "does not depend on any axioms", "depends on axioms: [propext]",
@@ -49,6 +50,25 @@ def exercise(prg):
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+
+    # Check all Y offsets, including reads beyond the terminator,
+    # and the exact wrap boundary for every incoming flag byte.
+    ram[0xe7], ram[0xe8] = 0xfc, 0xa3
+    for offset, flag in product(range(256), repeat=2):
+        ram[0x745] = flag
+        cpu.pc, cpu.y = 0x95d2, offset
+        reach(cpu, {0x95dd})
+        expected = (flag + int(ram[0xa3fc+offset] & 127 == 75)) % 256
+        if ram[0x745] != expected:
+            raise ValueError(("decode", offset, flag, ram[0x745], expected))
+    for offset in (19, 43, 79):
+        ram[0x745] = 0
+        for n in range(1, 257):
+            cpu.pc, cpu.y = 0x95d2, offset
+            reach(cpu, {0x95dd})
+            if ram[0x745] != n % 256:
+                raise ValueError(("wrap", offset, n, ram[0x745]))
+    print("decode", 256*256, "and three wrap controls")
 
     def trial(page, y, state, flag=1, column=0):
         ram[0x75f], ram[0x725], ram[0x726], ram[0x745] = 7, page, column, flag
