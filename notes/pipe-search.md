@@ -49,3 +49,30 @@ itself supply a Lean certificate.
 the two foot offsets in the model. `Speedrun.checkPrunedLayers_sound`
 checks the search argument once the layer data, executable successor
 function and a consistent lower-bound potential are supplied.
+
+## A checked bound from rest
+
+`control_pipe_bound` excludes arrivals before step 360 in a relaxed
+NTSC model. The QuickNES reference at post-frame 194 has page 0,
+pixel 40, fraction 0, speed 0 and force (`$0705`) 0. The proof uses
+these opening conditions and no later replay states.
+
+The packed velocity is 256 times signed speed plus fractional force.
+An NTSC friction update can add at most 456 to the positive part
+of that velocity. The proof allows the largest turning acceleration
+on every tick, any table row, arbitrary changes of the masked input,
+skipping friction and resetting speed to zero with any force byte.
+The displacement allowance covers stalling, normal integration and
+a one-pixel forward correction at nonpositive speed. It assumes no
+additional forward movement or velocity writes outside these bounds.
+
+By tick 22, position is at most 18,368 subpixels. Each later tick
+adds at most 640. Tick 359 can therefore reach at most 234,048,
+short of the first pipe coordinate 234,496. The gap to the 368-step
+reference remains eight ticks. To narrow it we need constraints on
+which acceleration and collision choices are available together.
+
+For the surface route, `control_surface_bound` uses the same argument
+to require at least 1,257 movement ticks and an arm frame of at least
+1831 under the [countdown assumptions](surface-bound.md). Both
+results need a proof that ROM execution projects to `Control`.

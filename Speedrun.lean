@@ -331,3 +331,106 @@ theorem surface_misses_ntsc_deadline {step : State → State → Prop}
 end Speedrun.World11
 
 #print axioms Speedrun.World11.surface_misses_ntsc_deadline
+
+namespace Speedrun.World11
+open NES
+
+structure Runner where
+  x : Int
+  v : Velocity
+
+/-- Relaxed NTSC control. Skip friction freely or choose any table and
+direction mask. Integrate once or stall. Allow a single wall correction
+and an optional speed reset that may retain any fractional force. -/
+def Control (s t : Runner) : Prop :=
+  ∃ w : Velocity,
+    (w = s.v ∨ ∃ mode fast intro turn mask,
+      w = s.v.friction (physics false mode fast intro turn) mask) ∧
+    (t.v = w ∨ t.v.speed = 0) ∧
+    (t.x - s.x ≤ max 0 (16 * signedByte w.speed) ∨
+      (signedByte w.speed ≤ 0 ∧ t.x - s.x ≤ 256))
+
+def reachX : Nat → Int
+  | 0 => 40 * 256
+  | n + 1 => reachX n + max 256 (min 640 (16 * (456 * (n + 1 : Int) / 256)))
+
+theorem control_reach (run : Runs Control n start finish) (opening : start.x ≤ 40 * 256)
+    (rest : start.v.speed = 0) (force : start.v.force = 0) :
+    finish.v.bounded false ∧ finish.v.units ≤ 456 * (n : Int) ∧ finish.x ≤ reachX n := by
+  induction run with
+  | zero =>
+    simp [Velocity.bounded, speedLimit, Velocity.units, rest, force, signedByte, reachX]
+    exact opening
+  | @tick k s t u _ edge ih =>
+    obtain ⟨h, speed, pos⟩ := ih opening rest force
+    obtain ⟨w, update, reset, move⟩ := edge
+    have hw : w.bounded false ∧ w.units ≤ 456 * ((k : Int) + 1) := by
+      rcases update with rfl | ⟨m, f, i, d, mask, rfl⟩
+      · exact ⟨h, by omega⟩
+      · have gain := t.v.friction_gain m f i d mask h
+        exact ⟨t.v.friction_bounded false m f i d mask h, by omega⟩
+    have cap := hw.1.2
+    have packed := hw.2
+    simp only [speedLimit, Bool.false_eq_true, ↓reduceIte, Velocity.units] at cap packed
+    have distance : u.x ≤ reachX (k + 1) := by
+      rw [reachX]
+      omega
+    refine ⟨?_, ?_, distance⟩
+    · rcases reset with eq | eq
+      · exact eq ▸ hw.1
+      · simp [Velocity.bounded, eq, signedByte, speedLimit]
+    · rcases reset with eq | eq
+      · rw [eq]
+        omega
+      · simp [Velocity.units, eq, signedByte]
+        omega
+
+end Speedrun.World11
+
+namespace Speedrun.World11
+
+theorem reachX_tail (k : Nat) : reachX (22 + k) = 18368 + 640 * (k : Int) := by
+  induction k with
+  | zero => decide
+  | succ k ih =>
+    rw [← Nat.add_assoc, reachX, ih]
+    omega
+
+theorem control_distance (run : Runs Control n start finish) (opening : start.x ≤ 40 * 256)
+    (rest : start.v.speed = 0) (force : start.v.force = 0)
+    (far : 18368 < finish.x) : finish.x ≤ 18368 + 640 * ((n : Int) - 22) := by
+  have bound := (control_reach run opening rest force).2.2
+  by_cases short : n ≤ 22
+  · have idle : Control finish finish :=
+      ⟨finish.v, .inl rfl, .inl rfl, .inl (by omega)⟩
+    have early := (control_reach (run.pad idle short) opening rest force).2.2
+    have cutoff : reachX 22 = 18368 := by decide
+    omega
+  · have tail := reachX_tail (n - 22)
+    rw [show 22 + (n - 22) = n by omega] at tail
+    omega
+
+theorem control_pipe_bound (run : Runs Control n start finish) (opening : start.x ≤ 40 * 256)
+    (rest : start.v.speed = 0) (force : start.v.force = 0)
+    (pipe : atBonusPipe finish.x.toNat) : 360 ≤ n := by
+  obtain ⟨lo, _⟩ := (atBonusPipe_iff _).mp pipe
+  have distance := control_distance run opening rest force (by omega)
+  omega
+
+end Speedrun.World11
+
+#print axioms Speedrun.World11.control_pipe_bound
+
+namespace Speedrun.World11
+
+theorem control_surface_bound (run : Runs Control (pole - 194) start finish)
+    (opening : start.x ≤ 40 * 256) (rest : start.v.speed = 0) (force : start.v.force = 0)
+    (atPole : 3158 * 256 ≤ finish.x)
+    (countdown : pole + (400 - (pole - 194 + 1) / 24) + 32 ≤ arm) :
+    1831 ≤ arm := by
+  have distance := control_distance run opening rest force (by omega)
+  omega
+
+end Speedrun.World11
+
+#print axioms Speedrun.World11.control_surface_bound

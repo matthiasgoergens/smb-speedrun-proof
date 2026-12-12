@@ -107,3 +107,36 @@ theorem Velocity.friction_bounded (v : Velocity) (pal : Bool) (mode : Pace)
 end Speedrun.NES
 
 #print axioms Speedrun.NES.Velocity.friction_bounded
+
+namespace Speedrun.NES
+
+def Velocity.units (v : Velocity) : Int :=
+  256 * signedByte v.speed + v.force.val
+
+private theorem adjust_gain (v : Velocity) (p : Physics) (add : Bool)
+    (h : v.bounded false)
+    (left : -40 ≤ signedByte p.left ∧ signedByte p.left < 0)
+    (right : 0 ≤ signedByte p.right ∧ signedByte p.right ≤ 40)
+    (adder : p.adder ≤ 456) :
+    (v.adjust p add).units ≤ max 0 v.units + 456 := by
+  cases add <;> simp only [Velocity.adjust, Velocity.units, Bool.false_eq_true, ↓reduceIte,
+    Int.one_mul, Int.neg_mul]
+  all_goals split <;>
+    simp only [Velocity.bounded, speedLimit, Bool.false_eq_true, ↓reduceIte,
+      difference, signedByte, wrap] at * <;> omega
+
+theorem Velocity.friction_gain (v : Velocity) (mode : Pace) (fast intro turn : Bool)
+    (masked : Fin 4) (h : v.bounded false) :
+    (v.friction (physics false mode fast intro turn) masked).units ≤ max 0 v.units + 456 := by
+  have limits :
+      let p := physics false mode fast intro turn
+      (-40 ≤ signedByte p.left ∧ signedByte p.left < 0) ∧
+      (0 ≤ signedByte p.right ∧ signedByte p.right ≤ 40) ∧ p.adder ≤ 456 := by
+    cases mode <;> cases fast <;> cases intro <;> cases turn <;> decide
+  obtain ⟨left, right, adder⟩ := limits
+  unfold friction
+  repeat' split
+  · omega
+  all_goals exact adjust_gain v _ _ h left right adder
+
+end Speedrun.NES
