@@ -1,5 +1,5 @@
 import Speedrun.Runs
-import Speedrun.RouteClock
+import Speedrun.RouteWitness
 import Std
 import Speedrun.DashWitness
 import Speedrun.OpeningJump
