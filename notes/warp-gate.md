@@ -31,7 +31,9 @@ columns earlier in a synthetic stream admits 2,784 in the same model.
 
 ## Can the pipe select World 4 earlier?
 
-An invisible Warp Zone trigger occupies an enemy slot (type $34).
+The game uses the same list of active objects for enemies and
+some invisible triggers. One slot holds the Warp Zone trigger
+(type $34). Mario does not have to touch it.
 When it activates, it increments the warp control byte $06D6.
 In HappyLee's 1-2 replay this happens on tick 1,059.
 The warp text writes 4 on tick 1,234. The order matters.
