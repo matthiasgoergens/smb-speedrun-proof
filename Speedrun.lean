@@ -1,3 +1,4 @@
+import Speedrun.WholeRun
 import Speedrun.FlagWitness
 import Speedrun.WarpRoute
 import Speedrun.QueuePipe

@@ -6,7 +6,7 @@ open World11 World11.Route World11.Castle
 
 /-- Use a checked standing start, then coast at the running cap.
 This is a witness in the relaxation, independent of the replay. -/
-private def fast (k : Nat) : Dash.Sample :=
+def fast (k : Nat) : Dash.Sample :=
   if k ≤ 32 then Dash.witness k
   else ⟨19984 + 640 * ((k : Int) - 32),0,.right⟩
 
@@ -20,7 +20,7 @@ private theorem fast_step (k : Nat) : Dash.Step k (fast k) (fast (k+1)) := by
   simp [Dash.Step,fast,show ¬ k ≤ 32 by omega,show ¬ k+1 ≤ 32 by omega,h]
   omega
 
-private theorem surface {pole : Nat} (pos : (pole : Int)*256 ≤ (fast n).x) : Surface pole n :=
+theorem surface {pole : Nat} (pos : (pole : Int)*256 ≤ (fast n).x) : Surface pole n :=
   ⟨fast, by decide, by decide, fun k _ => fast_step k,pos⟩
 
 private theorem walk : Door 126 :=
