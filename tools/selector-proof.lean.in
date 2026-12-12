@@ -449,6 +449,18 @@ private theorem bufferAddr (s : CPU) (x : Byte) (test : Byte → Byte → Bool)
   · rw [h]
     branch_refl
 
+theorem bufferOffset (s : CPU) (test : Byte → Byte → Bool) (room : s.a.toNat < 32) :
+    execute rom .rts (fun u => test (u.ram 6) (u.ram 7))
+      16 0x9be1 s 0 [] =
+      test (BitVec.ofNat 8 (Speedrun.Warps.Lip.offset s.a.toNat 0)) 5 := by
+  have addr : ∀ a : Byte, a.toNat < 32 →
+      (arithmetic (mask a 15) (if bank a = 0 then 0 else 0xd0) true false).1 =
+        BitVec.ofNat 8 (Speedrun.Warps.Lip.offset a.toNat 0) := by
+    unfold bank mask
+    decide +kernel
+  rw [bufferAddr _ _ _ room,addr _ room]
+#print axioms bufferOffset
+
 /-- The column routine wraps the block-buffer column to five bits.
 If it survives to the next pointer setup, the resulting high byte is
 five. Other state at setup is arbitrary. -/
