@@ -33,7 +33,8 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
         ram = view
         vy = ((view[0x9f]+128) % 256-128)*256 + view[0x433]
         rows.append((*project(view), view[206], view[0x490], vy, view[0x618],
-                     view[0x45], view[0x703], view[0x783], view[13], view[0x70e], view[0x6fc]))
+                     view[0x45], view[0x703], view[0x783], view[13], view[0x70e], view[0x6fc],
+                     view[0x416]))
 
     def motion(row):
         return (*row[:3], *row[11:14], row[3])
@@ -70,7 +71,8 @@ def sweep(core_path, path, rom, movie, index, final, approach, steps, first):
                         a, b = rows[-2:]
                         steps[depth+1, a[0], a[1], a[8] & 3, a[3], a[14], b[16],
                               ram[0x701]*256+ram[0x702], ram[0x450], ram[0x456],
-                              b[0], b[1], b[8] & 3, b[3], b[7]] += 1
+                              b[0], b[1], b[8] & 3, b[3], b[7],
+                              a[7]*256+a[17], a[9], b[17], b[9], b[10], ram[0x628]] += 1
                     key = code*16+digit
                     if depth < 4:
                         extend(depth+1, key)
