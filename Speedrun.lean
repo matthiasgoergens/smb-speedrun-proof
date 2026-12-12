@@ -5,6 +5,7 @@ import Speedrun.RouteWitness
 import Std
 import Speedrun.DashWitness
 import Speedrun.OpeningJump
+import Speedrun.AccelModel
 import Speedrun.Controller
 import Speedrun.World11
 import Speedrun.IntervalTimer
