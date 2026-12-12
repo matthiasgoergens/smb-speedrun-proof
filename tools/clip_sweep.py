@@ -4,7 +4,7 @@ import argparse
 from collections import Counter, deque
 from contextlib import closing
 import ctypes as c
-from itertools import islice
+from itertools import islice, product
 from pathlib import Path
 import sys
 import tempfile
@@ -14,7 +14,7 @@ from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
 
 
-def sweep(core_path, path, rom, movie, index):
+def sweep(core_path, path, rom, movie, index, final):
     start = BOUNDARIES[index][1]
     hit = (246, 249)[index]
     pads = read_movie(movie, rom)[2:]
@@ -41,6 +41,32 @@ def sweep(core_path, path, rom, movie, index):
         root = rows[-1]
         if not size or not core.retro_serialize(saved, size):
             raise ValueError("save failed")
+        if final:
+            # Keep both published prefixes through tick 16. Enumerate
+            # all four subsequent movement masks with Down on tick 20.
+            pending.extend(pads[start+hit:start+hit+16])
+            for _ in range(16):
+                next(frames)
+            prefix = rows[-17:]
+            if not core.retro_serialize(saved, size):
+                raise ValueError("late save failed")
+            for keys in product(PADS, repeat=4):
+                if not core.retro_unserialize(saved, size) or project(ram) != prefix[-1][:7]:
+                    raise ValueError("late restore failed")
+                rows[:] = prefix
+                pending.extend((key, 0) for key in keys[:3])
+                pending.append((keys[3] | 32, 0))
+                for _ in range(4):
+                    next(frames)
+                x, v, _, state, engine, *_ = rows[-1]
+                print(movie.name, *keys, x-2436*256, v, state, engine)
+                counts[engine, state, x >= 2436*256] += 1
+                if engine == 3:
+                    raise ValueError(("early entry", movie, keys, rows[-4:]))
+                if keys == (129, 129, 129, 129) and index == 0 and x != 2436*256-16:
+                    raise ValueError("near miss changed")
+            print(movie.name, counts, file=sys.stderr)
+            return
         for i in range(21):
             for mask in (PADS if i < 20 else (0,)):
                 if not core.retro_unserialize(saved, size) or project(ram) != root[:7]:
@@ -72,13 +98,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "rom", "happy", "maru"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--final", action="store_true", help="exhaust the last four masks")
     args = parser.parse_args()
     rom = read_rom(args.rom)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         for index, movie in enumerate((args.happy, args.maru)):
-            sweep(args.core, path, rom, movie, index)
+            sweep(args.core, path, rom, movie, index, args.final)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 
-from check_castle import BOUNDARIES, project
+from check_castle import BOUNDARIES, climb, project
 from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
 
@@ -65,6 +65,9 @@ def sweep(core_path, path, rom, movie, index):
                 edge = None
                 if contacts:
                     edge = rows[contacts[0][0]-fork+3][0]-2419*256
+                if entry is not None:
+                    if not contacts or not climb(rows, contacts[0][0]-fork-1, entry-fork-1):
+                        raise ValueError(("uncovered climb", movie, i, mask, entry, contacts))
                 counts[label, entry is not None, edge is not None and edge < 0] += 1
                 print(movie.name, fork+i+1, mask, int(original), label, entry, edge, contacts)
     print(movie.name, counts, file=sys.stderr)
