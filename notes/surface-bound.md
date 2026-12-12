@@ -87,7 +87,10 @@ PLA retrieves the fractional carry for computing the return value.
 with the integrator modulo 2²⁴ for all four input bytes. It also checks
 the signed pixel change returned in A. `PlayerX.playerMove_cap` includes
 the wrapper and assumes speed ≤ 40 and no borrow through page zero.
-The translation from instructions to Lean is manual.
+The [NTSC cartridge proof](dash.md#checking-movement-code-against-a-local-cartridge)
+checks the [translation](../Speedrun/MoveModel.lean) against the supplied
+bytes. It accounts for all page, pixel, fraction, speed and spring
+bytes and arbitrary initial X. The PAL comparison below uses py65.
 
 To check that translation, run each supplied routine in py65 with
 decimal mode off. Each case compares the three output bytes and A
@@ -133,8 +136,17 @@ gives PAL flag, table row, running flag, entrance override, turn,
 speed byte, force byte, mask and predicted output speed and force.
 The Cartesian product uses every in-range speed, force 0, 1, 127
 and 255, and all values of the other fields. All 31,104 NTSC and
-37,248 PAL calls matched. Changing the CLC before ADC to SEC increased
-the control's output force by one on both cartridges.
+37,248 PAL calls matched. A second pass seeds the physics registers
+from the cartridge tables and calls the friction routine directly.
+It covers each raw lateral input and collision mask combination, checking
+speed, force, absolute speed, A and which RAM locations were written.
+All 248,832 NTSC and 297,984 PAL calls matched. Four mutations on each
+cartridge tested carry, borrow, direction selection and collision masking.
+
+The [NTSC friction proof](../Speedrun/FrictionModel.lean) relates the
+entire RAM image at RTS to the arithmetic model. It allows any speed and
+force bytes, requires a nonnegative right limit and assumes the masked
+input fits in two bits. It does not depend on the py65 test results.
 
 ```sh
 nice ionice lake env lean --run tools/friction.lean > /tmp/smb-friction.csv

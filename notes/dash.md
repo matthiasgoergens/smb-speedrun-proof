@@ -66,6 +66,8 @@ nice ionice -c 3 uv run --no-project tools/check_accel_calls.py \
   'Super Mario Bros. (World).zip'
 nice ionice -c 3 uv run --no-project tools/check_pad_calls.py \
   'Super Mario Bros. (World).zip'
+nice ionice -c 3 uv run --no-project tools/check_impede.py \
+  'Super Mario Bros. (World).zip'
 ```
 
 The first script checks the PRG digest and inserts the relevant local
@@ -74,7 +76,7 @@ build checks the interpreter and the general theorems. Running the
 script also proves their premises for this cartridge. The local
 [template](../tools/selector-proof.lean.in) reduces the instruction
 tree and proves the remaining symbolic tests with `grind`. Lean checks
-the proof against the original interpreter expression. All thirteen axiom
+the proof against the original interpreter expression. All 24 axiom
 reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 
 * $B0E9 splits the saved pad into A/B and directional inputs. Down
@@ -90,6 +92,14 @@ reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 * $B58F updates the running flag, movement direction, speed and force
   during ground movement. Changing the skid threshold from 11 to 10
   prevents the reset on a checked speed-10 reversal.
+* $B35D and $B3AC distinguish a ground release, which brakes, from an
+  air release, which skips friction. The [call sites](../Speedrun/MotionBlock.lean)
+  also distinguish raw neutral from a direction blocked by collision.
+* $B5CC computes friction, preserves the new fractional force when
+  clamping speed, and writes absolute speed. $BF09 integrates the
+  speed, including page crossings and the jumpspring bypass.
+* $DF4B corrects a wall collision. It can add one pixel only when the
+  player is stopped or moving left.
 * $B141 updates direction based on the sign of the speed byte. Zero
   preserves the previous direction even with a nonzero fractional force.
 
@@ -104,11 +114,27 @@ must match the frame on entry. The animation and direction proofs
 remain separate. Proving the entry conditions on every reachable call
 and connecting the intervening routines remain open.
 
+The [motion proof](../Speedrun/MotionCap.lean) starts after ground
+animation or at the air input check. Given the model's starting
+position, post-skid velocity, direction mask and physics parameters,
+with no masked-out input or active spring, it proves the position and
+velocity of `Frame.next` modulo 24-bit position wrap. Separately,
+`motionCap` permits collision masking and springs. It requires speed
+in range, a legal NTSC table, a two-bit effective direction and at
+least 640 subpixels of room before leftward wrap through page zero.
+
+[`correctedCap`](../Speedrun/Impede.lean) extends this to one wall
+correction when position and signed speed have stayed unchanged since
+movement. Other RAM may change. These results still leave the number of
+calls, intervening writes, other collision handlers and post-correction
+state to be established along whole ROM executions.
+
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
-flags needed here. It checks both JSR destinations, omits stack writes
-and permits arbitrary registers on callee entry. It assumes uninterrupted
-execution with ordinary RAM and fixed cartridge tables. It does not check
-cycle timing, stack returns, unrelated outputs or the rest of the caller.
+flags needed here. It checks the modelled JSR destinations and uses a
+separate stack for the paired PHA and PLA during movement. It assumes
+uninterrupted binary arithmetic, ordinary RAM and fixed cartridge
+tables. It omits stack-page side effects, return-address handling,
+cycle timing and the rest of the caller.
 The extraction script and the instruction semantics remain trusted.
 
 The second script independently runs the same routines in py65 and
@@ -125,6 +151,13 @@ exercises the engine-11 bypass and water-specific height checks.
 Another 12,288 cases check jump setup across every absolute speed
 byte, three movement states and both settings of A, previous A,
 spring and size. All cases agreed and all seven mutations were detected.
+
+The fourth script checked 152,576 wall-handler calls and detected five
+mutations. At raw speed 128 (−128), comparing with one produces 127
+after wrap. The right branch clears the collision bit without pushing.
+The signed correction lemma assumes speed at least −40 and the movement
+proof supplies this bound. See [the movement checks](surface-bound.md)
+for the separate NTSC and PAL comparisons.
 
 ## Why the constraints matter
 
