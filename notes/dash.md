@@ -321,9 +321,8 @@ and stack assumptions of `indexedPipe` still apply.
   per-store limits in the [address model](../Speedrun/ScoreStore.lean)
   are the graphics offsets. To protect the vine count they are now
   141 for the block writer, 147 for the status writer and 156 at
-  $BC43. Each gives a maximum address of $0397. Proving these limits
-  from buffer allocation and proving the entry assumptions across
-  frames remain open. The index observation check still admits all
+  $BC43. Each gives a maximum address of $0397. The graphics proof below derives them
+  from local growth contracts and a single cursor bound at entry. The index observation check still admits all
   237 bounded writes and rejects all ten alias controls.
 
 ```sh
@@ -338,6 +337,64 @@ path, 29,952 took only carry, 32,512 took only borrow and 512 took
 both. Title mode skipped the writes. Changing the second score offset
 to 128 redirected the first write to $0857. These are synthetic calls
 and the test varies the two repeated bytes, not every mixed array.
+
+### Graphics queue budget
+
+[`graphicsBudget`](../Speedrun/GraphicsPath.lean) bounds the total
+allowance for head and coin calls on any modelled ordinary background
+path by 64. [The helper proof](../Speedrun/Graphics.lean) checks a
+remaining allowance at each instruction. A call must cover both its
+callee and its continuation. A branch must cover either successor.
+The head handler can spend 46, including two score updates of 18 each
+and a block draw of 10. The coin exit can spend another 18. The ROM
+checker also rejects a second head call at $DCE7 and a back edge from
+$8642 to the cursor store.
+
+`graphicsPipe` gives the same conditional 368-tick bound. At each
+background entry assume $0300 ≤ 76. Let u be the larger of 65 and
+the current cursor, allowing for a fixed draw at $41. The local
+contracts in `Graphics.storeAt` still assume the following.
+
+* A write to $0300 sets it to at most u, plus 10 at $863F or 9 at
+  $8F5B. This covers aliases as well as direct stores.
+* The block writer uses Y ≤ u + 1, the status writer X ≤ u + 7
+  and $BC43 uses Y ≤ u + 16.
+
+The path proof gives u ≤ 140 at each such write, yielding the absolute
+bounds above. Deriving the local contracts from register operations
+and the entry limit from earlier frame code remains open.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_graphics.py \
+  'Super Mario Bros. (World).zip' /tmp/graphics.jsonl
+```
+
+The py65 run repeated each of 4,160 generated cases at its original
+offset, 5, 76 and the handler's maximum entry offset (94 or 122).
+All 16,640 calls passed. Head calls grew by 10, 24 or 38 bytes
+(6,144, 9,216 and 768 calls respectively). All 512 coin calls grew
+by 14. The checker rejects four injected violations. An initial test
+harness selected direct scratch writes as indexed graphics stores.
+The revised check selects the five status stores by instruction address.
+
+To sample actual collision entries, build a second copy of the
+[QuickNES checkout](../tools/README.md) with
+[`quicknes-graphics.patch`](../tools/quicknes-graphics.patch) applied
+using `git apply --unidiff-zero` at the pinned commit. Build both with the same compiler and flags.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_graphics_entry.py \
+  /stock/quicknes_libretro.so /traced/quicknes_libretro.so \
+  'Super Mario Bros. (World).zip' > /tmp/graphics-entry.txt
+```
+
+Across seeds 1088–1151 the 2 KiB of CPU RAM agreed after all 51,200
+paired frames. Sampling before $DC64 in mode 1, task 3, world and
+level 0, engine 8 gave 24,758 entries. The cursor was zero 23,960
+times and peaked at 37. The same filter saw 34 head calls and no
+$DE05 exits. Rebuilding and repeating produced identical rows.
+These are repeated observations within 64 generated schedules.
+They leave open whether other inputs can exceed 76.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
 flags needed here. It checks the modelled JSR destinations and uses a
