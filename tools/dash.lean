@@ -3,10 +3,11 @@ import Speedrun.DashWitness
 open Speedrun.World11.Dash
 
 def main (args : List String) : IO Unit := do
-  let (file, flags) ← match args with
-    | [file] => pure (file, false)
-    | ["--flags", file] => pure (file, true)
-    | _ => throw (IO.userError "expected [--flags] sample file")
+  let (file, flags, roof) ← match args with
+    | [file] => pure (file, false, false)
+    | ["--flags", file] => pure (file, true, false)
+    | ["--roof", file] => pure (file, false, true)
+    | _ => throw (IO.userError "expected [--flags|--roof] sample file")
   let mut starts := 0
   let mut label := ""
   let mut prev : Sample := ⟨0, 0, .right⟩
@@ -44,7 +45,10 @@ def main (args : List String) : IO Unit := do
     index := k
     prev := s
   IO.println s!"{count} steps, {failures} failures"
-  if flags then
+  if roof then
+    unless starts == 2 && count == 64 && index == 32 do
+      throw (IO.userError "incomplete roof samples")
+  else if flags then
     unless starts == 136 && count == 4096 + 1443 + 1446 + 2411 + 2412 + 2992 + 1367 + 1393 do
       throw (IO.userError "incomplete flag samples")
   else
