@@ -1,6 +1,9 @@
 import Speedrun.PoleFall
+import Speedrun.Friction
 
 namespace Speedrun.World11.Castle
+
+open NES
 
 /-- Horizontal speed d in sixteenths, immediately before collision.
 ImposeFriction either refreshes $0700 or is skipped. In the latter
@@ -10,7 +13,30 @@ def Motion (s t : Fall) (d : Int) : Prop :=
   (t.absolute = d.natAbs ∨ (t.absolute = s.absolute ∧ d = s.v / 256)) ∧
   d ≤ (max 0 s.v + 456) / 256 ∧
   (0 ≤ s.v → -2 ≤ d) ∧
-  (s.blocked = true → 0 ≤ s.v → 0 ≤ d)
+  (s.blocked = true → 0 ≤ s.v → s.v ≤ 255 → 0 ≤ d)
+
+theorem motion_of_update (s t : Fall) (v w : Velocity) (packed : s.v = v.units)
+    (bounded : v.bounded false)
+    (update : (w = v ∧ t.absolute = s.absolute) ∨
+      ∃ mode fast intro turn mask,
+        (s.blocked = true → mask.val < 2) ∧
+        w = v.friction (physics false mode fast intro turn) mask ∧
+        t.absolute = (signedByte w.speed).natAbs) :
+    Motion s t (signedByte w.speed) := by
+  unfold Motion
+  rw [packed]
+  rcases update with ⟨rfl, stale⟩ | ⟨mode, fast, intro, turn, mask, blocked, rfl, fresh⟩
+  · simp only [Velocity.bounded, speedLimit, Bool.false_eq_true, ↓reduceIte] at bounded
+    unfold Velocity.units
+    omega
+  · have cap := v.friction_bounded false mode fast intro turn mask bounded
+    have gain := v.friction_gain mode fast intro turn mask bounded
+    have brake := v.friction_brake mode fast intro turn mask bounded
+    simp only [Velocity.bounded, speedLimit, Bool.false_eq_true, ↓reduceIte] at cap
+    refine ⟨cap.1, cap.2, .inl fresh, ?_, fun h => (brake h).1,
+      fun b h low => (brake h).2 low (blocked b)⟩
+    unfold Velocity.units at gain ⊢
+    omega
 
 /-- In the deep-foot band Y = 165..175, only constrain outputs that
 reach X = 3156 or further. They require a foot contact. At zero
@@ -103,8 +129,29 @@ theorem projected_landing (run : Runs Descend k start finish)
   obtain ⟨steps, reset, height⟩ := project_descent run outside
   exact wait_on_floor waits (landing steps outside (by omega) (side_project reset land))
 
+/-- The two immediate rising grabs considered here. Later grabs and
+alternative ways of ending the level need independent bounds. -/
+def RisingGrab (s : Fall) (h : History) : Prop :=
+  (25 ≤ s.absolute ∧ ∃ b, BaseStep s.toHop b ∧ GrabStep b h) ∨
+  ∃ b c, BaseStep s.toHop b ∧ BaseStep b c ∧ GrabStep c h
+
+theorem descent_deadline (run : Runs Descend k start finish)
+    (outside : start.player.x < -512) (land : SideContact finish.player a d)
+    (waits : Runs Floor n a b) (grab : RisingGrab b h)
+    (route : Route.PipeRoute first bonus last walk load)
+    (earlier : load < 1942) (underground : 111 ≤ bonus)
+    (ordinary : h.atDoor walk) : last ≤ 239 := by
+  have launch := projected_landing run outside land waits
+  rcases grab with ⟨fast, _, one, two⟩ | ⟨_, _, one, two, three⟩
+  · exact False.elim (no_fast_grab launch fast one two)
+  rcases improvement_cases h route earlier underground ordinary with short | fast
+  · exact short
+  · exact False.elim (no_fast_walk launch one two three fast.2.2.2.2)
+
 end Speedrun.World11.Castle
 
 #print axioms Speedrun.World11.Castle.foot_project
+#print axioms Speedrun.World11.Castle.motion_of_update
 #print axioms Speedrun.World11.Castle.side_project
 #print axioms Speedrun.World11.Castle.projected_landing
+#print axioms Speedrun.World11.Castle.descent_deadline
