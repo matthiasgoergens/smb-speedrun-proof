@@ -36,15 +36,17 @@ theorem main_witness : Main pos 577 := by
 def Rooms (ticks : Nat) :=
   (∃ a b x y v t, Main x a ∧ Roof.Path y v t b ∧ a+b ≤ ticks) ∨
   -- Refund the entire intermediate transfer charged by the card.
-  WarpEdges.Late (ticks+75) ∨ Vine.Route (ticks+75)
+  WarpEdges.Late (ticks+75) ∨ Vine.Route (ticks+75) ∨ Vine.Direct.Path (ticks+75)
 
 theorem lower (path : Rooms ticks) : 1052 ≤ ticks := by
   rcases path with ⟨a,b,_,_,_,_,main,roof,time⟩ | bypass
   case inr =>
-    rcases bypass with late | vine
+    rcases bypass with late | vine | direct
     · have := WarpEdges.late late
       omega
     · have := Vine.lower vine
+      omega
+    · have := Vine.Direct.lower direct
       omega
   have := Offsets.lower main
   have := Roof.lower roof

@@ -1,4 +1,6 @@
 import Speedrun.WholeRun
+import Speedrun.Transfer
+import Speedrun.Offsets
 
 namespace Speedrun.Warps.Vine
 
@@ -63,6 +65,64 @@ theorem later (route : Route (ticks+75))
   obtain ⟨_,grid,lo,hi⟩ := card
   omega
 
+namespace Direct
+open World11.Transfer
+
+/-- An entrance through the ordinary underground fall, followed by
+net displacement at the cap. The head probe adds eight pixels. -/
+def Approach (ticks : Nat) :=
+  ∃ x : Nat → Int, x 0 ≤ 40*256 ∧ Offsets.Window x 0 50 Offsets.drop ∧
+    50 ≤ ticks ∧ x ticks ≤ x 50 + 640*((ticks : Int)-50) ∧
+    1024*256 ≤ x ticks + 8*256
+
+theorem hit (a : Approach ticks) : 418 ≤ ticks := by
+  obtain ⟨x,start,openFall,_,cap,head⟩ := a
+  have h := Offsets.charge openFall
+  rw [show Offsets.deficit Offsets.drop 50 = 17632 by decide, Nat.zero_add] at h
+  unfold Offsets.lost at h
+  omega
+
+/-- The vine starts at Y = 80 and writes at tip + 16. Auto-climb
+uses the lower side probe at Y + 24. An earlier write higher up
+can reduce the climb distance but requires a taller vine. -/
+def Catch (ticks : Nat) :=
+  ∃ h y first up, Grow h first ∧ h ≤ 96 ∧ 8 ≤ y ∧ y < 32 ∧
+    (96-h)/16 = (y+24)/16 ∧ Travel 224 (y+28) up ∧ first+up ≤ ticks
+
+theorem catch_time (c : Catch ticks) : 122 ≤ ticks := by
+  obtain ⟨h,y,_,_,g,_,_,_,row,climb,_⟩ := c
+  have := delay g
+  have := travel_bound climb
+  by_cases high : y < 24 <;> omega
+
+/-- Use only the common loading tasks before player spawn. -/
+theorem setup (spawn : after .down k = Area.spawn) : 24 ≤ k := by
+  have early : ∀ i : Fin 24, after .down i.val ≠ Area.spawn := by decide +kernel
+  by_cases h : k < 24
+  · exact False.elim (early ⟨k,h⟩ spawn)
+  omega
+
+/-- Permit entry from either side with no roof crossing or reversal.
+The only post-release charge is net movement towards the first pipe. -/
+def Path (ticks : Nat) :=
+  ∃ approach grab load second climb run start pipe,
+    Approach approach ∧ Catch grab ∧ after .down load = Area.spawn ∧
+    Grow 96 second ∧ Travel 224 87 climb ∧
+    start ≤ 80 ∧ 804 ≤ pipe ∧ Travel 640 (pipe-start) run ∧
+    approach+grab+load+second+climb+run ≤ ticks
+
+theorem lower (p : Path ticks) : 1142 ≤ ticks := by
+  obtain ⟨_,_,_,_,_,_,_,_,a,b,c,d,e,_,_,r,_⟩ := p
+  have := hit a
+  have := catch_time b
+  have := setup c
+  have := delay d
+  have := travel_bound e
+  have := travel_bound r
+  omega
+
+end Direct
 end Speedrun.Warps.Vine
+#print axioms Speedrun.Warps.Vine.Direct.lower
 #print axioms Speedrun.Warps.Vine.lower
 #print axioms Speedrun.Warps.Vine.later
