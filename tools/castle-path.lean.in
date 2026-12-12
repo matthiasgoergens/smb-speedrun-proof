@@ -1,3 +1,4 @@
+import Speedrun.CastleMeter
 import Speedrun.FirstHop
 import Speedrun.WarpCursor
 import Speedrun.WarpMeter
@@ -772,42 +773,41 @@ def page : CastlePath.Room → Nat
   | .turn => 16
   | _ => 0
 
-/-- Allow an arbitrary jump back or an advance by one column.
-Leaving the checkpoint to the right requires a missed rewind. -/
-def step (p x y : Nat) :=
-  y ≤ x+1 ∧ (x = 16*p → x < y →
+/-- Only an advance from the loop checkpoint needs the enemy
+sweep. Match its task byte to the pending task in the scroll history. -/
+def advanceOK (p col t : Nat) :=
+  col = 16*p →
     ∃ states, opportunity states ∧ ∀ slot : Fin 6, Scheduled slot.val →
       let s := states slot
-      vacant s slot → eligible s ∧
+      vacant s slot → s.ram 0x71f = BitVec.ofNat 8 t ∧
         s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧
         s.ram 0x726 = 0 ∧ parsed p (s.ram 0x745) ∧
-        Player s ∧ service s slot = false)
+        Player s ∧ service s slot = false
 
-theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
-    (h : Speedrun.Runs (step p) n first col) (load : first ≤ 16*p) : col ≤ 16*p := by
-  induction h with
-  | zero => exact load
-  | @tick n a x y prev update ih =>
-    obtain ⟨one,check⟩ := update
-    by_cases passed : y ≤ 16*p
-    · exact passed
-    obtain ⟨states,opening,missed⟩ := check (by omega) (by omega)
-    obtain ⟨slot,visit,free⟩ := available opening
-    let s := states slot
-    obtain ⟨inc,w,hi,low,f,y,miss⟩ := missed slot visit free
-    have key : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16 := by
-      unfold s
-      rw [hi]
-      rcases cp with rfl|rfl|rfl <;> decide
-    have := serviced s slot free inc w (armedFlag cp f) low key y
-    exact False.elim (Bool.noConfusion (miss.symm.trans this))
+theorem closed (cp : p = 6 ∨ p = 11 ∨ p = 16) (t : Nat) (task : t = 1 ∨ t = 5) :
+    ¬ advanceOK p (16*p) t := by
+  intro check
+  obtain ⟨states,opening,missed⟩ := check rfl
+  obtain ⟨slot,visit,free⟩ := available opening
+  let s := states slot
+  obtain ⟨byte,w,hi,low,f,y,miss⟩ := missed slot visit free
+  have inc : eligible s := by
+    unfold eligible s
+    rw [byte]
+    rcases task with rfl|rfl <;> decide +kernel
+  have key : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16 := by
+    unfold s
+    rw [hi]
+    rcases cp with rfl|rfl|rfl <;> decide
+  have := serviced s slot free inc w (armedFlag cp f) low key y
+  exact Bool.noConfusion (miss.symm.trans this)
 
-theorem fence (h : Speedrun.Runs (step (page r)) n first col)
-    (load : first ≤ 16*page r) (lag : edge+384 ≤ 16*col+127) :
+theorem fence (h : CastleMeter.History (advanceOK (page r)) (16*page r) 84 edge col rem t b) :
     CastlePath.Fence r edge := by
+  have lag := CastleMeter.lag h
   cases r <;> simp [page,CastlePath.Fence] at *
   all_goals
-    have := bound (by decide) h load
+    have := CastleMeter.barrier h (closed (by decide))
     omega
 
 #print axioms fence
@@ -838,27 +838,22 @@ theorem waterGate (h : Selected .turn .pool edge) (limit : Fence .turn edge) :
 
 /-- Use the parser history in place of the room camera bound. -/
 def Flow (r : CastlePath.Room) (edge : Nat) :=
-  r = .pool ∨ r = .final ∨ ∃ n first col,
-    Speedrun.Runs (step (page r)) n first col ∧
-    first ≤ 16*page r ∧ edge+384 ≤ 16*col+127
+  r = .pool ∨ r = .final ∨ ∃ col rem t b,
+    CastleMeter.History (advanceOK (page r)) (16*page r) 84 edge col rem t b
 
 theorem flow_iff (r : CastlePath.Room) (edge : Nat) : Flow r edge ↔ Fence r edge := by
   constructor
-  · rintro (rfl|rfl|⟨_,_,_,h,start,lag⟩)
+  · rintro (rfl|rfl|⟨_,_,_,_,h⟩)
     · trivial
     · trivial
-    exact fence h start lag
+    exact fence h
   intro h
   by_cases pool : r = .pool
   · exact .inl pool
   by_cases final : r = .final
   · exact .inr (.inl final)
-  have walk (n : Nat) (le : n ≤ 16*page r) : Speedrun.Runs (step (page r)) n 0 n := by
-    induction n with
-    | zero => exact .zero _
-    | succ n ih => exact .tick (ih (by omega)) ⟨by omega,by intro eq; omega⟩
-  refine .inr (.inr ⟨_,_,_,walk (16*page r) (by omega),by omega,?_⟩)
-  cases r <;> simp [Fence,page] at * <;> omega
+  refine .inr (.inr (CastleMeter.realise ?_ ?_))
+  all_goals cases r <;> simp [page,Fence] at * <;> omega
 
 /-- A transfer must have an accepted comparison at some previous
 camera position. Permit any eligible record to remain selected. -/
