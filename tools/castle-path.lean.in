@@ -1,3 +1,4 @@
+import Lean
 import Speedrun.CastleMeter
 import Speedrun.FirstHop
 import Speedrun.WarpCursor
@@ -717,6 +718,181 @@ theorem reserved (h : LastSlot b) : b = 0 := by
 
 #print axioms sites
 #print axioms reserved
+
+def gateRom (pc : Nat) :=
+  if 0xaf6f ≤ pc ∧ pc < 0xaf93 then (#{gate} : Array Nat)[pc-0xaf6f]!
+  else if 0x92b0 ≤ pc ∧ pc < 0x92f7 then (#{cycle} : Array Nat)[pc-0x92b0]!
+  else if 0x8e04 ≤ pc ∧ pc < 0x8e19 then (#{jump} : Array Nat)[pc-0x8e04]!
+  else 256
+
+def gateCall (s : CPU) (test : Bool → Nat → Bool) :=
+  run gateRom .rts (fun m => test false (m 0x73d).toNat) 18 0xaf6f s ||
+  run gateRom (.call 0xaf8f 0x92b0) (fun m => test true (m 0x73d).toNat) 18 0xaf6f s
+
+private theorem gateArithmetic (b : Byte) (small : b.toNat < 160) :
+    ((b-32).msb = true ↔ b.toNat < 32) ∧
+    (32 ≤ b.toNat → (arithmetic b 32 false (ge b 32)).1.toNat = b.toNat-32) := by
+  revert b
+  unfold arithmetic ge
+  decide +kernel
+
+/-- Observe both return paths including the actual SBC and STA. -/
+theorem scrollGate (s : CPU) (test : Bool → Nat → Bool) (small : (s.ram 0x73d).toNat < 160) :
+    gateCall s test =
+      let r := (s.ram 0x73d).toNat
+      if s.ram 0x773 = 6 then test false r
+      else if s.ram 0x71f ≠ 0 then test true r
+      else if r < 32 then test false r else test true (r-32) := by
+  let b := s.ram 0x73d
+  let sub := (arithmetic b 32 false (ge b 32)).1.toNat
+  change (choose (equal (s.ram 0x773) 6) (test false b.toNat)
+    (choose (inv (equal (s.ram 0x71f) 0)) false
+      (choose ((b-32).msb) (test false b.toNat) false)) ||
+    choose (equal (s.ram 0x773) 6) false
+      (choose (inv (equal (s.ram 0x71f) 0)) (test true b.toNat)
+        (choose ((b-32).msb) false (test true sub)))) = _
+  obtain ⟨sign,subtract⟩ := gateArithmetic b small
+  simp only [choose,inv,equal,beq_iff_eq,Bool.not_eq_true',beq_eq_false_iff_ne,sign]
+  by_cases low : (s.ram 0x73d).toNat < 32
+  · simp only [b,low,↓reduceIte]
+    split
+    · simp
+    split <;> simp
+  · have subeq : sub = b.toNat-32 := subtract (Nat.le_of_not_lt low)
+    rw [subeq]
+    simp only [b,low,↓reduceIte]
+    split
+    · simp
+    split <;> simp
+
+#print axioms scrollGate
+
+-- Ask the kernel to check reflexivity directly on the branch tree.
+-- This avoids expanding the untaken branches of the parser.
+elab "branch_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let some (_, _, rhs) := (← g.getType).cleanupAnnotations.eq? | throwError "expected equality"
+    g.assign (← Lean.Meta.mkEqRefl rhs)
+
+set_option maxHeartbeats 800000 in
+theorem areaCode : AreaCycle.Code gateRom := by
+  constructor
+  · intro s test; branch_refl
+  · intro s test; branch_refl
+  · decide +kernel
+  · intro s test i
+    match i with
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => branch_refl
+  · intro s test; branch_refl
+  · intro s test; branch_refl
+
+#print axioms areaCode
+
+open Speedrun.Selector.AreaCycle
+
+private theorem agrees (s : CPU) :
+    gateCall s (fun yes _ => yes == enters s) = true := by
+  change (branches s (false == enters s) false ||
+    branches s false (true == enters s)) = true
+  unfold branches enters
+  simp only [choose,inv,equal,bne]
+  cases s.ram 0x773 == 6 <;> cases s.ram 0x71f == 0 <;>
+    cases (s.ram 0x73d - 32).msb <;> simp
+
+theorem meterStep (s : CPU) (call : Bool) (eff : Effects) (next out : Byte) (credit : Nat)
+    (prev : CastleMeter.History allow limit 84 edge col r (s.ram 0x71f).toNat delay)
+    (rate : d ≤ 4) (scroll : (s.ram 0x73d).toNat = (r+d)%256)
+    (stall : s.ram 0x773 = 6 → delay+d ≤ 84)
+    (gate : ∀ test, gateCall s test = test call credit)
+    (run : ∀ test, cycle gateRom s eff test = test next out)
+    (check : WarpGate.dispatched s = 0x92db → allow col (s.ram 0x71f).toNat) :
+    ∃ b, CastleMeter.History allow limit 84 (edge+d)
+      (WarpGate.columnAfter s col) credit next.toNat b := by
+  have same := agrees s
+  rw [gate] at same
+  have hit : call = enters s := by simpa using same
+  subst call
+  have inv := CastleMeter.balance prev
+  rw [Nat.mod_eq_of_lt (by omega : r+d < 256)] at scroll
+  have small : (s.ram 0x73d).toNat < 160 := by omega
+  have g := gate (fun yes k => yes == enters s && k == credit)
+  rw [scrollGate _ _ small] at g
+  have eq := run (fun b _ => b == next)
+  rw [model areaCode s eff _ inv.2.1] at eq
+  simp only [beq_self_eq_true,Bool.and_true] at g eq
+  unfold WarpGate.columnAfter WarpGate.dispatched at *
+  by_cases busy : s.ram 0x773 = 6
+  · have off : enters s = false := by simp [enters,busy]
+    simp [busy,off,scroll] at g eq ⊢
+    subst next
+    subst credit
+    exact ⟨_,.stall prev (stall busy)⟩
+  rw [ite_eq_right busy] at g
+  by_cases idle : s.ram 0x71f = 0
+  · rw [ite_eq_right (show ¬ s.ram 0x71f ≠ 0 from fun h => h idle),scroll] at g
+    rw [idle] at prev
+    by_cases low : r+d < 32
+    · rw [ite_eq_left low] at g
+      simp at g
+      obtain ⟨off,rfl⟩ := g
+      simp [off,idle] at eq ⊢
+      subst next
+      exact ⟨_,.idle prev low⟩
+    rw [ite_eq_right low] at g
+    simp at g
+    obtain ⟨on,rfl⟩ := g
+    simp [on,idle,outcome] at eq ⊢
+    subst next
+    exact ⟨_,.batch prev rate (by omega)⟩
+  rw [ite_eq_left idle,scroll] at g
+  simp at g
+  obtain ⟨on,g⟩ := g
+  subst credit
+  simp [on,outcome] at eq check ⊢
+  subst next
+  generalize s.ram 0x71f = b at *
+  have cases : b = 1 ∨ b = 2 ∨ b = 3 ∨ b = 4 ∨ b = 5 ∨ b = 6 ∨ b = 7 :=
+    (show ∀ z : Byte, z.toNat < 8 → z ≠ 0 →
+      z = 1 ∨ z = 2 ∨ z = 3 ∨ z = 4 ∨ z = 5 ∨ z = 6 ∨ z = 7 by decide +kernel) b inv.2.1 idle
+  rcases cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals
+    refine ⟨_,CastleMeter.History.tick prev rate ?_⟩
+    first | exact fun _ => check rfl | intro bad; contradiction
+
+#print axioms meterStep
+
+def parserCol (m : RAM) := 16*(m 0x725).toNat + (m 0x726).toNat
+
+theorem columnStep (s : CPU) (test : Nat → Bool)
+    (page : (s.ram 0x725).toNat < 255) (low : (s.ram 0x726).toNat < 16) :
+    run gateRom .rts (fun m => test (parserCol m)) 12 0x92db s =
+      test (parserCol s.ram + 1) := by
+  let p := s.ram 0x725
+  let x := s.ram 0x726
+  let v := BitVec.ofNat 8 (x.toNat+1)
+  let z := mask v 15
+  change choose (inv (equal z 0))
+    (test (16*p.toNat+v.toNat))
+    (test (16*(BitVec.ofNat 8 (p.toNat+1)).toNat + z.toNat)) =
+      test (16*p.toNat+x.toNat+1)
+  have small : x.toNat < 16 := low
+  have next : v.toNat = x.toNat+1 := by simp [v,Nat.mod_eq_of_lt (show x.toNat+1 < 256 by omega)]
+  have inc : (BitVec.ofNat 8 (p.toNat+1)).toNat = p.toNat+1 :=
+    Nat.mod_eq_of_lt (show p.toNat+1 < 256 from Nat.succ_lt_succ page)
+  have wrap : z.toNat = v.toNat%16 := by
+    exact (show ∀ b : Byte, (mask b 15).toNat = b.toNat%16 by decide +kernel) v
+  unfold choose
+  split
+  · congr 1
+    omega
+  · rename_i eq
+    have zero : z = 0 := by simpa [inv,equal] using eq
+    have := congrArg BitVec.toNat zero
+    change z.toNat = 0 at this
+    congr 1
+    omega
+
+#print axioms columnStep
 
 def sweepRom (pc : Nat) :=
   if 0xaf01 ≤ pc ∧ pc < 0xaf10 then (#{sweep} : Array Nat)[pc-0xaf01]!

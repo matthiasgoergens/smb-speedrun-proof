@@ -25,6 +25,8 @@ def generate(prg):
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
+        gate=list(prg[0x2f6f:0x2f93]), cycle=list(prg[0x12b0:0x12f7]),
+        jump=list(prg[0xe04:0xe19]),
         sweep=list(prg[0x2f01:0x2f10]),
         group=list(prg[0x4753:0x4757]),
         plant=list(prg[0x194a:0x1957]), fish=list(prg[0x44bc:0x44ca]),
@@ -43,6 +45,7 @@ def prove(prg):
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
                      "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
                      "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "scrollGate", "areaCode", "meterStep", "columnStep",
                      "flow_iff", "pick_iff", "journey_iff", "run_iff", "axeOptimal", "inputOptimal",
                      "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
@@ -51,6 +54,36 @@ def prove(prg):
                     "depends on axioms: [propext, Quot.sound]",
                     "depends on axioms: [propext, Classical.choice, Quot.sound]")):
                 raise ValueError(("unexpected proof", name))
+
+
+def exercise_camera(cpu):
+    ram = cpu.memory
+    for rem, task, ctrl in product(range(256), range(8), (0, 6)):
+        ram[0x73d], ram[0x71f], ram[0x773] = rem, task, ctrl
+        cpu.pc = 0xaf6f
+        stop = reach(cpu, {0xaf8f, 0xaf92})
+        # The BMI after CMP treats 160..255 as below threshold.
+        enter = ctrl != 6 and (task != 0 or 32 <= rem < 160)
+        after = rem-32 if enter and not task else rem
+        if (stop == 0xaf8f, ram[0x73d]) != (enter, after):
+            raise ValueError(("camera gate", rem, task, ctrl, stop, ram[0x73d]))
+        if enter:
+            cpu.pc, cpu.sp = 0x92b0, 0xfd
+            entry = reach(cpu, {0x92db, 0x88ae, 0x93fc})
+            want = (0x92db, 0x88ae, 0x88ae, 0x93fc)[(task-1) % 4]
+            if entry != want or ram[0x71f] != (task or 8):
+                raise ValueError(("camera dispatch", task, entry, want))
+            cpu.pc = 0x92bf
+            reach(cpu, {0x92c4, 0x92c7})
+            if ram[0x71f] != (task-1) % 8:
+                raise ValueError(("camera decrement", task))
+    for col in range(4096):
+        ram[0x725], ram[0x726] = divmod(col, 16)
+        cpu.pc = 0x92db
+        reach(cpu, {0x92f6})
+        if 16*ram[0x725] + ram[0x726] != (col+1) % 4096:
+            raise ValueError(("column", col))
+    print("camera gates", 4096, "columns", 4096)
 
 
 def exercise_slots(cpu):
@@ -127,6 +160,7 @@ def exercise(prg):
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    exercise_camera(cpu)
     exercise_slots(cpu)
 
     # Check all Y offsets, including reads beyond the terminator,
