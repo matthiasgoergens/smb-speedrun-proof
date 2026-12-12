@@ -10,11 +10,13 @@ from replay import RAM_FIELDS, read_movie, read_rom, replay
 
 
 def read_model(path):
-    wall, run, air = {}, {}, {}
+    entry, lift, run, air = {}, {}, {}, {}
     for line in path.read_text().splitlines():
         tag, *args = line.split()
-        if tag == "wall":
-            wall[int(args[0])] = int(args[1])
+        if tag == "entry":
+            entry[int(args[0])] = tuple(map(int, args[1:]))
+        elif tag == "lift":
+            lift[int(args[0])] = tuple(map(int, args[1:]))
         elif tag == "run":
             k, x, v, kind = args
             run[int(k)] = int(x), int(v), kind.split(".")[-1]
@@ -23,9 +25,11 @@ def read_model(path):
             air[hold, k] = y, v, cross
         else:
             raise ValueError(line)
-    if set(wall) != set(range(45, 52)) or set(run) != set(range(51, 100)):
+    if set(entry) != set(range(35)) or set(lift) != set(range(34, 52)):
+        raise ValueError("incomplete entrance or first jump")
+    if set(run) != set(range(51, 100)):
         raise ValueError("incomplete horizontal witness")
-    return wall, run, air
+    return entry, lift, run, air
 
 
 def packed(speed, fraction):
@@ -33,7 +37,7 @@ def packed(speed, fraction):
 
 
 def observe(core, rom, path, movie, root, label, hold, mask, model):
-    wall, run, air = model
+    entry, lift, run, air = model
     cross = air[hold, 1][2]
     pads = movie[:root + 111] if mask is None else movie[:root + 78] + [
         (mask | (256 if k < hold else 0), 0) for k in range(cross + 12)
@@ -44,7 +48,7 @@ def observe(core, rom, path, movie, root, label, hold, mask, model):
     if (rows[78]["state"], rows[78]["player_y"], rows[78]["absolute"]) != (0, 128, 40):
         raise ValueError(f"unexpected launch state for {label}")
     crossing_x = None
-    for i in range(45, len(rows)):
+    for i in range(len(rows)):
         r = rows[i]
         x = (256 * r["player_page"] + r["player_x"]) * 256 + r["x_fraction"]
         y = r["player_y"] * 256 + r["yf"]
@@ -54,8 +58,18 @@ def observe(core, rom, path, movie, root, label, hold, mask, model):
         kind = "right" if r["face"] == 1 else "jump" if airborne else "other"
         k = i - 78
         if mask is None and i <= 99:
-            if i <= 51 and x != wall[i]:
-                raise ValueError((label, i, x, wall[i]))
+            if i <= 34:
+                ey, ev = entry[i]
+                expected = (ey & ~0xF00, 0, 0) if i == 34 else (ey, ev, 2)
+                if (y, vy, r["state"]) != expected:
+                    raise ValueError((label, i, y, vy, r["state"], expected))
+            if 34 <= i <= 51:
+                px, pv, mag, py, vv = lift[i]
+                if (x, vx, r["absolute"]) != (px, pv, mag):
+                    raise ValueError((label, i, x, vx, r["absolute"], lift[i]))
+                # The launch resets Y fraction and installs the jump velocity.
+                if i > 34 and (y, vy, r["state"]) != (py, vv, 1):
+                    raise ValueError((label, i, y, vy, r["state"], lift[i]))
             if i >= 51:
                 px, pv, pk = run[i]
                 if x != px or (i <= 61 and (vx, kind) != (pv, pk)):
@@ -101,7 +115,7 @@ def main():
             outcomes = Counter()
             for hold in range(1, 33):
                 k, y = observe(args.core, rom, path, movie, 653, "fork", hold, mask, model)
-                outcomes[y, k - model[2][hold, 1][2]] += 1
+                outcomes[y, k - model[3][hold, 1][2]] += 1
             print(mask, dict(outcomes), file=sys.stderr)
 
 

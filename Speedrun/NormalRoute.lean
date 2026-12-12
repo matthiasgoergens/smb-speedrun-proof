@@ -1,12 +1,53 @@
-import Speedrun.BonusExits
+import Speedrun.BonusWall
 import Speedrun.ReturnWitness
 
 namespace Speedrun.World11.Bonus
 
-/-- QuickNES bonus movement ticks 45 to 51. -/
-def edgeX : Nat → Int
-  | 0 => 13040
-  | k+1 => 13408 + 384 * (k : Int)
+open NES
+
+/-- QuickNES bonus movement ticks 34 to 51. Right until tick 48,
+then no friction. The initial velocity is measured at first landing. -/
+def ascentVelocity (i : Nat) : Velocity :=
+  let v := 4256 + 152 * min i 14
+  ⟨⟨v / 256, by omega⟩, ⟨v % 256, by omega⟩⟩
+
+def ascentX : Nat → Int
+  | 0 => 9568
+  | i+1 => ascentX i + 16 * signedByte (ascentVelocity (i+1)).speed
+
+def ascentSample (i : Nat) : Air :=
+  let v := ascentVelocity i
+  ⟨ascentX i, v, (signedByte v.speed).natAbs⟩
+
+private theorem ascentReference : Ascent 34 (ascentSample 17) := by
+  refine ⟨⟨34, by decide, by decide⟩, true, 10, ascentSample,
+    by decide, by decide, ?_, rfl, ?_, ?_⟩
+  · unfold Air.low; decide
+  · intro i hi _
+    let step := fun i => if i < 14 then
+        (ascentVelocity i).friction (physics false .walk false false false) 1
+      else ascentVelocity i
+    have table : (List.range 17).all (fun j =>
+        decide ((ascentSample j).absolute < 25 ∧
+          (step j).speed = (ascentVelocity (j+1)).speed ∧
+          (step j).force = (ascentVelocity (j+1)).force)) = true := by
+      unfold step
+      decide +kernel
+    obtain ⟨low, speed, force⟩ :=
+      of_decide_eq_true (List.all_eq_true.mp table i (List.mem_range.mpr hi))
+    have eq : step i = ascentVelocity (i+1) := by
+      cases a : step i
+      cases b : ascentVelocity (i+1)
+      simp [a,b] at speed force
+      simp [speed,force]
+    refine ⟨ascentVelocity (i+1), ?_, .inl rfl, ?_⟩
+    · dsimp only [step] at eq
+      split at eq
+      · exact .inr ⟨false,false,1, by rw [ite_eq_right (Nat.not_le.mpr low)]; exact eq.symm, rfl⟩
+      · exact .inl ⟨eq.symm, by simp [ascentSample,eq]⟩
+    · simp only [ascentSample, ascentX]
+      omega
+  · exact fun _ _ => .inl (by decide)
 
 /-- Ticks 51 to 99, ending at X = 173. After index ten only X
 is needed. The last three updates slow down for pipe entry. -/
@@ -30,11 +71,8 @@ def traverse (k : Nat) : Dash.Sample :=
 
 theorem reference : Room 111 := by
   refine ⟨78, 1, 33, by decide, by decide, ?_, by decide, by decide⟩
-  refine ⟨45, 48, edgeX, traverse, by decide, by decide, ?_, by decide, by decide,
-    ?_, by decide, by decide⟩
-  · have ok : (List.range 6).all
-        (fun i => decide (edgeX (i+1) ≤ edgeX i + 24*16)) = true := by decide
-    exact fun i hi => of_decide_eq_true (List.all_eq_true.mp ok i (List.mem_range.mpr hi))
+  refine platform_of_ascent (n := 48) ascentReference traverse (by decide)
+    (by decide) ?_ (by decide) (by decide)
   · have ok : (List.range 48).all
         (fun i => decide (Dash.Step (22+i) (traverse i) (traverse (i+1)))) = true := by decide
     exact fun i hi => of_decide_eq_true (List.all_eq_true.mp ok i (List.mem_range.mpr hi))
