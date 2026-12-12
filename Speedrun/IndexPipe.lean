@@ -44,7 +44,7 @@ theorem motion_slot {r : ROM} (code : MotionCode r)
 
 /-- From the post-animation movement call to the next such call.
 The intervening code is constrained only on the named projections. -/
-structure Tick (r : ROM) (m n : RAM) where
+structure TickData (r : ROM) (m n : RAM) where
   air : Bool
   cpu : CPU
   start : cpu.ram = m
@@ -62,9 +62,11 @@ structure Tick (r : ROM) (m n : RAM) where
   events : List Background.Event
   path : Background.Path r 0xdc64 events
   normal : BlockWrites.OrdinaryOrCoin events
-  collision : Execution r events before after
   exitSlot : n 0x3ee = after 0x3ee
   exitX : coord n ≤ coord after
+
+structure Tick (r : ROM) (m n : RAM) extends TickData r m n where
+  collision : Execution r events before after
 
 theorem tick {r : ROM} (movement : MotionCode r) (code : Code r bg hs pcs)
     (t : Tick r m n) (slot : Slot m) : coord n - coord m ≤ 640 ∧ Slot n := by
@@ -78,18 +80,20 @@ theorem tick {r : ROM} (movement : MotionCode r) (code : Code r bg hs pcs)
   have := t.exitX
   exact ⟨by omega,by unfold Slot; rw [t.exitSlot]; exact result.2⟩
 
-structure Opening (r : ROM) (n : Nat) where
+structure OpeningData (r : ROM) (n : Nat) where
   ram : Nat → RAM
   path : Nat → Frame
   input : Nat → Input
   began : InitialSlot r (ram 0)
   start : path 0 = initial
   align : ∀ k ≤ n, (path k).x = coord (ram k)
-  calls : ∀ k < n, Tick r (ram k) (ram (k+1))
   step : ∀ k < n, viable (k+1) (path (k+1)).x → k < 32 →
     path (k+1) = (path k).next (input k)
   floor : ∀ k < n, viable (k+1) (path (k+1)).x → k < 22 →
     (path k).air = true → (input k).air = false → Flat input k
+
+structure Opening (r : ROM) (n : Nat) extends OpeningData r n where
+  calls : ∀ k < n, Tick r (ram k) (ram (k+1))
 
 theorem pipe {r : ROM} (setup : Setup.Code r) (movement : MotionCode r)
     (code : Code r bg hs pcs) (o : Opening r n)

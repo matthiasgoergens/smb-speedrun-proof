@@ -1,3 +1,4 @@
+import Speedrun.ScorePipe
 import Speedrun.IndexPipe
 import Speedrun.IndexCap
 import Speedrun.Buffer
