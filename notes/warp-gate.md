@@ -1,0 +1,116 @@
+# How far must 1-2 scroll to enable World 4?
+
+[WarpGate.threshold](../Speedrun/WarpGate.lean) proves a lower bound
+of **2,816 pixels** for the largest screen origin before the World 4
+pipe in the projected parser. [Wall.lower](../Speedrun/Wall.lean)
+uses this theorem. The peak Mario position relative to that origin
+still depends on the [movement and camera model](wall.md).
+
+## Counting columns
+
+The initial display has 24 metatile columns. Starting a batch
+subtracts 32 pixels from the scroll counter and pays for two more
+columns. The eight tasks count down, with object processing on the
+calls leaving 7 and 3 tasks. A column advances every fourth call.
+Pauses, stalled gates and lost counter credit are allowed.
+
+Write s for the camera origin, r for unspent scroll, c for the
+unwrapped column and t for tasks remaining. Lean proves
+
+```
+r + 16 × (c + ceil(t / 4)) ≤ s + 16 × 24
+c + ceil(t / 4) is even.
+```
+
+Decoding the two-byte object stream at $AC37 gives a lock in column
+178 and warp text in column 198. An even column cannot use the
+second object call in a batch. Processing 198 requires paying for
+200 columns including the initial 24, so s ≥ 16 × 176 = 2,816.
+The projected meter reaches equality. Moving the warp command two
+columns earlier in a synthetic stream admits 2,784 in the same model.
+
+## Can the pipe select World 4 earlier?
+
+The warp text writes 4 to $06D6. An enemy can also increment that
+byte. Lean allows either of two ways to account for the increments.
+
+* Consume the ordinary lock and warp commands in order, at most
+  once each. The enemy needs a lock and clears it on activation.
+  This assumes no other source of locks.
+* Allow arbitrary locks. The enemy stream at $A0D8 contains one
+  potential spawn of type $34. Assume each record spawns at most
+  once and activation removes the enemy. This covers extra locks
+  when the player falls below the screen.
+
+Both models start with zero warp control. They exclude unmodelled
+writes, arbitrary enemy generation, stream rewinds and recycled
+records. Before the text write the proof bounds the control byte
+by 2, which suffices to exclude World 4 at every horizontal position.
+
+## What the local ROM check covers
+
+Use the [QuickNES build and movies](../tools/README.md). Run from
+the repository root with your World NTSC ROM.
+
+```sh
+nice ionice lake build
+nice ionice uv run --no-project tools/check_warp.py \
+  /path/to/quicknes_libretro.so 'Super Mario Bros. (World).zip' \
+  /path/to/happylee.fm2 /path/to/maru-rtarules.fm2 > /tmp/warp.txt
+nice ionice uv run --no-project tools/prove_accel.py 'Super Mario Bros. (World).zip'
+```
+
+[check_warp.py](../tools/check_warp.py) checks the PRG digest and
+stream boundaries. It inserts local data and instructions into a
+[temporary Lean file](../tools/warp-gate.lean.in). The kernel checks
+the object and enemy projections and executes the destination lookup
+starting at $DF0C. For zero control it must branch to $DF4A. For
+1 and 2 it must reach $DF29 after the world store without selecting
+World 4. A failed execution cannot satisfy these tests. A separate
+positive control requires a successful World 4 store for control 4
+and every low X byte below 96.
+
+The same check verifies the scroll debit at $AF6F and column helper
+at $92DB, assuming a valid column nybble and no page overflow.
+[WarpMeter.parser_step](../Speedrun/WarpMeter.lean) connects the
+existing task-counter proof to the meter. The larger ROM check
+instantiates this result as `warpMeter`.
+
+These local proofs still require correct initialisation, faithful
+stream processing, no unexpected changes to the column or credit
+by other helpers and a scroll counter funded by actual camera
+motion. They do not prove that every CPU trace respects those
+conditions or that every path to World 4 uses this lookup.
+
+## Replay results
+
+The experiment asks whether any gate consumes unpaid scroll, any
+command changes the register outside the model, or any World 4
+entry beats the threshold. A single such event would matter.
+Run both movies, the retimed Maru control and all 16 A/B/Left/Right
+masks held for 45 ticks after tick 1,000 or 1,185 of each movie.
+Follow each edit with Right+B through tick 1,340. Each of the 67
+streams starts from power-on. The test observes the first room
+until World 4 entry, room reset or the horizon. Output retains
+individual frame observations.
+
+| Outcome | Streams |
+| --- | ---: |
+| World 4 pipe | 3 |
+| Fall followed by reset | 24 |
+| Ordinary side-pipe transfer | 8 |
+| Still in the room at the horizon | 32 |
+
+There were 15 warp-text writes, 11 at scroll 2,816 and four at
+2,817. Both unedited movies activated the text on tick 1,234.
+The retimed edit activated it on tick 1,225. All three entered
+World 4 with the camera at 2,816.
+
+The initial late edits missed the fall-induced lock.
+Adding the earlier edits exposed a lock at scroll 2,436 and a
+subsequent increment on the neutral HappyLee variation. The game
+sets the lock again while Mario falls. This motivated the separate
+enemy accounting above. The harness continues checking the meter
+during falls and checks for a World 4 transition after a room reset
+through the horizon. The trials share prefixes and are coverage
+checks, with no claim of independent sampling or exhaustiveness.

@@ -20,7 +20,9 @@ time in replay and reaches the axe one frame later than HappyLee.
 [NTSC movie](https://tasvideos.org/1715M) · [PAL movie](https://tasvideos.org/6622M)
 
 The [world-order proof](notes/warps.md) rules out detours even
-with a free 8-4. The surviving order costs at least 15,221 frames
+with a free 8-4. The [1-2 parser proof](notes/warp-gate.md) derives
+the 2,816-pixel threshold for enabling World 4. The surviving
+order costs at least 15,221 frames
 to 8-4 control under stronger assumptions. Key conditions include
 the [1-2 wall clip and scroll freeze](notes/wall.md),
 [4-2 camera offset and roof descent](notes/four-two.md) and

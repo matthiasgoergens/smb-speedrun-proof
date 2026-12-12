@@ -12,9 +12,10 @@ the approach, recovery and reversal.
 Let X be horizontal position in 256ths of a pixel, t the tick from
 1-2 control and L the integer pixel lead over the left screen edge
 15 updates after the last wall push. First consider a direct approach.
-Assume reaching the warp requires
-a peak position of at least 2816 + L pixels before returning to a
-pipe position strictly below 2861. A pixel of extra lead adds two
+The [parser and warp register](warp-gate.md) require the screen
+origin to reach at least 2,816 pixels. Assume Mario reaches at
+least that origin plus L pixels before returning to a pipe
+position strictly below 2,861. A pixel of extra lead adds two
 pixels to the round trip.
 
 [Freeze.cost](../Speedrun/Freeze.lean) proves that at the start of
@@ -130,8 +131,8 @@ The pair rule assumes up to 384 units of net progress on impact,
 at most one pixel of lead loss, then no camera advance and either
 0 to 384 units forward or 128 to 256 units back, ending at rest or
 moving right. This leaves open other collision patterns, including
-a small leftward move immediately after a fast impact. The warp
-trigger geometry and the final turn still need separate justification.
+a small leftward move immediately after a fast impact. Coverage of the peak
+position condition and the final turn remains open.
 
 ### Checking the camera rule
 
