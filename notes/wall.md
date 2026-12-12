@@ -1,8 +1,8 @@
 # Can a faster 1-2 wall clip save a bus?
 
 [Wall.split](../Speedrun/Wall.lean) gives a minimum of **2,037 frames**
-from 1-2 load to 4-1 control. It covers a coin detour and two families
-of wall clips. The global proofs use this result. The [earlier
+from 1-2 load to 4-1 control. It covers a coin detour, the roof and two
+families of wall clips. The global proofs use this result. The [earlier
 argument](warps.md#the-1-2-turnaround) used a checkpoint score of at
 least 94,784. The new proof replaces that assumption with bounds on
 the approach, recovery and reversal.
@@ -162,3 +162,35 @@ The test checks camera amounts against the saved horizontal scroll
 delta and checks the movement inequalities on 6,793 updates. It
 includes moves beyond the ordinary braking point to exercise the
 local rules. These related traces do not establish universal coverage.
+
+## Over the roof
+
+[Ceiling.lower](../Speedrun/Ceiling.lean) permits a checkpoint above
+the roof at X between 2,720 and 2,800 pixels. Assume Mario stays east
+of 2,720, and a left foot at X + 3 over columns 170 through 186
+prevents Y from crossing from non-positive to positive. To enter
+the pipe below, he must reach X ≥ 2,989 and return to X < 2,861
+on any candidate earlier bus. Lean takes the last maximum, so the
+path can reverse repeatedly. After the checkpoint assume
+[ordinary horizontal motion](../Speedrun/Turn.lean), including the
+braking and acceleration limits. Before it, charge only the opening
+fall and net movement at the speed cap. This gives the same 1,273
+tick lower bound as for the clips. Breaking through the roof or a
+collision that changes horizontal motion could evade these assumptions.
+
+Run the following with the World ROM and HappyLee movie from the
+[replay instructions](../tools/README.md).
+
+    nice ionice -c 3 uv run --no-project tools/check_ceiling.py CORE ROM HAPPY
+
+The exploratory test replaces all inputs after tick 1,005. Mario
+brakes on the lift, waits, then jumps onto the roof. From tick 1,239
+the script checks the top row under his left foot while above the
+roof, the horizontal updates and the checkpoint inequalities.
+Of 16 braking starts checked through tick 1,360, starts at 1,320
+through 1,333 kept Mario above the roof. Starts at 1,334 and 1,335
+gave positive Y at 1,355 and 1,353 respectively. With the former,
+jumping left at 1,390 and pressing Down from 1,404 entered World 4
+at tick 1,437 at X = 2,860. Switching to Down at 1,391 entered
+World 3 at tick 1,414. These are deterministic checks of one lift
+approach. They do not establish universal collision behaviour.
