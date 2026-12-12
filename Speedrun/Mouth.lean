@@ -1,4 +1,5 @@
 import Speedrun.WarpGate
+import Speedrun.Lip
 import Speedrun.WorldCosts
 
 namespace Speedrun.Warps.Mouth
@@ -47,16 +48,32 @@ theorem band (feet : Feet columns pixel) (left : pixel%256 < 96) :
   simp [columns] at col
   omega
 
+def Contact (cols : List Nat) (x : Nat) :=
+  ∃ s row, Lip.History cols s ∧ row < 13 ∧
+    s.ram (Lip.offset ((x+3)/16%32) row) = 16 ∧
+    s.ram (Lip.offset ((x+12)/16%32) row) = 17
+
+theorem samples (c : Contact cols x) : Feet cols x := by
+  obtain ⟨s,y,h,r,l,b⟩ := c
+  refine ⟨fun i => if i < 32 then s.ram (Lip.offset i y) else 0,?_,?_,?_⟩
+  · intro i hit
+    dsimp only at hit
+    split at hit
+    · exact Lip.column h (by omega) r hit
+    contradiction
+  · simpa only [Nat.mod_lt _ (by decide : 0 < 32),↓reduceIte] using l
+  · simpa only [Nat.mod_lt _ (by decide : 0 < 32),↓reduceIte] using b
+
 /-- Both the pipe selector and foot probes see the same X. Exclude
 reaching another copy of the buffer by charging net movement only. -/
 def Entry (n edge x : Nat) :=
   ∃ v, Origin layout 1 edge v ∧ destination v (x/256) = 4 ∧
-    Feet columns (x/256) ∧ Travel 640 (x/256-40) n
+    Contact columns (x/256) ∧ Travel 640 (x/256-40) n
 
 theorem bounds (e : Entry n edge x) (early : n ≤ 1272) :
     2816 ≤ edge ∧ x < 2861*256 := by
   obtain ⟨v,reg,dest,feet,travel⟩ := e
-  have := band feet (left_pipe dest)
+  have := band (samples feet) (left_pipe dest)
   have := travel_bound travel
   exact ⟨threshold ⟨v,_,reg,dest⟩,by omega⟩
 
@@ -65,10 +82,14 @@ theorem witness (band : 2852 ≤ x/256 ∧ x/256 ≤ 2860)
   refine ⟨4,at_edge,?_,?_,cruise (by omega)⟩
   · have lo : x/256%256 < 96 := by omega
     simp [destination,lo,table]
-  · refine ⟨fun i => if i = 18 then 16 else 17,?_,?_,?_⟩
-    · simp [columns]
-    · simp [show (x/256+3)/16%32 = 18 by omega]
-    · simp [show (x/256+12)/16%32 = 19 by omega]
+  · have source (first : Bool) := Lip.Source.pipe (pipes := columns) 178 true first
+      (fun _ => by decide)
+    refine ⟨_,8,.draw (.draw .clear 8 (by decide) (source true)) 8 (by decide)
+      (source false),by decide,?_,?_⟩
+    · rw [show (x/256+3)/16%32 = 18 by omega]
+      rfl
+    · rw [show (x/256+12)/16%32 = 19 by omega]
+      rfl
 
 end Speedrun.Warps.Mouth
 #print axioms Speedrun.Warps.Mouth.bounds
