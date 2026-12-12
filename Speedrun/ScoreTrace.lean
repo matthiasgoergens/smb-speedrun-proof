@@ -6,20 +6,22 @@ open Background BlockWrites
 /-- Refine the index model by following both score tables, the digit
 loop and the live pointer and vine cells. Only the graphics stores
 use externally supplied address bounds. -/
-inductive Run (r : ROM) : Nat → RAM → Index.Reg → RAM → Index.Reg → Prop where
-  | done : instruction r p = .ret → Run r p m s m s
+inductive Trace (r : ROM) (storeAt : Nat → RAM → Index.Reg → Nat → Nat → Byte → Prop) : Nat → RAM → Index.Reg → RAM → Index.Reg → Prop where
+  | done : instruction r p = .ret → Trace r storeAt p m s m s
   | pass : instruction r p = .edges xs → (.pass,q) ∈ xs →
       ((Index.op r p q).taken = true → s.zero = false) →
       Update (change r p q) m s (Index.advance (Index.op r p q) m s free) →
-      Run r q m (Index.advance (Index.op r p q) m s free) n t → Run r p m s n t
+      Trace r storeAt q m (Index.advance (Index.op r p q) m s free) n t → Trace r storeAt p m s n t
   | store : instruction r p = .edges xs → (.store a,q) ∈ xs →
-      Writes (mode r p) m s a addr →
+      storeAt p m s a addr v →
       Update (change r p q) m s (Index.advance (Index.op r p q) m s free) →
-      Run r q (write m addr (Index.value r p s v)) (Index.advance (Index.op r p q) m s free) n t →
-      Run r p m s n t
+      Trace r storeAt q (write m addr (Index.value r p s v)) (Index.advance (Index.op r p q) m s free) n t →
+      Trace r storeAt p m s n t
   | call : instruction r p = .edges xs → (.call a,q) ∈ xs →
-      Run r a m s u w → Run r q u w n t → Run r p m s n t
-  | jump : Head.Arrives r q → Run r q m s n t → Run r 0x8e16 m s n t
+      Trace r storeAt a m s u w → Trace r storeAt q u w n t → Trace r storeAt p m s n t
+  | jump : Head.Arrives r q → Trace r storeAt q m s n t → Trace r storeAt 0x8e16 m s n t
+
+abbrev Run (r : ROM) := Trace r fun p m s a addr _ => Writes (mode r p) m s a addr
 
 def live (p q : Nat) := needs q ++ keeps p
 

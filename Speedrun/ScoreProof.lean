@@ -59,7 +59,7 @@ theorem project {r : ROM} {pcs : List Nat}
     obtain ⟨conn,next⟩ := update ok ready regs upd
     obtain ⟨tr,stable⟩ := follow conn ready next (fun _ _ => rfl) (ih dest)
     exact ⟨.pass d edge guard tr,stable⟩
-  | @store p xs q m s a addr free v _ _ d edge writeAt upd _ ih =>
+  | @store p xs q m s a addr v free _ _ d edge writeAt upd _ ih =>
     obtain ⟨dest,ok,_⟩ := successor mem d edge
     simp only [edgeOK,Bool.and_eq_true,List.all_eq_true,Bool.or_eq_true,decide_eq_true_eq] at ok
     obtain ⟨conn,next⟩ := update ok.1.1 ready regs upd
