@@ -25,6 +25,8 @@ def generate(prg):
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
+        plant=list(prg[0x194a:0x1957]), fish=list(prg[0x44bc:0x44ca]),
+        stop=list(prg[0x47c9:0x47d1]),
         slots=list(prg[0x4047:0x405f]), code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
 
 
@@ -37,6 +39,7 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
+                     "plantLimit", "fishLimit", "stopClears",
                      "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
@@ -46,10 +49,43 @@ def prove(prg):
                 raise ValueError(("unexpected proof", name))
 
 
+def exercise_slots(cpu):
+    ram = cpu.memory
+    for mask in range(64):
+        ram[15:21] = [(mask >> i) & 1 for i in range(6)]
+        cpu.pc = 0x994a
+        reach(cpu, {0x9956})
+        first = next((i for i in range(5) if not ram[15+i]), 5)
+        if (cpu.x, bool(cpu.p & cpu.CARRY)) != (first, first == 5):
+            raise ValueError(("plant search", mask, cpu.x, cpu.p))
+
+    for slot, hard in product(range(6), range(256)):
+        cpu.pc, cpu.x, ram[0x6cc] = 0xc4bc, slot, hard
+        stop = reach(cpu, {0xc44e, 0xc4ca})
+        if (stop == 0xc4ca) != (slot < 3 + bool(hard)):
+            raise ValueError(("fish cap", slot, hard, stop))
+
+    # A queue entry writes the live bit BEFORE initialisation. Check the
+    # jump tables and the final bit, including a full lower bank.
+    for queue, slot, timer, hard in product((20, 24), range(6), (0, 1), (0, 1)):
+        ram[:0x800] = [0]*0x800
+        ram[15:15+slot] = [1]*slot
+        ram[8], ram[0x6cd], ram[0x78f], ram[0x6cc] = slot, queue, timer, hard
+        cpu.pc, cpu.sp, cpu.x, cpu.p = 0xc12f, 0xfd, slot, cpu.UNUSED
+        reach(cpu, {0xc138})
+        end = reach(cpu, {0xc44e, 0xc548, 0xc7d0})
+        expected = 0xc7d0 if queue == 24 else 0xc44e if timer or slot >= 3+hard else 0xc548
+        if (end, ram[15+slot], ram[0x6cd], ram[0x6cb]) != (
+                expected, int(queue == 20), 0, 20 if queue == 20 else 0):
+            raise ValueError(("queue", queue, slot, timer, hard, end, ram[15+slot]))
+    print("plants", 64, "fish", 6*256, "queue", 48)
+
+
 def exercise(prg):
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    exercise_slots(cpu)
 
     # Check all Y offsets, including reads beyond the terminator,
     # and the exact wrap boundary for every incoming flag byte.

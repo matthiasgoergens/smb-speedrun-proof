@@ -104,6 +104,9 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
       else false
     | 0xe0 =>
       next (pc+2) {s with zero := equal x imm, carry := ge x imm, negative := (x - imm).msb}
+    | 0xe4 =>
+      let v := s.ram arg
+      next (pc+2) {s with zero := equal x v, carry := ge x v, negative := (x - v).msb}
     | 0xca =>
       let v := x - 1
       resume (pc+1) {s with zero := equal v 0, negative := v.msb} v stack

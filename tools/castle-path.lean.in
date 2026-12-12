@@ -429,6 +429,52 @@ theorem serviced (s : CPU) (slot : Fin 6) (empty : vacant s slot)
       (rewind 0 s world armed col page (playerGuard player))
 
 #print axioms serviced
+def spawnRom (pc : Nat) :=
+  if 0x994a ≤ pc ∧ pc < 0x9957 then (#{plant} : Array Nat)[pc-0x994a]!
+  else if 0xc4bc ≤ pc ∧ pc < 0xc4ca then (#{fish} : Array Nat)[pc-0xc4bc]!
+  else if 0xc7c9 ≤ pc ∧ pc < 0xc7d1 then (#{stop} : Array Nat)[pc-0xc7c9]!
+  else 256
+
+/-- Permit the allocator to stop at any visited slot, even a live one. -/
+inductive Search : Nat → Prop where
+  | first : Search 0
+  | again (prev : Search i) (s : CPU)
+      (back : execute spawnRom (.before 0x994c) (fun _ => true)
+        4 0x9951 s (BitVec.ofNat 8 i) [] = true) : Search (i+1)
+
+theorem plantLimit (h : Search i) : i < 5 := by
+  induction h with
+  | first => decide
+  | @again i prev s back ih =>
+    by_cases last : i = 4
+    · subst i
+      change choose (inv (equal 5 5)) true false = true at back
+      simp [choose,inv,equal] at back
+    omega
+
+def fishAllowed (s : CPU) (slot : Fin 6) :=
+  execute spawnRom (.before 0xc4ca) (fun _ => true) 9 0xc4bc s (BitVec.ofNat 8 slot.val) []
+
+theorem fishLimit (s : CPU) (slot : Fin 6) (ok : fishAllowed s slot = true) :
+    slot.val < 4 := by
+  let x := BitVec.ofNat 8 slot.val
+  change choose (equal (s.ram 0x6cc) 0)
+    (choose (ge x 3) false true) (choose (ge x 4) false true) = true at ok
+  have small : x.toNat = slot.val := by simp [x, Nat.mod_eq_of_lt (show slot.val < 256 by omega)]
+  unfold choose ge at ok
+  simp only [BitVec.le_def] at ok
+  split at ok <;> split at ok <;> simp_all <;> omega
+
+def endFrenzy (s : CPU) (test : Byte → Bool) :=
+  execute spawnRom .rts (fun t => test (t.ram 0x14)) 4 0xc7c9 s 5 []
+
+theorem stopClears (s : CPU) (test : Byte → Bool) : endFrenzy s test = test 0 := by
+  rfl
+
+#print axioms plantLimit
+#print axioms fishLimit
+#print axioms stopClears
+
 def page : CastlePath.Room → Nat
   | .start | .retry => 6
   | .raised => 11
