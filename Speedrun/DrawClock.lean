@@ -45,26 +45,46 @@ theorem opening (paid : Prefix e m) : 15221 ≤ 3 + e + min m 35 := by
   have := FourTwo.split four d.toEight
   omega
 
+/-- The split proof does not prescribe a terminal phase. The older
+pooled budget remains available for runs without matching cuts. -/
+def Entry (e m phase : Nat) := Ledger e m ∨ (Prefix e m ∧ phase = 1)
+
+theorem entry_bound (h : Entry e m phase) (grid : (e + phase) % 21 = 0)
+    (valid : phase < 21) :
+    (e = 15203 ∧ m = 15 ∧ phase = 1) ∨ 15218 < e + m := by
+  rcases h with legs | ⟨paid,rfl⟩
+  · have := budget legs
+    omega
+  have := opening paid
+  omega
+
+theorem valid_phase (h : Trace step init seed n e m phase w)
+    (start : init < 21) : phase < 21 := by
+  induction h with
+  | start => exact start
+  | tick _ _ ih => split <;> omega
+  | miss _ ih | freeze _ _ ih => exact ih
+
 /-- Only the earliest axe schedule needs a draw argument. The
 first trace ends at 8-4 control, the second at final room control.
 Transfer prices include one missed edge per pipe. Reserve the
 minimum 278-tick axe room when pricing the preceding rooms. -/
 def Schedule (step : Nat → Nat → Prop) (spawn draw : Nat) :=
-  ∃ a e m w b f l phase v rooms c k finish word post,
-    Trace step 0 0xa500 a e m 1 w ∧ Prefix e m ∧
-    Trace step 1 w b f l phase v ∧ Clears (rooms.length-1) l ∧
+  ∃ a e m p w b f l phase v rooms c k finish word post,
+    Trace step 0 0xa500 a e m p w ∧ Entry e m p ∧
+    Trace step p w b f l phase v ∧ Clears (rooms.length-1) l ∧
     CastlePath.Journey .start (f + (rooms.length-1) + 278) rooms ∧
     Trace step phase v c (spawn+4) k finish word ∧ draw = word%256 ∧
     CastleRuns.Axe (spawn+4+post) ∧ 3+a+b+c+post ≤ 17865
 
 theorem locked (code : ∀ a b, step a b → b = Draw.shift a)
     (h : Schedule step 168 draw) : draw = 198 := by
-  obtain ⟨a,e,m,w,b,f,l,phase,v,rooms,c,k,finish,word,post,
+  obtain ⟨a,e,m,p,w,b,f,l,phase,v,rooms,c,k,finish,word,post,
     first,paid,second,clears,path,third,rfl,axe,time⟩ := h
   obtain ⟨t1,grid,rfl⟩ := balance first code
   obtain ⟨t2,_,rfl⟩ := balance second code
   obtain ⟨t3,_,rfl⟩ := balance third code
-  have before := opening paid
+  have before := entry_bound paid grid (valid_phase first (by decide))
   have castle : 2644 ≤ f + (rooms.length-1) + 278 := CastlePath.lower path
   have last := CastleRuns.axe_lower axe
   have count := lost clears
@@ -98,10 +118,9 @@ theorem attainable (code : ∀ a b, step a b → b = Draw.shift a)
   obtain ⟨q,v,b,k,l⟩ := possible total 1 w 2362 4 (by decide) j
   obtain ⟨r,u,c,_,_⟩ := possible total q v 172 0 k l
   have path : Schedule step 168 (u%256) := by
-    refine ⟨_,_,_,_,_,_,_,_,_,CastlePath.itinerary .start,_,_,_,_,106,
+    refine ⟨_,_,_,_,_,_,_,_,_,_,CastlePath.itinerary .start,_,_,_,_,106,
       a,?_,b,?_,?_,c,rfl,CastleRuns.axe_ref,by decide⟩
-    · exact ⟨17865,referenceSplits,covered_reference,.inl Wall.reference,
-        FourTwo.attainable (by decide),by decide⟩
+    · exact .inl witness
     · have clear := World11.Transfer.one_stall
       exact .one (.one (.one (.one (.none (m := 0)) clear) clear) clear) clear
     · exact CastlePath.direct CastleRuns.loop_ref CastleRuns.clip_ref CastleRuns.turn_ref
