@@ -11,7 +11,8 @@ the approach, recovery and reversal.
 
 Let X be horizontal position in 256ths of a pixel, t the tick from
 1-2 control and L the integer pixel lead over the left screen edge
-15 updates after the last wall push. Assume reaching the warp requires
+15 updates after the last wall push. First consider a direct approach.
+Assume reaching the warp requires
 a peak position of at least 2816 + L pixels before returning to a
 pipe position strictly below 2861. A pixel of extra lead adds two
 pixels to the round trip.
@@ -96,3 +97,67 @@ existential hypothesis. It shows why using a single sampled crossing
 as a universal bound would be unsafe. Neither the grid nor the Lean
 witnesses establish that every controller stream must follow these
 approach, camera and reversal rules.
+
+
+## Backtracking before braking
+
+[Scroll.loss](../Speedrun/Scroll.lean) lets the direct approach end
+early and inserts any number of moves before the final braking
+sequence. L in the peak condition can then be the smaller lead at
+the end of those moves. Every pixel of lost lead costs at least
+512 units of distance relative to full speed over this section.
+
+A tiny left step can cross a pixel boundary. To account for rounding,
+the proof carries twice the unused fraction of the pixel while Mario
+moves left. [Scroll.approach](../Speedrun/ScrollFrame.lean) derives
+the bound for arbitrary input lists in the horizontal model starting
+with nonnegative velocity. This uses the NTSC friction and skid rules,
+unwrapped coordinates and a translation of ScrollHandler with zero
+platform displacement. The screen position and scroll inhibit flags
+can vary on every frame. This part assumes no collision or off-screen
+correction.
+
+The global proof also accepts individual pushes and pairs of moves.
+A fast impact can advance the camera before the game pushes Mario
+back one pixel. Holding A alone after HappyLee tick 1,145 loses one
+pixel of lead while advancing 384 units. This beats the single-step
+inequality by 256. On the next tick the camera stays put and Mario
+moves back 256 units. Over the pair he loses two pixels of lead and
+gives up 1,152 units relative to full speed, 128 more than required.
+Lean checks both the failure and the recovery in `paired_example`.
+
+The pair rule assumes up to 384 units of net progress on impact,
+at most one pixel of lead loss, then no camera advance and either
+0 to 384 units forward or 128 to 256 units back, ending at rest or
+moving right. This leaves open other collision patterns, including
+a small leftward move immediately after a fast impact. The warp
+trigger geometry and the final turn still need separate justification.
+
+### Checking the camera rule
+
+Run [check_scroll.py](../tools/check_scroll.py) with the same four
+positional arguments as the wall sweep. Each replay starts from
+power-on. After ticks 1,145 and 1,185 of each movie, hold each of
+16 A/B/Left/Right masks for 45 ticks and Right+B for 55. Include
+one unchanged stream per starting point. Each output row records
+the old and new state and the classification.
+
+The first exploratory grid used 90 ticks from 1,145. It exposed 570
+updates inconsistent with simple integration, including 25 fast
+impacts where the score improved. Its final tick cut off one pair.
+Extending to 100 ticks and adding the later start exposed seven
+unchanged samples after pipe entry on the two original streams.
+These are reported as transfers. The harness also rejects a truncated
+impact and a deliberately altered camera coordinate.
+
+| Movie and start | Left moves | Single pushes | Impact pairs | Transfer frames | Uncovered frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HappyLee 1,145 | 11 | 270 | 14 | 0 | 0 |
+| HappyLee 1,185 | 122 | 132 | 0 | 5 | 0 |
+| Maru 1,145 | 10 | 266 | 13 | 0 | 0 |
+| Maru 1,185 | 190 | 134 | 4 | 2 | 0 |
+
+The test checks camera amounts against the saved horizontal scroll
+delta and checks the movement inequalities on 6,793 updates. It
+includes moves beyond the ordinary braking point to exercise the
+local rules. These related traces do not establish universal coverage.
