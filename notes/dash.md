@@ -17,6 +17,13 @@ The target tests horizontal position only. The witness actually enters
 the pipe, but the theorem omits vertical alignment and Down. Other room
 exits and the remaining rooms require separate arguments.
 
+Walkathon is a separate follow-up. Once its admissible inputs and
+timing convention are fixed, any subset of the current trajectories
+inherits the lower bound. Attaining it requires a witness legal in
+that category. A tighter bound may require new speed and acceleration
+lemmas. The parser proofs do not depend on the choice of controller
+schedule.
+
 ## From controller inputs to the bound
 
 [`Accel.pipe_optimal`](../Speedrun/AccelWitness.lean) proves the same
@@ -491,11 +498,35 @@ if $0773 is already six. This can happen after removing a coin. Such a
 bypass selects the secondary queue without decreasing the task number.
 The [streak proof](../Speedrun/AreaStreak.lean) checks the gate, task
 initialisation, eight dispatch targets, column code and decrement.
-It assumes the other parser helpers preserve $071F. It allows both
-renderers to choose any control byte. If the area construction helper
-at $93FC cannot select six, at most three secondary selections plus
-the number of bypasses can occur consecutively. Allowing that helper
-to select six raises the constant to seven.
+At most three secondary selections plus the number of bypasses
+can occur consecutively if area construction cannot select six.
+Allowing it to select six raises the constant to seven.
+
+[AreaWrites](../Speedrun/AreaWrites.lean) checks the reachable writes
+from $93FC, $88AE and $896A using a paged list of instruction addresses.
+Each outgoing branch must remain inside the certificate. Calls must
+return to their matching continuation. The cartridge check executes
+JumpEngine up to its indirect jump for all 47 object and three style
+indices and checks the target and both scratch pointers. A separate
+check verifies the indirect jump instruction. The trace admits all
+these destinations, arbitrary branch choices and arbitrary data for
+ordinary stores. It pairs each immediate control load with its store.
+[Induction](../Speedrun/AreaPreserve.lean) proves that all three
+helpers preserve $071F. The renderers select six, while construction
+cannot turn a different control into six. The axe path writes eight.
+[AreaRun](../Speedrun/AreaRun.lean) supplies these results to the gate
+proof. The driver also checks rejection of a changed axe immediate
+and a metatile store redirected to $071F.
+
+The projection still requires matched calls, bounded dispatch indices
+and restrictions on indexed writes. Metatile indices at $06A1 and
+$06A2 may reach 124, and indices at $072D, $0730 and $0736 may reach
+60. The indirect write at $94F7 admits any address from $0500 through
+$06FE. A separate cartridge theorem `areaPointer` checks $92DB and
+$94D6 through the return from $9BE1. If $06A0 survives between those
+routines, the pointer high byte is five. This leaves initialisation,
+survival of the column and preservation of the pointer through the
+loop to prove before removing the indirect address assumption.
 
 The tighter result enters `queuePipe`. On intervals that retain the
 primary queue, the model assumes one frame-counter increment modulo
@@ -505,7 +536,7 @@ preserve the cursor. Each interval permits one queued draw, at most
 one palette call, and a batch of numeric fields in either order around
 the palette call. Between primary clears there can be at most three
 bypasses and at most four fields and bypasses combined. These count
-limits and the helper assumptions still need proofs from gameplay.
+limits and the trace assumptions still need proofs from gameplay.
 
 With k bypasses the cursor can survive at most 3 + k intervals.
 The [palette proof](../Speedrun/Palette.lean) gives exactly seven
@@ -540,6 +571,61 @@ and ended with cursor zero. Among the consecutive pairs, 133,496
 cleared the primary queue and 23,057 retained it. The history checker
 tests observed counters, calls and cursor changes. It does not prove
 a full Lean execution trace exists for every sample.
+
+For the helper tests, apply
+[`quicknes-area.patch`](../tools/quicknes-area.patch) with
+`git apply --unidiff-zero` to a separate clean copy of the same pinned
+QuickNES checkout. Build with the same flags as the stock core.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_area_writes.py \
+  /stock/quicknes_libretro.so /area/quicknes_libretro.so \
+  'Super Mario Bros. (World).zip' > /tmp/area-writes.txt
+```
+
+The question was whether any ordinary 1-1 gate violated a helper
+return, dispatch or address bound. One mismatch would invalidate the
+corresponding prediction. Each schedule used 800 frames of
+[`check_slots.schedule`](../tools/check_slots.py), including a fixed
+startup and generated inputs biased towards rightward play. The first
+64 schedules were prior cases, the second 64 fresh cases, and the
+third 64 a further check after adding column tracking. These are
+correlated observations within schedules. The hook records only
+mode 1, task 3, world and level zero, engine 8. Stock and instrumented
+CPU RAM agreed after all 153,600 frames. The initial Python harness
+retained views into the reusable C array and reported unmatched
+returns. Copying each row before the next frame fixed this.
+
+| Seeds | Gates | Construction | Prior column visible | Render | Attributes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1088–1151 | 24,810 | 1,448 | 1,374 | 2,875 | 704 |
+| 1472–1535 | 27,416 | 1,678 | 1,607 | 3,339 | 824 |
+| 1536–1599 | 25,279 | 1,536 | 1,467 | 3,058 | 753 |
+
+All 60,606 indirect writes used page five with the predicted low
+byte and offsets 0, 16, …, 192. In 214 construction calls there was
+no observed column update since the start or last gap. The checker
+used the current column in those cases. Maximum metatile, active
+object and dispatch indices were 12, 2 and 25 in every group.
+No schedule exercised style dispatch or the axe store. With Python
+3.14.2 the observation file has SHA-256
+`026c368196ce01c6182dd93fd94a6d20b288ba0a8bad1a624ca7884914c404e5`.
+
+The script also walks the helper paths with the py65 disassembler.
+It steps all 26 absolute indexed stores into pages six and seven at
+index zero and at the assumed maximum. Two synthetic counterexamples
+show why simply admitting larger indices fails. At $98D9, X = 125
+overwrites $071F. At $9783, X = 61 overwrites $0773. Neither test
+establishes that gameplay can supply those values.
+
+The same script separately steps py65 through every object and style
+dispatch and the axe store. It tests both page carry cases of the
+column routine for each of 256 incoming block columns, then runs
+pointer setup and all thirteen writes with generated tile data.
+Synthetic controls check rejection of missing gates, missing returns,
+wrong dispatch, changed task or selector, out-of-range indices and a
+wrong pointer page. These tests leave reachability of the assumed
+bounds open.
 
 An initial probe at $8A6B missed 62 cursor changes across seeds
 1088–1407. Block replacement calls $8A6D directly. The proof and
