@@ -8,10 +8,11 @@ milestone, including both the pipe and surface routes and transition to
 1-2. A bound from a fixed initial state of 1-1 only applies to that state.
 [PAL movie](https://tasvideos.org/6622M) · [NTSC movie](https://tasvideos.org/1715M)
 
-Lean proves a [368-tick optimum for reaching the first pipe's
-horizontal window](notes/dash.md) under explicit NTSC movement
-constraints. QuickNES matches the witness. Extending that result to
-all emulator paths and the full level remains open.
+Lean proves [frame 1942 optimal for two modelled NTSC 1-1
+routes](notes/normal-route.md). The proof combines an opening bound,
+bonus platform crossing, pole approach, castle walk and exit clock.
+QuickNES matches the projected witness. The main open issue is coverage.
+The theorem does not yet apply to all emulator paths or the full game.
 
 The existing smb1-tas investigation reports a 368-step witness to the
 bonus-room pipe and a dry 367-step search in its enemy-aware room model
