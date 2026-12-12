@@ -1,10 +1,12 @@
 import Speedrun.Selector
-import Speedrun.WarpGate
+import Speedrun.WarpMeter
 open Speedrun.Selector Speedrun.Warps.WarpGate
 
 def prg (pc : Nat) : Nat :=
   if 0xdf0c ≤ pc ∧ pc < 0xdf29 then (#{code} : Array Nat)[pc-0xdf0c]!
   else if 0x87f2 ≤ pc ∧ pc ≤ 0x8800 then (#{numbers} : Array Nat)[pc-0x87f2]!
+  else if 0xaf6f ≤ pc ∧ pc < 0xaf93 then (#{gate} : Array Nat)[pc-0xaf6f]!
+  else if 0x92db ≤ pc ∧ pc < 0x92f7 then (#{column} : Array Nat)[pc-0x92db]!
   else 256
 
 example : table = {numbers} := by decide +kernel
@@ -84,3 +86,72 @@ theorem fromCode (s : CPU) (reg : Origin (scan {objects} 0) (spawns {enemies}) e
 
 #print axioms fromCode
 #print axioms four
+
+open Speedrun.Selector.AreaCycle
+
+def gateRun (s : CPU) (test : Nat → Bool) :=
+  run prg .rts (fun m => test (m 0x73d).toNat) 18 0xaf6f s ||
+  run prg (.call 0xaf8f 0x92b0) (fun m => test (m 0x73d).toNat) 18 0xaf6f s
+
+theorem gateCredit (s : CPU) (test : Nat → Bool) :
+    gateRun s test = test (remainder s) := by
+  let b := s.ram 0x73d
+  let unchanged := test b.toNat
+  let sub := test (arithmetic b 32 false (ge b 32)).1.toNat
+  have tree : gateRun s test =
+      (branches s unchanged false ||
+       choose (equal (s.ram 0x773) 6) false
+         (choose (inv (equal (s.ram 0x71f) 0)) unchanged
+           (choose ((b-32).msb) false sub))) := by rfl
+  rw [tree]
+  have debit : (b-32).msb = false →
+      (arithmetic b 32 false (ge b 32)).1 = b-32 := by
+    exact (show ∀ x : Byte, (x-32).msb = false →
+      (arithmetic x 32 false (ge x 32)).1 = x-32 by
+        unfold ge; decide +kernel) b
+  simp only [branches,choose,equal,inv,remainder,enters,unchanged,sub,
+    show s.ram 0x73d = b from rfl, bne_iff_ne,beq_iff_eq,
+    Bool.and_eq_true,Bool.or_eq_true,Bool.not_eq_true',beq_eq_false_iff_ne]
+  cases h : (b-32).msb
+  · rw [debit h]
+    grind
+  · grind
+
+def colRun (s : CPU) (test : Nat → Bool) :=
+  run prg .rts (fun m => test (16*(m 0x725).toNat + (m 0x726).toNat)) 12 0x92db s
+
+theorem colAdvance (s : CPU) (test : Nat → Bool)
+    (small : (s.ram 0x726).toNat < 16) (room : (s.ram 0x725).toNat < 255) :
+    colRun s test = test (16*(s.ram 0x725).toNat + (s.ram 0x726).toNat + 1) := by
+  let b := BitVec.ofNat 8 ((s.ram 0x726).toNat+1)
+  let p := s.ram 0x725
+  have tree : colRun s test = choose (inv (equal (mask b 15) 0))
+      (test (16*p.toNat+b.toNat))
+      (test (16*(BitVec.ofNat 8 (p.toNat+1)).toNat+(mask b 15).toNat)) := by rfl
+  rw [tree]
+  have wrapped : mask b 15 = BitVec.ofNat 8 ((s.ram 0x726).toNat+1) % 16 := by
+    exact (show ∀ a : Byte, mask (BitVec.ofNat 8 (a.toNat+1)) 15 =
+      BitVec.ofNat 8 (a.toNat+1) % 16 by unfold mask; decide +kernel) _
+  rw [wrapped]
+  simp only [choose,inv,equal,Bool.not_eq_true',beq_eq_false_iff_ne,b,p]
+  split
+  · rename_i nz
+    have ne : (s.ram 0x726).toNat ≠ 15 := by
+      intro eq
+      rw [eq] at nz
+      exact nz (by decide)
+    congr 1
+    simp only [BitVec.toNat_ofNat]
+    omega
+  · rename_i z
+    have eq : (s.ram 0x726).toNat = 15 := by
+      have tiny : ∀ n : Fin 16, ¬ (BitVec.ofNat 8 (n.val+1) % 16 ≠ 0) → n.val = 15 :=
+        by decide +kernel
+      exact tiny ⟨_,small⟩ z
+    rw [eq]
+    congr 1
+    simp only [BitVec.toNat_ofNat,BitVec.toNat_umod,show (16 : Byte).toNat = 16 from rfl]
+    omega
+
+#print axioms gateCredit
+#print axioms colAdvance

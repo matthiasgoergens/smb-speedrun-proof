@@ -35,6 +35,8 @@ def prove(rom, directory):
     template = Path(__file__).with_name("warp-gate.lean.in").read_text()
     source.write_text(template.format(code=list(prg[0x5f0c:0x5f29]), numbers=numbers,
                                       objects=objects, earlier=earlier,
+                                      gate=list(prg[0x2f6f:0x2f93]),
+                                      column=list(prg[0x12db:0x12f7]),
                                       enemies=enemies))
     result = subprocess.run(
         ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(source)],
@@ -42,7 +44,7 @@ def prove(rom, directory):
     )
     print(result.stdout, file=sys.stderr, end="")
     result.check_returncode()
-    for name in ("fromCode", "four"):
+    for name in ("fromCode", "four", "gateCredit", "colAdvance"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
         if expected not in result.stdout.splitlines():
             raise ValueError(f"missing warp proof for {name}")
