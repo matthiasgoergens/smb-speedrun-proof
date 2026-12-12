@@ -80,11 +80,15 @@ def prove(prg, directory):
         table=list(prg[0x3440:0x344a]), force=list(prg[0x35cc:0x3624]))
     check(directory, "TurnCode", turns,
           ["GlobalRun.Turns.gain", "GlobalRun.Turns.directed", "GlobalRun.Turns.release"])
-    global_run = "import TurnCode\nimport LeftCode\nimport FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
+    saved = Path(__file__).with_name("raised-saved.lean.in").read_text().format(
+        dir=list(prg[0x3141:0x314f]))
+    check(directory, "SavedCode", saved,
+          ["GlobalRun.Saved.update", "GlobalRun.Saved.Stroke.sound"])
+    global_run = "import SavedCode\nimport TurnCode\nimport LeftCode\nimport FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-run.lean.in").read_text()
     check(directory, "GlobalRun", global_run,
-          ["GlobalRun.viaLeft_eq", "GlobalRun.Sample.groundExample",
+          ["GlobalRun.movement", "GlobalRun.viaLeft_eq", "GlobalRun.Sample.groundExample",
            "GlobalRun.Sample.climb", "GlobalRun.mappedOptimal",
            "GlobalRun.mappedLower", "GlobalRun.mappedInput",
            "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.window",

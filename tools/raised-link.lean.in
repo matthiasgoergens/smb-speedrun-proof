@@ -99,10 +99,8 @@ theorem landTouch (h : Land slots arc a b) : Touch arc a b := by
     · change s.ram 0x33 = _
       simp
 
-def MoveAt (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
-    (s : Speedrun.World11.Accel.State) (b : Bool)
-    (t : Speedrun.World11.Accel.State) (c : Bool) :=
-  ∃ w, Drive s.v b t.air w ∧
+def Outcome (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
+    (s t : Speedrun.World11.Accel.State) (c : Bool) (w : Int) :=
     let x := s.x+16*(w/256)
     (x < 2419*256 ∧ t.x = x ∧ t.v = w) ∨
       let y := (arc.y tick / 256).toNat
@@ -111,8 +109,13 @@ def MoveAt (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
         coord (rawSite p i y state).ram = x ∧ (velocity p.ram).units = w ∧
         ∃ reg, ∀ test, viaLeft p i y state reg test = test t.x t.v c
 
-theorem fromMap (lt : tick ≤ 5) (h : MoveAt slots arc tick s b t c) : TileStep arc tick s b t c := by
-  obtain ⟨w,d,out⟩ := h
+def MoveAt (slots : Nat → Fin 6) (arc : Ascent) (tick : Nat)
+    (s : Speedrun.World11.Accel.State) (b : Bool)
+    (t : Speedrun.World11.Accel.State) (c : Bool) (old next : Saved.Memory) :=
+  ∃ w, Saved.Stroke s b t old w next ∧ Outcome slots arc tick s t c w
+
+private theorem fromMap {s t : Speedrun.World11.Accel.State} (lt : tick ≤ 5) (d : Drive s.v b t.air w)
+    (out : Outcome slots arc tick s t c w) : TileStep arc tick s b t c := by
   refine ⟨w,d,?_⟩
   rcases out with free | ⟨p,i,state,ok,hx,air,pos,v,reg,e⟩
   · exact .inl free
@@ -123,16 +126,47 @@ theorem fromMap (lt : tick ≤ 5) (h : MoveAt slots arc tick s b t c) : TileStep
     rw [site_eq ok,← viaLeft_eq ok hx (by omega) (by omega) state reg test]
     exact e test
 
-theorem movement (lt : tick ≤ 5) (h : MoveAt slots arc tick s b t c) : Move s b t c :=
-  wallMove (fromTile lt (fromMap lt h))
+private theorem stopAtWall (ok : Resident slots p) (hi : i < 5) (hy : 72 ≤ y) (top : y < 120)
+    (air : state = 1 ∨ state = 2)
+    (out : ∀ test, viaLeft p i y state reg test = test x v b) : v ≤ 255 := by
+  let test := fun (_ : Int) (w : Int) (_ : Bool) => decide (w ≤ 255)
+  have hit := out test
+  rw [viaLeft_eq ok hi hy top,← site_eq ok] at hit
+  obtain ⟨j,rfl⟩ := Nat.exists_eq_add_of_le hy
+  change toWall (site p i j state) (response p test) = _ at hit
+  rw [wallReads,siteHit p i j hi (by omega) state air] at hit
+  let s := {p with ram := snapshot p (site p i j state).ram}
+  have code : ImpedeBlock wallRom := by intro _ _; branch_refl
+  change check wallRom (fun m => test (coord m) (velocity m).units ((m 0x490 &&& 1) == 0))
+    36 0xdf4b s = test x v b at hit
+  rw [← storeSame s 0 1 rfl,right_wall code s test] at hit
+  dsimp [test] at hit
+  split at hit <;> simp at hit <;> omega
+
+/-- On a free move both saved bytes describe the new speed. At
+the wall the high byte is negative or zero, so the saved magnitude
+may be stale. Either outcome supplies the next selector invariant. -/
+theorem movement (lt : tick ≤ 5) (h : MoveAt slots arc tick s b t c old next)
+    (fresh : Saved.Fresh s.v old) :
+    Move s b t c ∧ Saved.Fresh t.v next ∧ Directed s t := by
+  obtain ⟨w,step,out⟩ := h
+  obtain ⟨drive,updated,steer⟩ := step.sound fresh
+  have result : t.v = w ∨ t.v ≤ 255 := by
+    rcases out with free | ⟨p,i,state,ok,hx,air,_,_,reg,e⟩
+    · exact .inl free.2.2
+    obtain ⟨lo,hi⟩ := arc.height tick lt
+    exact .inr (stopAtWall ok hx (by omega) (by omega) air e)
+  refine ⟨wallMove (fromTile lt (fromMap lt drive out)),?_⟩
+  rcases result with eq | stop
+  · exact ⟨eq.symm ▸ updated,steer eq⟩
+  exact ⟨fun h => by omega,fun _ _ => by omega⟩
 
 theorem raisedFromMap (slots : Nat → Fin 6) (arc : Ascent)
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
     (run : CastleRuns.Run k (a.x - 1848*256)) (touch : Land slots arc a b)
-    (one : MoveAt slots arc 1 a b s c) (two : MoveAt slots arc 2 s c t d)
-    (three : MoveAt slots arc 3 t d u e) (four : MoveAt slots arc 4 u e v f)
-    (five : MoveAt slots arc 5 v f (p 0) g)
-    (modes : Turns.Modes u v (p 0))
+    (one : MoveAt slots arc 1 a b s c mem0 mem1) (two : MoveAt slots arc 2 s c t d mem1 mem2)
+    (three : MoveAt slots arc 3 t d u e mem2 mem3) (four : MoveAt slots arc 4 u e v f mem3 mem4)
+    (five : MoveAt slots arc 5 v f (p 0) g mem4 mem5)
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith missing falling p)
     (down : j = 15 → (p j).air = false →
@@ -141,11 +175,15 @@ theorem raisedFromMap (slots : Nat → Fin 6) (arc : Ascent)
     CastleRuns.Clip (k+5+j) ∧ 267 ≤ k+5+j :=
   by
     obtain ⟨contact,near,forward,stopped,_⟩ := touchBounds (landTouch touch)
-    have start := fiveModes contact near forward stopped (movement (by decide) one)
-      (movement (by decide) two) (movement (by decide) three) (movement (by decide) four)
-      (movement (by decide) five) (Turns.release modes)
+    obtain ⟨m1,a1,_⟩ := movement (by decide) one (fun h => by omega)
+    obtain ⟨m2,a2,_⟩ := movement (by decide) two a1
+    obtain ⟨m3,a3,_⟩ := movement (by decide) three a2
+    obtain ⟨m4,a4,d4⟩ := movement (by decide) four a3
+    obtain ⟨m5,_,d5⟩ := movement (by decide) five a4
+    have start := fiveModes contact near forward stopped m1 m2 m3 m4 m5 (.inr ⟨d4,d5⟩)
     exact raisedEntry run contact start steps land down pipe
 
+#print axioms movement
 #print axioms cells
 #print axioms viaLeft_eq
 #print axioms raisedFromMap
@@ -183,12 +221,11 @@ theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
     (run : CastleRuns.Run k (a.x - 1848*256))
     (touch : ByWall (k+5+j) (Land slots arc a b))
-    (one : ByWall (k+5+j) (MoveAt slots arc 1 a b s c))
-    (two : ByWall (k+5+j) (MoveAt slots arc 2 s c t d))
-    (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e))
-    (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f))
-    (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g))
-    (modes : Turns.Modes u v (p 0))
+    (one : ByWall (k+5+j) (MoveAt slots arc 1 a b s c mem0 mem1))
+    (two : ByWall (k+5+j) (MoveAt slots arc 2 s c t d mem1 mem2))
+    (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e mem2 mem3))
+    (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f mem3 mem4))
+    (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
     (down : j = 15 → (p j).air = false →
@@ -201,7 +238,7 @@ theorem raisedWork (slots : Nat → Fin 6) (arc : Ascent)
     exact ⟨.inr late,by omega⟩
   have here {P : Prop} (obs : ByWall (k+5+j) P) := (window obs).resolve_right late
   obtain ⟨clip,cost⟩ := raisedFromMap slots arc run (here touch) (here one) (here two)
-    (here three) (here four) (here five) modes steps land down pipe
+    (here three) (here four) (here five) steps land down pipe
   exact ⟨.inl clip,cost⟩
 
 #print axioms window

@@ -23,7 +23,7 @@ private theorem facing (s : CPU) (post : Nat → Bool) :
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 3000000 in
-private theorem selection (s : CPU) (post : Nat → Bool) :
+theorem selection (s : CPU) (post : Nat → Bool) :
     adder s post =
     let m := s.ram
     let push := fun n =>
@@ -41,7 +41,7 @@ private theorem selection (s : CPU) (post : Nat → Bool) :
 
 open Speedrun.NES
 
-private theorem friction : FrictionBlock rom := by
+theorem friction : FrictionBlock rom := by
   intro s post
   branch_refl
 

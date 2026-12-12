@@ -7,12 +7,11 @@ inductive Traversal : Nat → Prop where
     {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
     (run : CastleRuns.Run k (a.x - 1848*256))
     (touch : ByWall (k+5+j) (Land slots arc a b))
-    (one : ByWall (k+5+j) (MoveAt slots arc 1 a b s c))
-    (two : ByWall (k+5+j) (MoveAt slots arc 2 s c t d))
-    (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e))
-    (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f))
-    (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g))
-    (modes : Turns.Modes u v (p 0))
+    (one : ByWall (k+5+j) (MoveAt slots arc 1 a b s c mem0 mem1))
+    (two : ByWall (k+5+j) (MoveAt slots arc 2 s c t d mem1 mem2))
+    (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e mem2 mem3))
+    (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f mem3 mem4))
+    (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g mem4 mem5))
     (steps : Moves p buttons j)
     (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
     (down : j = 15 → (p j).air = false →
@@ -23,8 +22,8 @@ inductive Traversal : Nat → Prop where
 
 theorem Traversal.work (h : Traversal n) : Work .raised .turn edge n := by
   cases h with
-  | climb slots arc run touch one two three four five modes steps land down pipe =>
-    exact (raisedWork slots arc run touch one two three four five modes
+  | climb slots arc run touch one two three four five steps land down pipe =>
+    exact (raisedWork slots arc run touch one two three four five
       steps land down pipe).1
 
 /-- Replace the direct climb on every visit, including revisits.
@@ -181,7 +180,7 @@ theorem touch (slots : Nat → Fin 6) : Land slots arc (pos 48 248 false) true :
 
 set_option maxRecDepth 16384 in
 theorem rebound (slots : Nat → Fin 6) :
-    MoveAt slots arc 1 (pos 48 248 false) true (pos (-208) 248) true := by
+    MoveAt slots arc 1 (pos 48 248 false) true (pos (-208) 248) true (38,1) (38,1) := by
   refine ⟨248,.coast,.inr ⟨cpu 0,0,1,drawn slots _,by decide,.inl rfl,
     by decide,by decide,0,?_⟩⟩
   intro test
@@ -198,22 +197,6 @@ def selector (v : Byte) :=
 def frictionInput (v frac : Byte) :=
   let r := ((selector v).store 0x450 232).store 0x456 24
   {((r.store 0x702 160).store 0x701 1).store 0x705 frac with a := 1}
-
-theorem controls : Turns.Modes (pos (-176) 704) (pos (-112) 1120) (p 0) := by
-  right
-  constructor
-  · intro _ _ _
-    refine ⟨selector 2,416,rfl,rfl,by decide,by decide,?_,.inr ?_⟩
-    · intro test
-      branch_refl
-    exact ⟨frictionInput 2 192,1,.walk,true,true,rfl,rfl,rfl,
-      by unfold Speedrun.NES.Velocity.bounded; decide,.inl rfl,by decide,rfl,rfl,by decide +kernel⟩
-  · intro _ _ _
-    refine ⟨selector 4,416,rfl,rfl,by decide,by decide,?_,.inr ?_⟩
-    · intro test
-      branch_refl
-    exact ⟨frictionInput 4 96,1,.walk,true,true,rfl,rfl,rfl,
-      by unfold Speedrun.NES.Velocity.bounded; decide,.inl rfl,by decide,rfl,rfl,by decide +kernel⟩
 
 /-- A boundary case in the relaxation. The fifth move switches
 to ground running, exceeding the old 1543 limit by 40. -/
@@ -246,21 +229,36 @@ theorem groundExample :
 
 #print axioms groundExample
 
+def stale := (selector 0).store 0x700 38
+
+def runningInput :=
+  let q := ((stale.store 0x450 216).store 0x456 40).store 0x702 200
+  {q.store 0x701 1 with a := 1}
+
+/-- Two coasts retain 38. The first Right command still selects
+running. Friction then writes 2, 4 and 6 on consecutive ticks. -/
 theorem climb (slots : Nat → Fin 6) : Traversal 267 := by
   refine .climb (k := 246) (j := 16) (p := p) (buttons := buttons)
     (t := pos (-208) 248) (u := pos (-176) 704) (v := pos (-112) 1120)
-    (d := false) (e := false) (f := false) (g := false) slots arc
+    (d := false) (e := false) (f := false) (g := false)
+    (mem2 := (38,1)) (mem3 := (2,1)) (mem4 := (4,1)) (mem5 := (6,1)) slots arc
     (run_ok (by decide) (by decide) ?_) (observe (touch slots)) (observe (rebound slots))
-    (observe ?_) (observe ?_) (observe ?_) (observe ?_) controls
+    (observe ?_) (observe ?_) (observe ?_) (observe ?_)
     steps (fun h => by contradiction) (fun h => by contradiction) pipe
   · decide
   · exact ⟨248,.coast,.inl (by decide)⟩
-  · exact ⟨704,.friction ⟨0,248⟩ .run true true 1 (by unfold Speedrun.NES.Velocity.bounded; decide)
-      (by decide) (.inl rfl) (by decide) (by decide),.inl (by decide)⟩
-  · exact ⟨1120,.friction ⟨2,192⟩ .walk true true 1 (by unfold Speedrun.NES.Velocity.bounded; decide)
-      (by decide) (.inl rfl) (by decide) (by decide),.inl (by decide)⟩
-  · exact ⟨1536,.friction ⟨4,96⟩ .walk true true 1 (by unfold Speedrun.NES.Velocity.bounded; decide)
-      (by decide) (.inl rfl) (by decide) (by decide),.inl (by decide)⟩
+  · refine ⟨704,.force stale runningInput 1 .run true true rfl rfl
+      (by decide) (by decide) rfl rfl rfl (by decide)
+      (by unfold Speedrun.NES.Velocity.bounded; decide) (.inl rfl) (by decide) rfl ?_ ?_,
+      .inl (by decide)⟩ <;> intro test <;> branch_refl
+  · refine ⟨1120,.force (selector 2) (frictionInput 2 192) 1 .walk true true rfl rfl
+      (by decide) (by decide) rfl rfl rfl (by decide)
+      (by unfold Speedrun.NES.Velocity.bounded; decide) (.inl rfl) (by decide) rfl ?_ ?_,
+      .inl (by decide)⟩ <;> intro test <;> branch_refl
+  · refine ⟨1536,.force (selector 4) (frictionInput 4 96) 1 .walk true true rfl rfl
+      (by decide) (by decide) rfl rfl rfl (by decide)
+      (by unfold Speedrun.NES.Velocity.bounded; decide) (.inl rfl) (by decide) rfl ?_ ?_,
+      .inl (by decide)⟩ <;> intro test <;> branch_refl
 
 end GlobalRun.Sample
 

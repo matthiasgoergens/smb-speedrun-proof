@@ -805,7 +805,7 @@ two starting bounds for [the climb](../Speedrun/Raised.lean) in
 the mapped proof. Start at 2419 ≤ X < 2423 with packed speed
 0–255 (256 units per speed byte). Allow ground skid resets,
 coasting and both friction tables. At positive airborne speed
-bytes 1–24 the drive model uses walking friction. Byte zero
+bytes 1–24 the mapped model derives walking friction. Byte zero
 still allows running. The earlier [Raised.five](../Speedrun/RaisedWall.lean)
 proof assumes air movement on moves four and five and on move
 two after negative speed. The mapped proof drops the move-two
@@ -866,17 +866,37 @@ one sixteenth short of the wall. Another positive speed byte
 would meet the wall. Thus move three ends at speed ≤ 711 even
 with the skid reset.
 
-On moves four and five, allow either the original airborne
-bounds or [ROM steering checks](../tools/raised-turns.lean.in).
-For incoming speed 256–6399 and output above 711, assume the
-moving direction is right and saved magnitude $0700 is below 25.
-The selector at $B51C supplies the adder. Ground code at $B35D
-updates facing from the command before friction masks it. For an
-increase, run $B5CC with the same adder, command and mask. Assume
-the speed at friction entry is unchanged or reset to zero and
-the limits match an ordinary land table. These are separate CPU
-observations. The proof still assumes their correspondence and
-the permitted inputs to each call.
+The [mapped proof](../tools/raised-link.lean.in) carries two RAM
+bytes across all five moves. Allow arbitrary saved magnitude
+($0700) and moving direction ($45) at contact. A coast retains
+both. On a friction call, [Saved.update](../tools/raised-saved.lean.in)
+runs $B5CC then the direction routine at $B141. Whenever the
+packed output speed is at least 256, the saved magnitude equals
+its integer speed byte and direction is 1. A wall hit can leave
+the old magnitude in RAM, but the resulting speed is at most
+255. Thus a stale running magnitude cannot affect a selector
+call at positive speed bytes 1–24.
+
+The [selector](../tools/raised-turns.lean.in) at $B51C supplies
+the adder. Ground code at $B35D updates facing from the command
+before friction masks it. Run $B5CC with the same adder, command
+and mask. Assume ordinary land limits, an unchanged speed or a
+ground skid reset at friction entry, and the stated correspondence
+of projected CPU calls. In particular, the horizontal movement
+between friction and direction must preserve the speed bytes,
+and no unrelated writes to the two saved bytes are modelled.
+The previous airborne alternative and its independent speed
+assumptions are unnecessary for the mapped proof.
+
+Run `uv run --no-project tools/check_raised_saved.py CORE ROM HAPPY.fm2 MARU.fm2`
+to check the four wall contacts at heights 96 and 112. For each,
+use the original suffix, all 64 held A/B and directional settings
+and all 4,096 two-input prefixes followed by three seeded inputs
+(seed 1792). These trials share prefixes. All 11,262 observations
+with speed at least 256 matched the invariant. Another 7,194 of
+the 83,224 observations had speed byte zero and nonzero saved
+magnitude. HappyLee's reference holds 38 through two coasts,
+then records 2, 4 and 6. The Lean witness uses the same values.
 
 Starting facing right permits at most 228 extra units. Otherwise
 an increment above 416 requires ending facing right and cannot
@@ -900,7 +920,8 @@ py65 fixtures (seed 46364). At speed byte 4, the gains 228,
 and 1,800 cases. With all other inputs held fixed, changing
 the saved magnitude from 24 to 25 in the air increased the
 gain from 416 to 456 while retaining face 2. This violates
-the 416 limit and explains the saved-magnitude hypothesis.
+the 416 limit in isolation. The five-move invariant rules out
+this pairing for a positive speed byte below 25.
 At speed byte zero a masked Right command on the ground changed
 face 2 to 1 with zero gain. The fixtures skip intervening animation
 and do not establish which states are reachable in play.
