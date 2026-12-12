@@ -9,7 +9,8 @@ must satisfy one of its cases.
 
 The [clock argument](world11-exit.md) counts enabled updates separately
 from lag. The [surface case](surface-bound.md) charges no walk at all.
-The pipe case assumes the ordinary transfers, two stalls and countdown.
+The pipe case uses the [ordinary transfer model](transfer.md)
+to charge two missed updates and assumes the ordinary countdown.
 An earlier load would require net room costs plus walk of at most 813.
 The model gives 352 + 106 + 230 + 126 = 814. Net cost subtracts up to
 one stage timer unit per 24 ticks, rounding up separately in each room.

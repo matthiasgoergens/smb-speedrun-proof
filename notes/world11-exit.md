@@ -129,8 +129,8 @@ net cost as n minus that quantity. This cost is nondecreasing.
 | Armed phase | 20 | 16 |
 | Load | 1942 | 1942 |
 
-The timing model assumes two transfer costs of at least 90 and 281
-enabled ticks and at least two stalls overall. The traces show one
+The [transfer proof](transfer.md) charges at least 90 and 281
+enabled ticks and one stall per ordinary load. The traces show one
 stall per load, two frames after the area change timer reaches zero.
 The vertical entry timer starts at 48, the side timer at 160.
 After conversion the ordinary sequence costs one zero check and
