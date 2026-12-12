@@ -96,9 +96,16 @@ def prove(prg, directory):
     check(directory, "PlantCode", plant,
           ["GlobalRun.Plant.free", "GlobalRun.Plant.vacantAt", "GlobalRun.Plant.opening",
            "GlobalRun.Plant.control"])
+    fish = Path(__file__).with_name("third-queue.lean.in").read_text().format(
+        decode=list(prg[0x159d:0x16e1]), advance=list(prg[0x1589:0x1595]),
+        jump=list(prg[0xe04:0xe19]), queue=list(prg[0x1728:0x1740]),
+        take=list(prg[0x412f:0x4141]), objects=list(prg[0x23fc:0x246b]))
+    check(directory, "FishCode", fish,
+          ["GlobalRun.Fish.result", "GlobalRun.Fish.single", "GlobalRun.Fish.last"])
     third = Path(__file__).with_name("third-loop.lean.in").read_text()
     check(directory, "ThirdCode", third,
-          ["GlobalRun.Third.bypass", "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
+          ["GlobalRun.Third.budget", "GlobalRun.Third.bypass",
+           "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
     global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()

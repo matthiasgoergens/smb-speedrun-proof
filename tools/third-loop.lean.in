@@ -1,21 +1,49 @@
 import PlantCode
+import FishCode
 import Speedrun.ThirdLoop
 
 namespace GlobalRun.Third
 open Speedrun.Warps Speedrun.Selector CastleCode
 
+/-- Require every surviving queued allocation to refer to a slot
+actually written during the same traversal. No bound on the number
+of launches is assumed here. -/
+def Writers (a b : Byte) :=
+  ∃ c active q log i j, Fish.History c active q log ∧
+    Plant.Cause 4 a i ∧ Plant.Cause 5 b j ∧
+    (i = 1 → 4 ∈ log) ∧ (j = 1 → 5 ∈ log)
+
+theorem budget (h : Writers a b) : Plant.Bank a b := by
+  obtain ⟨_,_,_,log,i,j,path,four,five,left,right⟩ := h
+  have short := Fish.single path
+  have hi : i ≤ 1 := by cases four <;> decide
+  have hj : j ≤ 1 := by cases five <;> decide
+  refine ⟨i,j,four,five,?_⟩
+  apply Nat.le_of_not_gt
+  intro both
+  have l := left (by omega)
+  have r := right (by omega)
+  cases log with
+  | nil => simp at l
+  | cons x xs =>
+    have : xs = [] := by simpa using short
+    simp [this] at l r
+    exact (by decide : (4 : Fin 6) ≠ 5) (l.trans r.symm)
+
+#print axioms budget
+
 /-- An observed vacancy in any slot suffices. Alternatively the
 allocation history can establish slot 5 is still available or
-the two upper slots can share a budget of one queued launch. -/
+both upper slots can have their writers traced to one passage. -/
 def Opening (states : Fin 6 → CPU) :=
-  opportunity states ∨ Plant.Bank ((states 4).ram 0x13) ((states 5).ram 0x14) ∨
+  opportunity states ∨ Writers ((states 4).ram 0x13) ((states 5).ram 0x14) ∨
     ∃ i, vacant (states i) i
 
 theorem availableAt (h : Opening states) :
     ∃ i : Fin 6, Scheduled i.val ∧ vacant (states i) i := by
   rcases h with h|plant|⟨i,empty⟩
   · exact available h
-  · rcases Plant.opening plant with fourth|fifth
+  · rcases Plant.opening (budget plant) with fourth|fifth
     · exact ⟨4,scheduled 4,fourth⟩
     exact ⟨5,scheduled 5,fifth⟩
   exact ⟨i,scheduled i,empty⟩
