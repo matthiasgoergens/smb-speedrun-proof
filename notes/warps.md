@@ -156,6 +156,74 @@ which was restored on frame 10,803. The generated-only two-player
 pair restarted on frame 3,952. Plain Start always began in World 1.
 These runs share inputs and are checks of specific histories.
 
+### Can a checkpoint save time?
+
+For the direct order, [Retry.lower](../Speedrun/Retry.lean) proves
+a lower bound of **17,865 + 13k frames** to the axe for a schedule
+with k modelled life losses. A single loss puts the axe at frame
+17,878 or later. Under the final jump assumption, a last input by
+17,844 requires contact by 17,866. This excludes a tie by either
+measure on these schedules. Other world orders still use the
+separate coarse bounds.
+
+The [local proof](../tools/continue.lean.in) executes the supplied
+NTSC code from $91E9 to the call at $9212. For each direct level
+and any camera page byte $071A, the restart page $075B is zero
+until the camera reaches the table entry at $91BD. From equality
+onwards it is the entry itself. The entries are 5 in 1-1, 6 in
+1-2, 4-1 and 4-2, and zero throughout World 8.
+
+The following assumptions connect this result to elapsed time.
+
+* A failed attempt pays for reaching the camera page at up to
+  2.5 pixels per frame before the fall. The next attempt starts
+  40 pixels into the selected page. Induction bounds the total
+  credit by 40 pixels per loss and gives zero credit in World 8.
+* In a disjoint interval, take Y from at most 517 to at least
+  1,024 at up to five pixels per frame. This models the ordinary
+  fall through the check at $B179. Allow the seven-count lives
+  timer any initial phase. These cost at least 102 and 127 frames
+  respectively. Ignore all other restart work.
+* The successful attempt pays the remaining distance and the
+  charges in `Retry.Path`. These include the underground entrance,
+  pipe and card costs where applicable. On interrupted stages we
+  remove frame-rule alignment and allow failed movement to reduce
+  the remaining flag timer. Only the 1-1 bonus path needs a door
+  walk. In 8-4 charge a fresh castle journey after the last death.
+  Uninterrupted stages use the ordinary interval assumptions.
+
+The 13-frame margin is sharp for these assumptions. A synthetic
+8-3 schedule loses a life immediately, moves 3,368 pixels in
+1,348 frames and skips the door walk. Its 2,114 frames exceed
+the ordinary 2,101 by 13. This is a calibration of the relaxation.
+
+The world-byte history and the schedule remain separate witnesses.
+We have no derivation from all emulator traces that every relevant
+loss is counted, that the disjoint charges apply after a teleport
+or swap, or that arbitrary glitches respect these movement bounds.
+`GlobalRun.budgets` preserves feasible elapsed times by allowing
+slack. It makes no claim of identical play histories.
+
+Run the following with the same core and movie as the other
+[QuickNES checks](../tools/README.md).
+
+```sh
+nice ionice -c 3 uv run tools/check_checkpoint.py "$rom"
+nice ionice -c 3 uv run --no-project tools/retry_samples.py "$core" "$rom" "$happy"
+```
+
+The py65 check covers 32 levels times 256 camera pages and detects
+a mutated equality branch. The three QuickNES cases below include
+a generated Start and Right+B run plus two held directions after
+a movie prefix. Each reached a maximum fall step of five pixels.
+These examples test specific histories and share some inputs.
+
+| Controls | Peak X | Camera page | Fall | Reload | Control | Restart X |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Generated | 314 | 0 | 413 | 535 | 698 | 40 |
+| Left after 3,188 | 1,750 | 6 | 3,307 | 3,429 | 3,594 | 1,576 |
+| Right after 3,308 | 2,114 | 7 | 3,483 | 3,605 | 3,767 | 1,576 |
+
 ## World order without assuming optimal splits
 
 The graph uses displayed world numbers. Ordinary progression goes to

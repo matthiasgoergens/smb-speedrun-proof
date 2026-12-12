@@ -6,12 +6,12 @@ open Speedrun.Warps WorldCode CastleCode
 
 namespace GlobalRun
 
-/-- For the target order, require the interval ledger and a journey
+/-- For the target order, allow checkpoint restarts and a journey
 using the cartridge castle parser, including the axe tile test. -/
 def Model (ws es : List Nat) (frames : Nat) :=
   Continue.Finish ResumeCode.rom storeStep ws es ∧
   (ws ≠ target → WorldStore.Charge ws frames ∨ Aggregate.Walk ws frames 4587) ∧
-  (ws = target → AnyPercent.Intervals FreeCastle frames)
+  (ws = target → ∃ k, Retry.Direct ResumeCode.rom FreeCastle frames k)
 
 theorem castle : FreeCastle = AnyPercent.CastleRoute := by
   funext n
@@ -22,10 +22,29 @@ theorem castle : FreeCastle = AnyPercent.CastleRoute := by
   rintro ⟨rooms,path⟩
   exact ⟨rooms,CastlePath.uncapped_of_journey path canFinish (fun a b c => (pick_iff a b c).mpr)⟩
 
+theorem retryBound (h : Retry.Direct ResumeCode.rom FreeCastle frames k) :
+    17865 + 13*k ≤ frames := by
+  rw [castle] at h
+  exact Retry.lower ResumeCode.checkpoints h
+
+/-- Equivalence only at the level of elapsed budgets. Extra time
+can be represented by slack on the ordinary interval witness. -/
+theorem budgets (frames : Nat) :
+    (∃ k, Retry.Direct ResumeCode.rom FreeCastle frames k) ↔
+      AnyPercent.Intervals AnyPercent.CastleRoute frames := by
+  constructor
+  · rintro ⟨k,path⟩
+    have := retryBound path
+    obtain ⟨e,m,n,legs,journey,time⟩ := AnyPercent.intervals_optimal.1
+    exact ⟨e,m,n,legs,journey,by omega⟩
+  intro h
+  rw [castle]
+  exact ⟨0,Retry.regular _ h⟩
+
 theorem same (ws es : List Nat) (frames : Nat) :
     Model ws es frames ↔ WorldStore.Model storeStep ws es frames := by
   unfold Model
-  rw [castle,Continue.iff_log ResumeCode.verified storeSound]
+  rw [budgets,Continue.iff_log ResumeCode.verified storeSound]
   rfl
 
 theorem axeOptimal :
@@ -71,9 +90,9 @@ theorem inputOptimal : Input target [2816,768] 17844 17866 ∧
     ∀ ws es last axe, Input ws es last axe → 17844 ≤ last := by
   constructor
   · obtain ⟨log,_,direct⟩ := GlobalRun.axeOptimal.1
-    obtain ⟨e,m,n,legs,journey,time⟩ := direct rfl
+    obtain ⟨e,m,n,legs,journey,time⟩ := (budgets _).mp (direct rfl)
     exact ⟨⟨log,fun other => (other rfl).elim,
-      fun _ => ⟨e,m,n,legs,journey,by omega⟩⟩,Critical.optimal.1.2⟩
+      fun _ => (budgets _).mpr ⟨e,m,n,legs,journey,by omega⟩⟩,Critical.optimal.1.2⟩
   rintro ws es last axe ⟨path,_,a,h,n,jump,scene⟩
   have := (GlobalRun.axeOptimal.2 ws es axe path).1
   obtain ⟨limit,eq⟩ := Coast.cutoff jump
@@ -84,6 +103,14 @@ theorem inputOptimal : Input target [2816,768] 17844 17866 ∧
     exact (Critical.impossible scene).elim
   omega
 
+theorem noRetry (path : Retry.Direct ResumeCode.rom FreeCastle axe k)
+    (jump : Coast.Jump last axe a h n) (early : last ≤ 17844) : k = 0 := by
+  have := retryBound path
+  have := (Coast.cutoff jump).1
+  omega
+
+#print axioms retryBound
+#print axioms noRetry
 end GlobalRun
 #print axioms GlobalRun.axeOptimal
 #print axioms GlobalRun.inputOptimal

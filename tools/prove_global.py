@@ -55,7 +55,8 @@ def prove(prg, directory):
     check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
           ["CastleCode.free_iff", "CastleCode.Critical.impossible"])
     check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),
-          ["GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
+          ["GlobalRun.retryBound", "GlobalRun.noRetry",
+           "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
 
 
 def main():
