@@ -4,6 +4,7 @@ import Speedrun.WarpCursor
 import Speedrun.Selector
 import Speedrun.WarpMeter
 import Speedrun.Mouth
+
 open Speedrun.Selector Speedrun.Warps.WarpGate
 
 def prg (pc : Nat) : Nat :=
@@ -674,7 +675,7 @@ theorem cursorHop (s : CPU) (r : Room) (room : WarpRoom base r stream)
 
 -- Use reflexivity on the proposed right hand side. The kernel
 -- checks all five unrolled comparisons in the queue routine.
-elab "branch_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+elab "queue_refl" : tactic => Lean.Elab.Tactic.withMainContext do
     let g ← Lean.Elab.Tactic.getMainGoal
     let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq? | throwError "expected equality"
     g.assign (← Lean.Meta.mkEqRefl rhs)
@@ -693,7 +694,7 @@ theorem queueWrite (s : CPU) :
   let probe := fun i t => choose (inv (equal (queued s) (s.ram i))) t (test 0)
   have path : run parserRom .rts (fun m => m 0x6cd != 52) 29 0x972b s =
       probe 26 (probe 25 (probe 24 (probe 23 (probe 22 (test (queued s)))))) := by
-    branch_refl
+    queue_refl
   rw [path]
   simp [probe,test,choose,show queued s ≠ 52#8 from safe]
 

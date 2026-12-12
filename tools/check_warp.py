@@ -58,8 +58,7 @@ def area_streams(prg):
     return starts, ",\n  ".join(catalogue), rooms
 
 
-def prove(rom, directory):
-    prg = rom[16:32784]
+def generate(prg):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
     starts, catalogue, rooms = area_streams(prg)
@@ -72,29 +71,34 @@ def prove(rom, directory):
     numbers = list(prg[0x7f2:0x801])
     earlier = rooms["objects"].copy()
     earlier[-3] -= 32  # Move the last command two columns left.
-    source = directory / "Gate.lean"
     template = Path(__file__).with_name("warp-gate.lean.in").read_text()
-    source.write_text(template.format(code=list(prg[0x5f0c:0x5f29]), numbers=numbers,
-                                      earlier=earlier, starts=starts, catalogue=catalogue,
-                                      save=list(prg[0x3d02:0x3d0f]),
-                                      restore=list(prg[0x3ee2:0x3ef6]),
-                                      draw=list(prg[0x18dd:0x1930]),
-                                      rows=list(prg[0x14d6:0x1508]),
-                                      gate=list(prg[0x2f6f:0x2f93]),
-                                      column=list(prg[0x12db:0x12f7]),
-                                      text=list(prg[0x16f2:0x1705]),
-                                      victoryCode=list(prg[0x461:0x49f]),
-                                      parserCode=list(prg[0x412f:0x426c]),
-                                      queueCode=list(prg[0x1720:0x1820]),
-                                      enemyData=list(prg[0x1ffa:0x2133]),
-                                      loopCode=list(prg[0x15d2:0x15dd]),
-                                      loopGuard=list(prg[0x406b:0x40e3]),
-                                      castleLoop=prg[0x2212+51],
-                                      jump=list(prg[0xe04:0xe19]),
-                                      fire=list(prg[0x37a3:0x37b8]),
-                                      erase=list(prg[0x4998:0x49b0]),
-                                      init=list(prg[0x4208:0x42f1]),
-                                      dispatch=list(prg[0x488f:0x48d6]), **rooms))
+    return template.format(
+        code=list(prg[0x5f0c:0x5f29]), numbers=numbers,
+        earlier=earlier, starts=starts, catalogue=catalogue,
+        save=list(prg[0x3d02:0x3d0f]),
+        restore=list(prg[0x3ee2:0x3ef6]),
+        draw=list(prg[0x18dd:0x1930]),
+        rows=list(prg[0x14d6:0x1508]),
+        gate=list(prg[0x2f6f:0x2f93]),
+        column=list(prg[0x12db:0x12f7]),
+        text=list(prg[0x16f2:0x1705]),
+        victoryCode=list(prg[0x461:0x49f]),
+        parserCode=list(prg[0x412f:0x426c]),
+        queueCode=list(prg[0x1720:0x1820]),
+        enemyData=list(prg[0x1ffa:0x2133]),
+        loopCode=list(prg[0x15d2:0x15dd]),
+        loopGuard=list(prg[0x406b:0x40e3]),
+        castleLoop=prg[0x2212+51],
+        jump=list(prg[0xe04:0xe19]),
+        fire=list(prg[0x37a3:0x37b8]),
+        erase=list(prg[0x4998:0x49b0]),
+        init=list(prg[0x4208:0x42f1]),
+        dispatch=list(prg[0x488f:0x48d6]), **rooms)
+
+
+def prove(rom, directory):
+    source = directory / "Gate.lean"
+    source.write_text(generate(rom[16:32784]))
     result = subprocess.run(
         ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(source)],
         text=True, stdout=subprocess.PIPE,
