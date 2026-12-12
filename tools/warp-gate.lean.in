@@ -10,7 +10,12 @@ def prg (pc : Nat) : Nat :=
   else 256
 
 example : table = {numbers} := by decide +kernel
-example : scan {earlier} 0 = [.lock 178, .warp 196] := by decide +kernel
+-- A synthetic command two columns earlier must admit an earlier batch.
+theorem earlierBatch : Entry (scan {earlier} 0) 2784 := by
+  rw [show scan {earlier} 0 = [.lock 178, .warp 196] by decide +kernel]
+  have call : Parsed 2784 196 :=
+    ⟨0,7,.batch (.scroll (d := 32) (batches 86) (by decide)),.inl rfl⟩
+  exact ⟨4,44,.inl ⟨[],true,.write (.skip .load) (by decide) call⟩,by decide⟩
 
 theorem count : spawns {enemies} = 1 := by decide +kernel
 
