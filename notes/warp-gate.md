@@ -32,7 +32,8 @@ columns earlier in a synthetic stream admits 2,784 in the same model.
 ## Can the pipe select World 4 earlier?
 
 An invisible Warp Zone trigger occupies an enemy slot (type $34).
-When it activates, it increments the warp control byte $06D6. In HappyLee's 1-2 replay this happens on tick 1,059.
+When it activates, it increments the warp control byte $06D6.
+In HappyLee's 1-2 replay this happens on tick 1,059.
 The warp text writes 4 on tick 1,234. The order matters.
 [pipeRows](../Speedrun/WarpGate.lean) checks the lookup for every
 horizontal position.

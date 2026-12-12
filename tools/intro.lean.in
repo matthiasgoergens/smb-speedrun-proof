@@ -320,8 +320,39 @@ theorem exact (states : Nat → CPU) (n : Nat) : reaches states origin n = true 
 
 end DropCode
 
+
+namespace PipeTile
+
+def prg (pc : Nat) :=
+  if 0xe3b0 ≤ pc ∧ pc < 0xe432 then (#{sideProbe} : Array Nat)[pc-0xe3b0]!
+  else if 0x9bdd ≤ pc ∧ pc < 0x9bf6 then (#{sideAddr} : Array Nat)[pc-0x9bdd]!
+  else 256
+
+/-- From the side probe's LDA through the call to GetBlockBufferAddr.
+X is zero throughout. The callee balances its local stack and the
+caller resumes with its saved discriminator. -/
+def probe (s : CPU) (test : Byte → Bool) :=
+  execute prg (.call 0xe408 0x9be1) (fun t =>
+    execute prg .rts (fun u =>
+      execute prg .rts (fun v => test v.a) 20 0xe40b u 0 [1])
+      16 0x9be1 t 0 []) 19 0xe3ec s 0 []
+
+def setup (s : CPU) (i x : Nat) : CPU :=
+  {{((s.store 0x6d 0).store 0x86 (BitVec.ofNat 8 x)).store 0xce 176 with y := BitVec.ofNat 8 i}}
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1000000 in
+theorem boundary (s : CPU) (test : Byte → Bool) :
+    probe (setup s 19 146) test = test (s.ram 0x5a9) ∧
+    probe (setup s 19 147) test = test (s.ram 0x5aa) ∧
+    probe (setup s 19 160) test = test (s.ram 0x5aa) := by
+  refine ⟨?_, ?_, ?_⟩ <;> branch_refl
+
+end PipeTile
+
 end ScreenCode
 
+#print axioms ScreenCode.PipeTile.boundary
 #print axioms ScreenCode.start
 #print axioms ScreenCode.init
 #print axioms ScreenCode.arm

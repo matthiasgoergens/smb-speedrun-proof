@@ -24,6 +24,7 @@ def generate(prg):
     template += Path(__file__).with_name("random-clock.lean.in").read_text()
     template += Path(__file__).with_name("final-collision.lean.in").read_text()
     return template.format(
+        sideProbe=list(prg[0x63b0:0x6432]), sideAddr=list(prg[0x1bdd:0x1bf6]),
         gravInit=list(prg[0x1136:0x113b]), gravCopy=list(prg[0x336d:0x3376]),
         gravCall=list(prg[0x33ac:0x33c7]), gravHead=list(prg[0x3f4c:0x3f63]),
         gravSet=list(prg[0x3fad:0x3fb4]), gravLoop=list(prg[0x3fd7:0x4047]),
@@ -67,7 +68,8 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("ScreenCode.DropCode.setup", "ScreenCode.DropCode.copy",
+        for name in ("ScreenCode.PipeTile.boundary",
+                     "ScreenCode.DropCode.setup", "ScreenCode.DropCode.copy",
                      "ScreenCode.DropCode.actual", "ScreenCode.DropCode.exact",
                      "ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",
                      "ScreenCode.sideCall", "ScreenCode.aligned", "ScreenCode.reloadTimer",

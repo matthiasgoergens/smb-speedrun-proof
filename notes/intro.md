@@ -96,6 +96,28 @@ initial idle tick and gravity 40/256. The entry routine checks
 Y ≥ 48 before moving. These movement and collision assumptions
 remain to be justified for all cartridge executions.
 
+### Checking the forced movement against the cartridge
+
+[AutoPipe](../Speedrun/AutoPipe.lean) provides a second derivation
+of the 542-frame bound. It tracks speed and fractional position
+from a fixed initial state. The walk exits on update 334.
+[AutoCode](../Speedrun/AutoCode.lean) proves the same exit time
+using the selector, animation, friction and horizontal movement
+routines. The local cartridge theorem is called `automaticPipe`.
+
+This is a sequence of calls with prepared inputs. Each call allows
+arbitrary unrelated RAM and registers. We still supply the caller's
+ground, direction and collision state and model the response to
+pipe contact. We have not proved continuous execution between calls.
+
+The castle checker verifies the right side probe at Y = 176 on
+page zero. At X = 146 it reads $05A9. At 147 and 160 it reads
+$05AA. These boundary checks leave the tile contents arbitrary.
+The emulator test checks that $05A2–$05A9 are empty and $05AA
+holds $1F throughout the sampled walks. The gravity proof checks
+the 15 successive vertical updates after the idle tick against
+the ROM with the expected caller fields.
+
 ## Reproduction
 
 Use the [pinned QuickNES setup and movies](../tools/README.md).
@@ -105,6 +127,7 @@ input bytes and all 21 × 256 phase and screen-timer pairs.
 
 ```sh
 nice ionice -c 3 lake build --quiet
+nice ionice -c 3 uv run --no-project tools/prove_accel.py "$rom"
 nice ionice -c 3 uv run --no-project tools/check_boot.py \
   "$core" "$rom" > /tmp/boot.csv 2> /tmp/boot.log
 nice ionice -c 3 lake env lean --run tools/boot.lean /tmp/boot.csv
