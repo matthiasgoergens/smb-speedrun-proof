@@ -52,7 +52,7 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        for name in ("animation", "selector", "animationModel", "selectorModel",
+        for name in ("animation", "selector", "automaticPipe", "animationModel", "selectorModel",
                      "padBlock", "directionBlock", "jumpGate", "crouchBlock",
                      "selectorChain", "directionModel", "jumpTree", "launchModel", "landing",
                      "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",

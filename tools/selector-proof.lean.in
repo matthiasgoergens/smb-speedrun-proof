@@ -1,3 +1,4 @@
+import Speedrun.AutoCode
 import Speedrun.Foot
 import Speedrun.WarpMeter
 import Speedrun.QueuePipe
@@ -138,6 +139,12 @@ theorem selector : Selector rom := by
   grind
 
 #print axioms selector
+
+open Speedrun.Warps.Intro in
+theorem automaticPipe (states : Nat → CPU) (n : Nat) :
+    Auto.calls rom states Auto.start n = true ↔ n = 334 :=
+  Auto.exact_exit ⟨selector,animation,motionCode⟩ states n
+#print axioms automaticPipe
 
 -- Specialise the two model proofs to these cartridge bytes.
 theorem animationModel {s i ram} :
