@@ -644,9 +644,34 @@ whenever the horizontal bounds hold.
 The generated `GlobalRun.raisedFromMap` theorem supplies the same
 267-tick minimum from CPU states reading the rendered level. It
 links the column parser, support checks, side collisions and climb.
-The full-run theorem still takes a projected castle path as input.
-The new result supplies its `CastleRuns.Clip` condition for paths
-meeting these hypotheses.
+The [combined proof](../tools/raised-run.lean.in) takes this through
+to both full-run clocks. In `GlobalRun.Mapped`, every raised-to-turn
+transfer requires a traversal with these checks or a separately
+charged alternative. Revisits have the same obligation. All other
+transfers keep the uncapped parser and bypass rules.
+`GlobalRun.mappedOptimal` proves both lower bounds and gives
+witnesses for 17,865 frames to the axe and 17,844 to last input.
+Run `uv run --no-project tools/prove_global.py ROM` after building.
+
+The direct witness works for any choices of the five plant slots.
+It takes 246 ticks to reach the wall at X = 2419 + 48/256, five
+moves to reach X = 2418 + 240/256 and 16 more to enter the pipe.
+For the last 16 moves the horizontal model uses six airborne
+updates, then grounded movement. In QuickNES, replay HappyLee
+through frame 16177, then hold B and Right for three frames,
+add Down for one frame and finish with Down alone. Both calculations
+finish at X = 2437 + 144/256. The timing witness uses an aligned
+load and nine skips to reach camera 2308, cursor 166. These are
+synthetic parser steps. The observations need not share a single
+CPU history, and the landing snap, movement modes and relation
+between the approach and contact states remain assumptions.
+The partial floor check excludes a particular miss. It does not
+execute the whole landing routine.
+
+As a negative control, changing the X fraction at $0400 in
+`GlobalRun.Sample.cpu` from 48 to 49 while retaining the target
+position caused Lean to reject `Sample.touch` at the wall response.
+Restoring 48 passed the same check.
 
 For a first pass, `GlobalRun.window` assumes the right probe at
 X = 2419 + 13 is visible, at most 21 parser exceptions, at most
