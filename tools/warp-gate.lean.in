@@ -1,5 +1,6 @@
 import Lean
 import Speedrun.WorldStore
+import Speedrun.Trigger
 import Speedrun.WarpCursor
 import Speedrun.Selector
 import Speedrun.WarpMeter
@@ -597,12 +598,52 @@ theorem loopSafe (base : Nat) (room : base = 0xac37 ∨ base = 0xacda ∨ base =
 
 def parserRom (pc : Nat) :=
   if 0xc12f ≤ pc ∧ pc < 0xc26c then (#{parserCode} : Array Nat)[pc-0xc12f]!
+  else if 0xc784 ≤ pc ∧ pc < 0xc787 then (#{groupExit} : Array Nat)[pc-0xc784]!
   else if 0x9720 ≤ pc ∧ pc < 0x9820 then (#{queueCode} : Array Nat)[pc-0x9720]!
   else if 0x9ffa ≤ pc ∧ pc < 0xa133 then (#{enemyData} : Array Nat)[pc-0x9ffa]!
   else 256
 
-def reader (base : Nat) := Speedrun.Warps.WarpRecord.scan parserRom
-  (if base = 0xac37 then 0xa0d8 else if base = 0xacda then 0xa105 else 0x9ffa)
+/-- Suffixes after the page store, the group loop, the transfer
+join, and ordinary enemy initialisation. The caller supplies the
+unchanged incoming cursor. A dead slot stalls rather than skipping. -/
+def cursorExit (s : CPU) (i : Fin 6) (pc : Nat) (test : Nat → Bool) :=
+  execute parserRom (if pc = 0xc19f then .before 0xc0cc else .rts)
+    (fun t => test (t.ram 0x739).toNat) 10 pc s (BitVec.ofNat 8 i.val) []
+
+theorem exitCode (s : CPU) (i : Fin 6) (test : Nat → Bool) :
+    let c := (s.ram 0x739).toNat
+    cursorExit s i 0xc19f test = test ((c+2)%256) ∧
+    cursorExit s i 0xc784 test = test ((c+2)%256) ∧
+    cursorExit s i 0xc24d test = test ((c+3)%256) ∧
+    cursorExit s i 0xc211 test =
+      test (if s.ram (15+i.val) = 0 then c else (c+2)%256) := by
+  let inc := fun b : Byte => BitVec.ofNat 8 (b.toNat+1)
+  let c := s.ram 0x739
+  have twice : (inc (inc c)).toNat = (c.toNat+2)%256 := by simp [inc]
+  have thrice : (inc (inc (inc c))).toNat = (c.toNat+3)%256 := by simp [inc]
+  refine ⟨?_,?_,?_,?_⟩
+  · exact congrArg test twice
+  · exact congrArg test twice
+  · exact congrArg test thrice
+  have code : cursorExit s i 0xc211 test =
+      choose (inv (equal (s.ram (15+i.val)) 0)) (test (inc (inc c)).toNat) (test c.toNat) := by
+    match i with
+    | 0 | 1 | 2 | 3 | 4 | 5 => rfl
+  rw [code,twice]
+  simp [choose,inv,equal,c]
+  split <;> rfl
+
+#print axioms exitCode
+
+def enemyPtr (base : Nat) :=
+  if base = 0xac37 then 0xa0d8 else if base = 0xacda then 0xa105 else 0x9ffa
+
+def spawnRom (pc : Nat) :=
+  if 0xc12f ≤ pc ∧ pc < 0xc26c ∨ 0x9ffa ≤ pc ∧ pc < 0xa133 then parserRom pc else prg pc
+
+def reader (base : Nat) :=
+  Speedrun.Warps.Trigger.reader spawnRom (enemyPtr base)
+    (Speedrun.Warps.WarpRecord.scan parserRom (enemyPtr base))
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 4000000 in
@@ -613,6 +654,17 @@ theorem recordScan :
   decide +kernel
 
 #print axioms recordScan
+
+/- Reverse the post-init flag test. The canonical skip still
+advances, but the live trigger now stalls on its own record. -/
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1000000 in
+theorem stallControl :
+    Speedrun.Warps.Trigger.reader (fun pc => if pc = 0xc213 then 0xf0 else spawnRom pc)
+      0xa0d8 (Speedrun.Warps.WarpRecord.scan parserRom 0xa0d8) 42 = some (0,false) := by
+  decide +kernel
+
+#print axioms stallControl
 
 theorem oneActivation
     (p : Trace loopRom 0xac37 (reader 0xac37) (decode 0x40 {objects} {enemies}) 1 col edge f i live n v) :

@@ -210,13 +210,14 @@ The ROM check above now includes the following local results.
   the activation bound to the world-store proof. For 1-2,
   `WarpSpawn.threshold` supplies the same bound to the camera proof.
 
-These are checks of individual code segments. The dispatch model
-supplies the JSR return bytes and checks the final indirect jump
-operand separately. The proof still assumes a faithful sequence of
-parser events, correct routine entry states and returns, no cursor
-rewinds or misalignment, and no other source of live warp slots or
-control changes. The 1-2 test below checks those assumptions on
-specific plays. It does not establish them for every CPU execution.
+The individual dispatch checks supply the JSR return bytes and
+check the final indirect jump operand separately. The additional
+[spawn check](#which-records-can-create-a-trigger) executes the
+nested calls and returns together. We still assume faithful parser
+events, correct entry states, aligned records and no other source
+of live warp slots or control changes. The 1-2 test below checks
+those assumptions on specific plays. Coverage of every CPU
+execution remains open.
 
 ### Reproducing the enemy trace
 
@@ -307,11 +308,38 @@ allows skipping such pairs, irrespective of the slot, difficulty or
 page checks. The only candidates in the three rooms are at byte
 offset 42 from $A0D8 and 40 from $A105. The stream at $9FFA is empty.
 
-The reader starts with the pointer and cursor set and other RAM
-zero. It models each consumption with the skip routine. We still
-need to establish that every consuming branch of the running game
-has the same projected effect. In particular the check does not run
-the whole parser through enemy initialisation and back.
+The skip check starts with the pointer and cursor set and other
+RAM zero. For a potential trigger, [Trigger.reader](../Speedrun/Trigger.lean)
+runs the spawn from $C1E5 up to the outer RTS at $C26B.
+This includes the difficulty check, ID and live stores,
+initialisation, jump table, stack operations and cursor update.
+It checks all six slots, including slot 5 even though the earlier
+slot guard would reject it. The cursor must advance from 42 to 44
+or from 40 to 42 respectively. The world-store theorem uses this
+reader for every consumption.
+[Trigger.consume](../Speedrun/TriggerTrace.lean) proves that
+when a trace reaches a candidate, the returned cursor gives
+a valid successor for any chosen slot. With at most one trigger
+record, the pre-spawn trace has no live trigger and no previous
+activation.
+
+The interpreter supplies the enemy pointer, cursor and saved slot
+in RAM. A read of any other cell before a write fails the check.
+At return, X must match the slot, the selected flag and ID must
+be 1 and $34, and its state and the page-select byte must be zero.
+The other slots' flags and IDs and the warp control byte must
+remain unwritten. The Lean control `stallControl` reverses the
+branch at $C213. The skip still advances by two but the spawn
+fails certification, invalidating the reader at that record.
+
+Separately, `exitCode` checks the cursor for arbitrary RAM and
+all six slots at four branch endings. From $C19F after the page
+store and $C784 after the group loop it advances by two. From
+$C24D after the transfer it advances by three. At $C211 after
+initialisation it advances by two for a nonzero flag and stalls
+otherwise. All increments wrap at 256. We still need to prove
+the earlier branches select the correct ending with an unchanged
+cursor, including across non-trigger initialisers.
 
 ### Other ways of filling a slot
 
@@ -344,9 +372,19 @@ post-initialisation branch advances by two for flag one and stalls
 for flag zero. The test enters each branch directly, even for pairs
 that would take a different branch in normal play.
 
-Four mutations
-altering the skip width, slot guard, ID mask and vine fallback
-are all detected. It also tries all 256 queue indices with and
+For both real trigger records, use each slot and each primary
+difficulty byte with its complement as the secondary byte. Enter
+once at $C1E5 and once at $C1F1 per case. All 6,144 executions
+set just the selected slot, advanced by two, restored X and the
+stack pointer and preserved warp control. These paired inputs
+cover each byte separately. A synthetic hard-mode-only record
+suppressed the spawn for secondary byte zero alone in 256 trials.
+
+Five mutations altering the skip width, slot guard, ID mask,
+vine fallback and post-initialisation branch are all detected.
+Reversing the branch left the cursor at 42 with the trigger live.
+
+The test also tries all 256 queue indices with and
 without duplicates and all 256 queued values in all six slots.
 Injecting $34 into the queue activates a slot. Injecting it into
 the frenzy buffer preserves the flag through return for both
