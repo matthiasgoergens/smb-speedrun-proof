@@ -1,5 +1,6 @@
 import Std
 import Speedrun.Controller
+import Speedrun.World11
 
 namespace Speedrun
 

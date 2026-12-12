@@ -46,3 +46,8 @@ first `mode=2` is at QuickNES frame 17879.
 The harness accepts a reset marker in the first FM2 row as part of the
 power-on alignment convention. It starts the core once and does not
 issue an additional reset. It rejects later reset commands.
+
+The first sampled bonus-pipe state (`mode=1, world=0, level=0,
+engine_subroutine=3`) is on QuickNES frame 562 for HappyLee and 564 for
+Maru. Thus the routes tie at the level split even with different pipe
+entry frames.

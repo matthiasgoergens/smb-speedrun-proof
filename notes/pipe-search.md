@@ -44,3 +44,8 @@ requires proof of input coverage, compressed-key fidelity and
 admissibility of the horizontal bound, including when projecting states
 outside the search model. The Rust run uses a pruning rule and does not
 itself supply a Lean certificate.
+
+`Speedrun.World11.atBonusPipe_iff` checks the interval arithmetic for
+the two foot offsets in the model. `Speedrun.checkPrunedLayers_sound`
+checks the search argument once the layer data, executable successor
+function and a consistent lower-bound potential are supplied.
