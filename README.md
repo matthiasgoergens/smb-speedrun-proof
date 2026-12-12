@@ -8,6 +8,11 @@ milestone, including both the pipe and surface routes and transition to
 1-2. A bound from a fixed initial state of 1-1 only applies to that state.
 [PAL movie](https://tasvideos.org/6622M) · [NTSC movie](https://tasvideos.org/1715M)
 
+Lean proves a [368-tick optimum for reaching the first pipe's
+horizontal window](notes/dash.md) under explicit NTSC movement
+constraints. QuickNES matches the witness. Extending that result to
+all emulator paths and the full level remains open.
+
 The existing smb1-tas investigation reports a 368-step witness to the
 bonus-room pipe and a dry 367-step search in its enemy-aware room model
 (F124). It excludes the mushroom branch, and its fidelity evidence

@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import random
+import sys
 import tempfile
 
 from replay import RAM_FIELDS, read_movie, read_rom, replay
@@ -14,7 +15,7 @@ def openings():
     boot[39] = (8, 0)
     for jump in range(1, 33):
         for first in (128, 192):
-            pads = [(first, 0)] + [(129, 0)] * 31
+            pads = [(first, 0)] + [(129, 0)] * max(31, jump + 19)
             pads[jump - 1] = (pads[jump - 1][0] | 256, 0)
             yield f"tap{jump}-{first}", boot + pads
     for seed in range(512):
@@ -27,13 +28,34 @@ def openings():
         yield f"seed{seed}", boot + pads[:32]
 
 
+def check_jump(rows, launch):
+    speed = rows[launch - 1]["absolute"]
+    initial, first, later = (
+        (-1024, 32, 112) if speed < 16 else
+        (-1024, 30, 96) if speed < 25 else (-1280, 40, 144)
+    )
+    y, v = 0, initial
+    for k, row in enumerate(rows[launch:launch + 20]):
+        new_y = (row["player_y"] - 176) * 256 + row["y_fraction"]
+        new_v = ((row["vy"] + 128) % 256 - 128) * 256 + row["y_force"]
+        if (new_y > y + v or new_v > v + (first if k == 0 else later)
+                or new_y >= 0 or row["state"] == 0):
+            raise ValueError((launch, k, speed, y, v, new_y, new_v))
+        y, v = new_y, new_v
+    return speed, y, v
+
+
 def samples(core, rom, path, name, inputs):
     trace = list(replay(core, path, rom, inputs))
     if len(trace) != len(inputs):
         raise ValueError(f"short replay for {name}")
+    rows = [dict(zip(RAM_FIELDS, values)) for values in trace[193:]]
+    if name.startswith("tap"):
+        launch = int(name[3:].split("-")[0])
+        print(name, *check_jump(rows, launch), file=sys.stderr)
+        rows = rows[:33]
     airborne = False
-    for k, values in enumerate(trace[193:]):
-        row = dict(zip(RAM_FIELDS, values))
+    for k, row in enumerate(rows):
         x = row["player_page"] * 65536 + row["player_x"] * 256 + row["x_fraction"]
         v = ((row["x_speed"] + 128) % 256 - 128) * 256 + row["force"]
         # The landing call uses airborne physics before the collision sets state 0.
@@ -49,7 +71,8 @@ def main():
     parser.add_argument("rom", type=Path)
     parser.add_argument("movie", type=Path)
     args = parser.parse_args()
-    RAM_FIELDS.update(force=0x705, face=0x33, state=0x1D)
+    RAM_FIELDS.update(force=0x705, face=0x33, state=0x1D, absolute=0x700,
+                      y_fraction=0x416, vy=0x9F, y_force=0x433)
     rom = read_rom(args.rom)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
