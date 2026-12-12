@@ -39,11 +39,16 @@ class Event(NamedTuple):
     edge: int
     credit: int
     control: int
+    acc: int
+    zp0: int
+    indirect_y: int
 
 
 def streams(pads):
     second, third, far, retry = variants(pads)
     yield "original", pads[:17865], [6]
+    yield "axe-left", pads[:17755] + [(64, 0)]*110, [6]
+    yield "axe-run", pads[:17760] + [(129, 0)]*105, [6]
     yield "second", second, [6, 11]
     yield "third", third, [6, 16]
     yield "far", far, [6]
@@ -240,6 +245,40 @@ class SlotTrace:
             self.sweep.clear()
 
 
+class AxeTrace:
+    """Check the draw and collision sequences on these particular paths."""
+
+    def __init__(self):
+        self.draw = self.hit = None
+
+    def observe(self, frame, ram, events):
+        if (ram[0x75f], ram[0x75c]) != (7, 3):
+            return
+        # The patched CPU filters the staging store, buffer store and
+        # buffer read to $C5. Include its object decoder and comparison.
+        draw = [e for e in events if e.pc in (0x9a09, 0x9b9d, 0x94f7)
+                or (e.pc == 0x95d2 and e.base == 0xa3fc and e.offset == 105)]
+        if draw:
+            if (self.draw or [e.pc for e in draw] != [0x95d2, 0x9a09, 0x9b9d, 0x94f7]
+                    or any(e.base != 0xa3fc or e.page*16+e.col != 301 for e in draw)):
+                raise ValueError(("axe record", frame, draw))
+            record, start, stage, store = draw
+            if (record.cursor, start.zp0, stage.x, stage.acc, store.x, store.acc,
+                    store.indirect_y) != (104, 2, 6, 197, 6, 197, 0x56d):
+                raise ValueError(("axe draw", frame, draw))
+            self.draw = frame
+        hit = [e for e in events if e.pc in (0xe41d, 0xde0e, 0xde18)
+               or (e.pc == 0xdd26 and e.acc == 197)]
+        if hit:
+            if (not self.draw or self.hit or [e.pc for e in hit] != [0xe41d, 0xdd26, 0xde0e, 0xde18]
+                    or (hit[0].indirect_y, hit[0].acc, ram[0x770], ram[0x772]) != (0x56d, 197, 2, 0)):
+                raise ValueError(("axe collision", frame, hit))
+            self.hit = frame
+        cells = [0x500+i for i, value in enumerate(ram[0x500:0x6a0]) if value == 197]
+        if cells != ([0x56d] if self.draw and not self.hit else []):
+            raise ValueError(("axe buffer", frame, cells))
+
+
 def inspect(label, tick, events, counts, loops, history, rom, slots):
     def at(pc):
         return next((e for e in events if e.pc == pc), None)
@@ -327,7 +366,7 @@ def main():
     rom = read_rom(args.rom)
     core = c.CDLL(str(args.traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_loop_count")
-    samples = ((c.c_uint * 23) * 512).in_dll(core, "retro_loop_samples")
+    samples = ((c.c_uint * len(Event._fields)) * 512).in_dll(core, "retro_loop_samples")
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
@@ -338,6 +377,7 @@ def main():
             history = []
             slots = SlotTrace()
             camera = Camera()
+            axe = AxeTrace()
 
             frame_count = 0
 
@@ -347,6 +387,7 @@ def main():
                 if count.value > len(samples) or bytes(ram) != reference[frame-1]:
                     raise ValueError(("trace mismatch or overflow", label, frame))
                 events = [Event(*r) for r in samples[:count.value]]
+                axe.observe(frame, ram, events)
                 camera.observe(frame, ram, events)
                 if events:
                     inspect(label, frame, events,
@@ -363,6 +404,11 @@ def main():
                 raise ValueError(("truncated replay", label, len(reference), frame_count))
             if not camera.calls or camera.rewinds != len(loops):
                 raise ValueError(("camera coverage", label, vars(camera)))
+            expected_draw = 17771 if label in ("original", "axe-run") else None
+            expected_hit = 17865 if label == "original" else None
+            if (axe.draw, axe.hit) != (expected_draw, expected_hit):
+                raise ValueError(("axe coverage", label, vars(axe)))
+            print("axe", label, axe.draw, axe.hit)
             print("resets", label, camera.resets, camera.erasures, camera.max_charges)
             print("camera", label, camera.frames, camera.calls, camera.rewinds,
                   camera.max_scroll, camera.max_delay, camera.max_lag, camera.peak_credit)
