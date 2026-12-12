@@ -56,7 +56,8 @@ def prove(prg, directory):
     check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"),
           ["Markers.mazeCode", "Markers.mazePages"])
     check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
-          ["CastleCode.raisedOther", "CastleCode.rewindRaised",
+          ["CastleCode.ScreenCode.PipeTile.fifthStart",
+           "CastleCode.raisedOther", "CastleCode.rewindRaised",
            "CastleCode.rewindTurn", "CastleCode.free_iff", "CastleCode.Critical.impossible"])
     check(directory, "GlobalRun", Path(__file__).with_name("global-run.lean.in").read_text(),
           ["GlobalRun.chronological", "GlobalRun.chronologicalInput",

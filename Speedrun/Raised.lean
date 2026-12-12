@@ -158,6 +158,32 @@ or allow up to four extra pixels after another speed reset. -/
 def Start (s : State) :=
   (s.x < 2419*256 ∧ s.v ≤ 1543) ∨ (s.x < 2423*256 ∧ s.v ≤ 255)
 
+/-- Two blocked moves leave at most the residual fraction. Even
+granting full running acceleration on release, the next two
+airborne moves have only walking friction at low speed. -/
+private theorem air_gain (r : Rule 22 s t m u a p) (air : t.air = true) (slow : s.v < 6400) :
+    t.v ≤ max 0 s.v + 416 := by
+  have := r.gain.1
+  have reset := r.reset
+  have size := r.size
+  rcases r.pace with run | walk
+  · have high := r.run run
+    simp [air] at high
+    omega
+  have ad := r.adder
+  simp [walk] at ad
+  grind
+
+theorem release (first : Rule 22 a b m u d p) (second : Rule 22 b c m' u' d' p')
+    (third : Rule 22 c z m'' u'' d'' p'') (blocked : a.v ≤ 255)
+    (air : c.air = true) (rise : z.air = true) (clear : z.x < 2419*256) : Start z := by
+  have := first.gain.1
+  have := first.reset
+  have := first.size
+  have := air_gain second air (by omega)
+  have := air_gain third rise (by omega)
+  exact .inl ⟨clear, by omega⟩
+
 def Step (i : Nat) (s t : State) :=
   t.v ≤ cap s.v (right s) (right t) (last i) ∧
   t.x - s.x ≤ max 0 (16*(cap s.v (right s) (right t) (last i)/256))
@@ -200,5 +226,6 @@ theorem bound (p : Nat → State) (start : Start (p 0))
 
 end Speedrun.Warps.Raised
 
+#print axioms Speedrun.Warps.Raised.release
 #print axioms Speedrun.Warps.Raised.of_rule
 #print axioms Speedrun.Warps.Raised.bound

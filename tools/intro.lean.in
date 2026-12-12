@@ -351,6 +351,82 @@ theorem boundary (s : CPU) (test : Byte → Bool) :
     probe (setup s 19 160) test = test (s.ram 0x5aa) := by
   refine ⟨?_, ?_, ?_⟩ <;> branch_refl
 
+def wallRom (pc : Nat) :=
+  if 0xdf4b ≤ pc ∧ pc < 0xdf8b then (#{wallStop} : Array Nat)[pc-0xdf4b]!
+  else 256
+
+private theorem wallCode : ImpedeBlock wallRom := by
+  intro s post
+  branch_refl
+
+/-- Small Mario's first right side probe, page 9. -/
+def fifth (s : CPU) (x y : Nat) : CPU :=
+  {{((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+x))).store
+    0xce (BitVec.ofNat 8 (72+y)) with y := 19}}
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 5000000 in
+theorem fifthProbe (s : CPU) (x y : Nat) (hx : x < 4) (hy : y < 8) (test : Byte → Bool) :
+    probe (fifth s x y) test = test (s.ram 0x618) := by
+  have a : x = 0 ∨ x = 1 ∨ x = 2 ∨ x = 3 := by omega
+  have b : y = 0 ∨ y = 1 ∨ y = 2 ∨ y = 3 ∨ y = 4 ∨ y = 5 ∨ y = 6 ∨ y = 7 := by omega
+  rcases a with rfl|rfl|rfl|rfl <;>
+    rcases b with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> branch_refl
+
+private theorem wallSpeed (s : CPU) :
+    check wallRom (fun m => decide ((velocity m).units ≤ 255)) 36 0xdf4b (s.store 0 1) = true := by
+  rw [wallCode]
+  change choose (inv (equal ((1:Byte)-1) 0)) _ (choose (s.ram 0x57 - 0).msb
+    (decide ((velocity s.ram).units ≤ 255))
+    (decide ((0 : Int) + (s.ram 0x705).toNat ≤ 255))) = true
+  have speed (a : Byte) : (a-0).msb = true → Speedrun.NES.signedByte a.toFin < 0 := by
+    revert a
+    decide +kernel
+  simp only [show inv (equal ((1:Byte)-1) 0) = false by simp [inv,equal], choose, Bool.false_eq_true, ↓reduceIte]
+  split <;> apply decide_eq_true
+  · rename_i h
+    have := speed _ h
+    simp only [velocity,Speedrun.NES.Velocity.units, BitVec.val_toFin]
+    omega
+  omega
+
+/-- Project the probe and the right-wall response. Assume the lip
+still occupies its cell and the collision dispatcher calls the
+right-wall routine without changing Mario's coordinates or speed. -/
+theorem fifthStart (s : CPU) (x y : Nat) (hx : x < 4) (hy : y < 8) (lip : s.ram 0x618 = 16)
+    (p : Speedrun.World11.Accel.State)
+    (effect : ∀ test : Int → Int → Bool, probe (fifth s x y) (fun tile =>
+      if tile = 16 then check wallRom (fun m => test (coord m) (velocity m).units)
+        36 0xdf4b ((fifth s x y).store 0 1) else false) = test p.x p.v)
+    (range : -40 ≤ Speedrun.NES.signedByte (velocity (fifth s x y).ram).speed) :
+    Raised.Start p := by
+  have run (test : Int → Int → Bool) := effect test
+  have v := run (fun _ b => decide (b ≤ 255))
+  have pos := run (fun a _ => decide (a < 2423*256))
+  rw [fifthProbe s x y hx hy,lip,ite_eq_left rfl,wallSpeed] at v
+  rw [fifthProbe s x y hx hy,lip,ite_eq_left rfl] at pos
+  have pre : coord ((fifth s x y).store 0 1).ram < 2423*256 := by
+    change 256 * (256 * (9 : Int) + (BitVec.ofNat 8 (115+x)).toNat) +
+      (s.ram 0x400).toNat < 2423*256
+    simp only [BitVec.toNat_ofNat]
+    omega
+  have lo : 256 ≤ coord ((fifth s x y).store 0 1).ram := by
+    change 256 ≤ 256 * (256 * (9 : Int) + (BitVec.ofNat 8 (115+x)).toNat) +
+      (s.ram 0x400).toNat
+    omega
+  have eq := impede_position wallCode ((fifth s x y).store 0 1) range
+    (fun a => decide (a < 2423*256))
+  rw [eq] at pos
+  have high : p.x < 2423*256 := by
+    apply of_decide_eq_true
+    rw [← pos]
+    simp only [Speedrun.NES.collisionCorrection, show (((fifth s x y).store 0 1).ram 0 == 1) = true by rfl,
+      ↓reduceIte,decide_eq_true_eq]
+    split <;> omega
+  exact .inr ⟨high,of_decide_eq_true v.symm⟩
+
+#print axioms fifthStart
+
 end PipeTile
 
 end ScreenCode

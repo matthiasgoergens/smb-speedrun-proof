@@ -107,6 +107,12 @@ private def climbSample (i : Nat) : World11.Accel.State :=
     (271,6872,1),(297,6720,1)] : List (Int × Int × Nat))[i]?.getD (0,0,0)
   ⟨2419*256 + 16*d,v,f,1,true,decide (i < 7)⟩
 
+/-- The 19th move gains 27 sixteenths, violating the old walking
+cap of 24. After the Down input the right foot is still short. -/
+theorem running_control :
+    (climbSample 14).x - (climbSample 13).x = 27*16 ∧
+    (climbSample 15).x = 2436*256-16 := by decide
+
 theorem clip_ref : Clip 267 := by
   refine ⟨246,2419*256+48,16,climbSample,run_ok (by decide) (by decide) (by decide),
     by decide,by decide,Or.inl ⟨by decide,by decide⟩,?_,by decide⟩

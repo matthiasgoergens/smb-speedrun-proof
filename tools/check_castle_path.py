@@ -24,6 +24,7 @@ def generate(prg):
     template += Path(__file__).with_name("random-clock.lean.in").read_text()
     template += Path(__file__).with_name("final-collision.lean.in").read_text()
     return template.format(
+        wallStop=list(prg[0x5f4b:0x5f8b]),
         sideProbe=list(prg[0x63b0:0x6432]), sideAddr=list(prg[0x1bdd:0x1bf6]),
         gravInit=list(prg[0x1136:0x113b]), gravCopy=list(prg[0x336d:0x3376]),
         gravCall=list(prg[0x33ac:0x33c7]), gravHead=list(prg[0x3f4c:0x3f63]),
@@ -69,7 +70,7 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("ScreenCode.PipeTile.boundary",
+        for name in ("ScreenCode.PipeTile.boundary", "ScreenCode.PipeTile.fifthStart",
                      "ScreenCode.DropCode.setup", "ScreenCode.DropCode.copy",
                      "ScreenCode.DropCode.actual", "ScreenCode.DropCode.exact",
                      "ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",
@@ -99,6 +100,33 @@ def prove(prg):
                     "depends on axioms: [propext, Quot.sound]",
                     "depends on axioms: [propext, Classical.choice, Quot.sound]")):
                 raise ValueError(("unexpected proof", name))
+
+
+def exercise_raised(cpu):
+    """Run both side probes through the real solid-tile dispatcher."""
+    ram = cpu.memory
+    ram[:0x800] = [0]*0x800
+    hits = 0
+    for x, y, v, tile in product(range(2418, 2423), range(71, 80), range(-40, 41), (0, 16)):
+        ram[0x6d], ram[0x86] = divmod(x, 256)
+        ram[0xce], ram[0x57], ram[0x705] = y, v % 256, 255
+        ram[0xeb], ram[0x618], ram[0x490], ram[29] = 14, tile, 255, 1
+        cpu.pc, cpu.sp = 0xdd5e, 0xfd
+        # The wall response is called via JSR. Stop at the enclosing RTS.
+        for _ in range(512):
+            if cpu.pc in (0xdd9b, 0xde02) and cpu.sp == 0xfd:
+                break
+            cpu.step()
+        else:
+            raise ValueError(("raised dispatcher", x, y, v, tile, hex(cpu.pc)))
+        hit = x >= 2419 and y >= 72 and tile == 16
+        hits += hit
+        expected = (x-int(hit and v >= 0), 0 if hit and v >= 0 else v % 256,
+                    255, 254 if hit else 255)
+        actual = (256*ram[0x6d]+ram[0x86], ram[0x57], ram[0x705], ram[0x490])
+        if actual != expected:
+            raise ValueError(("raised side", x, y, v, tile, expected, actual))
+    print("raised dispatcher", hits, "hits in", 5*9*81*2)
 
 
 def exercise_camera(cpu):
@@ -375,6 +403,7 @@ def exercise(prg):
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
+    exercise_raised(cpu)
     exercise_collision(cpu)
     exercise_pages(cpu)
     exercise_axe(cpu)

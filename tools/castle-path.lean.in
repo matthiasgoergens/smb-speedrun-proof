@@ -1,3 +1,4 @@
+import Speedrun.Impede
 import Speedrun.DecTimers
 import Speedrun.DrawClock
 import Speedrun.RewindPage
