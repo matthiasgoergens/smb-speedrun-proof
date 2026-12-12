@@ -12,6 +12,7 @@ structure Change (u w a : Int) (mode : Pace) (mask : Fin 4) : Prop where
   walk : mode = .walk → mask.val % 2 = 1 → w ≤ 6399
   brake : 256 ≤ u → mask.val % 2 = 0 → w ≤ max (u-a) 0
   recoil : w ≤ max (u+a) (-5889)
+  rest : u = 0 → (mask.val = 0 → w = 0) ∧ (0 < w → w = a)
 
 theorem friction_change (v : Velocity) (mode : Pace) (fast turn : Bool)
     (mask : Fin 4) (land : mode ≠ .swim) (bounded : v.bounded false) :
@@ -28,6 +29,9 @@ theorem friction_change (v : Velocity) (mode : Pace) (fast turn : Bool)
   simp only [Velocity.bounded,speedLimit,Bool.false_eq_true,↓reduceIte] at bounded
   have eq := fun add => v.adjust_exact p add (by omega) (by omega) (by omega) (by omega)
   have pos : 256 ≤ v.units → 0 < v.speed.val ∧ v.speed.val < 128 := by
+    simp only [Velocity.units,signedByte]
+    split <;> omega
+  have atRest : v.units = 0 → v.speed.val = 0 := by
     simp only [Velocity.units,signedByte]
     split <;> omega
   have plus := eq true
