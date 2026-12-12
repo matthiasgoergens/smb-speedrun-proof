@@ -68,7 +68,7 @@ theorem paid_lower {ss : List Stage} (h : Paid ss n) : total ss ≤ n := by
     exact Nat.le_trans (Nat.add_le_add (Stage.lower first) (ih rest)) budget
 
 /-- Build a witness in the relaxation by running at the cap. -/
-private theorem cruise (ok : pixels * 256 ≤ cap * n) : Travel cap pixels n := by
+theorem cruise (ok : pixels * 256 ≤ cap * n) : Travel cap pixels n := by
   refine ⟨(cap : Int) * n, ?_, by rw [← Int.natCast_mul]; omega⟩
   clear ok
   induction n with
