@@ -6,6 +6,7 @@
 import argparse
 from collections import Counter
 import hashlib
+from itertools import product
 from pathlib import Path
 
 from py65.devices.mpu6502 import MPU
@@ -156,6 +157,65 @@ def trigger_paths(cpu, candidates):
         print(f"gated secondary={secondary} spawn={int(spawned)}")
 
 
+def ordinary(cpu, area, offset, slot, mask, primary, secondary):
+    """Predict the full slot vectors at the outer return from a non-trigger pair."""
+    m = cpu.memory
+    m[:2048] = [0] * 2048
+    ptr = enemy_address(m, area)
+    second = m[ptr+offset+1]
+    enemy = second % 64
+    m[POINTER:POINTER+2] = [ptr % 256, ptr // 256]
+    m[8], m[OFFSET], m[PAGE_SELECT] = slot, offset, 1
+    m[PRIMARY], m[SECONDARY], m[0x074E] = primary, secondary, area // 32
+    # Carry on the first group member's X increment.
+    m[0x071B], m[0x071D] = 3, 0xF0
+    # Distinguish the object pointer, scroll lock, loop flag, warp control
+    # and both spawn buffers. No earlier trigger should be erased or copied.
+    watched = (0xE7, 0xE8, 0x0723, 0x0745, WARP, FRENZY, QUEUE)
+    for i, addr in enumerate(watched):
+        m[addr] = 0xA0+i
+    watched += (POINTER, POINTER+1)
+    before = [m[addr] for addr in watched]
+    flags = [(mask >> j) & 1 for j in range(6)]
+    ids = [0xFF] * 6
+    if mask:
+        ids[flags.index(1)] = 0x34
+    m[FLAG:FLAG+6], m[ID:ID+6] = flags, ids
+    run(cpu, DIFFICULTY, {RETURN}, x=slot, y=offset, limit=512)
+    if second & 0x40 and not secondary:
+        targets = []
+    elif 0x37 <= enemy < 0x3F:
+        count = 2 + ((enemy - 0x37) & 1)
+        targets = [j for j in range(5) if not flags[j]][:count]
+        enemy = 0 if enemy >= 0x3B else (2 if primary else 6)
+    else:
+        targets = [slot]
+        if enemy == 6 and primary:
+            enemy = 2
+    for j in targets:
+        flags[j], ids[j] = 1, enemy
+    case = (area, offset, slot, mask, primary, secondary)
+    actual = (cpu.sp, cpu.x, m[OFFSET], m[PAGE_SELECT], [m[addr] for addr in watched],
+              m[FLAG:FLAG+6], m[ID:ID+6])
+    verify(f"ordinary {case}", actual, (0xFD, slot, offset+2, 0, before, flags, ids))
+    return targets
+
+
+def ordinary_paths(cpu, pairs):
+    # The slot and page gates precede entry. Include slot 5 and row F even
+    # where ordinary play would never dispatch the pair to this handler.
+    totals = Counter()
+    for area, offset in pairs:
+        for slot, mask, primary, secondary in product(range(6), range(64), range(2), range(2)):
+            if mask & (1 << slot):
+                continue
+            targets = ordinary(cpu, area, offset, slot, mask, primary, secondary)
+            totals[len(targets)] += 1
+            print(f"ordinary area={area:02x} offset={offset} slot={slot} mask={mask:02x} "
+                  f"primary={primary} secondary={secondary} targets={targets}")
+    print(f"ordinary pairs={len(pairs)} trials={totals.total()} allocations={dict(totals)}")
+
+
 def fallback(cpu, buffer_id, vine, expected):
     memory = cpu.memory
     memory[FRENZY], memory[VINE_FLAG], memory[ID] = buffer_id, vine, 0xFF
@@ -220,6 +280,9 @@ def controls(cpu):
         (0xC1F4, 0xFF, "ID mask", lambda: masked_id(cpu, 0, 0xB4)),
         (0xC223, 0x34, "vine fallback", lambda: fallback(cpu, 0, 1, 0x2F)),
         (0xC213, 0xF0, "post-init cursor", lambda: trigger(cpu, 0x40, 42, 0, 0, 0, MASK_ID)),
+        (0xC31A, 0xE9, "enemy pointer", lambda: ordinary(cpu, 0x40, 0, 0, 0, 0, 1)),
+        (0xC727, 0x34, "group trigger", lambda: ordinary(cpu, 0x40, 19, 0, 2, 0, 1)),
+        (0xC785, 0x61, "group stride", lambda: ordinary(cpu, 0x40, 19, 0, 2, 0, 1)),
     ):
         first = 0x0E if label == "skip width" else 0x01
         second = 0x34 if label == "slot guard" else 0xB4
@@ -248,6 +311,7 @@ def main():
     memory = cpu.memory
     totals = Counter()
     candidates = {}
+    pairs = []
     for bank, count in enumerate((3, 22, 3, 6)):
         for room in range(count):
             area = 32 * bank + room
@@ -270,6 +334,8 @@ def main():
                     enemy = f"{value:02x}"
                     if value == 0x34:
                         candidates.setdefault(area, []).append(offset)
+                    elif area in (0x40, 0x41):
+                        pairs.append((area, offset))
                 print(f"area=${area:02x} offset={offset:02x} row={first % 16:x} "
                       f"width={width} potential_id={enemy}")
                 totals["records"] += 1
@@ -279,6 +345,7 @@ def main():
     verify("type-34 catalogue", candidates, {0x40: [42], 0x41: [40]})
     print(f"alternate advances: {dict(totals)}")
     trigger_paths(cpu, candidates)
+    ordinary_paths(cpu, pairs)
     queue(cpu)
     controls(cpu)
     print(f"checked {totals['records']} records and {totals['terminators']} terminators; "
