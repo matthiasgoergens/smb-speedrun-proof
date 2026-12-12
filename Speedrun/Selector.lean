@@ -87,6 +87,14 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0xe9 => next (pc+2) (s.calculate imm false)
     | 0x6d => next (pc+3) (s.calculate (s.ram addr) true)
     | 0xed => next (pc+3) (s.calculate (s.ram addr) false)
+    | 0x45 => next (pc+2) (s.lda (s.a ^^^ s.ram arg))
+    | 0x7e =>
+      let effective := (addr + x.toNat) % 65536
+      if effective < 0x800 then
+        let old := s.ram effective
+        let v := BitVec.ofNat 8 (old.toNat / 2 + 128 * s.carry.toNat)
+        next (pc+3) {(s.store effective v) with zero := equal v 0, negative := v.msb, carry := old.getLsbD 0}
+      else false
     | 0x49 => next (pc+2) (s.lda (s.a ^^^ imm))
     | 0x4a => next (pc+1) {s.lda (s.a >>> 1) with carry := s.a.getLsbD 0}
     | 0xaa => resume (pc+1) {s with zero := equal s.a 0, negative := s.a.msb} s.a stack
