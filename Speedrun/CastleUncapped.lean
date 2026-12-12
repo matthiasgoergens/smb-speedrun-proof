@@ -37,12 +37,13 @@ private theorem ordinary (ok : shortcutPair r s = false)
   · cases r <;> cases s <;>
       simp [shortcutPair,Selected,cap,land,water,address] at ok dest ⊢ <;> omega
   · cases r <;> cases s <;> simp [Work] at work ⊢ <;> try assumption
-    rcases work with normal|⟨peak,x,a,b,lip,pos,le,lead,out,back,time⟩
+    rcases work with normal|⟨peak,x,a,b,lip,pos,le,lead,out,back,time⟩|afterLoop
     · exact .inl normal
-    exact .inr ⟨peak,x,a,b,lip,pos,le,fun h => by
-      have := lead h
-      simp [cap]
-      omega,out,back,time⟩
+    · exact .inr (.inl ⟨peak,x,a,b,lip,pos,le,fun h => by
+        have := lead h
+        simp [cap]
+        omega,out,back,time⟩)
+    exact .inr (.inr afterLoop)
 
 theorem Uncapped.project (j : Uncapped finish pick r n rooms)
     (stop : ∀ a, finish a → a = final) (read : ∀ a b e, pick a b e → Selected a b e) :

@@ -120,6 +120,23 @@ theorem far_replay : Selected turn pool 3537 ∧ OtherMouth 3537 268 := by
   exact ⟨_,6,.draw (.draw .clear 6 (by decide) (src true)) 6 (by decide) (src false),
     by decide,by decide,by decide⟩
 
+/-- Stop charging at the first maze rewind after entering page 12.
+Allow arbitrary pipe tiles, positions and immediate entry thereafter.
+The parser may be up to 24 columns ahead of the camera. We allow
+three pixels per tick on average up to this checkpoint. -/
+def RewoundTurn (n : Nat) :=
+  ∃ col camera ticks, (col = 96 ∨ col = 176 ∨ col = 256) ∧
+    216 ≤ col ∧ 16*col ≤ camera+384 ∧
+    Travel 768 (camera-3072) ticks ∧ ticks ≤ n
+
+theorem rewind_lower (h : RewoundTurn n) : 214 ≤ n := by
+  obtain ⟨_,_,_,_,_,_,travel,_⟩ := h
+  have := travel_bound travel
+  omega
+
+theorem rewind_boundary : RewoundTurn 214 :=
+  ⟨256,3712,214,by decide,by decide,by decide,cruise (by decide),by decide⟩
+
 /-- Timing obligations apply only to edges making progress. A
 return through the first pipe starts farther right at X = 312.
 Give it instant full speed over the remaining 988 pixels. -/
@@ -128,7 +145,7 @@ def Work (r s : Room) (edge n : Nat) : Prop :=
   | start, raised => Loop n
   | retry, raised => Travel 640 988 n
   | raised, turn => Clip n
-  | turn, pool => CastleRuns.Turn n ∨ OtherMouth edge n
+  | turn, pool => CastleRuns.Turn n ∨ OtherMouth edge n ∨ RewoundTurn n
   | pool, final => Swim.Room n
   | _, _ => True
 
@@ -167,10 +184,12 @@ theorem charge (dest : Selected r s edge) (limit : Fence r edge) (work : Work r 
       omega
     all_goals omega
   · simp [remaining,transfer,penalty,next]
-    rcases work with reverse | other
+    rcases work with reverse | other | afterLoop
     · have := turn_lower reverse
       omega
     · have := other_mouth other gate
+      omega
+    · have := rewind_lower afterLoop
       omega
   · simp [remaining,transfer,penalty,next]
   · have := Swim.lower work
