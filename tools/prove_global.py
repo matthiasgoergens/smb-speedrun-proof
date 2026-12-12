@@ -104,8 +104,10 @@ def prove(prg, directory):
     check(directory, "FishCode", fish,
           ["GlobalRun.Fish.fall", "GlobalRun.Fish.result", "GlobalRun.Fish.single", "GlobalRun.Fish.last"])
     third = Path(__file__).with_name("third-loop.lean.in").read_text()
+    third = third.replace("@LOOP@", str(list(prg[0x2ef6:0x2f10])))
     check(directory, "ThirdCode", third,
-          ["GlobalRun.Third.issueColumn", "GlobalRun.Third.exampleEarly",
+          ["GlobalRun.Third.timely", "GlobalRun.Third.issueColumn",
+           "GlobalRun.Third.exampleTimed", "GlobalRun.Third.exampleEarly",
            "GlobalRun.Third.servedEarly", "GlobalRun.Third.fourthFree",
            "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])

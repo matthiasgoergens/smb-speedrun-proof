@@ -1,3 +1,4 @@
+import Speedrun.SweepClock
 import Speedrun.FishLife
 import Speedrun.CastleMeter
 import PlantCode
@@ -193,40 +194,6 @@ theorem boundary : BeforeLaunch [228,212,204,195] 4 ∧
     (∀ col ∈ [228,212,204,195], col ≤ 228) := by
   exact ⟨.plant three (by rw [sites.1]; decide) (by decide),by decide⟩
 
-/-- A real queue write and consumption in the projection, with
-three distinct plants, a free slot 3 and a busy slot 5 on task 3. -/
-theorem exampleEarly : Fish.History 76 [] 0 [3] ∧ Early [3] := by
-  let busy := (((Fish.seed.store 15 1).store 16 1).store 17 1).store 20 1
-  let s := (((busy.store 0x725 13).store 0x726 13).store 0x71f 3).store 0x6cd 20
-  refine ⟨Fish.anySlot 3,_,_,221,[0,1,2],fun _ => s,three,by decide,by decide,?_,?_,?_⟩
-  · let start := s.store 0x72a 13
-    refine ⟨start,⟨?_,?_⟩,?_⟩
-    · obtain ⟨off,eq,found⟩ := ObjectPage.Find.exists_of_mem
-        (code := 72) (data := dry.drop 64) (p := 12) (start := 64)
-        (cursor := 74) (result := 13) (by decide +kernel)
-      rw [show off = 10 by omega] at found
-      exact found
-    · unfold start s busy
-      decide +kernel
-    · unfold start s busy
-      decide +kernel
-  · intro i small occupied
-    have ne : i ≠ 3 := by rintro rfl; exact occupied 3 (by decide) rfl
-    simp
-    omega
-  · intro i first
-    have eq : i = 3 := by
-      have small := first.1
-      apply Classical.byContradiction
-      intro ne
-      have v := first.2.1
-      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl|rfl|rfl <;>
-        exact (by decide : ¬ ((1 : Byte) = 0)) v
-    subst i
-    refine ⟨rfl,rfl,.inl ⟨?_,.inl ?_⟩,fun _ => by simp⟩ <;> unfold s busy <;> decide +kernel
-
-#print axioms exampleEarly
-
 theorem servedEarly (h : Early log) : ∃ i ∈ log, i.val < 4 := by
   obtain ⟨used,n,col,busy,states,path,count,past,early,cover,first⟩ := h
   obtain ⟨start,issue,early⟩ := early
@@ -249,12 +216,109 @@ theorem servedEarly (h : Early log) : ∃ i ∈ log, i.val < 4 := by
   rw [queue]
   decide +kernel
 
+def loopRom (pc : Nat) :=
+  if 0xaef6 ≤ pc ∧ pc < 0xaf10 then (#@LOOP@ : Array Nat)[pc-0xaef6]! else 256
+
+theorem loopCode : SweepClock.Code loopRom := by
+  unfold SweepClock.Code
+  decide +kernel
+
+/-- Shortening the loop to three slots or jumping straight over it
+would invalidate the order certificate. -/
+example :
+    SweepClock.route (fun pc => if pc = 0xaf0d then 3 else loopRom pc) true =
+      some ([0,1,2],true) ∧
+    SweepClock.route (fun pc => if pc = 0xaefc then 19 else loopRom pc) true =
+      some ([],true) := by decide +kernel
+
+/-- Record the first sweep if one occurred. Occupancy is sampled
+at each dispatch. The queue, column and task must be preserved up
+to the first vacant slot, and its consumption logged. -/
+def Capture (log : List (Fin 6)) (c : Nat) (t : Byte) (visits : List Nat) :=
+  ∃ used n, ∃ (busy : List (Fin 6)) (states : Fin 6 → CPU),
+    BeforeLaunch used n ∧ busy.length ≤ n ∧
+    (∀ col ∈ used, col ≤ c) ∧
+    (∀ i : Fin 6, i.val < 4 → i.val ∈ visits →
+      (∀ j : Fin 6, j.val ≤ i.val → ¬ vacant (states j) j) → i ∈ busy) ∧
+    (∀ i : Fin 6, i.val ∈ visits → First states i →
+      parserCol (states i).ram = c ∧ (states i).ram 0x71f = t ∧
+      (states i).ram 0x6cd = 20 ∧ (launch (states i) i = true → i ∈ log))
+
+def Timed (log : List (Fin 6)) :=
+  ∃ start c t events, issued start ∧
+    SweepClock.History gateRom loopRom (parserCol start.ram) c t events ∧
+    221 < c ∧
+    ∀ col task visits, events.head? = some (col,task,visits) → Capture log col task visits
+
+theorem timely (h : Timed log) : Early log := by
+  obtain ⟨start,c,t,events,issue,path,past,record⟩ := h
+  have atCmd := issueColumn start issue
+  rw [atCmd] at path
+  have first := SweepClock.deadline areaCode loopCode path past
+  obtain ⟨used,n,busy,states,history,count,cols,cover,seen⟩ := record _ _ _ first
+  have visited (i : Fin 6) : i.val ∈ SweepClock.slots :=
+    (show ∀ j : Fin 6, j.val ∈ SweepClock.slots by decide +kernel) i
+  refine ⟨used,n,221,busy,states,history,count,cols,⟨start,issue,by omega⟩,
+    fun i small => cover i small (visited i),?_⟩
+  intro i empty
+  obtain ⟨col,task,queue,save⟩ := seen i (visited i) empty
+  refine ⟨col,queue,.inl ⟨?_,.inr ?_⟩,save⟩
+  · rw [task]
+    decide +kernel
+  intro zero
+  simp [parserCol,zero] at col
+  omega
+
+#print axioms timely
+
+/-- A real queue write and consumption in the projection, with
+three distinct plants, a free slot 3 and a busy slot 5 on task 3. -/
+theorem exampleTimed : Fish.History 76 [] 0 [3] ∧ Timed [3] := by
+  let busy := (((Fish.seed.store 15 1).store 16 1).store 17 1).store 20 1
+  let s := (((busy.store 0x725 13).store 0x726 13).store 0x71f 3).store 0x6cd 20
+  let start := s.store 0x72a 13
+  have beginAt : issued start := by
+    refine ⟨?_,?_⟩
+    · obtain ⟨off,eq,found⟩ := ObjectPage.Find.exists_of_mem
+        (code := 72) (data := dry.drop 64) (p := 12) (start := 64)
+        (cursor := 74) (result := 13) (by decide +kernel)
+      rw [show off = 10 by omega] at found
+      exact found
+    · unfold start s busy
+      decide +kernel
+  refine ⟨Fish.anySlot 3,start,222,0,_,beginAt,
+    SweepClock.sampleHistory areaCode loopCode,by decide,?_⟩
+  intro col task visits eq
+  simp at eq
+  obtain ⟨rfl,rfl,rfl⟩ := eq
+  refine ⟨_,_,[0,1,2],fun _ => s,three,by decide,by decide,?_,?_⟩
+  · intro i small _ occupied
+    have ne : i ≠ 3 := by rintro rfl; exact occupied 3 (by decide) rfl
+    simp
+    omega
+  · intro i _ first
+    have eq : i = 3 := by
+      have small := first.1
+      apply Classical.byContradiction
+      intro ne
+      have v := first.2.1
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl|rfl|rfl <;>
+        exact (by decide : ¬ ((1 : Byte) = 0)) v
+    subst i
+    exact ⟨rfl,rfl,rfl,fun _ => by simp⟩
+
+theorem exampleEarly : Fish.History 76 [] 0 [3] ∧ Early [3] :=
+  ⟨exampleTimed.1,timely exampleTimed.2⟩
+
+#print axioms exampleTimed
+#print axioms exampleEarly
+
 /-- The condition on the first dispatch is only needed when a
 queued fish would otherwise explain the live byte in slot 4. -/
 def Fourth (b : Byte) :=
   ∃ cost, Plant.Cause 4 b cost ∧
     (cost = 1 → ∃ c active q log,
-      Fish.History c active q log ∧ Early log ∧ 4 ∈ log)
+      Fish.History c active q log ∧ (Early log ∨ Timed log) ∧ 4 ∈ log)
 
 theorem fourthFree (h : Fourth b) : b = 0 := by
   obtain ⟨cost,cause,account⟩ := h
@@ -262,7 +326,7 @@ theorem fourthFree (h : Fourth b) : b = 0 := by
   intro live
   obtain ⟨_,_,_,log,history,early,four⟩ :=
     account (Plant.charged cause (by decide) live)
-  obtain ⟨i,mem,small⟩ := servedEarly early
+  obtain ⟨i,mem,small⟩ := servedEarly (early.elim id timely)
   have short := Fish.single history
   cases log with
   | nil => simp at four

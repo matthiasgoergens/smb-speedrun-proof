@@ -107,5 +107,45 @@ theorem deadline (area : AreaCycle.Code r) (code : Code loop)
     events.head? = some (221,3,slots) := by
   exact (first area code path).resolve_left (by omega)
 
+private def sample (b : Byte) : CPU :=
+  ⟨fun i => if i = 0x71f then b else if i = 0x73d then 32 else 0,0,0,false,false,false⟩
+
+private theorem sampleTick (area : AreaCycle.Code r) (b : Byte) (small : b.toNat < 8)
+    (prev : ThirdLoop.Path r (fun _ => True) c b.toNat) :
+    ThirdLoop.Path r (fun _ => True) (WarpGate.columnAfter (sample b) c)
+      (index (task b)).toNat := by
+  apply ThirdLoop.Path.step (sample b) ⟨0,0,0⟩ _ (outcome b 0 ⟨0,0,0⟩).2 prev
+  · intro test
+    rw [model area _ _ _ small]
+    have on : enters (sample b) = true := by
+      simp [enters,sample]
+      try decide
+    rw [ite_eq_left on]
+    rfl
+  exact fun _ _ _ => trivial
+
+/-- Start an aligned batch at 220. After the object dispatch, take
+an early return, then three active frames through the increment. -/
+theorem sampleHistory (area : AreaCycle.Code r) (code : Code loop) :
+    History r loop 221 222 0 [(221,3,slots),(221,2,slots),(221,1,slots)] := by
+  have p : ThirdLoop.Path r (fun _ => True) 220 0 := .load (by decide) (by decide)
+  have a : ThirdLoop.Path r (fun _ => True) 220 7 := sampleTick area 0 (by decide) p
+  have b : ThirdLoop.Path r (fun _ => True) 220 6 := sampleTick area 7 (by decide) a
+  have d : ThirdLoop.Path r (fun _ => True) 220 5 := sampleTick area 6 (by decide) b
+  have e : ThirdLoop.Path r (fun _ => True) 221 4 := sampleTick area 5 (by decide) d
+  have start : History r loop 221 221 3 [] := by
+    refine History.issue (sample 4) ⟨0,0,0⟩ 3 0 e (by decide +kernel) ?_
+    intro test
+    rw [model area _ _ _ (by decide +kernel)]
+    rfl
+  have hold : History r loop 221 221 3 [] := .frame start false code.1 (fun _ => ⟨rfl,rfl⟩)
+  have p2 : History r loop 221 221 2 [(221,3,slots)] :=
+    .frame hold true code.2 (by simp)
+  have p1 : History r loop 221 221 1 [(221,3,slots),(221,2,slots)] :=
+    .frame p2 true code.2 (by simp)
+  exact .frame p1 true code.2 (by simp)
+
+#print axioms sampleHistory
+
 #print axioms deadline
 end Speedrun.Warps.SweepClock
