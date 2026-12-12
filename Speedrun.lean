@@ -1,4 +1,4 @@
-import Speedrun.IndexProof
+import Speedrun.IndexCap
 import Speedrun.Buffer
 import Speedrun.BlockWrites
 import Speedrun.HeadDispatch

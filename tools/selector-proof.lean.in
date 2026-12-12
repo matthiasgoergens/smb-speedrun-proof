@@ -1,3 +1,4 @@
+import Speedrun.IndexCap
 import Speedrun.Buffer
 import Speedrun.BlockWrites
 import Speedrun.HeadDispatch
@@ -455,3 +456,24 @@ private theorem bufferCode : Buffer.Code rom := by
 
 theorem bufferPointer : type_of% (Buffer.pointer bufferCode) := Buffer.pointer bufferCode
 #print axioms bufferPointer
+
+private theorem indexChecked : Index.checked rom blockPCs = true := by decide +kernel
+
+private theorem indexCode : Index.Code rom bgPCs helperPCs blockPCs :=
+  ⟨bgChecked,helperChecked,blockChecked,indexChecked,headDispatch,impedeBlock⟩
+
+theorem indexCap {es} : type_of% (Index.cap (es := es) motionCode indexCode) :=
+  Index.cap motionCode indexCode
+#print axioms indexCap
+
+theorem slotPreserved {es m n} (path : Background.Path rom 0xdc64 es)
+    (normal : BlockWrites.OrdinaryOrCoin es) (slot : Index.Slot m)
+    (run : Index.Execution rom es m n) : Index.Slot n :=
+  (Index.through indexCode path normal slot run).2
+#print axioms slotPreserved
+
+-- Break the slot toggle, save to a different byte, or reverse the
+-- scan's back edge. Each must invalidate its local proof obligation.
+example : Index.valid (fun p => if p = 0xbd7f then 2 else rom p) 0xbd7e = false := by decide +kernel
+example : Index.valid (fun p => if p = 0xbb7c then 9 else rom p) 0xbb7b = false := by decide +kernel
+example : Index.valid (fun p => if p = 0xbb8e then 0xf0 else rom p) 0xbb8e = false := by decide +kernel
