@@ -694,19 +694,61 @@ As a negative control, changing the X fraction at $0400 in
 position caused Lean to reject `Sample.touch` at the wall response.
 Restoring 48 passed the same check.
 
-For a first pass, `GlobalRun.window` assumes the right probe at
-X = 2419 + 13 is visible, at most 21 parser exceptions, at most
-12 pixels of progress in the opening eight ticks and the stated
-scroll and travel bounds. The cursor must have passed column 152.
-At column 176 or later, reaching the first rewind checkpoint
-already costs at least 268 ticks. Hence `GlobalRun.raisedWork`
-requires the landing and five movement checks only for columns
-153 through 175. Prior rewinds need separate accounting.
+### Camera at the raised pipe
+
+[Camera.visible](../tools/raised-camera.lean.in) bounds Mario's
+integer X after the screen clamp by the camera origin plus 239.
+The landing and the foot probes use the same X = 2419 + i before
+the wall response. The camera must therefore have reached 2180.
+With at most 21 parser exceptions the lag bound needs only 2176
+to show that the cursor has passed column 152.
+
+The projection checks the stored right edge against the result
+of $B038. The right-edge subtraction at $F1F6 distinguishes a
+negative high byte from a gap of 0–15. In the latter case the
+table index selects $7F or $3F, forcing the right clamp. A
+negative high byte selects $FF and the left clamp takes priority.
+For larger safe gaps the model grants any flag byte. It checks
+the response at $B005 in all cases. Assume pre-clamp X below
+32768, the indicated subroutine calls and preservation of the
+relevant bytes between the projected instruction blocks.
+
+`GlobalRun.Approach` shares one dash between landing and the last
+camera advance up to landing. The player slot at $F12A computes
+the relative X copied by $EFC0 to $0755. Assume the sampled
+player is at or ahead of the left edge and at most nine pixels
+ahead of the corresponding dash sample. The projected calls
+assume these coordinates and the saved byte persist where used.
+At $AF93 allow the sum of $06FF and $03A1 modulo 256 to be
+0–4 or 129–255. Lean checks the gates and the two-byte camera
+write, deriving a saved offset of at least 80 and an advance of
+at most four pixels. The example uses a three-pixel advance
+from 2305 with saved offset 112.
+
+Assume no rewind and at most four pixels of forward scroll per
+tick over the five wall moves. At column 176 or later the camera
+must have reached 2432. Even allowing 20 pixels since landing,
+`Approach.late` and `raised_lower` give at least 268 ticks.
+Thus `GlobalRun.raisedWork` needs the landing and five movement
+checks only for columns 153 through 175. This first-pass argument
+no longer needs a separate eight-tick travel estimate per
+observation. The other pipe and rewind estimates above still
+use the weaker opening.
+
+Run `uv run tools/check_raised_camera.py ROM --rows` for the
+isolated py65 fixtures. All 86,016 consistent cases matched.
+Offsets 240–255 clamped to 239 and larger unsigned offsets
+returned to zero in the full sweep at origin 2308. Extending
+the right edge by one allowed offset 240. Independently,
+changing the subtraction at $B035 from 16 to 15 in the local
+proof input made the kernel reject `Camera.clampCode`.
 
 In the replay check, 38 trials including both controls reached
 X = 2419–2422 grounded at Y = 96 or 112 with Right masked.
 All matching observations had camera origin 2308 and cursor 166.
-These samples support the visibility assumption without proving it.
+The saved-speed check below also verifies the last advance on
+four approaches and the edges and scroll bounds on all 83,224
+observations. The edited suffixes share these four approaches.
 
 [ColumnCPU](../Speedrun/ColumnCPU.lean) executes the instructions
 used by the column renderer. It models A, X, Y, carry, negative,
