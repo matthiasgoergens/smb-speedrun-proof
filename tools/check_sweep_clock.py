@@ -107,6 +107,30 @@ def normal(prg, task, timer, pause, mask, score):
     print(task, timer, pause, mask, score, current, launch, *state(cpu))
 
 
+def setup(prg, page, dry):
+    cpu = fixture(prg, 0)
+    m = cpu.memory
+    m[0x725], m[0x726] = page, 0
+    m[0x72a], m[0x72c] = 0, 0
+    m[0x728] = page if dry else 0
+    if not dry:
+        m[0xe7], m[0xe8] = 0x6a, 0xa4  # ROM terminator outside the tile buffer
+    m[0x73c] = 8
+    run(cpu, 0x902a, 0x902f)
+    if m[0x71e] != 11:
+        raise ValueError("batch count")
+    for batch in range(12):
+        m[0x773] = 0
+        log = run(cpu, 0x86e6)
+        calls = [s for pc, _, s in log if pc == 0x92b0]
+        want = [(t, 16*page+2*batch+(i >= 4), 0)
+                for i, t in enumerate((0, 7, 6, 5, 4, 3, 2, 1))]
+        if (calls != want or state(cpu) != (0, 16*page+2*batch+2, 0)
+                or m[0x71e] != (10-batch) % 256 or m[0x73c] != 8+(batch == 11)):
+            raise ValueError(("screen batch", page, batch, calls, state(cpu)))
+        print("setup", dry, page, batch, *state(cpu), m[0x71e], m[0x73c])
+
+
 def controls(prg):
     cpu = fixture(prg, 4)
     cpu.memory[0x772] = 1
@@ -141,6 +165,10 @@ def main():
         normal(prg, task, timer, pause, 0, 0)
     for task, mask, score in product((4, 8), range(64), (0, 1, 43)):
         normal(prg, task, 0, 0, mask, score)
+    for page in range(13):
+        setup(prg, page, False)
+    for page in (0, 12):
+        setup(prg, page, True)
     controls(prg)
 
 

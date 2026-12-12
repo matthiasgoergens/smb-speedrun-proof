@@ -14,6 +14,7 @@ import Speedrun.Foot
 import Speedrun.WarpMeter
 import Speedrun.ThirdLoop
 import Speedrun.SweepClock
+import Speedrun.ScreenSetup
 import Speedrun.FishLife
 import Speedrun.CastleMeter
 import Speedrun.CastleUncapped

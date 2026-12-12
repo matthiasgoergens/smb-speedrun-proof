@@ -1,3 +1,4 @@
+import Speedrun.ScreenSetup
 import Speedrun.SweepClock
 import Speedrun.FishLife
 import Speedrun.CastleMeter
@@ -216,6 +217,33 @@ theorem servedEarly (h : Early log) : ∃ i ∈ log, i.val < 4 := by
   rw [queue]
   decide +kernel
 
+def setupRom (pc : Nat) :=
+  if 0x902a ≤ pc ∧ pc < 0x902f then (#@INITIAL@ : Array Nat)[pc-0x902a]!
+  else if 0x86e9 ≤ pc ∧ pc < 0x86f9 then (#@BATCH@ : Array Nat)[pc-0x86e9]!
+  else 256
+
+theorem setupCode : ScreenSetup.Control setupRom := by
+  constructor
+  · intro s test
+    rfl
+  · intro s test
+    rfl
+  intro s test
+  let k := s.ram 0x71e
+  let again := inv (equal (s.ram 0x71f) 0)
+  let more := inv (k-1).msb
+  change (choose again (test k) (choose more false false) ||
+    choose again false (choose more (test (k-1)) false)) = _
+  simp [choose,again,more,k]
+
+theorem noSetup (h : issued s)
+    (entry : ScreenSetup.Entry gateRom setupRom (parserCol s.ram) t k) : False := by
+  have := (ScreenSetup.setupBound areaCode setupCode entry).2.2
+  have := issueColumn s h
+  omega
+
+#print axioms noSetup
+
 def loopRom (pc : Nat) :=
   if 0xaef6 ≤ pc ∧ pc < 0xaf10 then (#@LOOP@ : Array Nat)[pc-0xaef6]! else 256
 
@@ -244,13 +272,21 @@ def Capture (log : List (Fin 6)) (c : Nat) (t : Byte) (visits : List Nat) :=
       parserCol (states i).ram = c ∧ (states i).ram 0x71f = t ∧
       (states i).ram 0x6cd = 20 ∧ (launch (states i) i = true → i ∈ log))
 
-def Timed (log : List (Fin 6)) :=
+def Gameplay (log : List (Fin 6)) :=
   ∃ start c t events, issued start ∧
     SweepClock.History gateRom loopRom (parserCol start.ram) c t events ∧
     221 < c ∧
     ∀ col task visits, events.head? = some (col,task,visits) → Capture log col task visits
 
+/-- Cover both normal gameplay and direct calls during screen
+construction. Victory and changes of area are outside this trace. -/
+def Timed (log : List (Fin 6)) :=
+  Gameplay log ∨ ∃ s t k, issued s ∧
+    ScreenSetup.Entry gateRom setupRom (parserCol s.ram) t k
+
 theorem timely (h : Timed log) : Early log := by
+  rcases h with h|⟨_,_,_,hit,entry⟩
+  case inr => exact (noSetup hit entry).elim
   obtain ⟨start,c,t,events,issue,path,past,record⟩ := h
   have atCmd := issueColumn start issue
   rw [atCmd] at path
@@ -286,8 +322,8 @@ theorem exampleTimed : Fish.History 76 [] 0 [3] ∧ Timed [3] := by
       exact found
     · unfold start s busy
       decide +kernel
-  refine ⟨Fish.anySlot 3,start,222,0,_,beginAt,
-    SweepClock.sampleHistory areaCode loopCode,by decide,?_⟩
+  refine ⟨Fish.anySlot 3,.inl ⟨start,222,0,_,beginAt,
+    SweepClock.sampleHistory areaCode loopCode,by decide,?_⟩⟩
   intro col task visits eq
   simp at eq
   obtain ⟨rfl,rfl,rfl⟩ := eq
