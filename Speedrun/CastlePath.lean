@@ -137,6 +137,20 @@ theorem rewind_lower (h : RewoundTurn n) : 214 ≤ n := by
 theorem rewind_boundary : RewoundTurn 214 :=
   ⟨256,3712,214,by decide,by decide,by decide,cruise (by decide),by decide⟩
 
+/-- Negative control. Making the page-11 restart suffix available
+at room entry would introduce a spurious candidate in the gap.
+The independent travel and contact witnesses need not be playable. -/
+theorem premature_restart :
+    Selected turn pool 3345 ∧ Travel 640 (3492-3128) 146 ∧
+    Mouth.Contact [196,212,250] 3492 ∧ ¬ Mouth.Contact lips 3492 := by
+  refine ⟨⟨3648,by decide,by decide⟩,cruise (by decide),?_,fun hit => ?_⟩
+  · have src (first : Bool) :=
+      Lip.Source.pipe (pipes := [196,212,250]) 250 true first (fun _ => by decide)
+    exact ⟨_,6,.draw (.draw .clear 6 (by decide) (src true)) 6 (by decide) (src false),
+      by decide,by decide,by decide⟩
+  · have := bands hit
+    omega
+
 /-- Timing obligations apply only to edges making progress. A
 return through the first pipe starts farther right at X = 312.
 Give it instant full speed over the remaining 988 pixels. -/

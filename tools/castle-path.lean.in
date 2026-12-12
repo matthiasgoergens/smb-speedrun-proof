@@ -29,7 +29,8 @@ theorem locations :
 
 theorem pipeColumns :
     Mouth.pipes {objects} 0 = [51,81,132,152,212,228,266] ∧
-    Mouth.pipes (List.drop 64 {objects}) 12 = lips := by decide +kernel
+    Mouth.pipes (List.drop 64 {objects}) 12 = lips ∧
+    Mouth.pipes (List.drop 64 {objects}) 11 = [196,212,250] := by decide +kernel
 
 #print axioms pipeColumns
 
@@ -965,6 +966,48 @@ theorem metered (h : Ticks allow limit e c r t n) (exceptions : n ≤ 21) :
     exact ⟨z,by split at cap <;> grind,step⟩
 
 #print axioms metered
+
+private theorem hitByte (a b : Byte) :
+    choose (inv (equal a b)) false true = true → a = b := by
+  intro yes
+  unfold choose at yes
+  split at yes
+  · contradiction
+  rename_i hit
+  simp [inv,equal] at hit
+  exact hit
+
+/-- Grant a rewind at any successful pair of table comparisons,
+without checking height, loop flag or the order of the search. -/
+theorem rewindTurn (s : CPU) (idx : s.y.toNat < 11) (zero : s.ram 0x726 = 0)
+    (world : run rom (.before 0xc0e3) (fun _ => true) 4 0xc0db (s.store 0x75f 7) = true)
+    (pageHit : run rom (.before 0xc0eb) (fun _ => true) 4 0xc0e3 s = true)
+    (forward : 216 ≤ parserCol s.ram)
+    (path : Ticks allow limit e (parserCol s.ram) r t exceptions)
+    (budget : exceptions ≤ 21) (speed : Travel 768 (e-3072) ticks) (time : ticks ≤ n) :
+    Work .turn .pool edge n ∧ 214 ≤ n := by
+  have w : run rom (.before 0xc0e3) (fun _ => true) 4 0xc0db (s.store 0x75f 7) =
+      choose (inv (equal 7 (BitVec.ofNat 8 (rom (0xc06b+s.y.toNat))))) false true := by
+    branch_refl
+  have p : run rom (.before 0xc0eb) (fun _ => true) 4 0xc0e3 s =
+      choose (inv (equal (s.ram 0x725) (BitVec.ofNat 8 (rom (0xc076+s.y.toNat)))))
+        false true := by branch_refl
+  rw [w] at world
+  rw [p] at pageHit
+  have entries : ∀ i : Fin 11, 7 = BitVec.ofNat 8 (rom (0xc06b+i.val)) →
+      let c := 16*(BitVec.ofNat 8 (rom (0xc076+i.val))).toNat
+      c = 96 ∨ c = 176 ∨ c = 256 := by decide +kernel
+  obtain ⟨_,_,h⟩ := metered path budget
+  have paid := CastleMeter.balance h
+  have late : RewoundTurn n := by
+    refine ⟨parserCol s.ram,e,ticks,?_,forward,by omega,speed,time⟩
+    unfold parserCol
+    rw [zero,hitByte _ _ pageHit]
+    exact entries ⟨_,idx⟩ (hitByte _ _ world)
+  exact ⟨.inr (.inr late),rewind_lower late⟩
+
+#print axioms rewindTurn
+
 
 def sweepRom (pc : Nat) :=
   if 0xaf01 ≤ pc ∧ pc < 0xaf10 then (#{sweep} : Array Nat)[pc-0xaf01]!
