@@ -84,6 +84,40 @@ def trial(prg, task, mask, queue, persistent):
     return "cross", 257
 
 
+def plants(prg):
+    """Sweep page 14 and vary the neighbouring live byte at both edges."""
+    cpu = MPU()
+    ram = cpu.memory
+    ram[0x8000:] = prg
+    counts = Counter()
+    for col, camera in product((195, 204, 212, 228), range(3584, 3840)):
+        neighbours = range(256) if camera in (3672, 3673, 3782, 3783) else (0, 1)
+        for neighbour in neighbours:
+            ram[:2048] = [0]*2048
+            ram[0x14] = neighbour
+            ram[0x725], ram[0x726] = divmod(col, 16)
+            ram[0x71a], ram[0x71c] = divmod(camera, 256)
+            ram[0x71b], ram[0x71d] = divmod(camera+255, 256)
+            cpu.pc, cpu.x, cpu.sp, cpu.p = 0x9904, 4, 0xfd, cpu.UNUSED
+            reach(cpu, {0x9925})
+            x = 256*ram[0x72]+ram[0x8b]
+            if (x, ram[0x13], ram[0x1a]) != (16*col+8, 1, 13):
+                raise ValueError(("placement", col, x, ram[0x13], ram[0x1a]))
+            cpu.pc, cpu.x = 0xd67a, 4
+            reach(cpu, {0xd6d5})
+            # ADC with carry adds 57. Overflow loses a page and
+            # changes the borrow into the subsequent subtraction.
+            limit = camera - (271 if camera % 256 >= 199 else 16)
+            expected = int(x >= limit)
+            if (ram[0x13], ram[0x14]) != (expected, neighbour):
+                raise ValueError(("removal", col, camera, neighbour, expected, ram[0x13:0x15]))
+            if 3673 <= camera <= 3782 and ram[0x13]:
+                raise ValueError(("missed window", col, camera))
+            print("plant", col, camera, neighbour, x, ram[0x13])
+            counts[ram[0x13]] += 1
+    print("plants", counts)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
@@ -97,6 +131,7 @@ def main():
         print(*case, *outcome)
         counts[case[-1], outcome[0]] += 1
     print(counts)
+    plants(prg)
 
 
 if __name__ == "__main__":

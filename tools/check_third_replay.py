@@ -40,6 +40,7 @@ def trials():
     yield "inputs", -1, -1, 1
     yield "stale", -1, -1, 2
     yield "full", -1, -1, None
+    yield "plant", -1, -1, 2
     for tick, slot in product(range(9), range(6)):
         yield "single", tick, slot, None if tick == 6 else tick+1
         yield "persistent", tick, slot, 8 if tick == 6 else tick+1
@@ -65,6 +66,8 @@ def check(core_path, path, rom, pads):
         root = bytes(m)
         if (m[0x725], m[0x726], m[0x745], m[0x73d], m[15:21]) != (16, 0, 12, 17, [0]*6):
             raise ValueError("unexpected initial checkpoint")
+        if 256*m[0x71a]+m[0x71c] != 3729:
+            raise ValueError("checkpoint camera differs from Plant.control")
         size = core.retro_serialize_size()
         saved = c.create_string_buffer(size)
         if not size or not core.retro_serialize(saved, size):
@@ -75,6 +78,8 @@ def check(core_path, path, rom, pads):
                 raise ValueError("restore failed")
             if mode != "inputs":
                 setup(m, mode != "stale")
+            if mode == "plant":
+                m[0x72], m[0x8b] = divmod(228*16+8, 256)
             actual = None
             for i, task in enumerate(TASKS):
                 if m[0x71f] != task:
@@ -87,6 +92,8 @@ def check(core_path, path, rom, pads):
                 next(frames)
                 col = 16*m[0x725]+m[0x726]
                 print(mode, edit, slot, ROOT+i+1, task, col, m[0x745], *m[15:21])
+                if mode == "plant" and i == 0 and m[15:21] != [1, 1, 1, 1, 0, 1]:
+                    raise ValueError(("slot four", m[15:21]))
                 if col == 192+(i == 8) and m[0x745] == 0:
                     actual = i+1
                     break
