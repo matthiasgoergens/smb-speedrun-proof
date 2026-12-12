@@ -31,8 +31,23 @@ columns earlier in a synthetic stream admits 2,784 in the same model.
 
 ## Can the pipe select World 4 earlier?
 
-The warp text writes 4 to $06D6. An enemy can also increment that
-byte. Lean allows either of two ways to account for the increments.
+The “warp enemy” is an invisible trigger. It uses an enemy slot
+(type $34) and increments the warp control byte $06D6 when it
+activates. In HappyLee's 1-2 replay this happens on tick 1,059.
+The warp text writes 4 on tick 1,234. The order matters.
+[pipeRows](../Speedrun/WarpGate.lean) checks the lookup for every
+horizontal position.
+
+| Control | Left pipe | Middle pipe | Right pipe |
+| --- | --- | --- | --- |
+| 0, before activation | No warp | No warp | No warp |
+| 1, after activation | 36 | 5 | 36 |
+| 4, after text | 4 | 3 | 2 |
+
+World 36 is Minus World. The table describes destination selection
+if Mario can enter a pipe at that time. It does not prove he can
+reach the entrance. Lean allows either of two ways to account for
+the increments.
 
 * Consume the ordinary lock and warp commands in order, at most
   once each. The enemy needs a lock and clears it on activation.

@@ -32,6 +32,15 @@ def destination (control pixel : Nat) :=
   let pipe := if pixel%256 < 96 then 0 else if pixel%256 < 160 then 1 else 2
   table[4*(control%4)+pipe]?.getD 0
 
+/-- In 1-2 the trigger and the text select different rows of the same table. -/
+theorem pipeRows (pixel : Nat) :
+    destination 0 pixel = 0 ∧
+    destination 1 pixel = (if pixel%256 < 96 then 36 else if pixel%256 < 160 then 5 else 36) ∧
+    destination 4 pixel = (if pixel%256 < 96 then 4 else if pixel%256 < 160 then 3 else 2) := by
+  by_cases left : pixel%256 < 96
+  · simp [destination, left, table]
+  by_cases middle : pixel%256 < 160 <;> simp [destination, left, middle, table]
+
 theorem needs_write {control : Nat} (small : control < 4) : destination control pixel ≠ 4 := by
   unfold destination
   split
