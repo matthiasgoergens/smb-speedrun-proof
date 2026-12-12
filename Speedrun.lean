@@ -1,3 +1,4 @@
+import Speedrun.ScrollFrame
 import Speedrun.FirstHop
 import Speedrun.LastInput
 import Speedrun.AnyPercent
