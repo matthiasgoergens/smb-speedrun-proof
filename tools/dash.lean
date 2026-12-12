@@ -3,7 +3,11 @@ import Speedrun.DashWitness
 open Speedrun.World11.Dash
 
 def main (args : List String) : IO Unit := do
-  let [file] := args | throw (IO.userError "expected sample file")
+  let (file, flags) ← match args with
+    | [file] => pure (file, false)
+    | ["--flags", file] => pure (file, true)
+    | _ => throw (IO.userError "expected [--flags] sample file")
+  let mut starts := 0
   let mut label := ""
   let mut prev : Sample := ⟨0, 0, .right⟩
   let mut count := 0
@@ -29,6 +33,7 @@ def main (args : List String) : IO Unit := do
       reference := reference + 1
     if k = 0 then
       unless x = 10240 && v = 0 do throw (IO.userError line)
+      starts := starts + 1
       label := name
     else
       unless label = name && k = index+1 do throw (IO.userError line)
@@ -39,4 +44,9 @@ def main (args : List String) : IO Unit := do
     index := k
     prev := s
   IO.println s!"{count} steps, {failures} failures"
-  if reference != 369 || failures > 0 then throw (IO.userError "dash check failed")
+  if flags then
+    unless starts == 136 && count == 4096 + 1443 + 1446 + 2411 + 2412 + 2992 + 1367 + 1393 do
+      throw (IO.userError "incomplete flag samples")
+  else
+    unless reference == 369 do throw (IO.userError "missing reference")
+  if failures > 0 then throw (IO.userError "dash check failed")
