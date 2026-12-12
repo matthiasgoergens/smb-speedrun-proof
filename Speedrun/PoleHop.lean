@@ -30,8 +30,10 @@ def GrabStep (s : Hop) (h : History) : Prop :=
     (s.v < 0 → 0 < w / 256 → h.direction = 1 ∧ (h.absolute.val : Int) = w / 256)
 
 /-- A slow-class launch from at most 3158 + 191/256, with nonpositive
-integer speed, is too shallow for the 125-tick walk. -/
-theorem slow_hop (a b c : Hop) (h : History) (depth : a.x ≤ 191) (stop : a.v ≤ 255)
+integer speed whenever already touching the wall, is too shallow
+for the 125-tick walk. -/
+theorem slow_hop (a b c : Hop) (h : History) (depth : a.x ≤ 191)
+    (stop : a.x < -768 ∨ a.v ≤ 255)
     (one : BaseStep a b) (two : BaseStep b c) (three : GrabStep c h) :
     ¬ h.fastWalk := by
   obtain ⟨w, gain, cap, wall⟩ := one
@@ -74,7 +76,7 @@ theorem slow_hop_deadline (a b c : Hop) (h : History)
     (ordinary : h.atDoor walk) : last ≤ 239 := by
   rcases improvement_cases h route earlier underground ordinary with short | fast
   · exact short
-  · exact False.elim (slow_hop a b c h depth stop one two three fast.2.2.2.2)
+  · exact False.elim (slow_hop a b c h depth (.inr stop) one two three fast.2.2.2.2)
 
 end Speedrun.World11.Castle
 
