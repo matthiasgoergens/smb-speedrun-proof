@@ -1289,11 +1289,34 @@ theorem stopped (cp : p = 6 ∨ p = 11 ∨ p = 16) (h : Columns p c t) :
 #print axioms hitAxe
 #print axioms stopped
 
+def pageRom (pc : Nat) :=
+  if 0x961d ≤ pc ∧ pc < 0x9656 then (#{axePage} : Array Nat)[pc-0x961d]!
+  else markRom pc
+
+def activate (s : CPU) :=
+  run pageRom (.before 0x9656) (fun _ => true) 16 0x961d
+    (((s.store 0xe7 0xfc).store 0xe8 0xa3).store 0x72c 104)
+
+theorem axePage (s : CPU) : activate s = true ↔
+    s.ram 0x72a = s.ram 0x725 ∧ s.ram 0x728 = 0 ∧ s.ram 0x726 = 13 := by
+  have code : activate s =
+      choose (equal (s.ram 0x72a) (s.ram 0x725))
+        (choose (equal (s.ram 0x728) 0)
+          (choose (inv (equal 13 (s.ram 0x726))) false true) false)
+        (choose (inv (equal 13 14)) false
+          (choose (inv (equal (s.ram 0x728) 0)) true false)) := by branch_refl
+  rw [code]
+  simp [choose,inv,equal]
+  grind
+
+#print axioms axePage
+
 def source (r : CastlePath.Room) (v : Nat) :=
   ∃ s col, material s v = true ∧
     col ∈ (if r = .pool then WorldThree.columns 66 {wet} 0
            else WorldThree.columns 66 {objects} 0) ∧
-    (r = .final ∨ ∃ c t, Columns (page r) c t ∧ col ≤ c+44)
+    ∃ u, (u.ram 0x72a).toNat = col/16 ∧ activate u = true ∧
+      (r = .final ∨ ∃ t, Columns (page r) (parserCol u.ram) t)
 
 def finish (r : CastlePath.Room) :=
   ∃ buf addr s, AxeTile.History (source r) buf ∧ buf.ram addr = s.a.toNat ∧ victory s = true
@@ -1301,26 +1324,31 @@ def finish (r : CastlePath.Room) :=
 theorem finalOnly (r : CastlePath.Room) (h : finish r) : r = .final := by
   obtain ⟨buf,addr,s,hist,read,hit⟩ := h
   rw [(hitAxe s).mp hit] at read
-  obtain ⟨_,col,_,record,reach⟩ := (AxeTile.origin hist).1 addr read
+  obtain ⟨_,col,_,record,u,obj,active,reach⟩ := (AxeTile.origin hist).1 addr read
   rw [layout.2.2.1,layout.2.2.2.1] at record
   split at record
   · simp at record
   rename_i land
   simp at record
-  rcases reach with done|⟨c,t,path,early⟩
+  rcases reach with done|⟨t,path⟩
   · exact done
   by_cases hf : r = .final
   · exact hf
   have cp : page r = 6 ∨ page r = 11 ∨ page r = 16 := by
     cases r <;> simp [page] at land hf ⊢
-  have := (stopped cp path).1
+  have bound := (stopped cp path).1
+  unfold parserCol at bound
+  obtain ⟨same,_,low⟩ := (axePage u).mp active
+  rw [same,record] at obj
   omega
 
 theorem canFinish : finish .final := by
   let s : CPU := ⟨fun _ => 0,197,0,false,false,false⟩
   have src : source .final 197 := by
-    refine ⟨s,301,(drawAxe s _).mpr rfl,?_,.inl rfl⟩
-    simp [layout.2.2.1]
+    let u := ((s.store 0x72a 18).store 0x725 18).store 0x726 13
+    refine ⟨s,301,(drawAxe s _).mpr rfl,?_,u,rfl,(axePage u).mpr ?_,.inl rfl⟩
+    · simp [layout.2.2.1]
+    exact ⟨rfl,rfl,rfl⟩
   exact ⟨_,109,s,.draw .clear 109 src,rfl,(hitAxe s).mpr rfl⟩
 
 #print axioms finalOnly

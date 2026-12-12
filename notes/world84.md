@@ -247,10 +247,18 @@ at any time. Every fresh $C5 must come from an axe record in this
 room. The proof does not verify every possible RAM writer.
 
 The underwater stream has no axe. The castle stream has one at
-column 301. Outside the final room assume its draw requires the
-parser to have reached at least column 257, allowing 44 columns
-of lookahead. This is the largest slack the argument permits.
-Start no later than the room checkpoint with task zero. Allow
+column 301. Assume each axe draw descends from a fresh activation
+in this room, with cursor 104, area pointer $A3FC and object page
+$072A matching the decoded stream. This excludes an already active
+axe inherited from another room or an incorrect page counter.
+Lean executes $961D up to $9656. It proves that activation requires
+the parser page to match the object page, column 13 within that
+page and $0728 zero. The row-14 exception cannot activate this
+record. With the decoded object page fixed at 18, the py65 test
+accepts just one of 8,192 page, column and skip-flag combinations.
+
+Outside the final room, start no later than the room checkpoint
+with task zero. Allow
 rewinds of 64 columns and any number of parser calls with arbitrary
 scroll credit and queue selection, even after byte wrap. Assume
 column advances follow the dispatch and pass the same loop checks

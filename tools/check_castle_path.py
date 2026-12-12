@@ -26,6 +26,7 @@ def generate(prg):
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
         axeDraw=list(prg[0x19f9:0x1a25]), axeTest=list(prg[0x5d26:0x5d2d]),
+        axePage=list(prg[0x161d:0x1656]),
         axeWin=list(prg[0x5e0e:0x5e18]),
         queueReset=list(prg[0x80:0xde]),
         gate=list(prg[0x2f6f:0x2f93]), cycle=list(prg[0x12b0:0x12f7]),
@@ -48,7 +49,7 @@ def prove(prg):
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
                      "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
                      "fishLimit", "stopClears", "sites", "reserved", "available",
-                     "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
+                     "axePage", "drawAxe", "hitAxe", "stopped", "finalOnly", "canFinish",
                      "free_iff", "freeOptimal", "freeInputOptimal",
                      "metered", "clockMinimum", "clockInput",
                      "scrollGate", "areaCode", "meterStep", "columnStep",
@@ -164,6 +165,15 @@ def exercise_slots(cpu):
 
 def exercise_axe(cpu):
     ram = cpu.memory
+    # Exercise every parser page and low nibble with and without
+    # the special page-skip flag, keeping the decoded axe page fixed.
+    ram[0xe7], ram[0xe8], ram[0x72c], ram[0x72a] = 0xfc, 0xa3, 104, 18
+    for page, low, skip in product(range(256), range(16), (0, 1)):
+        ram[0x725], ram[0x726], ram[0x728] = page, low, skip
+        cpu.pc = 0x961d
+        accepted = reach(cpu, {0x9635, 0x9645, 0x9656}) == 0x9656
+        if accepted != ((page, low, skip) == (18, 13, 0)):
+            raise ValueError(("axe page", page, low, skip, accepted))
     for obj, row, tile in ((2, 6, 197), (3, 7, 12), (4, 8, 137)):
         ram[0], cpu.pc = obj, 0x9a09
         reach(cpu, {0x9b7d})
