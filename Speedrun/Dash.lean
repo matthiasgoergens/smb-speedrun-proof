@@ -38,8 +38,9 @@ def early (k : Nat) (s t : Sample) : Prop :=
   t.v ≤ (if k = 1 then 532 else 711) ∨
   match t.kind with
   | right => s.kind ≠ jump ∧ t.v ≤ s.v + (if s.kind = right then 228 else 456)
-  | other => s.kind ≠ jump ∧ 2816 ≤ s.v ∧
-      t.v ≤ s.v + (if s.kind = right then 152 else 304)
+  | other => s.kind ≠ jump ∧
+      ((s.kind = other ∧ t.v ≤ s.v) ∨
+        (2816 ≤ s.v ∧ t.v ≤ s.v + (if s.kind = right then 152 else 304)))
   | jump => s.kind ≠ right ∧ t.v ≤ min 6399 (s.v + 304)
 
 /-- After tick 22 allow immediate landings and new jumps. A change away

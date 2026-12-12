@@ -13,6 +13,10 @@ def openings():
     # Cold boot with Start on row 40. No movie data used.
     boot = [(0, 0)] * 194
     boot[39] = (8, 0)
+    # Both directions change facing without losing rightward motion.
+    # Neutral then coasts below speed eleven without a skid reset.
+    for run in (14, 16):
+        yield f"coast-{run}", boot + [(129, 0)] * run + [(192, 0)] + [(0, 0)] * (31-run)
     for jump in range(1, 33):
         for first in (128, 192):
             pads = [(first, 0)] + [(129, 0)] * max(31, jump + 19)
