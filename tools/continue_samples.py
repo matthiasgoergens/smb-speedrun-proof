@@ -2,7 +2,7 @@
 
 Use plain Start versus A+Start 55 frames after the first return to the
 title. Compare one and two players on World 4 and two players with
-generated controls only. Stop at the first restart, fail at 12,000
+generated controls only. Stop at first control after restart, fail at 12,000
 frames. Any unexpected world-byte change invalidates the projection.
 The paired runs share their pre-restart histories.
 """
@@ -16,8 +16,34 @@ from prove_accel import PRG_DIGEST
 from replay import read_movie, read_rom, replay
 
 
+class Arrivals:
+    """Observe first control of each loaded world opening in these schedules."""
+
+    def __init__(self, label):
+        self.label = label
+        self.pending = True
+        self.seen = []
+
+    def sample(self, f, r):
+        if r[0x770] != 1 or r[0x772] != 3:
+            self.pending = True
+        elif self.pending and r[0xe] == 8:
+            self.pending = False
+            # The bonus entry and exit in 1-1 also return control.
+            # Keep the opening spawn or the selected halfway point.
+            if r[0x75c] == 0 and r[0x6d] == r[0x75b] and r[0x86] == 40:
+                world = r[0x75f] + 1
+                print("control", self.label, f, r[0x753], world)
+                self.seen.append((f, world))
+                if f < {1: 194, 4: 3979, 8: 7931}[world]:
+                    raise ValueError(("early arrival", self.label, f, world))
+                return True
+        return False
+
+
 def check_run(core, path, rom, movie, two, resume):
     label = f"{'warp' if movie else 'generated'}-{1+two}p-{'resume' if resume else 'start'}"
+    arrivals = Arrivals(label)
     restart = None
     last = None
     swapped = 0
@@ -49,6 +75,8 @@ def check_run(core, path, rom, movie, two, resume):
         mode, player, active, other, saved = row
         if r[0x7fc] != 0:
             raise ValueError((label, f, "world selection unlocked", r[0x7fc]))
+        if arrivals.sample(f, r) and restart is not None and f > restart:
+            complete = True
         if last == row:
             return
         print(label, f, *row)
@@ -60,7 +88,8 @@ def check_run(core, path, rom, movie, two, resume):
             if restart is not None and f == restart:
                 value = c if resume else 0
                 expected = (value, value, c)
-                complete = mode == 1
+                if mode != 1:
+                    raise ValueError(("failed restart", label, f))
             elif prev == 3 and mode == 0:
                 restart = f + 55
                 expected = (a, b, a)
@@ -82,6 +111,8 @@ def check_run(core, path, rom, movie, two, resume):
         pass
     if not complete or bool(movie) != warp or bool(swapped) != two:
         raise ValueError((label, restart, warp, swapped, last))
+    if arrivals.seen[0] != (194, 1) or (movie and arrivals.seen[1] != (3979, 4)):
+        raise ValueError(("missing arrival", label, arrivals.seen))
     return restart, swapped, last[2:]
 
 
@@ -98,6 +129,11 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
+        baseline = Arrivals("reference")
+        for _ in replay(args.core, path, rom, movie, after_frame=baseline.sample):
+            pass
+        if baseline.seen != [(194, 1), (3979, 4), (7931, 8)]:
+            raise ValueError(("reference cuts", baseline.seen))
         for prefix, two in ((movie, False), (movie, True), (None, True)):
             start, resume = (check_run(args.core, path, rom, prefix, two, a) for a in (False, True))
             saved = 3 if prefix and not two else 0
