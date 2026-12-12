@@ -77,13 +77,15 @@ def prove(prg, directory):
     check(directory, "LeftCode", left, ["GlobalRun.Left.probes"])
     turns = Path(__file__).with_name("raised-turns.lean.in").read_text().format(
         selector=list(prg[0x351c:0x358c]), face=list(prg[0x335d:0x3366]),
-        table=list(prg[0x3440:0x344a]))
-    check(directory, "TurnCode", turns, ["GlobalRun.Turns.directed", "GlobalRun.Turns.release"])
+        table=list(prg[0x3440:0x344a]), force=list(prg[0x35cc:0x3624]))
+    check(directory, "TurnCode", turns,
+          ["GlobalRun.Turns.gain", "GlobalRun.Turns.directed", "GlobalRun.Turns.release"])
     global_run = "import TurnCode\nimport LeftCode\nimport FloorCode\n" + Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-run.lean.in").read_text()
     check(directory, "GlobalRun", global_run,
-          ["GlobalRun.viaLeft_eq", "GlobalRun.Sample.climb", "GlobalRun.mappedOptimal",
+          ["GlobalRun.viaLeft_eq", "GlobalRun.Sample.groundExample",
+           "GlobalRun.Sample.climb", "GlobalRun.mappedOptimal",
            "GlobalRun.mappedLower", "GlobalRun.mappedInput",
            "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.window",
            "GlobalRun.raisedWork", "GlobalRun.chronological", "GlobalRun.chronologicalInput",

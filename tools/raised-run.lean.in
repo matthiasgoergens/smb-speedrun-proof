@@ -193,19 +193,58 @@ theorem rebound (slots : Nat → Fin 6) :
 /-- Keep the saved speed byte and running flag on the airborne
 approach. Both selector calls choose doubled walking friction. -/
 def selector (v : Byte) :=
-  ((((cpu v).store 0x45 1).store 0x700 v).store 0x703 40).store 0x74e 3
+  (((((cpu v).store 0x45 1).store 0x700 v).store 0x703 40).store 0x74e 3).store 12 1
+
+def frictionInput (v frac : Byte) :=
+  let r := ((selector v).store 0x450 232).store 0x456 24
+  {((r.store 0x702 160).store 0x701 1).store 0x705 frac with a := 1}
 
 theorem controls : Turns.Modes (pos (-176) 704) (pos (-112) 1120) (p 0) := by
   right
   constructor
   · intro _ _ _
-    refine ⟨selector 2,416,rfl,rfl,by decide,by decide,?_,by decide⟩
-    intro test
-    branch_refl
+    refine ⟨selector 2,416,rfl,rfl,by decide,by decide,?_,.inr ?_⟩
+    · intro test
+      branch_refl
+    exact ⟨frictionInput 2 192,1,.walk,true,true,rfl,rfl,rfl,
+      by unfold Speedrun.NES.Velocity.bounded; decide,.inl rfl,by decide,rfl,rfl,by decide +kernel⟩
   · intro _ _ _
-    refine ⟨selector 4,416,rfl,rfl,by decide,by decide,?_,by decide⟩
-    intro test
-    branch_refl
+    refine ⟨selector 4,416,rfl,rfl,by decide,by decide,?_,.inr ?_⟩
+    · intro test
+      branch_refl
+    exact ⟨frictionInput 4 96,1,.walk,true,true,rfl,rfl,rfl,
+      by unfold Speedrun.NES.Velocity.bounded; decide,.inl rfl,by decide,rfl,rfl,by decide +kernel⟩
+
+/-- A boundary case in the relaxation. The fifth move switches
+to ground running, exceeding the old 1543 limit by 40. -/
+theorem groundExample :
+    ∃ u v z : State, u.v = 711 ∧ Move u false v false ∧ Move v false z false ∧
+      Turns.Modes u v z ∧ z.air = false ∧ z.v = 1583 ∧ Start z := by
+  let r := ((selector 4).store 29 0).store 10 64
+  let q := ((r.store 0x450 216).store 0x456 40).store 0x33 1
+  let call := {((q.store 0x702 200).store 0x701 1).store 0x705 103 with a := 1}
+  refine ⟨pos (-224) 711,pos (-160) 1127,⟨2419*256-64,1583,1,1,false,false⟩,
+    rfl,?_,?_,.inr ⟨?_,?_⟩,rfl,rfl,.inl ⟨by decide,by decide⟩⟩
+  · exact ⟨1127,.friction ⟨2,199⟩ .walk true true 1 (by unfold Speedrun.NES.Velocity.bounded; decide)
+      (by decide) (.inl rfl) (by decide) (by decide),.clear (by decide) rfl rfl⟩
+  · exact ⟨1583,.friction ⟨4,103⟩ .run true true 1 (by unfold Speedrun.NES.Velocity.bounded; decide)
+      (by decide) (.inl rfl) (by decide) (by decide),.clear (by decide) rfl rfl⟩
+  · intro _ _ _
+    refine ⟨selector 2,416,rfl,rfl,by decide,by decide,?_,.inr ?_⟩
+    · intro test
+      branch_refl
+    exact ⟨frictionInput 2 199,1,.walk,true,true,rfl,rfl,rfl,
+      by unfold Speedrun.NES.Velocity.bounded; decide,.inl rfl,by decide,rfl,rfl,by decide +kernel⟩
+  · intro _ _ _
+    refine ⟨r,456,rfl,rfl,by decide +kernel,?_,?_,.inr ?_⟩
+    · intro _
+      branch_refl
+    · intro test
+      branch_refl
+    exact ⟨call,1,.run,true,true,rfl,rfl,by decide +kernel,
+      by unfold Speedrun.NES.Velocity.bounded; decide,.inl rfl,by decide,rfl,rfl,by decide +kernel⟩
+
+#print axioms groundExample
 
 theorem climb (slots : Nat → Fin 6) : Traversal 267 := by
   refine .climb (k := 246) (j := 16) (p := p) (buttons := buttons)

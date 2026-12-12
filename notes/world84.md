@@ -800,15 +800,16 @@ against the old limit of 24. On tick 20 Mario reaches X = 2435.9375
 and misses the pipe by one sixteenth. The next tick enters it.
 `CastleRuns.clip_ref` uses this trace for the climb.
 
-[Raised.five](../Speedrun/RaisedWall.lean) now derives the two
-possible starting bounds for [the climb](../Speedrun/Raised.lean)
-from the first five moves. The generated `raisedFromLanding`
-theorem supplies the contact bounds 2419 ≤ X < 2423 and packed
-speed ≤ 255 (256 units per speed byte). Allow either
-facing and either friction table, ground skid resets and coasting.
-Assume air movement on moves four and five, and on move two if
-move one ended at negative speed. At positive airborne speed
-bytes 1–24 assume walking friction. Byte zero still allows running.
+[Raised.fiveModes](../Speedrun/RaisedModes.lean) supplies the
+two starting bounds for [the climb](../Speedrun/Raised.lean) in
+the mapped proof. Start at 2419 ≤ X < 2423 with packed speed
+0–255 (256 units per speed byte). Allow ground skid resets,
+coasting and both friction tables. At positive airborne speed
+bytes 1–24 the drive model uses walking friction. Byte zero
+still allows running. The earlier [Raised.five](../Speedrun/RaisedWall.lean)
+proof assumes air movement on moves four and five and on move
+two after negative speed. The mapped proof drops the move-two
+condition and allows a second way to justify moves four and five.
 
 The key distinction is one pixel. At X = 2419 the side probe
 can hit column 152, but both feet still sample column 151.
@@ -855,18 +856,54 @@ scratch writes and temporary flags. Changing $0627 from 0 to 98
 in a temporary copy of `Left.vacant` made the kernel reject
 `Left.probes` at X = 2419, Y = 88.
 
-Below X = 2419 assume free motion. A wall
-push masks Right for the next move. If Mario pulls away instead,
-any recovery to a positive speed byte on move two covers the lost
-distance and meets the wall again. Either way speed after two
-moves is at most 255. With the later landing and entry conditions
-below, this gives the same 267-tick room bound.
+Below X = 2419 assume free motion. A wall push masks Right for
+the next move. A skid can invalidate the earlier move-two bound
+if air movement is optional. In `skidExample`, speed changes
+from 0 to −456 to 456. The first move loses two sixteenths of a
+pixel and the next recovers one. This example is in the relaxation.
+In general, if move two ends above 255 it must finish at most
+one sixteenth short of the wall. Another positive speed byte
+would meet the wall. Thus move three ends at speed ≤ 711 even
+with the skid reset.
 
-* X < 2419 and speed ≤ 1543. Move three can add 456. Moves four
-  and five can each add 416 at positive speed bytes, or reach
-  at most 711 from byte zero. Thus the successive upper bounds
-  are 711, 1127 and 1543.
-* X < 2423 and speed ≤ 255. This allows another wall collision.
+On moves four and five, allow either the original airborne
+bounds or [ROM steering checks](../tools/raised-turns.lean.in).
+For incoming speed 256–6399 and output above 711, assume the
+moving direction is right and saved magnitude $0700 is below 25.
+The selector at $B51C supplies the adder. Ground code at $B35D
+updates facing from the command before friction masks it. For an
+increase, run $B5CC with the same adder, command and mask. Assume
+the speed at friction entry is unchanged or reset to zero and
+the limits match an ordinary land table. These are separate CPU
+observations. The proof still assumes their correspondence and
+the permitted inputs to each call.
+
+Starting facing right permits at most 228 extra units. Otherwise
+an increment above 416 requires ending facing right and cannot
+exceed 456. The fourth move thus reaches at most 1167 when facing right
+and 1127 otherwise. At the fifth move the bounds are
+
+* X < 2419 with speed ≤ 1543, or ≤ 1583 when facing right.
+* X < 2423 with speed ≤ 255 after a further collision or retreat.
+
+The extra 40 units fit the same 15-move displacement bound
+because facing right limits the next acceleration. The 267-tick
+witness uses the ROM checks with two increments of 416.
+`Sample.groundExample` checks a separate pair of moves in the
+relaxation. From 711, walking friction gives 1127 and a ground
+turn adds 456 to reach 1583. This tests the new branch without
+claiming the starting state is reachable from power-on.
+
+Run `uv run tools/check_raised_turns.py ROM` to repeat 153,600
+py65 fixtures (seed 46364). At speed byte 4, the gains 228,
+416 and 456 attained their respective limits in 600, 12,000
+and 1,800 cases. With all other inputs held fixed, changing
+the saved magnitude from 24 to 25 in the air increased the
+gain from 416 to 456 while retaining face 2. This violates
+the 416 limit and explains the saved-magnitude hypothesis.
+At speed byte zero a masked Right command on the ground changed
+face 2 to 1 with zero gain. The fixtures skip intervening animation
+and do not establish which states are reachable in play.
 
 The py65 test starts earlier at $DD5E. It checks both probe
 directions, the returned tile and zero flag, X register, wall

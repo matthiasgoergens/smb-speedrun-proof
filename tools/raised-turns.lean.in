@@ -8,6 +8,7 @@ def rom (pc : Nat) :=
   if 0xb51c ≤ pc ∧ pc < 0xb58c then (#{selector} : Array Nat)[pc-0xb51c]!
   else if 0xb35d ≤ pc ∧ pc < 0xb366 then (#{face} : Array Nat)[pc-0xb35d]!
   else if 0xb440 ≤ pc ∧ pc < 0xb44a then (#{table} : Array Nat)[pc-0xb440]!
+  else if 0xb5cc ≤ pc ∧ pc < 0xb624 then (#{force} : Array Nat)[pc-0xb5cc]!
   else 256
 
 def adder (s : CPU) (post : Nat → Bool) :=
@@ -38,6 +39,38 @@ private theorem selection (s : CPU) (post : Nat → Bool) :
       (choose (ge (m 0x700) 25) (push 228) (choose (inv (ge (m 0x700) 25)) walk ground)) := by
   branch_refl
 
+open Speedrun.NES
+
+private theorem friction : FrictionBlock rom := by
+  intro s post
+  branch_refl
+
+/-- For a speed increase, join the raw command, collision mask and
+selector adder to the friction call. Permit either ordinary land
+table, and a skid reset between the calls. -/
+def Accelerate (r : CPU) (n : Nat) (v w : Int) :=
+  w ≤ v ∨ ∃ (q : CPU) (m : Fin 4) (p : Pace) (hot turn : Bool),
+    q.a = r.ram 12 ∧ q.ram 0x490 = r.ram 0x490 ∧
+    (r.ram 12 &&& r.ram 0x490).toNat = m.val ∧
+    (velocity q.ram).bounded false ∧
+    ((velocity q.ram).units = v ∨ (velocity q.ram).units = 0) ∧
+    p ≠ .swim ∧ limits q.ram = physics false p hot false turn ∧
+    (limits q.ram).adder = n ∧
+    check rom (fun out => decide ((velocity out).units = w)) 40 0xb5cc q = true
+
+theorem gain (h : Accelerate r n v w) (forward : 0 ≤ v) : w ≤ v + n := by
+  rcases h with slow | ⟨q,m,p,hot,turn,cmd,mask,buttons,range,base,land,table,amount,call⟩
+  · omega
+  have pos : (q.ram 0x456).toNat < 128 := by
+    change (limits q.ram).right.val < 128
+    rw [table]
+    cases p <;> cases hot <;> cases turn <;> decide
+  rw [friction_model friction q m _ (by rw [cmd,mask,buttons]) pos] at call
+  have eq := of_decide_eq_true call
+  change ((velocity q.ram).friction (limits q.ram) m).units = w at eq
+  rw [table] at eq amount
+  have := (friction_change _ p hot turn m land range).gain
+  omega
 
 /-- Only a high output from a positive, sub-running input needs
 evidence. Keep the saved magnitude distinct from the speed byte.
@@ -47,13 +80,14 @@ def Control (s t : State) :=
     ∃ (r : CPU) (n : Nat), r.ram 0x45 = 1 ∧ (r.ram 0x33).toNat = s.face ∧
       r.ram 0x700 < 25 ∧
       (r.ram 29 = 0 → direction r (fun f => decide (f = t.face)) = true) ∧
-      (∀ test, adder r test = test n) ∧ t.v ≤ s.v + n
+      (∀ test, adder r test = test n) ∧ Accelerate r n s.v t.v
 
 theorem directed (h : Control s t) : Directed s t := by
   intro lo hi
   by_cases small : t.v ≤ 711
   · omega
-  obtain ⟨r,n,moving,face,mag,ground,run,gain⟩ := h lo hi (by omega)
+  obtain ⟨r,n,moving,face,mag,ground,run,call⟩ := h lo hi (by omega)
+  have := gain call (by omega)
   have turn : equal (r.ram 0x33) (r.ram 0x45) = right s := by
     apply Bool.eq_iff_iff.mpr
     simp [equal,right,moving,← face,← BitVec.toNat_inj]
@@ -81,6 +115,7 @@ def Modes (u v z : State) :=
 theorem release (h : Modes u v z) : Release u v z :=
   h.imp_right fun ⟨a,b⟩ => ⟨directed a,directed b⟩
 
+#print axioms gain
 #print axioms directed
 #print axioms release
 end GlobalRun.Turns
