@@ -30,7 +30,7 @@ def call(cpu, entry, pattern):
     cpu.stPushWord(0x3fff)
     cpu.pc = entry
     pcs = Counter()
-    for _ in range(2048):
+    for _ in range(3000):
         if cpu.pc == 0x4000 and cpu.sp == 0xfd:
             return pcs
         if not 0x8000 <= cpu.pc <= 0xffff:

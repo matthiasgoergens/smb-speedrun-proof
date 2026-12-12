@@ -1,0 +1,35 @@
+import Speedrun.RaisedRender
+
+open Speedrun.ColumnCPU Speedrun.Warps.Raised.Render
+
+def code (pc : Nat) : Nat :=
+{columnCode}
+  256
+
+def traceCall (s : State) : Nat → IO State
+  | 0 => throw (IO.userError "exhausted instruction budget")
+  | n+1 => do
+    IO.println s!"{s.pc} {s.a} {s.x} {s.y} {s.z.toNat} {s.n.toNat} {s.c.toNat} {s.stack.length}"
+    if code s.pc == 0x60 && s.stack.isEmpty then return s
+    let some t := s.step code | throw (IO.userError s!"bad step at {s.pc}")
+    if t.ram != s.ram then
+      let diff := t.ram ^^^ s.ram
+      let addr := diff.log2 / 9
+      unless put s.ram addr (cell t.ram addr - 1) == t.ram do
+        throw (IO.userError "invalid write")
+      IO.println s!"W {addr} {cell t.ram addr - 1}"
+    traceCall t n
+termination_by n => n
+
+def main : IO Unit := do
+  let mut cursor := start.1
+  for col in [112:153] do
+    let mut result := cursor
+    for slot in [0:(if plant col then 6 else 1)] do
+      IO.println s!"C {col} {slot}"
+      let a ← traceCall (context col slot cursor) 2300
+      let b ← traceCall (a.jump 0x92db) 20
+      let some next := fields.mapM (b.read code) | throw (IO.userError "missing parser byte")
+      if slot != 0 && next != result then throw (IO.userError "different next cursor")
+      result := next
+    cursor := result
