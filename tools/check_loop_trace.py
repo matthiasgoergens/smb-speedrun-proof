@@ -44,6 +44,7 @@ class Event(NamedTuple):
     indirect_y: int
     object_page: int
     page_selected: int
+    catching_up: int
 
 
 def streams(pads):
@@ -270,11 +271,31 @@ class ObjectPages:
             self.expected[offset] = (page, int(b >= 128 or select))
         self.cursor = self.reads = self.advances = 0
         self.rewinds = []
+        self.visits = Counter()
 
     def observe(self, label, frame, events):
         pending = None
+        compare = None
         for e in events:
-            if e.base != 0xa3fc or e.pc not in (0x961d, 0x9589, 0x9594, 0xc08c, 0xc0cb):
+            if e.base != 0xa3fc:
+                continue
+            if e.pc == 0x955d and e.cursor >= 80 and not e.catching_up:
+                if (compare or e.cursor != self.cursor
+                        or (e.object_page, e.page_selected) != self.expected.get(e.cursor)):
+                    raise ValueError(("page comparison", frame, compare, e))
+                compare = e
+                continue
+            if e.pc == 0x9571 and compare:
+                # The normal decoder may advance or wait on an equal page.
+                diff = compare.object_page - compare.page
+                if (e.cursor not in (compare.cursor, compare.cursor+2)
+                        or (diff and (e.cursor != compare.cursor) != (diff < 0))):
+                    raise ValueError(("page decision", frame, compare, e))
+                if compare.page == 15:
+                    self.visits[compare.cursor, compare.object_page] += 1
+                compare = None
+                continue
+            if e.pc not in (0x961d, 0x9589, 0x9594, 0xc08c, 0xc0cb):
                 continue
             state = (e.page, e.cursor, e.object_page, e.page_selected)
             if pending:
@@ -282,7 +303,13 @@ class ObjectPages:
                     raise ValueError(("object return", frame, pending, e))
                 self.cursor = e.cursor
                 pending = None
+                if e.pc == 0xc0cb:
+                    self.visits.clear()
             elif e.pc == 0xc08c:
+                if e.page == 16:
+                    print("page-visits", label, frame, self.visits.total(), dict(self.visits))
+                    if self.visits.total() < 4:
+                        raise ValueError(("short page history", frame, self.visits))
                 reset = {6: (34, 6, 1, 10), 11: (60, 11, 0, 38), 16: (86, 16, 1, 64)}
                 if (e.page not in reset or state[1:] != reset[e.page][:3]
                         or e.cursor != self.cursor or e.col):
@@ -294,6 +321,7 @@ class ObjectPages:
             elif e.pc in (0x961d, 0x9589):
                 if e.cursor == 0 and e.pc == 0x9589 and not e.col:
                     self.cursor = 0
+                    self.visits.clear()
                 if e.cursor != self.cursor or state[2:] != self.expected.get(e.cursor):
                     raise ValueError(("object page", frame, self.cursor, self.expected.get(e.cursor), e))
                 if e.pc == 0x9589:
@@ -303,8 +331,8 @@ class ObjectPages:
                     self.reads += 1
             else:
                 raise ValueError(("unmatched object return", frame, e))
-        if pending:
-            raise ValueError(("missing object return", frame, pending))
+        if pending or compare:
+            raise ValueError(("missing object return", frame, pending, compare))
 
 
 class AxeTrace:
