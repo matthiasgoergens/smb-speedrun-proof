@@ -1,3 +1,4 @@
+import Speedrun.LegClock
 import Speedrun.FirstHop
 
 namespace Speedrun.Warps.DrawClock
@@ -43,22 +44,6 @@ theorem opening (paid : Prefix e m) : 15221 ≤ 3 + e + min m 35 := by
   have := Wall.split one d.toFour
   have := FourTwo.split four d.toEight
   omega
-
-/-- Charge disjoint masked edges for transfers. Additional missed
-shifts may be unrelated to a clear. -/
-inductive Clears : Nat → Nat → Prop where
-  | none : Clears 0 m
-  | one (prev : Clears k m) (clear : World11.Transfer.Masked lag) :
-      Clears (k+1) (m+lag)
-
-theorem lost (h : Clears k m) : k ≤ m := by
-  induction h with
-  | none => omega
-  | one _ clear ih =>
-    obtain ⟨start,next,blank,enable,period,len,work,miss⟩ := clear
-    have edge := NES.AreaClear.missed_edge start next blank enable period len work
-    have := miss edge.1 edge.2
-    omega
 
 /-- Only the earliest axe schedule needs a draw argument. The
 first trace ends at 8-4 control, the second at final room control.
