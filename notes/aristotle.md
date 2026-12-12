@@ -28,6 +28,28 @@ This is an independent translation of the adjustment step, with
 only the active direction's limit supplied. The Lean proof has no
 dependency on the C code or the verification service.
 
+Aristotle reported both the assertion contract and the signed-byte
+helper proved for all type-correct arguments. The downloaded
+`velocity.c` matches the submitted source byte for byte. The archive
+includes partial-correctness statements in `Spec/Velocity.lean`.
+`Spec/BUILD.md` explicitly says the proofs are omitted. Building the
+statements cannot recheck the result, so the service report carries
+no weight in the local Lean proof.
+
+I separately checked every combination passing the early guards on
+Clang 23.1.5 with assertions and the undefined-behaviour sanitiser.
+Both directions completed 1,220,542,464 calls apiece, covering 97
+signed speeds, 48 limits, 1,024 adders and 256 force bytes. A negative
+control changing the carry test from `f > 255` to `f > 256` failed
+the first assertion.
+
+```sh
+nice ionice clang -O2 -Wall -Wextra -Werror -UNDEBUG \
+  -fsanitize=undefined -fno-sanitize-recover=all \
+  tools/velocity.c tools/check_velocity.c -o /tmp/smb-verify-velocity
+nice ionice /tmp/smb-verify-velocity
+```
+
 ## SystemVerilog
 
 [Project c7cd2955](https://aristotle.harmonic.fun/projects/c7cd2955-6370-446f-9f9c-49e95a46ba24)
