@@ -12,9 +12,10 @@ milestone, including both the pipe and surface routes and transition to
 Lean rules out all other world orders in two relaxed models. Even
 granting a free 8-4, a detour takes at least 18,187 frames against
 17,865 to axe contact. On 1 → 4 → 8 the more detailed movement
-and clock model leaves four possible sources of an improvement,
-in 1-2, 4-2, 8-2 and 8-4. It admits a 17,844-frame projection
-without a verified Bullet Bill setup. Full time optimality is open.
+and clock model leaves three possible sources of an improvement,
+in 1-2, 4-2 and 8-4. The [8-2 rebound proof](notes/rebound.md)
+rejects the earlier 17,844-frame projection under explicit enemy
+and contact assumptions. Full time optimality is open.
 
 Lean proves [frame 1942 optimal for two modelled NTSC 1-1
 routes](notes/normal-route.md). The proof combines an opening bound,

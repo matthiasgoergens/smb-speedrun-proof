@@ -10,8 +10,9 @@ and native PAL timing. The two main results have different scopes.
   all worlds and taking the early World 5 warp.
 * [WholeRun](../Speedrun/WholeRun.lean) reduces a faster run on
   1 → 4 → 8 to four remaining cases under additional assumptions.
-  The current model **allows** frame 17,844. It is too permissive
-  to certify the full time.
+  Adding [enemy and contact bounds](rebound.md) in
+  [Warps](../Speedrun/Warps.lean) rules out the 8-2 case and leaves
+  1-2, 4-2 and 8-4 open.
 
 ## World order without assuming optimal splits
 
@@ -114,11 +115,17 @@ of loads must separately justify this projection.
 | 4-1 control to 4-2 load | 2,061 | Minimum |
 | 4-2 load to 8-1 control | 1,891 | Earlier bus needs at most 1,051 combined movement ticks |
 | 8-1 control to 8-2 control | 3,046 | Minimum including card |
-| 8-2 control to 8-3 control | 2,143 | Earlier bus needs grab plus door within 1,477 ticks |
+| 8-2 control to 8-3 control | 2,143 | Minimum with the rebound assumptions |
 | 8-3 control to 8-4 control | 2,101 | Minimum including card |
 | 8-4 control to axe | 2,644 | Unquantised |
 
-`joint` charges 9,150 frames for the four bounded intervals.
+With the rebound assumptions, `remaining_budget` charges 11,293
+frames. To improve, the two warp legs and 8-4 must together take
+at most 6,571. The reference takes 6,572. Theorem `earlier` locates
+the three remaining cases. The assumptions include enemy source
+coverage and the absence of unmodelled ways of skipping the walk.
+
+In the weaker model, `joint` charges 9,150 frames for the four bounded intervals.
 The other four must total at most 8,714 to improve, even if the
 runner deliberately loses time in a level to set up later gains.
 `shortlist` proves at least one remaining deadline must be beaten
@@ -140,6 +147,8 @@ independence of segment optima is assumed.
   1,476 and the door one tick later. It catches the previous bus.
   This is a counterexample to **time optimality in the relaxation**.
   It supplies no enemy trajectory, collision alignment or input movie.
+  The stronger theorem `rejects_early` excludes this particular
+  8-2 split. Other ways of saving 21 frames remain open.
 * In 8-4 even one tick matters. The direct model currently leaves
   that interval free. The first world-order proof uses only its
   coarse movement and transfer bounds.
