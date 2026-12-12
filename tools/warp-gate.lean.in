@@ -1,0 +1,80 @@
+import Speedrun.Selector
+import Speedrun.WarpGate
+open Speedrun.Selector Speedrun.Warps.WarpGate
+
+def prg (pc : Nat) : Nat :=
+  if 0xdf0c ≤ pc ∧ pc < 0xdf29 then (#{code} : Array Nat)[pc-0xdf0c]!
+  else if 0x87f2 ≤ pc ∧ pc ≤ 0x8800 then (#{numbers} : Array Nat)[pc-0x87f2]!
+  else 256
+
+example : table = {numbers} := by decide +kernel
+example : scan {earlier} 0 = [.lock 178, .warp 196] := by decide +kernel
+
+theorem decoded : scan {objects} 0 = layout := by decide +kernel
+
+/-- True means the lookup reached its expected exit and left the
+world byte different from 3. Even a failed execution would count
+as a possible shortcut in the lower-bound argument. -/
+def branch (c : Byte) (s : CPU) :=
+  run prg (.before (if c = 0 then 0xdf4a else 0xdf29))
+    (fun m => m 0x75f != 3) 18 0xdf0c ((s.store 0x75f 0).store 0x6d6 c)
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 2000000
+
+theorem zero (s : CPU) : branch 0 s = true := by
+  change choose (equal 0 0) true
+    (choose (inv (ge (s.ram 0x86) 96)) false
+      (choose (inv (ge (s.ram 0x86) 160)) false false)) = true
+  simp [choose,equal]
+
+def result (i : Byte) :=
+  BitVec.ofNat 8 ((BitVec.ofNat 8 (prg (0x87f2 + i.toNat))).toNat + 255) != (3 : Byte)
+
+def checks (s : CPU) (c : Byte) :=
+  choose (equal c 0) false
+    (choose (inv (ge (s.ram 0x86) 96)) (result ((mask c 3 <<< 1) <<< 1))
+      (choose (inv (ge (s.ram 0x86) 160)) (result (((mask c 3 <<< 1) <<< 1)+1)) (result (((mask c 3 <<< 1) <<< 1)+1+1))))
+
+theorem low (s : CPU) (c : Byte) (h : c = 1 ∨ c = 2) : branch c s = true := by
+  have eq : branch c s = checks s c := by
+    rcases h with rfl|rfl <;> rfl
+  rw [eq]
+  have hv : mask c 3 = c := by rcases h with rfl|rfl <;> simp [mask]
+  unfold checks
+  rw [hv]
+  rcases h with rfl|rfl <;> simp [choose,equal] <;> split <;> try split
+  all_goals decide
+
+def matchesFour (i : Byte) :=
+  BitVec.ofNat 8 ((BitVec.ofNat 8 (prg (0x87f2 + i.toNat))).toNat + 255) == (3 : Byte)
+
+def positive (s : CPU) :=
+  run prg (.before 0xdf29) (fun m => m 0x75f == 3) 18 0xdf0c
+    ((s.store 0x75f 0).store 0x6d6 4)
+
+theorem four (s : CPU) (x : (s.ram 0x86).toNat < 96) : positive s = true := by
+  have eq : positive s = choose (equal 4 0) false
+      (choose (inv (ge (s.ram 0x86) 96)) ((matchesFour ((mask 4 3 <<< 1) <<< 1)))
+        (choose (inv (ge (s.ram 0x86) 160)) ((matchesFour (((mask 4 3 <<< 1) <<< 1)+1)))
+          ((matchesFour (((mask 4 3 <<< 1) <<< 1)+1+1))))) := by rfl
+  have hv : mask 4 3 = 0 := by simp [mask]
+  have small : ge (s.ram 0x86) 96 = false := by simp [ge,BitVec.le_def]; exact x
+  rw [eq,hv,small]
+  simp [choose,inv,equal]
+  decide
+
+theorem fromCode (s : CPU) (reg : Register (scan {objects} 0) edge rest locked v)
+    (warp : branch (BitVec.ofNat 8 v) s = false) : 2816 ≤ edge := by
+  rw [decoded] at reg
+  by_cases h : edge < 2816
+  · have := (early reg h).2
+    have cases : v = 0 ∨ v = 1 ∨ v = 2 := by omega
+    rcases cases with rfl|rfl|rfl
+    · exact absurd (zero s) (by simpa using warp)
+    · exact absurd (low s 1 (.inl rfl)) (by simpa using warp)
+    · exact absurd (low s 2 (.inr rfl)) (by simpa using warp)
+  omega
+
+#print axioms fromCode
+#print axioms four

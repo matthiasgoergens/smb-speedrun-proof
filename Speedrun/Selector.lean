@@ -130,6 +130,10 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
       | [] => false
       | value :: tail => resume (pc+1) (s.lda value) x tail
     | 0x0a => {(s.lda (s.a <<< 1)) with carry := s.a.msb} |> next (pc+1)
+    | 0xbc =>
+      if 0x8000 ≤ addr ∧ addr ≤ 0xff00 then
+        next (pc+3) (s.ldy (BitVec.ofNat 8 (rom (addr + x.toNat))))
+      else false
     | 0xac => next (pc+3) (s.ldy (s.ram addr))
     | 0xa0 => next (pc+2) (s.ldy imm)
     | 0xa4 => next (pc+2) (s.ldy (s.ram arg))
