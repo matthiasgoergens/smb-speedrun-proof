@@ -44,16 +44,17 @@ private theorem reference_exit : Exit 1619 2 1942 := by
 
 theorem reference : PipeRoute 368 111 240 126 1942 := by
   refine ⟨Dash.pipe_optimal.1, ?_⟩
-  refine ⟨_, _, _, 1619, 2, fullRoom 368, fullRoom 111, fullRoom 240,
-    ?_, by decide, reference_exit⟩
+  refine ⟨_, _, _, 1619, 2, 90, 281, 1, 1, fullRoom 368, fullRoom 111, fullRoom 240,
+    Transfer.descent, Transfer.side, ?_, by decide, reference_exit⟩
   decide +kernel
 
 /-- Sensitivity check only. The timing abstraction admits a 21-frame
 improvement if the final room takes 239 ticks with the same castle walk.
 Physical realisability is deliberately left to the motion proof. -/
 theorem one_tick_earlier : PipeRoute 368 111 239 126 1921 := by
-  refine ⟨Dash.pipe_optimal.1, _, _, _, 1618, 2,
-    fullRoom 368, fullRoom 111, fullRoom 239, ?_, by decide, ?_⟩
+  refine ⟨Dash.pipe_optimal.1, _, _, _, 1618, 2, 90, 281, 1, 1,
+    fullRoom 368, fullRoom 111, fullRoom 239, Transfer.descent, Transfer.side,
+    ?_, by decide, ?_⟩
   · decide +kernel
   · refine ⟨0, 107, .tick (.tick (running 1618) (.inl rfl)) (.inl rfl), ?_, rfl⟩
     let f := fun s : NES.FlagExit => s.tick 20 true true true

@@ -1,4 +1,5 @@
 import Speedrun.Runs
+import Speedrun.Transfer
 import Speedrun.FlagExit
 import Speedrun.DashWitness
 
@@ -125,10 +126,11 @@ transition, including the timer check on first control and excluding
 the exit tick. Transfer costs are enabled ticks only. -/
 structure PipeRoute (first bonus last walk load : Nat) : Prop where
   opening : Dash.Arrival first
-  timing : ∃ a b c active stalls,
+  timing : ∃ a b c active stalls down across lagDown lagAcross,
     Room first a ∧ Room bonus b ∧ Room last c ∧
-    first + 90 + bonus + 281 + last + walk + (401 - (a + b + c)) + 33 ≤ active ∧
-    2 ≤ stalls ∧ Exit active stalls load
+    Transfer.Leg .down down lagDown ∧ Transfer.Leg .across across lagAcross ∧
+    first + down + bonus + across + last + walk + (401 - (a + b + c)) + 33 ≤ active ∧
+    lagDown + lagAcross ≤ stalls ∧ Exit active stalls load
 
 /-- Any improvement must pay for all three rooms together. The walk
 includes sliding and ends when the conversion task becomes active. -/
@@ -136,8 +138,12 @@ theorem earlier_budget (route : PipeRoute first bonus last walk load)
     (earlier : load < 1942) :
     cost first + cost bonus + cost last + walk ≤ 813 ∧
     cost bonus + cost last + walk ≤ 461 := by
-  obtain ⟨a, b, c, active, stalls, h₁, h₂, h₃, seq, lag, exit⟩ := route.timing
-  have limit := (deadlines exit earlier).2 lag
+  obtain ⟨a, b, c, active, stalls, down, across, ld, la, h₁, h₂, h₃,
+    descending, returning, seq, lag, exit⟩ := route.timing
+  have hd := Transfer.leg_time descending
+  have hs := Transfer.leg_time returning
+  simp [Transfer.cost, Transfer.areaTime] at hd hs
+  have limit := (deadlines exit earlier).2 (by omega)
   have da := room_drops h₁
   have db := room_drops h₂
   have dc := room_drops h₃
