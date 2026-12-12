@@ -24,6 +24,9 @@ def generate(prg):
     template += Path(__file__).with_name("random-clock.lean.in").read_text()
     template += Path(__file__).with_name("final-collision.lean.in").read_text()
     return template.format(
+        gravInit=list(prg[0x1136:0x113b]), gravCopy=list(prg[0x336d:0x3376]),
+        gravCall=list(prg[0x33ac:0x33c7]), gravHead=list(prg[0x3f4c:0x3f63]),
+        gravSet=list(prg[0x3fad:0x3fb4]), gravLoop=list(prg[0x3fd7:0x4047]),
         entrance=list(prg[0x3069:0x309b]), ready=list(prg[0x30d3:0x30e9]),
         sideControl=list(prg[0x321f:0x3233]), reloadPipe=list(prg[0x5dd7:0x5e05]),
         menu=list(prg[0x245:0x258]), decrement=list(prg[0x100:0x119]),
@@ -64,7 +67,9 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",
+        for name in ("ScreenCode.DropCode.setup", "ScreenCode.DropCode.copy",
+                     "ScreenCode.DropCode.actual", "ScreenCode.DropCode.exact",
+                     "ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",
                      "ScreenCode.sideCall", "ScreenCode.aligned", "ScreenCode.reloadTimer",
                      "ScreenCode.decrement", "ScreenCode.start", "ScreenCode.init", "ScreenCode.arm",
                      "ScreenCode.waitGate", "ScreenCode.columns", "ScreenCode.timer",

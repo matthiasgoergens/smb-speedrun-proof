@@ -251,6 +251,75 @@ theorem decrement (s : CPU) (test : Bool → Byte → Bool) :
   change _ = test _ b
   cases (s.ram 0x6de == 1) <;> simp [choose]
 
+
+namespace DropCode
+open Intro.Auto
+
+def prg (pc : Nat) :=
+  if 0xbfd7 ≤ pc ∧ pc < 0xc047 then (#{gravLoop} : Array Nat)[pc-0xbfd7]!
+  else if 0xbf4c ≤ pc ∧ pc < 0xbf63 then (#{gravHead} : Array Nat)[pc-0xbf4c]!
+  else if 0xbfad ≤ pc ∧ pc < 0xbfb4 then (#{gravSet} : Array Nat)[pc-0xbfad]!
+  else if 0xb3ac ≤ pc ∧ pc < 0xb3c7 then (#{gravCall} : Array Nat)[pc-0xb3ac]!
+  else if 0xb36d ≤ pc ∧ pc < 0xb376 then (#{gravCopy} : Array Nat)[pc-0xb36d]!
+  else if 0x9136 ≤ pc ∧ pc < 0x913b then (#{gravInit} : Array Nat)[pc-0x9136]!
+  else 256
+
+theorem setup (s : CPU) (test : Byte → Bool) :
+    run prg (.before 0x913b) (fun m => test (m 0x70a)) 3 0x9136 s = test 40 := by rfl
+
+theorem copy (s : CPU) (test : Byte → Bool) :
+    run prg (.call 0xb3b3 0xbf09) (fun m => test (m 0x709)) 7 0xb36d
+      (s.store 12 0) = test (s.ram 0x70a) := by branch_refl
+
+def state (s : CPU) (d : Drop) :=
+  let t := (((s.store 14 7).store 0x747 0).store 0x70e 0).store 0x709 40
+  let y := ((t.store 0xb5 1).store 0xce (BitVec.ofNat 8 (d.y/256))).store 0x416 (BitVec.ofNat 8 d.y)
+  (y.store 0x9f (BitVec.ofNat 8 (d.v/256))).store 0x433 (BitVec.ofNat 8 d.v)
+
+def result (m : RAM) : Drop :=
+  ⟨256*(m 0xce).toNat+(m 0x416).toNat,256*(m 0x9f).toNat+(m 0x433).toNat⟩
+
+def simulate (s : CPU) (d : Drop) (test : Drop → Bool) :=
+  check prg (fun m => (m 0xb5 == 1) && test (result m)) 64 0xb3b9 (state s d)
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 2000000 in
+theorem actual (s : CPU) (n : Nat) (h : n < 15) :
+    ∀ test, simulate s (gravity n) test = test (gravity (n+1)) := by
+  intro test
+  match n with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 => branch_refl
+  | n+15 => omega
+
+def reaches (states : Nat → CPU) (d : Drop) : Nat → Bool
+  | 0 => decide (48*256 ≤ d.y)
+  | n+1 => decide (d.y < 48*256) && simulate (states n) d (fun t => reaches states t n)
+
+theorem exact (states : Nat → CPU) (n : Nat) : reaches states origin n = true ↔ n = 15 := by
+  have atStep (i k : Nat) (hi : i ≤ 15) :
+      reaches states (gravity i) k = true ↔ i + k = 15 := by
+    have short : ∀ j : Fin 15, (gravity j.val).y < 48*256 := by decide +kernel
+    induction k generalizing i with
+    | zero =>
+      simp only [reaches, decide_eq_true_eq,Nat.add_zero]
+      by_cases e : i = 15
+      · subst i; decide +kernel
+      have : (gravity i).y < 48*256 := short ⟨i,by omega⟩
+      omega
+    | succ k ih =>
+      by_cases e : i = 15
+      · subst i
+        have endY : ¬ (gravity 15).y < 48*256 := by decide +kernel
+        simp [reaches,endY]
+      have small : i < 15 := by omega
+      have early : (gravity i).y < 48*256 := short ⟨i,small⟩
+      rw [reaches,actual _ _ small]
+      simp only [Bool.and_eq_true,decide_eq_true_eq,early,true_and,ih (i+1) small]
+      omega
+  simpa only [Nat.zero_add,gravity] using atStep 0 n (by decide)
+
+end DropCode
+
 end ScreenCode
 
 #print axioms ScreenCode.start
@@ -271,3 +340,7 @@ end ScreenCode
 #print axioms ScreenCode.aligned
 #print axioms ScreenCode.reloadTimer
 #print axioms ScreenCode.decrement
+#print axioms ScreenCode.DropCode.setup
+#print axioms ScreenCode.DropCode.copy
+#print axioms ScreenCode.DropCode.actual
+#print axioms ScreenCode.DropCode.exact
