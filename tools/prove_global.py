@@ -22,6 +22,14 @@ def scoped(text, namespace):
     return f"{imports}\n\nnamespace {namespace}\n{body}\nend {namespace}\n"
 
 
+def flame_source(prg):
+    text = Path(__file__).with_name("flame.lean.in").read_text()
+    for name, start, end in (("INIT", 0xc59c, 0xc631), ("MOVE", 0xd1eb, 0xd220),
+                             ("LIMIT", 0xd67a, 0xd6d6)):
+        text = text.replace("#" + name, "#" + str(list(prg[start-0x8000:end-0x8000])))
+    return scoped(text, "FlameCode")
+
+
 def check(directory, name, text, required, *, export=True):
     source = directory / f"{name}.lean"
     source.write_text(text)
@@ -129,6 +137,8 @@ def prove(prg, directory):
            "GlobalRun.Third.servedEarly", "GlobalRun.Third.fourthFree",
            "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
+    check(directory, "FlameCode", flame_source(prg),
+          ["FlameCode.starts", "FlameCode.advance", "FlameCode.limits", "FlameCode.retained"])
     front = Path(__file__).with_name("front-spawn.lean.in").read_text()
     check(directory, "FrontCode", scoped(front, "FrontCode"),
           ["FrontCode.flame", "FrontCode.bowser", "FrontCode.allocation",

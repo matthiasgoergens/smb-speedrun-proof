@@ -1,0 +1,197 @@
+import Speedrun.Selector
+import Lean
+
+open Speedrun.Selector
+set_option maxRecDepth 4096
+set_option maxHeartbeats 1000000
+
+def code (pc : Nat) :=
+  if 0xc59c ≤ pc ∧ pc < 0xc631 then (#INIT : Array Nat)[pc-0xc59c]!
+  else if 0xd1eb ≤ pc ∧ pc < 0xd220 then (#MOVE : Array Nat)[pc-0xd1eb]!
+  else if 0xd67a ≤ pc ∧ pc < 0xd6d6 then (#LIMIT : Array Nat)[pc-0xd67a]!
+  else 256
+
+elab "flame_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq? | throwError "expected equality"
+    g.assign (← Lean.Meta.mkEqRefl rhs)
+
+/-- Project to the live flag and horizontal position of slot zero. -/
+def read (test : Byte → Byte → Byte → Bool) (s : CPU) :=
+  test (s.ram 0x0f) (s.ram 0x6e) (s.ram 0x87)
+
+def initial (s : CPU) (e : Int) (test : Byte → Byte → Byte → Bool) :=
+  execute code .rts (read test) 20 0xc5da
+    ((s.store 0x71b 18).store 0x71d (BitVec.ofInt 8 e)) 0 []
+
+theorem init (s : CPU) (e : Int) (lo : 4640 ≤ e) (hi : e ≤ 4643)
+    (test : Byte → Byte → Byte → Bool) :
+    initial s e test = test 1 18 (BitVec.ofInt 8 (e+32)) := by
+  have : e = 4640 ∨ e = 4641 ∨ e = 4642 ∨ e = 4643 := by omega
+  rcases this with rfl|rfl|rfl|rfl <;> flame_refl
+
+def position (s : CPU) (f h x : Byte) :=
+  (((s.store 0x0f f).store 0x16 21).store 0x6e h).store 0x87 x
+
+/-- Stop just before the vertical update, or at the graphics
+call when frozen. Permit arbitrary fractional X at every tick. -/
+def move (s : CPU) (f h x : Byte) (test : Byte → Byte → Byte → Bool) :=
+  let z := position s f h x
+  let exit := if s.ram 0x747 = 0 then 0xd210 else 0xd220
+  execute code (.before exit) (read test) (if s.ram 0x747 = 0 then 24 else 3) 0xd1eb z 0 []
+
+def offset (x frac speed : Byte) :=
+  arithmetic x 1 false (arithmetic frac speed false true).2
+
+def moved (s : CPU) (f h x speed : Byte) (test : Byte → Byte → Byte → Bool) :=
+  let d := offset x (s.ram 0x401) speed
+  test f (arithmetic h 0 false d.2).1 d.1
+
+def active (s : CPU) (f h x : Byte) (test : Byte → Byte → Byte → Bool) :=
+  execute code (.before 0xd210) (read test) 24 0xd1eb (position s f h x) 0 []
+
+theorem motion (s : CPU) (f h x : Byte) (test : Byte → Byte → Byte → Bool) :
+    active s f h x test =
+    choose (inv (equal (s.ram 0x747) 0)) false
+      (choose (equal (s.ram 0x6cc) 0) (moved s f h x 64 test) (moved s f h x 96 test)) := by
+  flame_refl
+
+theorem frozen (s : CPU) (f h x : Byte) (test : Byte → Byte → Byte → Bool) :
+    execute code (.before 0xd220) (read test) 3 0xd1eb (position s f h x) 0 [] =
+      choose (inv (equal (s.ram 0x747) 0)) (test f h x) false := by flame_refl
+
+def guardSlot (s : CPU) (l r f h x : Byte) (test : Byte → Byte → Byte → Bool) :=
+  let z := ((((position s f h x).store 0x71a 17).store 0x71c l).store 0x71b 18).store 0x71d r
+  execute code (.before 0xd6d5) (read test) 31 0xd67a z 0 []
+
+def safe (l r x : Byte) (ok : Bool) :=
+  let a := arithmetic l 72 false true
+  let b := arithmetic 17 0 false a.2
+  let c := arithmetic r 72 true b.2
+  let d := arithmetic 18 0 true c.2
+  choose (arithmetic 18 b.1 false (ge x a.1)).1.msb false
+    (choose (arithmetic 18 d.1 false (ge x c.1)).1.msb ok false)
+
+theorem limits (s : CPU) (l r f x : Byte) (test : Byte → Byte → Byte → Bool) :
+    guardSlot s l r f 18 x test = safe l r x (test f 18 x) := by flame_refl
+
+theorem inside (l r x : Byte) (left : l.toNat ≤ 71) (right : r.toNat ≤ 100)
+    (low : 16 ≤ r.toNat) (top : x.toNat ≤ 80) (ok : Bool) : safe l r x ok = ok := by
+  have sub : (arithmetic l 72 false true).2 = false := by simp [arithmetic]; omega
+  have page : arithmetic 17 0 false false = (16,true) := by decide
+  have add : (arithmetic r 72 true true).2 = false := by simp [arithmetic]; omega
+  have high : ge x (arithmetic r 72 true true).1 = false := by
+    simp [ge,BitVec.le_def,arithmetic]
+    omega
+  unfold safe
+  dsimp only
+  rw [sub,page]
+  dsimp only
+  rw [add,high]
+  cases ge x (arithmetic l 72 false true).1 <;> cases ok <;> decide +kernel
+
+theorem speedLimit (s : CPU) (x speed : Byte) (test : Byte → Byte → Byte → Bool)
+    (lo : 2 ≤ x.toNat)
+    (ok : ∀ y : Byte, x.toNat ≤ y.toNat+2 → y.toNat ≤ x.toNat → test 1 18 y = result) :
+    moved s 1 18 x speed test = result := by
+  unfold moved offset
+  dsimp only
+  cases (arithmetic (s.ram 1025) speed false true).2
+  all_goals
+    have high : ∀ b : Bool, (arithmetic x 1 false b).2 = true := by
+      intro b
+      simp [arithmetic]
+      omega
+    rw [high,show (arithmetic 18 0 false true).1 = 18 by decide]
+    apply ok <;> simp [arithmetic] <;> omega
+
+theorem advance (s : CPU) (x : Byte) (test : Byte → Byte → Byte → Bool)
+    (lo : 2 ≤ x.toNat)
+    (ok : ∀ y : Byte, x.toNat ≤ y.toNat+2 → y.toNat ≤ x.toNat → test 1 18 y = result) :
+    move s 1 18 x test = result := by
+  unfold move
+  dsimp only
+  by_cases freeze : s.ram 0x747 = 0
+  · rw [ite_eq_left freeze,ite_eq_left freeze]
+    change active _ _ _ _ _ = result
+    rw [motion,speedLimit s x 64 test lo ok,speedLimit s x 96 test lo ok,freeze]
+    simp [choose,equal,inv]
+  rw [ite_eq_right freeze,ite_eq_right freeze,frozen,ok x (by omega) (by omega)]
+  rw [show equal (s.ram 0x747) 0 = false by unfold equal; exact beq_eq_false_iff_ne.mpr freeze]
+  simp [choose,inv]
+
+/-- With no earlier Bowser, the timer either returns with the parser's
+coordinates, or continues through the random Y setup to $C5DA.
+Project away the intervening sound, timer and Y calculations. -/
+def spawn (s : CPU) (edge : Int) (test : Byte → Byte → Byte → Bool) :=
+  let z := position s 1 18 80
+  if s.ram 0x78f = 0 then
+    execute code (.before 0xc5a8) (fun t => initial t edge test) 3 0xc5a3 z 0 []
+  else execute code .rts (read test) 3 0xc5a3 z 0 []
+
+theorem starts (s : CPU) (e : Int) (lo : 4640 ≤ e) (hi : e ≤ 4643)
+    (test : Byte → Byte → Byte → Bool)
+    (ok : ∀ x : Byte, 64 ≤ x.toNat → x.toNat ≤ 80 → test 1 18 x = result) :
+    spawn s e test = result := by
+  let z := position s 1 18 80
+  have timer : s.ram 0x78f = z.ram 0x78f := rfl
+  unfold spawn
+  dsimp only
+  rw [timer]
+  split
+  · rename_i clear
+    change choose (inv (equal (z.ram 0x78f) 0)) false
+      (initial (z.lda (z.ram 0x78f)) e test) = result
+    rw [init _ _ lo hi,clear]
+    simp [choose,inv,equal]
+    apply ok <;> simp [BitVec.toNat_ofInt] <;> omega
+  rename_i running
+  change choose (inv (equal (z.ram 0x78f) 0)) (test 1 18 80) false = result
+  rw [ok _ (by decide) (by decide)]
+  rw [show equal (z.ram 0x78f) 0 = false by unfold equal; exact beq_eq_false_iff_ne.mpr running]
+  simp [choose,inv]
+
+/-- Every update may change difficulty, freeze, fraction and scratch
+RAM. Assume the skipped calls leave the projected fields intact. -/
+def updates (edge : Nat → Int) (states : Nat → CPU) (test : Byte → Bool) :
+    Nat → Nat → Byte → Byte → Byte → Bool
+  | _, 0, f, _, _ => test f
+  | i, n+1, f, h, x =>
+    let s := states (i+1)
+    let r := edge (i+1)
+    move s f h x fun a b y =>
+      guardSlot s (BitVec.ofInt 8 (r-255)) (BitVec.ofInt 8 r) a b y
+        (updates edge states test (i+1) n)
+
+theorem survives (edge : Nat → Int) (states : Nat → CPU) (test : Byte → Bool)
+    (n i : Nat) (x : Byte)
+    (camera : ∀ j, i < j → j ≤ i+n → 4624 ≤ edge j ∧ edge j ≤ 4678)
+    (lo : 2*n ≤ x.toNat) (hi : x.toNat ≤ 80) :
+    updates edge states test i n 1 18 x = test 1 := by
+  induction n generalizing i x with
+  | zero => rfl
+  | succ n ih =>
+    rw [updates]
+    apply advance _ _ _ (by omega)
+    intro y less more
+    have := camera (i+1) (by omega) (by omega)
+    rw [limits,inside _ _ _ (by simp [BitVec.toNat_ofInt]; omega)
+      (by simp [BitVec.toNat_ofInt]; omega) (by simp [BitVec.toNat_ofInt]; omega) (by omega)]
+    exact ih _ _ (fun j a b => camera j (by omega) (by omega)) (by omega) (by omega)
+
+def simulate (edge : Nat → Int) (states : Nat → CPU) (i n : Nat) (test : Byte → Bool) :=
+  spawn (states i) (edge i) (updates edge states test i n)
+
+theorem retained (edge : Nat → Int) (states : Nat → CPU) (i n : Nat)
+    (lo : 4640 ≤ edge i) (hi : edge i ≤ 4643) (short : n ≤ 32)
+    (camera : ∀ j, i < j → j ≤ i+n → 4624 ≤ edge j ∧ edge j ≤ 4678) :
+    ∀ test, simulate edge states i n test = test 1 := by
+  intro test
+  apply starts _ _ lo hi
+  intro x l h
+  exact survives _ _ _ _ _ _ camera (by omega) h
+
+#print axioms starts
+#print axioms advance
+#print axioms limits
+#print axioms retained
