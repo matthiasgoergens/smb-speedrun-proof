@@ -1,3 +1,4 @@
+import Speedrun.WarpCursor
 import Speedrun.WarpSpawn
 import Speedrun.WarpRooms
 import Speedrun.Foot
