@@ -659,31 +659,46 @@ Assume air movement on moves four and five, and on move two if
 move one ended at negative speed. At positive airborne speed
 bytes 1–24 assume walking friction. Byte zero still allows running.
 
-The generated `raisedFromWall` theorem assumes free motion below
-X = 2419 or dispatch to the right wall routine. It checks the
-effect of $DF4B on the supplied cartridge, including the Right
-mask. A push stops positive motion and masks Right for move two.
-If Mario pulls away instead, any recovery to a positive speed
-byte on move two covers the lost distance and meets the wall
-again. Either way speed after two moves is at most 255.
-The theorem leaves the dispatch decision, contact geometry and
-movement mode as hypotheses. It gives the same 267-tick room
-bound under the later landing and entry assumptions below.
+The generated `raisedFromTile` theorem derives the wall call from
+the first right-side probe. [Ascent.height](../Speedrun/RaisedAscent.lean)
+starts at Y = 96 with ordinary jump speed or zero. Each move
+adds the current velocity to position before applying gravity.
+Allow 30–144 units of downward acceleration while rising, 0–144
+otherwise. On tick five the fastest allowed rise leaves at least
+96 × 256 − 5 × 1280 + 10 × 30 = 18,476 position units. Thus
+integer Y is still at least 72. With zero gravity Y could reach
+71 and the probe could miss.
+
+For X = 2419–2423 and Y = 72–103, `siteHit` executes the probe
+at $E3EC and follows the returned tile from $DD76 to the call
+at $DDFF. It checks all 320 pixel and state combinations. Assume
+small Mario has reached probe 19 with side 1, player state 1
+or 2 and an intact pipe (16 at $0618 and 20 at $0628).
+The lookup moves from lip to body at Y = 88. The subroutine
+at $DFB0 must return X = 0 for the indexed tile classification.
+`wallReads` proves that only seven RAM bytes matter for the
+projected outputs of $DF4B. This lets Lean check the wall
+response without expanding the probe's scratch writes again.
+
+The earlier left probes, the initial contact and the pipe cells
+remain assumptions. Below X = 2419 assume free motion. A wall
+push masks Right for the next move. If Mario pulls away instead,
+any recovery to a positive speed byte on move two covers the lost
+distance and meets the wall again. Either way speed after two
+moves is at most 255. With the later landing and entry conditions
+below, this gives the same 267-tick room bound.
 
 * X < 2419 and speed ≤ 1543. Move three can add 456. Moves four
   and five can each add 416 at positive speed bytes, or reach
   at most 711 from byte zero. Thus the successive upper bounds
   are 711, 1127 and 1543.
 * X < 2423 and speed ≤ 255. This allows another wall collision.
-  For X = 2419–2422 and Y = 72–79 the generated `fifthProbe`
-  executes the small player's right side lookup at $E3EC. It
-  reads $0618. If that cell is a left pipe lip and the game
-  dispatches the right-wall response, `fifthStart` uses $DF4B
-  to derive this case. The projection assumes coordinates and
-  speed survive until the response. The py65 test runs the
-  intervening dispatcher from $DD5E with an isolated lip, a
-  missing-lip control, X = 2418–2422, Y = 71–79 and signed
-  speeds −40 to 40. All 7,290 cases matched, including 2,592 hits.
+
+The py65 test starts earlier at $DD5E. It checks both probe
+directions, the returned tile and zero flag, X register, wall
+call and horizontal response. Vary X = 2418–2423, Y = 71–103,
+signed speed −40 to 40, player state 1 or 2, and pipe present or
+absent. All 64,152 cases matched, including 25,920 hits.
 
 `Raised.of_rule` bounds each next velocity and displacement from
 the ordinary acceleration rule with its opening-only conditions
@@ -890,8 +905,13 @@ and move-five bounds. Each prefix is executed once per root,
 giving 2,236,960 transitions. The checker matches the 35,872
 distinct records against the observed friction limits and adder,
 the allowed base speeds, masked input, displacement and wall
-response. Increasing the first row's output X, speed, collision
-mask or friction adder by one independently caused rejection.
+response. It also checks both pipe cells, the vertical position
+update (including launch fraction reset) and the velocity change.
+Observed integer Y ranges on moves 1–5 were 91–96, 86–96,
+81–97, 76–98 and 72–100. Increasing the first row's output X,
+speed, collision mask, friction adder, Y fraction or either
+tile by one independently caused rejection. So did decreasing
+the vertical velocity by one.
 
 The initial model incorrectly required walking friction at speed
 byte zero. On tick five at X = 2418.1875 with packed speed 248,

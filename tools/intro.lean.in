@@ -597,7 +597,7 @@ Both calls to $DF9A group the tile by its top two bits. -/
 def dispatch (s : CPU) (post : RAM → Bool) :=
   let go := fun pc site dest f (t : CPU) =>
     execute dispatchRom (.call site dest) f 10 pc t 0 []
-  let sub := fun pc f (t : CPU) => execute dispatchRom .rts f 10 pc t 0 []
+  let sub := fun pc f (t : CPU) => execute dispatchRom (.rtsX 0) f 10 pc t 0 []
   let group := fun f => go 0xdf9a 0xdf9a 0xdfb0 (sub 0xdfb0 (sub 0xdf9d f))
   go 0xdd76 0xdd80 0xdf9a (group (
     go 0xdd83 0xdd9c 0xdebd (sub 0xdebd (
@@ -614,6 +614,131 @@ theorem tileDispatch (s : CPU) (tile : Byte) (solid : tile = 16 ∨ tile = 20)
   rcases solid with rfl | rfl <;> rcases air with rfl | rfl <;> branch_refl
 
 #print axioms tileDispatch
+
+/-- At the first right probe, with both visible pipe cells in place. -/
+def siteAt (s : CPU) (x y : Nat) (state : Byte) :=
+  let pos := ((s.store 0x6d 9).store 0x86 (BitVec.ofNat 8 (115+x))).store 0xce (BitVec.ofNat 8 y)
+  {{((((pos.store 0 1).store 29 state).store 0x618 16).store 0x628 20) with y := 19}}
+
+def site (s : CPU) (x y : Nat) (state : Byte) := siteAt s x (72+y) state
+
+def toWall (s : CPU) (post : RAM → Bool) :=
+  execute prg (.call 0xe408 0x9be1) (fun t =>
+    execute prg .rts (fun u =>
+      execute prg (.rtsX 0) (fun v => dispatch v post) 20 0xe40b u 0 [1])
+      16 0x9be1 t 0 []) 19 0xe3ec s 0 []
+
+/-- Only these seven bytes can affect the projected wall outputs. -/
+def snapshot (p : CPU) (m : RAM) :=
+  (((((((p.store 0 (m 0)).store 0x6d (m 0x6d)).store 0x86 (m 0x86)).store
+    0x400 (m 0x400)).store 0x57 (m 0x57)).store 0x705 (m 0x705)).store
+    0x490 (m 0x490)).ram
+
+def response (p : CPU) (test : Int → Int → Bool → Bool) (m : RAM) :=
+  check wallRom (fun n => test (coord n) (velocity n).units ((n 0x490 &&& 1) == 0))
+    36 0xdf4b {{p with ram := m}}
+
+theorem wallReads (p : CPU) (test : Int → Int → Bool → Bool) :
+    response p test = fun m => response p test (snapshot p m) := by
+  funext m
+  unfold response
+  rw [wallCode,wallCode]
+  rfl
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 5000000 in
+theorem siteHit (s : CPU) (x y : Nat) (hx : x < 5) (hy : y < 32)
+    (state : Byte) (air : state = 1 ∨ state = 2) (test : RAM → Bool) :
+    toWall (site s x y state) (fun m => test (snapshot s m)) =
+      test (snapshot s (site s x y state).ram) := by
+  iterate 5
+    cases x
+    · iterate 32
+        cases y
+        · rcases air with rfl|rfl <;> branch_refl
+        rename_i y
+      omega
+    rename_i x
+  omega
+
+#print axioms siteHit
+
+/-- The right probe has been reached. Link its input to the motion
+and its output to the actual side argument at the wall call. -/
+def TileStep (arc : Raised.Ascent) (tick : Nat) (s : Speedrun.World11.Accel.State) (b : Bool)
+    (t : Speedrun.World11.Accel.State) (c : Bool) :=
+  ∃ w, Raised.Drive s.v b t.air w ∧
+    let x := s.x+16*(w/256)
+    (x < 2419*256 ∧ t.x = x ∧ t.v = w) ∨
+      let y := (arc.y tick / 256).toNat
+      ∃ (p : CPU) (i : Nat) (state : Byte),
+        i < 5 ∧ (state = 1 ∨ state = 2) ∧
+        coord (siteAt p i y state).ram = x ∧ (velocity p.ram).units = w ∧
+        ∀ test, toWall (siteAt p i y state) (response p test) = test t.x t.v c
+
+theorem fromTile (le : tick ≤ 5) (step : TileStep arc tick s b t c) : WallStep s b t c := by
+  obtain ⟨w,d,out⟩ := step
+  refine ⟨w,d,?_⟩
+  let j := (arc.y tick / 256 - 72).toNat
+  rcases out with clear | ⟨p,i,state,hx,air,pos,speed,effect⟩
+  · exact .inl clear
+  have y : (arc.y tick / 256).toNat = 72+j := by
+    have := arc.height tick le
+    unfold j
+    omega
+  rw [y] at pos effect
+  have range : 2419*256 ≤ coord (site p i j state).ram ∧
+      coord (site p i j state).ram < 2424*256 := by
+    change 2419*256 ≤ 256 * (256 * (9 : Int) + (BitVec.ofNat 8 (115+i)).toNat) +
+        (p.ram 0x400).toNat ∧
+      256 * (256 * (9 : Int) + (BitVec.ofNat 8 (115+i)).toNat) +
+        (p.ram 0x400).toNat < 2424*256
+    simp only [BitVec.toNat_ofNat]
+    omega
+  change coord (site p i j state).ram = s.x + 16*(w/256) at pos
+  rw [pos] at range
+  refine .inr ⟨site p i j state,pos,by omega,by omega,speed,?_⟩
+  intro test
+  have hy : j < 32 := by
+    have := arc.height tick le
+    unfold j
+    omega
+  have eq := effect test
+  change toWall (site p i j state) (response p test) = _ at eq
+  rw [wallReads,siteHit p i j hx hy state air] at eq
+  have same : (site p i j state).store 0 1 = site p i j state := by
+    have mem : (fun a => if a = 0 then (1 : Byte) else (site p i j state).ram a) =
+        (site p i j state).ram := by
+      funext a
+      split
+      · subst a; rfl
+      · rfl
+    unfold CPU.store
+    rw [mem]
+  rw [same]
+  unfold response at eq
+  rw [wallCode] at eq ⊢
+  exact eq
+
+#print axioms fromTile
+
+theorem raisedFromTile (arc : Raised.Ascent) {{a : Speedrun.World11.Accel.State}} {{p : Nat → Speedrun.World11.Accel.State}}
+    (run : CastleRuns.Run k (a.x - 1848*256))
+    (contact : 2419*256 ≤ a.x) (near : a.x < 2423*256) (stopped : a.v ≤ 255)
+    (one : TileStep arc 1 a b s c) (two : TileStep arc 2 s c t d) (three : TileStep arc 3 t d u e)
+    (four : TileStep arc 4 u e v f) (five : TileStep arc 5 v f (p 0) g)
+    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (steps : Raised.Moves p buttons j)
+    (land : j = 15 → Raised.LandedWith missing falling p)
+    (down : j = 15 → (p j).air = false →
+      ∃ s t : CPU, s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ s.ram 0x1d = 0 ∧ enter s t (buttons 14))
+    (pipe : 2436*256 ≤ (p j).x) :
+    CastleRuns.Clip (k+5+j) ∧ 267 ≤ k+5+j :=
+  raisedFromWall run contact near stopped (fromTile (by decide) one)
+    (fromTile (by decide) two) (fromTile (by decide) three)
+    (fromTile (by decide) four) (fromTile (by decide) five) air rise last steps land down pipe
+
+#print axioms raisedFromTile
 
 end PipeTile
 

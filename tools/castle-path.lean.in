@@ -1,3 +1,4 @@
+import Speedrun.RaisedAscent
 import Speedrun.RaisedWall
 import Speedrun.RaisedLanding
 import Speedrun.PadModel

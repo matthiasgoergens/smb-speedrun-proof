@@ -78,6 +78,10 @@ def prove(prg):
                      "ScreenCode.PipeTile.raisedEntry",
                      "ScreenCode.PipeTile.wallMove",
                      "ScreenCode.PipeTile.raisedFromWall",
+                     "ScreenCode.PipeTile.tileDispatch",
+                     "ScreenCode.PipeTile.siteHit",
+                     "ScreenCode.PipeTile.fromTile",
+                     "ScreenCode.PipeTile.raisedFromTile",
                      "ScreenCode.DropCode.setup", "ScreenCode.DropCode.copy",
                      "ScreenCode.DropCode.actual", "ScreenCode.DropCode.exact",
                      "ScreenCode.forcedRight", "ScreenCode.falling", "ScreenCode.control",
@@ -152,11 +156,12 @@ def exercise_raised(cpu):
     ram = cpu.memory
     ram[:0x800] = [0]*0x800
     hits = cases = 0
-    for x, y, v, pipe in product(range(2418, 2424), range(71, 101), range(-40, 41), (False, True)):
+    for x, y, v, pipe, state in product(range(2418, 2424), range(71, 104),
+                                        range(-40, 41), (False, True), (1, 2)):
         cases += 1
         ram[0x6d], ram[0x86] = divmod(x, 256)
         ram[0xce], ram[0x57], ram[0x705] = y, v % 256, 255
-        ram[0xeb], ram[0x490], ram[29] = 14, 255, 1
+        ram[0xeb], ram[0x490], ram[29] = 14, 255, state
         ram[0x618], ram[0x628], ram[0x638] = (16, 20, 20) if pipe else (0, 0, 0)
         cpu.pc, cpu.sp = 0xdd5e, 0xfd
         # The first right probe samples (X+13, Y+24). At Y=88 it moves
@@ -167,6 +172,8 @@ def exercise_raised(cpu):
         walls = []
         # The wall response is called via JSR. Stop at the enclosing RTS.
         for _ in range(512):
+            if cpu.pc in (0xdd76, 0xdf9d, 0xddff) and cpu.x != 0:
+                raise ValueError(("unexpected X", hex(cpu.pc), cpu.x, x, y, v, pipe, state))
             if cpu.pc == 0xdd76:
                 probes.append((ram[0], cpu.y, cpu.a, bool(cpu.p & cpu.ZERO)))
             if cpu.pc == 0xddff:
