@@ -1,3 +1,4 @@
+import Speedrun.GraphicsPath
 import Speedrun.ScorePipe
 import Speedrun.IndexPipe
 import Speedrun.IndexCap
@@ -505,4 +506,23 @@ example : Score.valid (fun p => if p = 0xbbfb then 128 else rom p) 0xbc2a = fals
 example : Score.valid (fun p => if p = 0x8f67 then 6 else rom p) 0x8f66 = false := by
   decide +kernel
 example : Probe.valid (fun p => if p = 0xe41e then 7 else rom p) 0xe41d = false := by
+  decide +kernel
+
+private theorem graphicsCode : Graphics.Code rom bgPCs helperPCs blockPCs :=
+  ⟨scoreCode,by decide +kernel,by decide +kernel⟩
+
+theorem graphicsBudget {es} : type_of% (Graphics.budget (es := es) graphicsCode) :=
+  Graphics.budget graphicsCode
+#print axioms graphicsBudget
+
+theorem graphicsPipe {n} : type_of% (Graphics.pipe (n := n) setupCode motionCode graphicsCode) :=
+  Graphics.pipe setupCode motionCode graphicsCode
+#print axioms graphicsPipe
+
+-- A second head call or a loop back to the cursor increment must fail.
+example : Graphics.validBG (fun p => if p = 0xdce7 then 0x20 else
+    if p = 0xdce8 then 0xed else if p = 0xdce9 then 0xbc else rom p) 0xdce7 = false := by
+  decide +kernel
+example : Graphics.valid (fun p => if p = 0x8642 then 0x4c else
+    if p = 0x8643 then 0x3f else if p = 0x8644 then 0x86 else rom p) 0x8642 = false := by
   decide +kernel
