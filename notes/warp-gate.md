@@ -339,6 +339,51 @@ $C24D after the transfer it advances by three. At $C211 after
 initialisation it advances by two for a nonzero flag and stalls
 otherwise. All increments wrap at 256.
 
+### Which path reaches each initialiser?
+
+[EnemyHead](../Speedrun/EnemyHead.lean) follows the cartridge
+instructions from $C144 up to the first exit in the table below.
+It keeps constants for A, Y, zero and carry when available. It
+allows either branch after unknown comparisons, including camera
+checks, difficulty and the slot guard. It reads the fixed enemy
+stream through ($E9),Y and treats other RAM reads except the
+cursor as unknown. Stores must go to the parser scratch bytes,
+enemy coordinates, page state or transfer destination. Unexpected
+instructions, unrecognised writes, missing successors and paths
+that exhaust the 96-step budget fail the certificate.
+
+| First exit | Allowed effect | py65 cases |
+| --- | --- | ---: |
+| $C163 | Reject slot | 1,776 |
+| $C216 | Fall back or stop on terminator | 3,764 |
+| $C19F | Advance two for a page command | 160 |
+| $C208 | Single enemy with a checked ID | 3,520 |
+| $C71B | Group command, ordinary pair | 840 |
+| $C24D | Three-byte transfer | 2,160 |
+| $C25B | Rejected before the transfer exit | 0 |
+| $C25E | Skip two | 2,180 |
+
+The world-store proof now uses the checked reader for all three
+rooms. A failed check gives a zero stride, which invalidates the
+record proof even at the terminator. Checking all records in one
+kernel reduction used over 18 GB before we stopped it. The proof
+generator now splits at record boundaries. Lean checks each join
+against the original stream, including the row, trigger bit and
+next offset.
+
+For every cursor in the projected trace, `headAt` proves that a
+path exists and all such paths agree with the certified record
+class. `EnemyHead.handoff` projects page, transfer and skip exits
+into trace advances and identifies the applicable initialiser.
+`headTrigger` joins the single-enemy exit for ID $34 to the full
+spawn check and proves a two-byte advance in any slot.
+
+This assumes the correct pointer and aligned cursor at room load,
+an enemy slot index below six and entry at the checked addresses.
+The abstract instructions still need a simulation proof against
+the CPU. In particular the projection forgets the correspondence
+between a particular camera position and its branch outcome.
+
 ### Can an ordinary spawn create another trigger?
 
 [EnemyInit](../Speedrun/EnemyInit.lean) follows the single-enemy
@@ -370,10 +415,10 @@ store sees the new ID in the same slot. The local proofs
 `memberCode` and `beforeFlag` check these code segments separately.
 `ordinaryStep` combines a projected path with the exit code and
 uses the observed cursor to extend a warp trace or leave it in
-place. We still assume matched calls, the stated slot and table
-ranges, normal jump-table behaviour and the correct entry and
-exit for each record. Proving those links from the entire parser
-and excluding writes from unrelated routines remain open.
+place. We still assume matched calls, slot bounds, normal
+jump-table behaviour and that the register and RAM values agree
+at joins between the checked code segments. Excluding writes from
+unrelated routines remains open.
 
 ### Other ways of filling a slot
 
@@ -395,7 +440,25 @@ are separate from the trace theorem.
 
 ### Independent instruction checks
 
+    nice ionice -c 3 lake build
+    nice ionice -c 3 uv run --no-project tools/check_enemy_head.py WORLD_ROM
     nice ionice -c 3 uv run --no-project tools/check_enemy_records.py WORLD_ROM
+
+[check_enemy_head.py](../tools/check_enemy_head.py) covers all 45
+aligned offsets including the three terminators. At each, try all
+six slots, page latches 0, 1 and 255, four binary difficulty
+combinations and enemy distances −1, 0, 48 and 49 pixels from
+the camera edge. For transfers try matching and mismatching
+worlds. All 14,400 fixtures matched the branch and RAM predictions.
+The set of 171 distinct tuples of pointer, cursor, exit and
+applicable enemy ID was identical in py65 and the executable
+Lean model. These are isolated CPU inputs. The comparison does
+not establish controller reachability or cover every RAM value.
+
+Three controls change the first transfer of 1-2. Altering a row
+comparison sent it to $C25B behind the camera or $C208 in range.
+Redirecting a page increment changed the cursor from 6 to 7.
+Both py65 and the Lean check `headControls` detected all three.
 
 [check_enemy_records.py](../tools/check_enemy_records.py) exercises
 502 records and 34 terminators in py65. It finds the same two

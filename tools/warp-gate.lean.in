@@ -1,6 +1,6 @@
 import Lean
 import Speedrun.WorldStore
-import Speedrun.EnemyInit
+import Speedrun.EnemyHead
 import Speedrun.Trigger
 import Speedrun.WarpCursor
 import Speedrun.Selector
@@ -755,17 +755,33 @@ def enemyPtr (base : Nat) :=
 def spawnRom (pc : Nat) :=
   if 0xc12f ≤ pc ∧ pc < 0xc26c ∨ 0x9ffa ≤ pc ∧ pc < 0xa133 then parserRom pc else prg pc
 
-def reader (base : Nat) :=
+def rawReader (base : Nat) :=
   Speedrun.Warps.Trigger.reader spawnRom (enemyPtr base)
     (Speedrun.Warps.WarpRecord.scan parserRom (enemyPtr base))
 
+def reader (base : Nat) :=
+  EnemyHead.reader parserRom (enemyPtr base) (rawReader base)
+
+/- The first transfer in 1-2 has a high page bit. Each mutation
+must invalidate its handoff, even if the byte stride is unchanged. -/
+def badHead (whereAt value : Nat) :=
+  EnemyHead.verify (fun pc => if pc = whereAt then value else parserRom pc)
+    0xa0d8 6 (some (3,false)) 96 EnemyHead.start
+
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 4000000 in
+theorem headControls : badHead 0xc1c5 13 = false ∧ badHead 0xc1e2 0xd0 = false ∧
+    badHead 0xc187 0x39 = false := by decide +kernel
+
+#print axioms headControls
+
+{recordProof}
+
 theorem recordScan :
     Speedrun.Warps.WarpRecord.checked (reader 0xac37) 0 {enemies} = true ∧
     Speedrun.Warps.WarpRecord.checked (reader 0xacda) 0 {under_enemies} = true ∧
-    Speedrun.Warps.WarpRecord.checked (reader 0xa9d0) 0 {ground_enemies} = true := by
-  decide +kernel
+    Speedrun.Warps.WarpRecord.checked (reader 0xa9d0) 0 {ground_enemies} = true :=
+  ⟨scan_ac37,scan_acda,scan_a9d0⟩
 
 #print axioms recordScan
 
@@ -809,15 +825,47 @@ def WarpRoom (base : Nat) (r : Room) (stream : List Nat) :=
       (base = 0xacda ∧ r = decode 0x41 {under} {under_enemies} ∧ stream = {under_enemies}) ∨
       (base = 0xa9d0 ∧ r = decode 0x2f {ground} {ground_enemies} ∧ stream = {ground_enemies})
 
+theorem roomScan (room : WarpRoom base r stream) :
+    WarpRecord.checked (reader base) 0 stream = true := by
+  rcases room with ⟨rfl,_,rfl⟩|⟨rfl,_,rfl⟩|⟨rfl,_,rfl⟩
+  · exact recordScan.1
+  · exact recordScan.2.1
+  · exact recordScan.2.2
+
+theorem headAt (room : WarpRoom base r stream)
+    (p : Trace loopRom base (reader base) r w col edge f i live n v) :
+    (∃ t, EnemyHead.Path parserRom (enemyPtr base) i EnemyHead.start t) ∧
+    ∀ t, EnemyHead.Path parserRom (enemyPtr base) i EnemyHead.start t →
+      EnemyHead.matchesRecord (reader base i) t = true := by
+  have safe := loopSafe base (by rcases room with h|h|h <;> simp [h.1])
+  have short : stream.length < 256 := by
+    rcases room with ⟨_,_,rfl⟩|⟨_,_,rfl⟩|⟨_,_,rfl⟩ <;> decide
+  exact EnemyHead.atCursor (roomScan room) safe short p
+
+/-- A trigger handoff at an aligned cursor forces a two-byte
+advance for the complete initialiser, whichever slot was chosen. -/
+theorem headTrigger (room : WarpRoom base r stream)
+    (p : Trace loopRom base (reader base) r w col edge f i live n v)
+    (path : EnemyHead.Path parserRom (enemyPtr base) i EnemyHead.start t)
+    (single : t.pc = 0xc208) (id : t.a = some 52) (slot : Fin 6) :
+    Trigger.spawn spawnRom (enemyPtr base) i slot.val = some ((i+2)%256) ∧
+    Trace loopRom base (reader base) r w col edge f ((i+2)%256) (slot::live) n v := by
+  have step := (EnemyHead.handoff p ((headAt room p).2 t path)).2.2.2.2 single id
+  have raw : rawReader base i = some (2,true) := by
+    unfold reader EnemyHead.reader at step
+    split at step
+    · exact step
+    simp at step
+  exact ⟨(Trigger.agrees raw slot).2,.consume p step (some slot) (fun _ => rfl)⟩
+
+#print axioms headAt
+#print axioms headTrigger
+
 theorem cursorActive (r : Room) (room : WarpRoom base r stream)
     (p : Trace loopRom base (reader base) r w col edge f i live n v) (on : v ≠ 0) :
     n ≤ 1 ∧ r ∈ catalogue ∧ Active r w edge v := by
   have safe := loopSafe base (by rcases room with h|h|h <;> simp [h.1])
-  have cert : Speedrun.Warps.WarpRecord.checked (reader base) 0 stream = true := by
-    rcases room with ⟨rfl,_,rfl⟩|⟨rfl,_,rfl⟩|⟨rfl,_,rfl⟩
-    · exact recordScan.1
-    · exact recordScan.2.1
-    · exact recordScan.2.2
+  have cert := roomScan room
   have data : stream.length < 256 ∧ r.budget = spawns stream ∧ spawns stream ≤ 1 ∧
       r ∈ catalogue := by
     rcases room with ⟨_,rfl,rfl⟩|⟨_,rfl,rfl⟩|⟨_,rfl,rfl⟩

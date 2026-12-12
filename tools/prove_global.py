@@ -51,6 +51,7 @@ def continuation(prg):
 def prove(prg, directory):
     check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
           ["WorldCode.recordScan", "WorldCode.stallControl", "WorldCode.exitCode",
+           "WorldCode.headAt", "WorldCode.headTrigger",
            "WorldCode.groupCode", "WorldCode.memberCode", "WorldCode.beforeFlag",
            "WorldCode.ordinarySafe", "WorldCode.ordinaryStep", "WorldCode.storeOptimal", "WorldCode.storeSound"])
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),

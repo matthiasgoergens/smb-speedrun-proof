@@ -58,6 +58,35 @@ def area_streams(prg):
     return starts, ",\n  ".join(catalogue), rooms
 
 
+def record_proof(rooms):
+    """Split the kernel checks at aligned offsets to bound peak memory."""
+    lines = []
+    for base, key in ((0xac37, "enemies"), (0xacda, "under_enemies"), (0xa9d0, "ground_enemies")):
+        data = rooms[key]
+        i = 0
+        joins = []
+        while True:
+            name = f"record_{base:x}_{i}"
+            if data[i] == 255:
+                result = "none"
+                joins.append(f"  exact EnemyHead.terminator {name}")
+            else:
+                triple = data[i] % 16 == 14
+                stride = 3 if triple else 2
+                trigger = not triple and data[i+1] % 64 == 52
+                result = f"some ({stride},{str(trigger).lower()})"
+                join = "transfer" if triple else "pair"
+                joins.extend([f"  apply EnemyHead.{join}", "  · decide", f"  · exact {name}"])
+            lines.extend(["set_option maxRecDepth 16384 in", "set_option maxHeartbeats 4000000 in",
+                          f"private theorem {name} : reader {base} {i} = {result} := by decide +kernel"])
+            if data[i] == 255:
+                break
+            i += stride
+        lines.extend([f"private theorem scan_{base:x} :",
+                      f"    WarpRecord.checked (reader {base}) 0 {data} = true := by", *joins])
+    return "\n".join(lines)
+
+
 def generate(prg):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
@@ -73,6 +102,7 @@ def generate(prg):
     earlier[-3] -= 32  # Move the last command two columns left.
     template = Path(__file__).with_name("warp-gate.lean.in").read_text()
     return template.format(
+        recordProof=record_proof(rooms),
         code=list(prg[0x5f0c:0x5f29]), numbers=numbers,
         earlier=earlier, starts=starts, catalogue=catalogue,
         save=list(prg[0x3d02:0x3d0f]),
@@ -111,7 +141,7 @@ def prove(rom, directory):
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
                  "noFirstLoop", "loopSafe", "recordScan", "exitCode", "stallControl", "oneActivation", "rewindControl", "cursorHop",
-                 "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
+                 "headAt", "headTrigger", "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
                  "queueWrite", "queueEmpty", "queueRead", "fallback",
                  "victory", "storeSound", "storeOptimal"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
