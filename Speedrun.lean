@@ -3,7 +3,7 @@ import Speedrun.Controller
 import Speedrun.World11
 import Speedrun.IntervalTimer
 import Speedrun.FlagExit
-import Speedrun.HorizontalMotion
+import Speedrun.HorizontalBytes
 
 namespace Speedrun
 
