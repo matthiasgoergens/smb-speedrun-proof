@@ -156,7 +156,79 @@ theorem boundary : Route [1,3,4,8] 17865 475 := by
         (.via (a := 11160) (b := 39480) (.four (by decide)) (by decide)
           (.axe (by decide)))),cruise (by decide),by decide,by decide⟩
 
+/-- Remove all charges for World 7. Track one visit separately. -/
+private def freeSeven (w : Nat) := if w = 7 then 0 else weight w
+
+private theorem reprice (p : Path (fun w k => weight w = k) i ws score) :
+    ∃ k, Path (fun w n => freeSeven w = n) i ws k ∧
+      k + (if 7 ∈ ws then weight 7 else 0) ≤ score := by
+  induction p with
+  | axe pay => exact ⟨freeSeven 8,.axe rfl,by simp [freeSeven,← pay]⟩
+  | @via w v a rest b hop pay _ ih =>
+    obtain ⟨k,path,bound⟩ := ih
+    refine ⟨freeSeven w + k,.via hop rfl path,?_⟩
+    by_cases h : w = 7
+    · subst w
+      simp [freeSeven,← pay]
+      split at bound <;> omega
+    · simp [freeSeven,h,Ne.symm h,← pay]
+      omega
+
+/-- Through World 7, even 834 free fixed frames in 8-4 leave
+room for a further 314 units of aggregate discount. -/
+def allowance (ws : List Nat) : Nat :=
+  if 7 ∈ ws then 834*5 + 314 else 474
+
+theorem adaptive (r : Route ws frames (allowance ws)) (other : ws ≠ target) :
+    17866 ≤ frames := by
+  by_cases seven : 7 ∈ ws
+  · obtain ⟨score,pixels,ticks,fixed,path,move,time,budget⟩ := r
+    obtain ⟨k,p,h⟩ := reprice path
+    have cost := other_bound freeSeven (fun h => Nat.le_of_eq h) p other
+    rw [show alternative freeSeven = 63630 by decide +kernel] at cost
+    rw [ite_eq_left seven, show weight 7 = 30180 by decide +kernel] at h
+    rw [allowance,ite_eq_left seven] at budget
+    have := travel_bound move
+    omega
+  · have := lower r other
+    rw [allowance,ite_eq_right seven] at this
+    omega
+
+/-- On the full itinerary, discard every fixed cost and even
+4,587 pixels of the nominal distance. -/
+def longOrder := [1,2,3,4,5,6,7,8]
+
+def distance (w : Nat) :=
+  ((if w = 8 then bill w else freeCastle w).map fun s => s.land + s.water).sum
+
+def Walk (ws : List Nat) (frames saved : Nat) :=
+  ws = longOrder ∧ ∃ pixels, Travel 640 pixels frames ∧
+    (ws.map distance).sum ≤ pixels + saved
+
+theorem walk_lower (r : Walk ws frames saved) : 98500 ≤ 5*frames + 2*saved := by
+  obtain ⟨rfl,pixels,move,dist⟩ := r
+  rw [show (longOrder.map distance).sum = 49250 by decide +kernel] at dist
+  have := travel_bound move
+  omega
+
+/-- One extra fifth of a frame through World 7, or one more
+free pixel on the full itinerary, permits a tie in the relaxation. -/
+theorem thresholds :
+    Route [1,5,6,7,8] 17865 (allowance [1,5,6,7,8]+1) ∧
+    Walk longOrder 17865 4588 := by
+  constructor
+  · refine ⟨93810,35630,14252,3613,
+      .via (a := 13800) (b := 80010) (.one (by decide)) (by decide)
+        (.via (a := 10350) (b := 69660) .five (by decide)
+          (.via (a := 0) (b := 69660) .six (by decide)
+            (.via (a := 30180) (b := 39480) .seven (by decide)
+              (.axe (by decide))))),cruise (by decide),by decide,by decide⟩
+  · exact ⟨rfl,44662,cruise (by decide),by decide +kernel⟩
+
 end Aggregate
+#print axioms Aggregate.thresholds
+#print axioms Aggregate.adaptive
+#print axioms Aggregate.walk_lower
 #print axioms Aggregate.lower
 #print axioms Aggregate.boundary
 
