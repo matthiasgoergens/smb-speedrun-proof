@@ -1,3 +1,4 @@
+import PipeCode
 import Speedrun.ScreenSetup
 import Speedrun.SweepClock
 import Speedrun.FishLife
@@ -259,13 +260,25 @@ example :
     SweepClock.route (fun pc => if pc = 0xaefc then 19 else loopRom pc) true =
       some ([],true) := by decide +kernel
 
+/-- Either count distinct allocations directly or supply the parser
+history. In the latter case every write remains in the list even
+if the plant has disappeared before the sweep. -/
+def Supply (c : Nat) (busy : List (Fin 6)) :=
+  (∃ used n, BeforeLaunch used n ∧ busy.length ≤ n ∧ ∀ col ∈ used, col ≤ c) ∨
+  ∃ cursor timers, Pipe.Passage c cursor timers busy
+
+theorem supply (h : Supply c busy) (early : c < 256) :
+    ∃ used n, BeforeLaunch used n ∧ busy.length ≤ n ∧ ∀ col ∈ used, col ≤ c := by
+  rcases h with ready|⟨_,_,path⟩
+  · exact ready
+  obtain ⟨used,count,sites⟩ := (Pipe.accounting path early).2
+  exact ⟨used,busy.length,count,Nat.le_refl _,fun col mem => (sites col mem).1⟩
+
 /-- Record the first sweep if one occurred. Occupancy is sampled
 at each dispatch. The queue, column and task must be preserved up
 to the first vacant slot, and its consumption logged. -/
 def Capture (log : List (Fin 6)) (c : Nat) (t : Byte) (visits : List Nat) :=
-  ∃ used n, ∃ (busy : List (Fin 6)) (states : Fin 6 → CPU),
-    BeforeLaunch used n ∧ busy.length ≤ n ∧
-    (∀ col ∈ used, col ≤ c) ∧
+  ∃ (busy : List (Fin 6)) (states : Fin 6 → CPU), Supply c busy ∧
     (∀ i : Fin 6, i.val < 4 → i.val ∈ visits →
       (∀ j : Fin 6, j.val ≤ i.val → ¬ vacant (states j) j) → i ∈ busy) ∧
     (∀ i : Fin 6, i.val ∈ visits → First states i →
@@ -291,7 +304,8 @@ theorem timely (h : Timed log) : Early log := by
   have atCmd := issueColumn start issue
   rw [atCmd] at path
   have first := SweepClock.deadline areaCode loopCode path past
-  obtain ⟨used,n,busy,states,history,count,cols,cover,seen⟩ := record _ _ _ first
+  obtain ⟨busy,states,source,cover,seen⟩ := record _ _ _ first
+  obtain ⟨used,n,history,count,cols⟩ := supply source (by decide)
   have visited (i : Fin 6) : i.val ∈ SweepClock.slots :=
     (show ∀ j : Fin 6, j.val ∈ SweepClock.slots by decide +kernel) i
   refine ⟨used,n,221,busy,states,history,count,cols,⟨start,issue,by omega⟩,
@@ -327,7 +341,7 @@ theorem exampleTimed : Fish.History 76 [] 0 [3] ∧ Timed [3] := by
   intro col task visits eq
   simp at eq
   obtain ⟨rfl,rfl,rfl⟩ := eq
-  refine ⟨_,_,[0,1,2],fun _ => s,three,by decide,by decide,?_,?_⟩
+  refine ⟨[2,1,0],fun _ => s,.inr ⟨_,_,Pipe.three⟩,?_,?_⟩
   · intro i small _ occupied
     have ne : i ≠ 3 := by rintro rfl; exact occupied 3 (by decide) rfl
     simp

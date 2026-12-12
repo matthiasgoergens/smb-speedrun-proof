@@ -197,4 +197,71 @@ theorem injected : Draw 0 1 0 (some 3) := by
 
 #print axioms injected
 
+private def sample (off page col : Nat) :=
+  (((((Fish.seed.store 0x72c (BitVec.ofNat 8 off)).store 0x730 255).store 0x72a
+    (BitVec.ofNat 8 page)).store 0x725 (BitVec.ofNat 8 page)).store 0x726 (BitVec.ofNat 8 col))
+
+private theorem firstDraw (j : Fin 6) : Draw 0 255 0 (some j) := by
+  let s := Fish.seed.store 0x730 255
+  let u := Fish.seed.store 0x730 1
+  have neg : s.ram (Fish.timer 0) = 255 := rfl
+  have one : u.ram (Fish.timer 0) = 1 := rfl
+  refine ⟨s,u,neg,?_,?_,?_⟩
+  · intro test
+    rw [(timerCode _ _ _).1,neg,one,show (255 : Byte).msb = true by decide]
+    simp [choose,inv]
+  · intro _
+    unfold u
+    decide +kernel
+  intro test
+  rw [(timerCode _ _ _).2.2,one]
+  simp [choose]
+
+private theorem repeatDraw : Draw 0 0 255 none := by
+  have zero : Fish.seed.ram (Fish.timer 0) = 0 := rfl
+  refine ⟨Fish.seed,Fish.seed,zero,?_,by simp,?_⟩
+  · intro test
+    rw [(timerCode _ _ _).1,zero]
+    simp [choose,inv]
+  intro test
+  rw [(timerCode _ _ _).2.2,zero]
+  simp [choose]
+
+private theorem addSite (i : Fish.Record) (page col : Nat) (j : Fin 6)
+    (prev : Passage 221 (2*i.val) timers writes)
+    (mem : (2*i.val,page) ∈ ObjectPage.pages (dry.drop 64) 12 64)
+    (loc : page < 256)
+    (vert : vertical (2*i.val) = true)
+    (active : activateAt (sample (2*i.val) page col) (BitVec.ofNat 8 (2*i.val)) = true)
+    (pos : parserCol (sample (2*i.val) page col).ram ≤ 221) :
+    Passage 221 (2*i.val+2) (255::0::timers) (j::writes) := by
+  let s := sample (2*i.val) page col
+  have atPair : (s.ram 0x72c).toNat = 2*i.val := by
+    change (BitVec.ofNat 8 (2*i.val)).toNat = _
+    simp [Nat.mod_eq_of_lt (show 2*i.val < 256 by omega)]
+  have site : Site s i := by
+    obtain ⟨off,eq,path⟩ := ObjectPage.AtPair.exists_of_mem mem
+    have p : (s.ram 0x72a).toNat = page := by
+      change (BitVec.ofNat 8 page).toNat = _
+      simp [Nat.mod_eq_of_lt loc]
+    exact ⟨⟨off,eq,by rw [p]; exact path⟩,vert,active⟩
+  let next := Fish.inc (Fish.inc (s.ram 0x72c))
+  have step : ∀ test, Fish.advance s 0 test = test next (s.ram 0x72c) 255 :=
+    fun test => by rw [Fish.advanced]; rfl
+  have h : Passage 221 next.toNat (0::timers) (j::writes) :=
+    Passage.new prev s 0 site pos atPair (by change (255 : Byte).msb = true; decide) step (firstDraw j)
+  rw [(Fish.cursor s 0 i atPair step).1] at h
+  exact Passage.reuse h (by simp : (0 : Byte) ∈ 0::timers) (by decide) repeatDraw
+
+/-- Three fresh draws and three cached draws before the queue.
+The list records the last slot written first. -/
+theorem three : Passage 221 72 [255,0,255,0,255,0] [2,1,0] := by
+  have a : Passage 221 66 [255,0] [0] := by
+    apply addSite 32 12 3 0 .start <;> decide +kernel
+  have b : Passage 221 70 [255,0,255,0] [1,0] := by
+    apply addSite 34 12 12 1 (.skip a (by decide)) <;> decide +kernel
+  apply addSite 35 13 4 2 b <;> decide +kernel
+
+#print axioms three
+
 end GlobalRun.Pipe
