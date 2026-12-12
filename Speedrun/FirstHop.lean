@@ -1,3 +1,4 @@
+import Speedrun.Draw
 import Speedrun.LastInput
 
 namespace Speedrun.Warps.FirstHop
@@ -69,11 +70,11 @@ theorem spawn_ref : Spawn 168 := by
     dsimp
     omega
 
-/-- Assume the first hop proceeds uninterrupted, with the small
-walk range, and the body collision is active on room tick 244. -/
+/-- Assume the first hop proceeds uninterrupted, using slot 1
+and the ordinary random clock, and the body collision is active on room tick 244. -/
 def Scene (axe : Nat) (a : Arc) (h n : Nat) :=
   axe = 17865 → 34 ≤ n →
-    ∃ tick draw frac d, Spawn tick ∧ draw % 4 = 2 ∧
+    ∃ tick draw frac d, Spawn tick ∧ draw = Draw.draw (17587+tick+4) ∧
       0 ≤ frac ∧ frac < 256 ∧ CastleRuns.Run 244 d ∧
       4804*256 ≤ 4152*256+d+34*640 ∧
       Clear (4152+d/256) ((atTick a h (n-34)).y/256)
@@ -86,7 +87,7 @@ theorem guard (scene : Scene axe a h n) : Guard axe a h n := by
   subst tick
   have x : enemyX draw (244-168) = 4728 := by
     unfold enemyX extent
-    rw [range]
+    rw [range,show 17587+168+4 = 17759 by decide,Draw.first]
     decide
   have y : 95 ≤ enemyY frac (244-168) ∧ enemyY frac (244-168) ≤ 96 := by
     change 95 ≤ (hop frac 45).1/256 ∧ (hop frac 45).1/256 ≤ 96

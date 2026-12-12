@@ -14,20 +14,43 @@ from replay import read_movie, read_rom, replay
 ROOT = 17821
 
 
-def replay_end(core, path, rom, movie, last, axe):
+def replay_end(core, path, rom, movie, last, axe, enemy):
     pads = read_movie(movie, rom)[2:]
     if max(i for i, p in enumerate(pads, 1) if p != (0, 0)) != last:
         raise ValueError("unexpected last input")
     for stop in (last, last-1):
         contacts = []
+        spawn = axe-110
+        pauses = []
+        word = 0xa500
 
         def capture(frame, r):
+            nonlocal word
+            if stop == last and 3 <= frame <= spawn+4:
+                actual = 256*r[0x7a7]+r[0x7a8]
+                if frame > 3:
+                    next_word = word//2 + 32768*((word//512 + word//2) % 2)
+                    if actual == word:
+                        pauses.append(frame)
+                    else:
+                        word = next_word
+                if word != actual:
+                    raise ValueError(("random clock", frame, actual, word))
+            if stop == last and spawn-1 <= frame <= spawn+76:
+                i = frame-spawn
+                if (r[23] == 45) != (i >= 0):
+                    raise ValueError(("enemy slot", frame))
+                if i >= 0:
+                    print(spawn, i, 256*r[111]+r[136], r[208], r[0x418],
+                          r[0x7a8], r[0x6dc], r[9], file=enemy)
             if r[0x770] == 2:
                 contacts.append(frame)
 
         for _ in replay(core, path, rom, pads[:stop]+[(0, 0)]*180, after_frame=capture):
             pass
-        print(movie.name, stop, contacts[:1])
+        print(movie.name, stop, contacts[:1], pauses)
+        if stop == last and len(pauses) != 19:
+            raise ValueError("unexpected pause count")
         if contacts[:1] != ([axe] if stop == last else []):
             raise ValueError("unexpected axe contact")
 
@@ -94,15 +117,16 @@ def probe(core_path, path, rom, movie, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("core", "rom", "happy", "n1", "output"):
+    for name in ("core", "rom", "happy", "n1", "output", "enemy"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     rom = read_rom(args.rom)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
-        replay_end(args.core, path, rom, args.happy, 17847, 17865)
-        replay_end(args.core, path, rom, args.n1, 17844, 17866)
+        with args.enemy.open("w") as enemy:
+            replay_end(args.core, path, rom, args.happy, 17847, 17865, enemy)
+            replay_end(args.core, path, rom, args.n1, 17844, 17866, enemy)
         with args.output.open("w") as output:
             probe(args.core, path, rom, args.happy, output)
 
