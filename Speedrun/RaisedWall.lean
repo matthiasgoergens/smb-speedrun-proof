@@ -10,7 +10,8 @@ inductive Drive (v : Int) (blocked air : Bool) : Int → Prop where
   | friction (u : Velocity) (p : Pace) (hot turn : Bool) (m : Fin 4)
       (range : u.bounded false) (land : p ≠ .swim)
       (base : u.units = v ∨ (air = false ∧ u.units = 0))
-      (mode : air = true → -6144 ≤ v → v < 6400 → p = .walk)
+      -- The saved magnitude can still select running after a wall stop.
+      (mode : air = true → 256 ≤ v → v < 6400 → p = .walk)
       (filter : blocked = true → m.val % 2 = 0) :
       Drive v blocked air (u.friction (physics false p hot false turn) m).units
 
@@ -22,7 +23,7 @@ theorem Drive.gain (d : Drive v blocked air w) : w ≤ max 0 v + 456 := by
     omega
 
 theorem Drive.flying (d : Drive v blocked true w) (slow : v < 6400) :
-    w ≤ max 0 v + 416 ∧ w ≤ max 0 (v+456) := by
+    w ≤ max 711 (v + 416) ∧ w ≤ max 0 (v+456) := by
   cases d with
   | coast => omega
   | friction u p hot turn m range land base mode =>
@@ -30,7 +31,7 @@ theorem Drive.flying (d : Drive v blocked true w) (slow : v < 6400) :
     have := (friction_change u p hot turn m land range).gain
     have cap : (physics false p hot false turn).adder ≤ 456 := by
       cases p <;> cases hot <;> cases turn <;> decide
-    by_cases low : -6144 ≤ v
+    by_cases low : 256 ≤ v
     · have a : (physics false p hot false turn).adder ≤ 416 := by
         rw [mode rfl low slow]
         cases hot <;> cases turn <;> decide
@@ -105,7 +106,7 @@ private theorem move_bound (step : Move s b t c) (slow : s.v ≤ n) (nz : 0 ≤ 
   cases r <;> omega
 
 private theorem rise_bound (step : Move s b t c) (air : t.air = true)
-    (slow : s.v ≤ n) (nz : 0 ≤ n) (cap : n < 6400) : t.v ≤ n+416 := by
+    (slow : s.v ≤ n) (floor : 295 ≤ n) (cap : n < 6400) : t.v ≤ n+416 := by
   obtain ⟨w,d,r⟩ := step
   rw [air] at d
   have := (d.flying (by omega)).1
