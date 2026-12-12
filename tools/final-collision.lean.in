@@ -226,7 +226,7 @@ def survival (counter : Byte) (x y u v : Int) :=
 def Scene (axe : Nat) (a : Coast.Arc) (h n : Nat) :=
   ∃ counter : Byte, ∀ i : Nat, i ≤ 1 →
     let phase := counter + BitVec.ofNat 8 i
-    phase.getLsbD 0 = false → FirstHop.SceneAt i (survival phase) axe a h n
+    phase.getLsbD 0 = false → FirstHop.SceneFor RandomClock.rule i (survival phase) axe a h n
 
 theorem impossible (scene : Scene 17865 .run 22 44) : False := by
   obtain ⟨counter,checks⟩ := scene
@@ -235,7 +235,7 @@ theorem impossible (scene : Scene 17865 .run 22 44) : False := by
   obtain ⟨i,even⟩ := two counter
   have choice : i.val = 0 ∨ i.val = 1 := by omega
   obtain ⟨d,y,run,pace,top,bottom,safe⟩ :=
-    FirstHop.predictedAt choice (checks i.val (by omega) even) rfl (by decide)
+    FirstHop.predictedFor RandomClock.forced choice (checks i.val (by omega) even) rfl (by decide)
   have := CastleRuns.run_bound run
   let py := (Coast.atTick .run 22 (44-(34-i.val))).y/256
   have height : py = 85 ∨ py = 81 := by

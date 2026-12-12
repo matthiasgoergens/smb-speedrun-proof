@@ -1,0 +1,114 @@
+
+namespace RandomClock
+
+def code (pc : Nat) :=
+  if 0x811b ≤ pc ∧ pc < 0x8138 then (#{random} : Array Nat)[pc-0x811b]!
+  else if 0x8034 ≤ pc ∧ pc < 0x803c then (#{initialise} : Array Nat)[pc-0x8034]!
+  else if 0xd0de ≤ pc ∧ pc < 0xd0ea then (#{selectRange} : Array Nat)[pc-0xd0de]!
+  else if 0xd061 ≤ pc ∧ pc < 0xd065 then (#{ranges} : Array Nat)[pc-0xd061]!
+  else 256
+
+def pack (hi lo : Byte) := 256*hi.toNat + lo.toNat
+def word (m : RAM) := pack (m 0x7a7) (m 0x7a8)
+
+theorem seed (s : CPU) (test : Nat → Bool) :
+    run code (.before 0x803c) (fun m => test (word m)) 4 0x8034 s =
+    test (pack 0xa5 (s.ram 0x7a8)) := by rfl
+
+def ror (a : Byte) (carry : Bool) :=
+  BitVec.ofNat 8 (a.toNat / 2 + 128 * carry.toNat)
+
+def rotate (s : CPU) (test : Nat → Bool) :=
+  run code (.before 0x8138) (fun m => test (word m)) 41 0x811b s
+
+def result (hi lo : Byte) (bit : Bool) :=
+  pack (ror hi bit) (ror lo (hi.getLsbD 0))
+
+set_option maxHeartbeats 800000 in
+theorem rotation (s : CPU) (test : Nat → Bool) :
+    rotate s test =
+    let hi := s.ram 0x7a7
+    let lo := s.ram 0x7a8
+    choose (equal ((mask lo 2) ^^^ (mask hi 2)) 0)
+      (test (result hi lo false)) (test (result hi lo true)) := by
+  branch_refl
+
+def selectRange (s : CPU) (test : Byte → Bool) :=
+  execute code (.before 0xd0ea) (fun t => test (t.ram 0x6dc)) 6 0xd0de s 1 []
+
+theorem lookup (s : CPU) (test : Byte → Bool) :
+    selectRange s test =
+    test (BitVec.ofNat 8 (code (0xd061+(mask (s.ram 0x7a8) 3).toNat))) := by rfl
+
+
+private theorem bits : ∀ b : Byte, (b.getLsbD 0).toNat = b.toNat%2 ∧
+    ((mask b 2 = 0 ∧ b.toNat/2%2 = 0) ∨ (mask b 2 = 2 ∧ b.toNat/2%2 = 1)) :=
+  by decide +kernel
+
+private theorem arithmeticStep (hi lo : Byte) (test : Nat → Bool) :
+    choose (equal ((mask lo 2) ^^^ (mask hi 2)) 0)
+      (test (result hi lo false)) (test (result hi lo true)) =
+      test (Draw.shift (pack hi lo)) := by
+  obtain ⟨carry,h⟩ := bits hi
+  simp at carry
+  obtain ⟨_,l⟩ := bits lo
+  have a := hi.isLt
+  have b := lo.isLt
+  have top : (256*hi.toNat+lo.toNat)/512 = hi.toNat/2 := by omega
+  have half : (256*hi.toNat+lo.toNat)/2 = 128*hi.toNat+lo.toNat/2 := by omega
+  have low : lo.toNat/2+128*(hi.toNat%2) < 256 := by omega
+  rcases h with ⟨h,x⟩|⟨h,x⟩ <;> rcases l with ⟨l,y⟩|⟨l,y⟩ <;>
+    rw [h,l] <;> simp [choose,equal] <;> congr 1 <;>
+    simp [result,pack,ror,Draw.shift,carry,top,half,Nat.mod_eq_of_lt low] <;> omega
+
+theorem correct (s : CPU) (test : Nat → Bool) :
+    rotate s test = test (Draw.shift (word s.ram)) := by
+  rw [rotation]
+  exact arithmeticStep _ _ _
+
+def step (a b : Nat) := ∃ s : CPU, word s.ram = a ∧ rotate s (fun n => n == b) = true
+
+theorem step_eq (a b : Nat) (h : step a b) : b = Draw.shift a := by
+  obtain ⟨s,rfl,ok⟩ := h
+  rw [correct] at ok
+  exact (eq_of_beq ok).symm
+
+theorem total (w : Nat) (bound : w < 65536) : ∃ v, step w v ∧ v < 65536 := by
+  let s : CPU := ⟨fun i => BitVec.ofNat 8 (if i = 0x7a7 then w/256 else w),0,0,false,false,false⟩
+  have eq : word s.ram = w := by simp [word,pack,s]; omega
+  refine ⟨Draw.shift w,⟨s,eq,?_⟩,?_⟩
+  · rw [correct,eq]; simp
+  · unfold Draw.shift; omega
+
+theorem possible : DrawClock.Schedule step 168 198 :=
+  DrawClock.attainable step_eq total
+
+def rule (tick : Nat) (width : Int) :=
+  ∃ s : CPU, DrawClock.Schedule step tick (s.ram 0x7a8).toNat ∧
+    selectRange s (fun b => (b.toNat : Int) == width) = true
+
+theorem forced (width : Int) (h : rule 168 width) : width = 17 := by
+  obtain ⟨s,clock,ok⟩ := h
+  have val : s.ram 0x7a8 = 198 := BitVec.eq_of_toNat_eq (DrawClock.locked step_eq clock)
+  rw [lookup,val] at ok
+  rw [← eq_of_beq ok]
+  decide +kernel
+
+
+theorem attainable : rule 168 17 := by
+  let s : CPU := ⟨fun _ => 198,0,0,false,false,false⟩
+  refine ⟨s,possible,?_⟩
+  rw [lookup]
+  unfold s
+  decide +kernel
+
+theorem ranges : ∀ b : Byte,
+    ((BitVec.ofNat 8 (code (0xd061+(mask b 3).toNat))).toNat : Int) =
+      FirstHop.extent b.toNat := by decide +kernel
+
+end RandomClock
+#print axioms RandomClock.seed
+#print axioms RandomClock.correct
+#print axioms RandomClock.ranges
+#print axioms RandomClock.forced
+#print axioms RandomClock.attainable

@@ -20,8 +20,11 @@ from check_warp import sample
 
 def generate(prg):
     template = Path(__file__).with_name("castle-path.lean.in").read_text()
+    template += Path(__file__).with_name("random-clock.lean.in").read_text()
     template += Path(__file__).with_name("final-collision.lean.in").read_text()
     return template.format(
+        random=list(prg[0x11b:0x138]), initialise=list(prg[0x34:0x3c]),
+        ranges=list(prg[0x5061:0x5065]), selectRange=list(prg[0x50de:0x50ea]),
         boxes=list(prg[0x6325:0x6388]), buildBox=list(prg[0x629c:0x62de]),
         bounds=list(prg[0x61fd:0x6229]), body=list(prg[0x5853:0x58bb]),
         damage=list(prg[0x592c:0x5965]), screen=list(prg[0x5c41:0x5c62]),
@@ -54,7 +57,9 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("Critical.boxHit", "Critical.cross", "Critical.activeCheck",
+        for name in ("RandomClock.seed", "RandomClock.correct", "RandomClock.ranges",
+                     "RandomClock.forced", "RandomClock.attainable",
+                     "Critical.boxHit", "Critical.cross", "Critical.activeCheck",
                      "Critical.injuryCheck", "Critical.axisSwitch", "Critical.impossible",
                      "Critical.optimal", "rewind", "shift", "air", "playerGuard", "fence", "serviced",
                      "directLimit", "groupLimit", "scheduled", "noOrdinary", "plantLimit",
@@ -287,7 +292,35 @@ def exercise_axe(cpu):
             raise ValueError(("axe collision", tile, stop, ram[0x770], ram[0x772]))
 
 
+def exercise_random(prg):
+    cpu = MPU()
+    ram = cpu.memory
+    ram[0x8000:] = prg
+    for byte in range(256):
+        ram[0x7a8] = byte
+        cpu.pc = 0x8034
+        reach(cpu, {0x803c})
+        if ram[0x7a7:0x7a9] != [0xa5, byte]:
+            raise ValueError(("seed", byte))
+        cpu.x = 1
+        cpu.pc = 0xd0de
+        reach(cpu, {0xd0ea})
+        if ram[0x6dc] != (33, 65, 17, 49)[byte % 4]:
+            raise ValueError(("range", byte, ram[0x6dc]))
+    for word in range(65536):
+        tail = [(word * i + word // 256) % 256 for i in range(1, 6)]
+        ram[0x7a7:0x7ae] = [word // 256, word % 256, *tail]
+        before = int.from_bytes(ram[0x7a7:0x7ae], "big")
+        cpu.pc = 0x811b
+        reach(cpu, {0x8138})
+        expected = (before >> 1) | ((((word >> 9) ^ (word >> 1)) & 1) << 55)
+        if int.from_bytes(ram[0x7a7:0x7ae], "big") != expected:
+            raise ValueError(("rotation", word, tail))
+    print("py65 checked 256 seed and range inputs and 65536 rotations")
+
+
 def exercise(prg):
+    exercise_random(prg)
     cpu = MPU()
     ram = cpu.memory
     ram[0x8000:] = prg
