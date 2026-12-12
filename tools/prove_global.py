@@ -90,7 +90,10 @@ def prove(prg, directory):
         scroll=list(prg[0x2f93:0x2fe2]))
     check(directory, "CameraCode", camera,
           ["GlobalRun.Camera.advance", "GlobalRun.Camera.offset", "GlobalRun.Camera.visible", "GlobalRun.Camera.bound"])
-    global_run = "import CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
+    third = Path(__file__).with_name("third-loop.lean.in").read_text()
+    check(directory, "ThirdCode", third,
+          ["GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
+    global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-run.lean.in").read_text()

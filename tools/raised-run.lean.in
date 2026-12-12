@@ -30,7 +30,7 @@ theorem Traversal.work (h : Traversal n) : Work .raised .turn edge n := by
 /-- Replace the direct climb on every visit, including revisits.
 Keep the uncapped model for bypasses and other mouths. -/
 inductive Mapped : Room → Nat → List Room → Prop where
-  | axe (tile : finish r) (run : r = .final → Axe n) : Mapped r n [r]
+  | axe (tile : Third.Finish r) (run : r = .final → Axe n) : Mapped r n [r]
   | pipe (dest : Pick r s edge)
       (work : if r = .raised ∧ s = .turn then Traversal n ∨ RaisedAlternative n
         else if shortcutPair r s then Bypass r s edge n else Work r s edge n)
@@ -39,7 +39,7 @@ inductive Mapped : Room → Nat → List Room → Prop where
 
 theorem Mapped.project (h : Mapped r n rooms) : Uncapped finish Pick r n rooms := by
   induction h with
-  | axe tile run => exact .axe tile run
+  | axe tile run => exact .axe (Third.project tile) run
   | pipe dest work _ clock ih =>
     refine .pipe dest ?_ ih clock
     split at work
@@ -288,7 +288,7 @@ namespace GlobalRun
 open CastlePath CastlePath.Room CastleRuns
 
 theorem mappedCastle (slots : Nat → Fin 6) : MapCastle 2644 := by
-  have endRoom : Mapped final 278 [final] := .axe canFinish (fun _ => axe_ref)
+  have endRoom : Mapped final 278 [final] := .axe Third.final (fun _ => axe_ref)
   have swim : Mapped pool 1148 [pool,final] :=
     .pipe (s := final) (n := 696) (edge := 896)
       ((pick_iff _ _ _).mpr ⟨1056,by decide,by decide⟩) Swim.optimal.1 endRoom (by decide)

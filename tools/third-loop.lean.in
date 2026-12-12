@@ -1,0 +1,110 @@
+import CastleCode
+import Speedrun.ThirdLoop
+
+namespace GlobalRun.Third
+open Speedrun.Warps Speedrun.Selector CastleCode
+
+/-- An observed vacancy in any slot suffices. Alternatively the
+allocation history can establish slot 5 is still available. -/
+def Opening (states : Fin 6 → CPU) :=
+  opportunity states ∨ ∃ i, vacant (states i) i
+
+theorem availableAt (h : Opening states) :
+    ∃ i : Fin 6, Scheduled i.val ∧ vacant (states i) i := by
+  rcases h with h|⟨i,empty⟩
+  · exact available h
+  exact ⟨i,scheduled i,empty⟩
+
+/-- A completed sweep that leaves page 16, column zero unchanged.
+It is enough to supply player and flag evidence at vacant slots. -/
+def Miss (t : Nat) :=
+  ∃ states, Opening states ∧ ∀ i : Fin 6, Scheduled i.val →
+    let s := states i
+    vacant s i → (s.ram 0x71f).toNat = t ∧
+      s.ram 0x75f = 7 ∧ s.ram 0x725 = 16 ∧ s.ram 0x726 = 0 ∧
+      parsed 16 (s.ram 0x745) ∧ Player s ∧ service s i = false
+
+private theorem guard (s : CPU) (x : Byte) (test : RAM → Bool)
+    (ok : equal (mask (s.ram 0x71f) 7) 7 = false) :
+    execute CastleCode.rom (.before 0xc0cc) (fun u => test u.ram) 6 0xc053 s x [] = test s.ram := by
+  change choose (equal (mask (s.ram 0x71f) 7) 7) false (test s.ram) = _
+  rw [ok]
+  simp [choose]
+
+theorem blocked (task : t = 0 ∨ t = 6 ∨ t = 5) : ¬ Miss t := by
+  rintro ⟨states,opening,miss⟩
+  obtain ⟨i,calledAt,empty⟩ := availableAt opening
+  let s := states i
+  obtain ⟨byte,world,page,col,parsedAt,player,skip⟩ := miss i calledAt empty
+  have allowed : equal (mask (s.ram 0x71f) 7) 7 = false := by
+    have b : s.ram 0x71f = BitVec.ofNat 8 t := by
+      rw [← byte]
+      simp [s]
+    rw [b]
+    rcases task with rfl|rfl|rfl <;> decide +kernel
+  have checked : service s i = true := by
+    unfold service
+    rw [dispatchGuard s i empty]
+    exact (guard s (BitVec.ofNat 8 i.val) (fun m => request 39 0xc0cc {s with ram := m})
+      allowed).trans (rewind 0 s world (armedFlag (.inr (.inr rfl)) parsedAt) col
+        (.inr (.inr page)) (playerGuard player))
+  exact Bool.noConfusion (skip.symm.trans checked)
+
+/-- Only one of the three tasks needs the sweep projection. At
+all other times grant arbitrary failure, even with all slots live. -/
+def Reached (c : Nat) :=
+  ∃ watch t, (watch = 0 ∨ watch = 6 ∨ watch = 5) ∧
+    ThirdLoop.Path gateRom (fun u => u ≠ watch ∨ Miss u) c t
+
+theorem limit (path : Reached c) : c ≤ 256 := by
+  obtain ⟨watch,t,choice,h⟩ := path
+  apply Nat.le_of_not_gt
+  intro high
+  obtain ⟨a,b,d⟩ := ThirdLoop.crossing areaCode h (by omega)
+  apply blocked choice
+  rcases choice with rfl|rfl|rfl
+  · exact a.resolve_left (by simp)
+  · exact b.resolve_left (by simp)
+  · exact d.resolve_left (by simp)
+
+def sourceAt (r : CastlePath.Room) (v : Nat) :=
+  ∃ s u : CPU, material s v = true ∧
+    axeRecord r (u.ram 0x72c).toNat (u.ram 0x72a).toNat ∧
+    activateAt u (u.ram 0x72c) = true ∧ Reached (parserCol u.ram)
+
+/-- For every earlier room, including the start and restart,
+drop all checks on pages 6 and 11 from the axe argument. -/
+def Finish (r : CastlePath.Room) :=
+  if r = .final then CastleCode.finish r else
+    ∃ buf addr s, AxeTile.History (sourceAt r) buf ∧
+      buf.ram addr = s.a.toNat ∧ victory s = true
+
+theorem only (h : Finish r) : r = .final := by
+  unfold Finish at h
+  split at h
+  · assumption
+  obtain ⟨buf,addr,s,hist,read,hit⟩ := h
+  rw [(hitAxe s).mp hit] at read
+  obtain ⟨_,u,_,record,active,reach⟩ := (AxeTile.origin hist).1 addr read
+  obtain ⟨_,offset,obj⟩ := axeRecordBound record
+  have cursor : u.ram 0x72c = 104 := BitVec.eq_of_toNat_eq offset
+  rw [cursor] at active
+  have bound := limit reach
+  unfold parserCol at bound
+  obtain ⟨same,_,low⟩ := (axePage u).mp active
+  rw [same] at obj
+  rw [low] at bound
+  change 16*(u.ram 0x725).toNat + 13 ≤ 256 at bound
+  omega
+
+theorem project (h : Finish r) : CastleCode.finish r := by
+  have := only h
+  simpa [Finish,this] using h
+
+theorem final : Finish .final := by
+  simpa [Finish] using canFinish
+
+#print axioms blocked
+#print axioms limit
+#print axioms only
+end GlobalRun.Third
