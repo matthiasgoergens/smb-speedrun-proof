@@ -1,4 +1,4 @@
-import Speedrun.PadBlock
+import Speedrun.PadModel
 import Speedrun.SelectorModel
 import Speedrun.NormalRoute
 import Speedrun.Runs
