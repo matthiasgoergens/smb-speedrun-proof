@@ -1,0 +1,170 @@
+import CastleCode
+
+namespace GlobalRun.Camera
+open Speedrun.Selector
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+def rom (pc : Nat) :=
+  if 0xb000 ≤ pc ∧ pc < 0xb038 then (#{clamp} : Array Nat)[pc-0xb000]!
+  else if 0xf1e3 ≤ pc ∧ pc < 0xf282 then (#{flags} : Array Nat)[pc-0xf1e3]!
+  else 256
+
+def pair (h l : Byte) := 256*h.toNat + l.toNat
+def left (s : CPU) := pair (s.ram 0x71a) (s.ram 0x71c)
+def right (s : CPU) := pair (s.ram 0x71b) (s.ram 0x71d)
+def player (s : CPU) := pair (s.ram 0x6d) (s.ram 0x86)
+
+def sub (h l a b : Byte) :=
+  let lo := arithmetic l b false true
+  ((arithmetic h a false lo.2).1,lo.1)
+
+theorem diff (h l a b : Byte) :
+    pair (sub h l a b).1 (sub h l a b).2 = (pair h l + 65536 - pair a b)%65536 := by
+  have := h.isLt
+  have := l.isLt
+  have := a.isLt
+  have := b.isLt
+  simp [pair,sub,arithmetic,Bool.toNat]
+  split <;> omega
+
+def gap (s : CPU) := sub (s.ram 0x71b) (s.ram 0x71d) (s.ram 0x6d) (s.ram 0x86)
+
+def probe (s : CPU) (post : Byte → Byte → Bool) :=
+  (rom 0xb000 == 0xa2 && rom 0xb001 == 0) &&
+  execute rom (.call 0xb002 0xf1f6) (fun t =>
+    execute rom (.before 0xf207) (fun u =>
+      u.y == 1 && u.ram 4 == 0 && post u.a (u.ram 7)) 9 0xf1f6 t 0 [])
+    2 0xb000 s 0 []
+
+theorem probeCode (s : CPU) (post : Byte → Byte → Bool) :
+    probe s post = post (gap s).1 (gap s).2 := by branch_refl
+
+/-- Only the first (right edge) iteration matters for this bound.
+Leave the result unconstrained when the player is safely inside. -/
+def flag (hi lo v : Byte) :=
+  -- The prefix sets Y to 1 and writes zero (player slot) to $04.
+  -- Only the gap and those two constants are read by these paths.
+  let s : CPU := ⟨fun i => if i = 7 then lo else 0,hi,1,false,false,false⟩
+  let ret := fun (t : CPU) => equal t.a v
+  let x := lo >>> 3
+  if hi.msb then execute rom (.rtsX 0) ret 8 0xf207 s 0 []
+  else if hi = 0 ∧ lo.toNat < 16 then
+    execute rom (.call 0xf21b 0xf26d) (fun t =>
+      execute rom (.rtsX x) (fun u =>
+        execute rom (.rtsX 0) ret 5 0xf21e u x []) 12 0xf26d t 7 []) 10 0xf207 s 0 []
+  else true
+
+theorem far (hi lo v : Byte) (neg : hi.msb = true) :
+    flag hi lo v = true ↔ v = 255 := by
+  unfold flag
+  dsimp only
+  simp only [neg, ↓reduceIte]
+  have eq : execute rom (.rtsX 0) (fun (t : CPU) => equal t.a v) 8 0xf207
+      ⟨fun i => if i = 7 then lo else 0,hi,1,false,false,false⟩ 0 [] =
+      choose (hi - 0).msb (choose (inv (equal 255 0)) (equal 255 v) false)
+    (choose (inv (hi - 1).msb) false false) := by branch_refl
+  rw [eq]
+  simp [choose,neg,inv,equal]
+  exact eq_comm
+
+theorem near (lo v : Byte) (h : lo.toNat < 16) :
+    flag 0 lo v = true ↔ v = if lo.toNat < 8 then 127 else 63 := by
+  have test : ∀ i : Fin 16, ∀ w : Byte,
+      flag 0 (BitVec.ofNat 8 i.val) w = true ↔ w = if i.val < 8 then 127 else 63 := by
+    intro i w
+    have simple : ∀ b : Byte, (equal b w = true ↔ w = b) := by simp only [equal,beq_iff_eq]; exact fun _ => eq_comm
+    match i with
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 =>
+      apply Iff.trans _ (simple _)
+      apply iff_of_eq
+      congr 1
+      branch_refl
+    | ⟨n+16,hn⟩ => omega
+  simpa using test ⟨lo.toNat,h⟩ v
+
+def clamp (s : CPU) (v : Byte) (post : Nat → Bool) :=
+  execute rom (.before 0xb02e) (fun u => post (player u)) 22 0xb005 {{s with a := v}} 0 []
+
+def snap (h l shift : Byte) := pair (sub h l 0 shift).1 (sub h l 0 shift).2
+
+theorem clampCode (s : CPU) (v : Byte) (post : Nat → Bool) :
+    clamp s v post =
+      choose v.msb
+        (choose (equal (s.ram 12) 1)
+          (post (snap (s.ram 0x71a) (s.ram 0x71c) 0))
+          (post (snap (s.ram 0x71a) (s.ram 0x71c) 0)))
+        (choose (equal (mask v 32) 0) (post (player s))
+          (choose (equal (s.ram 12) 2)
+            (post (snap (s.ram 0x71b) (s.ram 0x71d) 16))
+            (post (snap (s.ram 0x71b) (s.ram 0x71d) 16)))) := by
+  branch_refl
+
+def Step (s : CPU) (x : Nat) :=
+  ∃ v, probe s (fun h l => flag h l v) = true ∧ clamp s v (fun z => decide (z = x)) = true
+
+theorem forced (s : CPU) (v : Byte) (small : player s < 32768)
+    (close : right s < player s + 16) (ok : probe s (fun h l => flag h l v) = true) :
+    v = 255 ∨ v = 127 ∨ v = 63 := by
+  rw [probeCode] at ok
+  have eq : pair (gap s).1 (gap s).2 = (right s + 65536 - player s)%65536 := diff _ _ _ _
+  unfold pair at eq
+  have := (gap s).2.isLt
+  by_cases neg : (gap s).1.msb = true
+  · exact .inl ((far _ _ _ neg).mp ok)
+  have high : (gap s).1.toNat < 128 := by
+    simp [BitVec.msb_eq_decide] at neg
+    omega
+  have zero : (gap s).1 = 0 := BitVec.eq_of_toNat_eq (by simp; omega)
+  rw [zero] at ok
+  have low : (gap s).2.toNat < 16 := by omega
+  rw [near _ _ low] at ok
+  split at ok <;> simp [ok]
+
+theorem visible (s : CPU) (x : Nat) (edges : right s = left s + 255)
+    (small : player s < 32768) (step : Step s x) : x ≤ left s + 239 := by
+  obtain ⟨v,ok,result⟩ := step
+  rw [clampCode] at result
+  have l : snap (s.ram 0x71a) (s.ram 0x71c) 0 = left s := by
+    unfold snap left
+    rw [diff]
+    have := (s.ram 0x71a).isLt
+    have := (s.ram 0x71c).isLt
+    simp [pair]
+    omega
+  have r : snap (s.ram 0x71b) (s.ram 0x71d) 16 = left s + 239 := by
+    unfold snap
+    rw [diff]
+    unfold right at edges
+    have := (s.ram 0x71b).isLt
+    have := (s.ram 0x71d).isLt
+    simp [pair] at edges ⊢
+    omega
+  rw [l,r] at result
+  simp only [choose,ite_self] at result
+  by_cases close : right s < player s + 16
+  · have bits : v.msb = true ∨ equal (mask v 32) 0 = false := by
+      rcases forced s v small close ok with rfl|rfl|rfl <;> decide +kernel
+    split at result
+    · simp at result; omega
+    split at result
+    · simp_all
+    simp at result
+    omega
+  split at result
+  · simp at result; omega
+  split at result <;> simp at result <;> omega
+
+/-- Screen and X at the landing, before the wall response. -/
+def Arrival (origin i : Nat) :=
+  ∃ s, left s = origin ∧ right s = origin+255 ∧ player s < 32768 ∧ Step s (2419+i)
+
+theorem bound (arrival : Arrival origin i) : 2180 ≤ origin := by
+  obtain ⟨s,rfl,edges,small,step⟩ := arrival
+  have := visible s _ edges small step
+  omega
+
+#print axioms visible
+#print axioms bound
+end GlobalRun.Camera

@@ -84,7 +84,10 @@ def prove(prg, directory):
         dir=list(prg[0x3141:0x314f]), travel=list(prg[0x3f09:0x3f4d]), skip=list(prg[0x33ac:0x33b6]))
     check(directory, "SavedCode", saved,
           ["GlobalRun.Saved.displacement", "GlobalRun.Saved.update", "GlobalRun.Saved.Stroke.sound"])
-    global_run = "import SavedCode\nimport LeftCode\nimport FloorCode\n"
+    camera = Path(__file__).with_name("raised-camera.lean.in").read_text().format(
+        clamp=list(prg[0x3000:0x3038]), flags=list(prg[0x71e3:0x7282]))
+    check(directory, "CameraCode", camera, ["GlobalRun.Camera.visible", "GlobalRun.Camera.bound"])
+    global_run = "import CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-run.lean.in").read_text()
