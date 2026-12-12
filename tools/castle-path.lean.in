@@ -24,7 +24,7 @@ theorem layout :
     WorldThree.columns 75 {objects} 0 = [52,126,227] := by decide +kernel
 
 def rom (pc : Nat) :=
-  if 0xc06b ≤ pc ∧ pc < 0xc12f then (#{code} : Array Nat)[pc-0xc06b]!
+  if 0xc06b ≤ pc ∧ pc < 0xc1d5 then (#{code} : Array Nat)[pc-0xc06b]!
   else if 0x9bf8 ≤ pc ∧ pc < 0x9c03 then (#{reset} : Array Nat)[pc-0x9bf8]!
   else 256
 
@@ -195,5 +195,85 @@ theorem fence (h : Speedrun.Runs (step (page r)) n first col)
     omega
 
 #print axioms fence
+def pair (hi lo : Byte) := 256*hi.toNat + lo.toNat
+
+def right (s : CPU) := pair (s.ram 0x71b) (s.ram 0x71d)
+def ahead (s : CPU) := pair (s.ram 6) (s.ram 7)
+def record (s : CPU) (x : Byte) :=
+  pair (s.ram ((0x6e+x.toNat)%256)) (s.ram ((0x87+x.toNat)%256))
+
+theorem credit (s : CPU) (test : Nat → Bool)
+    (h : ∀ k, k ≤ right s + 48 → test k = true) :
+    run rom (.before 0xc175) (fun m => test (pair (m 6) (m 7))) 9 0xc164 s = true := by
+  let lo := arithmetic (s.ram 0x71d) 48 true false
+  let hi := arithmetic (s.ram 0x71b) 0 true lo.2
+  change test (pair hi.1 (mask lo.1 240)) = true
+  apply h
+  have rounded : ∀ b : Byte, (mask b 240).toNat ≤ b.toNat := by
+    unfold mask
+    decide +kernel
+  have := rounded lo.1
+  have := (s.ram 0x71b).isLt
+  have := (s.ram 0x71d).isLt
+  unfold right pair
+  simp [lo,hi,arithmetic,Bool.toNat] at *
+  split <;> omega
+
+def subtract (a b c d : Byte) := (arithmetic a c false (ge b d)).2
+
+theorem comparison (a b c d : Byte) :
+    subtract a b c d = true ↔ pair c d ≤ pair a b := by
+  have := a.isLt
+  have := b.isLt
+  have := c.isLt
+  have := d.isLt
+  simp [subtract,arithmetic,ge,BitVec.le_def,pair,Bool.toNat]
+  split <;> omega
+
+def behind (s : CPU) (x : Byte) :=
+  execute rom (.before 0xc1c0) (fun _ => true) 5 0xc1b6 s x []
+
+def near (s : CPU) (x : Byte) :=
+  execute rom (.before 0xc1d5) (fun _ => true) 6 0xc1cb s x []
+
+theorem radius (s : CPU) (x : Byte) (low : s.a = s.ram ((0x87+x.toNat)%256))
+    (tmp : ahead s ≤ right s + 48) (accepted : behind s x = true ∨ near s x = true) :
+    record s x ≤ right s + 48 := by
+  rcases accepted with h|h
+  · change choose (subtract (s.ram ((0x6e+x.toNat)%256)) s.a
+      (s.ram 0x71b) (s.ram 0x71d)) false true = true at h
+    rw [low] at h
+    simp [choose,comparison] at h
+    unfold record right
+    omega
+  · change choose (inv (subtract (s.ram 6) (s.ram 7)
+      (s.ram ((0x6e+x.toNat)%256)) (s.ram ((0x87+x.toNat)%256)))) false true = true at h
+    simp [choose,inv,comparison] at h
+    exact Nat.le_trans h tmp
+
+#print axioms credit
+#print axioms radius
+theorem selected (r dest : CastlePath.Room) (start s : CPU) (x : Byte)
+    (low : s.a = s.ram ((0x87+x.toNat)%256))
+    (setup : ∀ test : Nat → Bool, run rom (.before 0xc175)
+      (fun m => test (pair (m 6) (m 7))) 9 0xc164 start = test (ahead s))
+    (stable : right start = right s) (camera : right s ≤ edge+255)
+    (accepted : behind s x = true ∨ near s x = true)
+    (member : (record s x, address dest) ∈
+      (if r = .pool then scan {pool} 0 else scan {enemies} 0)) :
+    Selected r dest edge := by
+  have tmp := credit start (fun k => decide (k ≤ right start + 48)) (by simp)
+  rw [setup (fun k => decide (k ≤ right start + 48))] at tmp
+  have h := radius s x low (by simpa [stable] using tmp) accepted
+  rw [layout.1,layout.2.1] at member
+  exact ⟨record s x,member,by omega⟩
+
+theorem waterGate (h : Selected .turn .pool edge) (limit : Fence .turn edge) :
+    3345 ≤ edge := by
+  have := CastlePath.order h limit
+  simpa using this
+
+#print axioms selected
+#print axioms waterGate
 #print axioms locations
 #print axioms layout

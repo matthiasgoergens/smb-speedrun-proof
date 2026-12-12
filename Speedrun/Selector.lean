@@ -119,6 +119,8 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0x9d => next (pc+3) (s.store ((addr + x.toNat) % 65536) s.a)
     | 0x09 => next (pc+2) (s.lda (s.a ||| imm))
     | 0x05 => next (pc+2) (s.lda (s.a ||| s.ram arg))
+    | 0xd5 => next (pc+2) (s.cmp (s.ram ((arg + x.toNat) % 256)))
+    | 0xf5 => next (pc+2) (s.calculate (s.ram ((arg + x.toNat) % 256)) false)
     | 0x75 => next (pc+2) (s.calculate (s.ram ((arg + x.toNat) % 256)) true)
     | 0x65 => next (pc+2) (s.calculate (s.ram arg) true)
     | 0x2a =>

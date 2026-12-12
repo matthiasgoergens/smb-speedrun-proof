@@ -22,7 +22,7 @@ def generate(prg):
     return template.format(table=list(prg[0x1cb4:0x1d70]),
         enemies=list(prg[0x1e1f:0x1e1f+58]), pool=list(prg[0x219b:0x219b+20]),
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
-        code=list(prg[0x406b:0x412f]), reset=list(prg[0x1bf8:0x1c03]))
+        code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
 
 
 def prove(prg):
@@ -33,9 +33,11 @@ def prove(prg):
                                 text=True, stdout=subprocess.PIPE)
         print(result.stdout, end="", flush=True)
         result.check_returncode()
-        for name in ("rewind", "shift", "fence", "locations", "layout"):
+        for name in ("rewind", "shift", "fence", "locations", "layout",
+                     "credit", "radius", "selected", "waterGate"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
                     "does not depend on any axioms", "depends on axioms: [propext]",
+                    "depends on axioms: [propext, Quot.sound]",
                     "depends on axioms: [propext, Classical.choice, Quot.sound]")):
                 raise ValueError(("unexpected proof", name))
 
@@ -66,6 +68,29 @@ def exercise(prg):
         print(page, count, "rewinds out of 65536, plus three controls")
 
 
+    # Run the two comparison blocks with a latched row-14 position.
+    records = (896, 1328, 2128, 2544, 3392, 3648, 4592, 1056)
+    for slot in range(6):
+        first = {}
+        for edge in range(5001):
+            ram[0x71b], ram[0x71d] = divmod(edge+255, 256)
+            cpu.pc, cpu.x = 0xc164, slot
+            reach(cpu, {0xc175})
+            if ram[6]*256+ram[7] != (edge+303)//16*16:
+                raise ValueError(("lookahead", slot, edge))
+            for record in records:
+                ram[0x6e+slot], ram[0x87+slot] = divmod(record, 256)
+                cpu.pc, cpu.a = 0xc1b6, record % 256
+                stop = reach(cpu, {0xc1c0, 0xc1d5, 0xc216})
+                expected = (0xc1c0 if record < edge+255 else
+                            0xc1d5 if record <= edge+303 else 0xc216)
+                if stop != expected:
+                    raise ValueError(("gate", edge, slot, record, stop, expected))
+                if stop != 0xc216:
+                    first.setdefault(record, edge)
+        print("first", slot, [first[x] for x in records])
+
+
 def play(core, rom, movie):
     pads = read_movie(movie, rom)[2:]
     # Run through the second and third loops without entering a pipe.
@@ -86,6 +111,8 @@ def play(core, rom, movie):
             def capture(frame, r):
                 if frame >= 15221:
                     edge, _, col, *_ = sample(r)
+                    if r[0x772] == 3 and edge+255 != r[0x71b]*256+r[0x71d]:
+                        raise ValueError(("right edge", frame, edge))
                     rows[frame] = (edge, col, r[0x745], r[0x750] % 128, r[0x751],
                                    256*r[109]+r[134], r[14], r[0x772], r[206], r[29])
 
