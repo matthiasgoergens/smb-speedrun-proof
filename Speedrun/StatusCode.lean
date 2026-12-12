@@ -28,6 +28,11 @@ def rule (p : Nat) : Rule :=
   | 0x8f59 => .bump 7
   | 0x8f5a => .bump 8
   | 0x8f5b => .cursor
+  | 0xbc39 => .loadY
+  | 0xbc3c => .leading
+  | 0xbc3f => .branch
+  | 0xbc41 => .blank
+  | 0xbc43 => .replaceZero
   | _ => .skip
 
 def shape (r : ROM) (p : Nat) : Bool :=
@@ -36,6 +41,11 @@ def shape (r : ROM) (p : Nat) : Bool :=
   let addr := arg + 256 * r (p+2)
   match rule p with
   | .skip => true
+  | .loadY => op == 0xac && addr == 0x300
+  | .leading => op == 0xb9 && addr == 0x2fb
+  | .branch => op == 0xd0 && arg != 0
+  | .blank => op == 0xa9
+  | .replaceZero => op == 0x99 && addr == 0x2fb
   | .cmp => op == 0xc9 && arg == 6
   | .bcs => op == 0xb0 && arg != 0
   | .pha => op == 0x48
@@ -75,11 +85,12 @@ theorem next (tab : table r = true) (ok : link p q = true) (h : holds (tag p) m 
   exact result
 
 inductive Kind where
-  | other | data | scratch | cursor
+  | other | data | scratch | cursor | blank
 
 def kind : Rule → Kind
   | .skip => .other
   | .cursor => .cursor
+  | .replaceZero => .blank
   | .prefixXY | .writeLength | .digit | .finish => .data
   | _ => .scratch
 
@@ -87,8 +98,12 @@ def validStore (r : ROM) (p a : Nat) : Bool :=
   match kind (rule p) with
   | .other =>
     match Score.mode r p with
-    | .graphics hi => hi != 147
+    | .graphics hi => hi == 141
     | _ => true
+  | .blank => p == 0xbc43 && a == 0x2fb && r p == 0x99 &&
+    match Score.mode r p with
+    | .graphics hi => hi == 156
+    | _ => false
   | .data => r p == 0x9d && 0x300 < a &&
     match Score.mode r p with
     | .graphics hi => hi == 147

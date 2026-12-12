@@ -20,6 +20,7 @@ def contract (r : ROM) (p : Nat) (m : RAM) (s : Index.Reg) (a addr : Nat) (v : B
 def storeAt (r : ROM) (p : Nat) (m : RAM) (s : Index.Reg) (a addr : Nat) (v : Byte) :=
   match Status.kind (Status.rule p) with
   | .other => contract r p m s a addr v
+  | .blank => addr = a + s.y.toNat
   | .data => addr = a + s.x.toNat
   | .scratch => addr = a
   | .cursor => addr = a ∧ Index.value r p s v = s.x
@@ -36,6 +37,13 @@ private theorem recover (ok : Status.validStore r p a = true)
     have eq : Status.rule p = .skip := by
       cases e : Status.rule p <;> simp [e,Status.kind] at k ⊢
     exact ⟨by simpa only [storeAt,k] using atAddr,fun ne => False.elim (ne eq)⟩
+  | blank =>
+    cases mode : Score.mode r p <;>
+      simp [Status.validStore,k,mode] at ok
+    obtain ⟨⟨⟨rfl,rfl⟩,op⟩,rfl⟩ := ok
+    change s.y.toNat ≤ used m ∧ s.y.toNat ≠ 5 at h
+    change addr = 0x2fb + s.y.toNat at atAddr
+    simp [contract,mode,op,atAddr,write] <;> omega
   | data =>
     have bound := Status.dataBound k h
     cases mode : Score.mode r p <;>

@@ -540,3 +540,6 @@ example : Graphics.valid (fun p => if p = 0x8f50 then 2 else rom p) 0x8f4f = fal
   decide +kernel
 example : Graphics.valid (fun p => if p = 0x8f52 then 0xfc else rom p) 0x8f51 = false := by
   decide +kernel
+-- The leading-zero test must read the same address as the store.
+example : Graphics.valid (fun p => if p = 0xbc3d then 250 else rom p) 0xbc3c = false := by
+  decide +kernel

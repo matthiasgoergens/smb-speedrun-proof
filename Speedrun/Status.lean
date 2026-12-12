@@ -9,6 +9,7 @@ namespace Status
 
 inductive Tag where
   | none | compared | small | doubled | evenY | prefixXY | length | savedLength
+  | leading | loaded | blank
   | saved | loop | incremented | tested | suffixX (extra : Nat)
   deriving DecidableEq
 
@@ -32,10 +33,14 @@ def holds (tag : Tag) (m : RAM) (s : Index.Reg) : Prop :=
   | .incremented => 1 ≤ count ∧ x + count ≤ u + 7
   | .tested => s.zero = decide (count = 0) ∧ x + count ≤ u + 6
   | .suffixX k => x ≤ u + k
+  | .leading => s.y = m 0x300
+  | .loaded => y ≤ u ∧ (y = 5 → s.zero = false)
+  | .blank => y ≤ u ∧ y ≠ 5
 
 inductive Rule where
   | skip | cmp | bcs | pha | asl | tay | loadX | prefixXY | lookup | writeLength
   | saveLength | saveX | scratch | restore | digit | inx | iny | dec | bne
+  | loadY | leading | branch | blank | replaceZero
   | finish | bump (k : Nat) | cursor
   deriving DecidableEq
 
@@ -62,6 +67,11 @@ def tags (taken : Bool) : Rule → Tag × Tag
   | .finish => (.suffixX 6,.suffixX 6)
   | .bump k => (.suffixX k,.suffixX (k+1))
   | .cursor => (.suffixX 9,.none)
+  | .loadY => (.none,.leading)
+  | .leading => (.leading,.loaded)
+  | .branch => (.loaded,if taken then .none else .blank)
+  | .blank => (.blank,.blank)
+  | .replaceZero => (.blank,.none)
 
 def lengthAt (r : ROM) (y : Nat) := BitVec.ofNat 8 (r (0x8ef5 + y))
 
@@ -73,7 +83,11 @@ def table (r : ROM) := (List.range 6).all fun i =>
 def Effect (r : ROM) (taken : Bool) (m : RAM) (s : Index.Reg) (n : RAM) (t : Index.Reg)
     (op : Rule) : Prop :=
   match op with
-  | .skip | .cursor => True
+  | .skip | .cursor | .replaceZero => True
+  | .loadY => t.y = m 0x300
+  | .leading => t.y = s.y ∧ t.zero = decide ((m (0x2fb + s.y.toNat)).toNat = 0)
+  | .branch => t.y = s.y ∧ s.zero = !taken
+  | .blank => t.y = s.y
   | .cmp => t.a = s.a ∧ t.carry = decide (6 ≤ s.a.toNat)
   | .bcs => t.a = s.a ∧ s.carry = taken
   | .pha => t.a = s.a
@@ -104,6 +118,11 @@ theorem sound (tab : table r = true) (h : holds (tags taken op).1 m s)
     simpa only [show 2 * (y / 2) = y by omega] using tab (y / 2) (by omega)
   cases op <;> simp [Effect,tags,holds,used] at h stable eff ⊢
   case bcs => cases taken <;> simp_all <;> omega
+  case leading =>
+    constructor
+    · simp_all <;> omega
+    simp_all
+  case branch => cases taken <;> simp_all
   case bne => cases taken <;> simp_all <;> omega
   all_goals simp_all [BitVec.toNat_add,BitVec.toNat_sub] <;> try omega
 
