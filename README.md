@@ -26,7 +26,11 @@ joins it to the castle and final collision checks. It allows
 assuming the timing bounds hold for the retained route. A
 [checkpoint restart](notes/warps.md#can-a-checkpoint-save-time)
 adds at least 13 frames to the direct-route lower bound under
-the fall, timer and distance assumptions. Run
+the fall, timer and distance assumptions. The separate
+[chronological proof](notes/warps.md#charging-time-across-player-changes)
+charges each player for individual episodes. Under those local
+assumptions every different finishing order takes at least
+18,372 frames. Run
 `uv run --no-project tools/prove_global.py "$rom"` after the build.
 
 The [startup and entry proof](notes/intro.md) derives frame 194

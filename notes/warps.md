@@ -156,6 +156,72 @@ which was restored on frame 10,803. The generated-only two-player
 pair restarted on frame 3,952. Plain Start always began in World 1.
 These runs share inputs and are checks of specific histories.
 
+### Charging time across player changes
+
+[Chronology.minimum](../Speedrun/Chronology.lean) derives the
+finishing route and time from one sequence of play. The local ROM
+check instantiates it as `GlobalRun.chronological` and
+`GlobalRun.chronologicalInput`. This is a separate proof from the
+aggregate argument below. It assumes costs for individual episodes
+and needs no whole-route timing inequality.
+
+An episode ends at first control in the receiving world. The last
+one ends at axe contact. Charge a frame to the active player only.
+A swap exchanges unfinished episodes. A save copies the world
+history. A continue gives both players that history with zero
+unfinished frames. An advance consumes the active player's accrued
+frames and checks the local cost. These boundaries group the
+world-byte write with the following load. The model assumes this
+grouping is possible.
+
+For each of the three world records, Lean keeps the following sum
+at or below elapsed time.
+
+* Minimum time to reach that record's world by its recorded route.
+* Unspent time of **both** players.
+* Thirteen frames per loss billed in any closed schedule, including
+  one discarded by a later reset or continue.
+
+Using both balances prevents spending a parked player's time on
+an advance. The value for each record is checked separately.
+Copying a completed route does not require paying for it twice.
+
+| First control at | History | Minimum frame |
+| --- | --- | ---: |
+| 4-1 | From 1 directly | 3,979 |
+| 4-1 | Through 3 | 6,602 |
+| 8-1 | From 1 through 4 directly | 7,931 |
+| 8-1 | Any other order | 9,184 |
+
+For the direct route, the three episodes cost at least 3,979,
+3,952 and 9,934 frames. For other orders we allow Worlds 2, 5,
+6 and 3-1 for free. Reaching 4 via 3 costs at least 3,132 plus
+3,470 using the three ROM markers below. From there the coarse
+4-1 and 4-2 charges add 2,582. Going via 7 costs at least 3,132
+plus 6,632 before World 8. After either detour we require 6,544
+for the first three stages of World 8 and 2,644 for the castle.
+The three cards here cover 8-2, 8-3 and 8-4.
+
+Thus a different finishing order takes at least **18,372 frames**.
+Even the one extra axe frame allowed by the last-input bound cannot
+buy a detour or a billed loss. Lean constructs witnesses for both
+minimum budgets in this model. These are existential movement and
+clock witnesses. We still need to show that every execution has
+the assumed local projections, particularly with unusual entry
+phases, glitches, or an interrupted episode. Only losses explicitly
+charged in a schedule contribute to the counter. The coarse legs
+and discarded unfinished episodes may contain uncounted losses.
+
+The QuickNES test in `tools/continue_samples.py` prints the
+individual control frames. The reference reached first control at
+194, 3,979 and 7,931. The four warp branches retained the first
+two boundaries. After the title restart the paired runs regained
+control at 9,108 (one player), 10,959 (two players) and 4,108
+(generated two-player controls). The check distinguishes the
+opening and halfway spawns from the two additional returns to
+control at frames 653 and 1,046 in the 1-1 bonus route. This
+checks the cuts in these schedules only.
+
 ### Can a checkpoint save time?
 
 For the direct order, [Retry.lower](../Speedrun/Retry.lean) proves
@@ -197,7 +263,8 @@ The 13-frame margin is sharp for these assumptions. A synthetic
 1,348 frames and skips the door walk. Its 2,114 frames exceed
 the ordinary 2,101 by 13. This is a calibration of the relaxation.
 
-The world-byte history and the schedule remain separate witnesses.
+In the aggregate proof the world-byte history and the schedule
+remain separate witnesses.
 We have no derivation from all emulator traces that every relevant
 loss is counted, that the disjoint charges apply after a teleport
 or swap, or that arbitrary glitches respect these movement bounds.

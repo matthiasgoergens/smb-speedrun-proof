@@ -1,5 +1,5 @@
 import Lean
-import Speedrun.Retry
+import Speedrun.Chronology
 
 open Speedrun.Selector Speedrun.Warps.Continue
 

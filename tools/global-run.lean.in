@@ -1,4 +1,5 @@
 import WorldCode
+import Markers
 import CastleCode
 import ResumeCode
 
@@ -108,6 +109,69 @@ theorem noRetry (path : Retry.Direct ResumeCode.rom FreeCastle axe k)
   have := retryBound path
   have := (Coast.cutoff jump).1
   omega
+
+/-- The two players accumulate time in a single chronological
+history. No premise selects an overall itinerary or elapsed bound. -/
+abbrev History := Chronology.Model ResumeCode.rom Markers.layout storeStep FreeCastle
+
+theorem feasible (extra : Nat) : History target [2816,768] (17865+extra) 0 := by
+  apply Chronology.reference firstStore fourthStore _ extra
+  rw [castle]
+  exact AnyPercent.castle_ref.route
+
+theorem chronological : History target [2816,768] 17865 0 ∧
+    ∀ ws es frames k, History ws es frames k →
+      (if ws = target then 17865 else 18372) + 13*k ≤ frames ∧
+      (frames ≤ 17866 → ws = target ∧ k = 0 ∧
+        ∃ a b, es = [a,b] ∧ 2816 ≤ a ∧ 768 ≤ b) := by
+  refine ⟨feasible 0,?_⟩
+  intro ws es frames k h
+  have price : ∀ t, FreeCastle t → 2644 ≤ t := by
+    rw [castle]
+    rintro t ⟨_,path⟩
+    exact CastlePath.lower path
+  obtain ⟨log,time⟩ := Chronology.minimum ResumeCode.checkpoints Markers.verified
+    ResumeCode.verified storeSound price h
+  refine ⟨time,fun early => ?_⟩
+  split at time
+  · rename_i direct
+    subst ws
+    refine ⟨rfl,by omega,?_⟩
+    unfold target at log
+    cases log with
+    | via one rest =>
+      cases rest with
+      | via four last =>
+        cases last with
+        | axe => exact ⟨_,_,rfl,(storeSound one).2.1 rfl rfl,(storeSound four).2.2 rfl rfl⟩
+        | via _ impossible => cases impossible
+  omega
+
+def HistoryInput (ws es : List Nat) (last axe k : Nat) :=
+  History ws es axe k ∧ last ≤ axe ∧
+    ∃ a h n, Coast.Jump last axe a h n ∧ Critical.Scene axe a h n
+
+theorem chronologicalInput : HistoryInput target [2816,768] 17844 17866 0 ∧
+    ∀ ws es last axe k, HistoryInput ws es last axe k →
+      17844 ≤ last ∧ (last = 17844 → ws = target ∧ k = 0) := by
+  refine ⟨⟨feasible 1,Critical.optimal.1.2⟩,?_⟩
+  rintro ws es last axe k ⟨play,_,a,h,n,jump,scene⟩
+  obtain ⟨price,tie⟩ := chronological.2 _ _ _ _ play
+  obtain ⟨limit,eq⟩ := Coast.cutoff jump
+  have first : 17865 ≤ axe := by split at price <;> omega
+  constructor
+  · by_cases early : last < 17844
+    · obtain ⟨rfl,rfl,rfl⟩ := eq (by omega)
+      have : axe = 17865 := by omega
+      subst axe
+      exact (Critical.impossible scene).elim
+    omega
+  intro same
+  obtain ⟨route,count,_⟩ := tie (by omega)
+  exact ⟨route,count⟩
+
+#print axioms chronological
+#print axioms chronologicalInput
 
 #print axioms retryBound
 #print axioms noRetry
