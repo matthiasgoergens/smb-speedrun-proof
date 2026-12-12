@@ -1,3 +1,4 @@
+import Speedrun.DrawClock
 import Speedrun.RewindPage
 import Speedrun.ObjectPage
 import Speedrun.WarpCursor
