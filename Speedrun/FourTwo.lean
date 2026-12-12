@@ -1,3 +1,4 @@
+import Speedrun.Vine
 import Speedrun.WarpEdges
 import Speedrun.Offsets
 import Speedrun.RoofWitness
@@ -35,11 +36,16 @@ theorem main_witness : Main pos 577 := by
 def Rooms (ticks : Nat) :=
   (∃ a b x y v t, Main x a ∧ Roof.Path y v t b ∧ a+b ≤ ticks) ∨
   -- Refund the entire intermediate transfer charged by the card.
-  WarpEdges.Late (ticks+75)
+  WarpEdges.Late (ticks+75) ∨ Vine.Route (ticks+75)
 
 theorem lower (path : Rooms ticks) : 1052 ≤ ticks := by
   rcases path with ⟨a,b,_,_,_,_,main,roof,time⟩ | bypass
-  case inr => have := WarpEdges.late bypass; omega
+  case inr =>
+    rcases bypass with late | vine
+    · have := WarpEdges.late late
+      omega
+    · have := Vine.lower vine
+      omega
   have := Offsets.lower main
   have := Roof.lower roof
   omega
