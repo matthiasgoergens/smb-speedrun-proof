@@ -17,6 +17,31 @@ The target tests horizontal position only. The witness actually enters
 the pipe, but the theorem omits vertical alignment and Down. Other room
 exits and the remaining rooms require separate arguments.
 
+## From controller inputs to the bound
+
+[`Accel.pipe_optimal`](../Speedrun/AccelWitness.lean) proves the same
+minimum using [an executable horizontal update](../Speedrun/AccelModel.lean)
+for the first 32 calls. It starts with zero speed, force and run timer.
+It takes saved pad bits, whether the player entered the tick on the
+ground and whether the air routine runs. This allows extra choices,
+including simultaneous Left and Right. Down can suppress the direction
+mask while the skid test still sees the original pad.
+
+[`Frame.rule`](../Speedrun/AccelModel.lean) establishes the conditions
+on table selection, skidding and friction. [The induction](../Speedrun/Accel.lean)
+also covers a fast leftward run that sets the running flag before tick
+22. It takes too long to reverse from there to beat the rightward bound.
+[`Route.projects`](../Speedrun/AccelRoute.lean) uses the jump inequalities
+for any early return to ground. A jump lasting at least 21 ticks can
+only finish before tick 22 if it started immediately, in which case
+the player still faces right. This supplies the air constraint.
+
+The attaining inputs reach 19984 subpixels after 32 calls. From there
+the witness uses the recorded positions. The theorem still assumes the
+opening runs without horizontal corrections, early landings respect
+the flat-ground jump bounds and later movement gains at most 640
+subpixels per call. It does not verify the translation from ROM code.
+
 ## Why the constraints matter
 
 Tick zero is QuickNES post-frame 194 at x = 40 with zero packed
@@ -41,6 +66,11 @@ made explicit in `early` and `late`.
   early rule allows small results up to 711 (255 + 456), tightened
   to 532 on the second tick. The second tick has yet to build up
   running speed or a positive speed with a non-right moving direction.
+  A neutral input can preserve a non-right facing value and brake
+  without the skid reset. The early rule also allows an ordinary
+  non-right state to remain ordinary non-right with non-increasing
+  velocity. The velocity ceiling in this class is non-decreasing, so
+  this case leaves the inductive bound unchanged.
 * In a low-speed jump, facing is preserved. The early walking adder
   is 152 or 304. The high byte clips to 24 so the result is at most
   6399. A non-right jump cannot start on tick one since jumping skips
@@ -95,14 +125,45 @@ nice ionice lake env lean --run tools/dash.lean /tmp/dash.txt
 The first file records each case, tick, position, packed velocity and
 class. The second records each tap, absolute launch speed, displacement
 and velocity after 20 calls. The reference contributes 368 steps.
-Another 576 openings start independently from power on with Start
-on row 40. They include taps on ticks 1–32 with two choices of initial
-direction mask and generated directional holds with seeds 0–511.
-Start is excluded during movement. The first pass with seeds 0–255
-classified landing by post-state only. That failed at tick 22 on the
-reference and tap2-192. Counting the landing call as airborne fixed
-both and also passed on fresh seeds 256–511. The full run matched
-18,800 horizontal steps. All 64 taps passed the first 20 vertical
-checks across the three classes. The speed cap reduced the fast tap
-displacement to −728. The observations are deterministic checks,
-with no statistical extrapolation to arbitrary inputs.
+Another 578 openings start independently from power on with Start on
+row 40. They include taps on ticks 1–32 with two choices of initial
+direction mask, generated directional holds with seeds 0–511, and two
+neutral coasts. Start is excluded during movement. The first pass with
+seeds 0–255 classified landing by post-state only. That failed at tick
+22 on the reference and `tap2-192`. Counting the landing call as
+airborne fixed both and passed on fresh seeds 256–511.
+
+The two coasts hold Right+B for 14 or 16 ticks, press both directions
+for one tick, and release. In `coast-14` the transition to tick 18
+reduces packed velocity from 2812 to 2508 while retaining facing 3.
+The previous rule rejected it because the incoming velocity was below
+2816 and the result exceeded 711. The widened rule passed all 18,864
+horizontal steps, including the two coasts. All 64 taps passed the
+first 20 vertical checks across the three classes. The speed cap
+reduced the fast tap displacement to −728.
+
+The acceleration sampler adds held controller masks and short
+braking, turning, jumping and Down schedules. It starts each case by
+restoring the frame-194 state and checks full CPU RAM against a fresh
+calibration replay before and after the batch. Its projection agreed
+with the independent cold-boot runs on all 19,074 overlapping rows.
+
+```sh
+nice ionice uv run --no-project tools/accel_samples.py \
+  /path/to/quicknes_libretro.so 'Super Mario Bros. (World).zip' \
+  > /tmp/accel.txt 2> /tmp/accel.log
+nice ionice lake env lean --run tools/accel-check.lean /tmp/accel.txt
+```
+
+Lean matched all 52,352 transitions across 1,636 labelled openings.
+It carries the predicted state forward, reading only the saved pad
+and ground or air status from each new row. It compares position,
+packed velocity, absolute speed, facing, movement direction, running
+flag and run timer. Changing velocity from 304 to 305 on the first
+step of `coast-14` triggered a mismatch. The sampler
+also matched the controller and running timer updates against each
+observed previous RAM state. Deliberate schedules use a single
+transition before a fixed tail. Repeated transitions and longer input
+histories have finite seed coverage. The 32-tick samples never touch
+the left screen edge. In a separate held Left+B control, it clamps the
+integer position at tick 37 and retains 16 fractional subpixels.
