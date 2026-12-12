@@ -1,0 +1,80 @@
+import Std
+
+namespace Speedrun.Selector
+
+abbrev Byte := BitVec 8
+abbrev RAM := Nat → Byte
+abbrev ROM := Nat → Nat
+
+structure CPU where
+  ram : RAM
+  a : Byte
+  y : Byte
+  zero : Bool
+  carry : Bool
+
+-- Keep symbolic tests intact while reducing instruction fetch and RAM.
+@[irreducible] def choose (b t f : Bool) := if b then t else f
+@[irreducible] def equal (a b : Byte) := a == b
+@[irreducible] def ge (a b : Byte) := decide (a ≥ b)
+@[irreducible] def inv (a : Bool) := !a
+@[irreducible] def mask (a b : Byte) := a &&& b
+
+def CPU.store (s : CPU) (addr : Nat) (v : Byte) : CPU :=
+  {s with ram := fun i => if i = addr then v else s.ram i}
+
+def CPU.lda (s : CPU) (v : Byte) : CPU :=
+  {s with a := v, zero := equal v 0}
+
+def CPU.ldy (s : CPU) (v : Byte) : CPU :=
+  {s with y := v, zero := equal v 0}
+
+def CPU.cmp (s : CPU) (v : Byte) : CPU :=
+  {s with zero := equal s.a v, carry := ge s.a v}
+
+/-- Isolated routine execution up to (but excluding) RTS. Fail closed on
+unknown instructions or fuel exhaustion. Only plain RAM and absolute
+indexed cartridge table reads occur in these two routines. -/
+def check (rom : ROM) (post : RAM → Bool) : Nat → Nat → CPU → Bool
+  | 0, _, _ => false
+  | fuel+1, pc, s =>
+    let arg := rom (pc+1)
+    let addr := arg + 256 * rom (pc+2)
+    let imm := BitVec.ofNat 8 arg
+    let next := check rom post fuel
+    let branch := fun (take : Bool) =>
+      if arg < 128 then choose take (next (pc+2+arg) s) (next (pc+2) s)
+      else false -- Only forward branches occur in the supported routines.
+    match rom pc with
+    | 0x60 => post s.ram
+    | 0xa0 => next (pc+2) (s.ldy imm)
+    | 0xa4 => next (pc+2) (s.ldy (s.ram arg))
+    | 0x84 => next (pc+2) (s.store arg s.y)
+    | 0xc8 => next (pc+1) (s.ldy (BitVec.ofNat 8 (s.y.toNat + 1)))
+    | 0x88 => next (pc+1) (s.ldy (BitVec.ofNat 8 (s.y.toNat + 255)))
+    | 0xa9 => next (pc+2) (s.lda imm)
+    | 0xa5 => next (pc+2) (s.lda (s.ram arg))
+    | 0xad => next (pc+3) (s.lda (s.ram addr))
+    | 0xb9 => next (pc+3) (s.lda (BitVec.ofNat 8 (rom (addr + s.y.toNat))))
+    | 0x85 => next (pc+2) (s.store arg s.a)
+    | 0x8d => next (pc+3) (s.store addr s.a)
+    | 0x29 => next (pc+2) (s.lda (mask s.a imm))
+    | 0xc5 => next (pc+2) (s.cmp (s.ram arg))
+    | 0xc9 => next (pc+2) (s.cmp imm)
+    | 0xe6 =>
+      let v := BitVec.ofNat 8 ((s.ram arg).toNat + 1)
+      next (pc+2) {s.store arg v with zero := equal v 0}
+    | 0x0e =>
+      let v := BitVec.ofNat 8 (2 * (s.ram addr).toNat)
+      next (pc+3) {s.store addr v with zero := equal v 0, carry := decide (128 ≤ (s.ram addr).toNat)}
+    | 0x2e =>
+      let v := BitVec.ofNat 8 (2 * (s.ram addr).toNat + (if s.carry then 1 else 0))
+      next (pc+3) {s.store addr v with zero := equal v 0, carry := decide (128 ≤ (s.ram addr).toNat)}
+    | 0x4c => next addr s
+    | 0x90 => branch (inv s.carry)
+    | 0xb0 => branch s.carry
+    | 0xd0 => branch (inv s.zero)
+    | 0xf0 => branch s.zero
+    | _ => false
+
+end Speedrun.Selector
