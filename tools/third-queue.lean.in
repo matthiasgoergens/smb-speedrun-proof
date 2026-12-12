@@ -1,0 +1,137 @@
+import CastleCode
+
+namespace GlobalRun.Fish
+open Speedrun.Selector
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 800000
+
+def rom (pc : Nat) :=
+  if 0x959d ≤ pc ∧ pc < 0x96e1 then (#{decode} : Array Nat)[pc-0x959d]!
+  else if 0x9589 ≤ pc ∧ pc < 0x9595 then (#{advance} : Array Nat)[pc-0x9589]!
+  else if 0x8e04 ≤ pc ∧ pc < 0x8e19 then (#{jump} : Array Nat)[pc-0x8e04]!
+  else if 0x9728 ≤ pc ∧ pc < 0x9740 then (#{queue} : Array Nat)[pc-0x9728]!
+  else if 0xc12f ≤ pc ∧ pc < 0xc141 then (#{take} : Array Nat)[pc-0xc12f]!
+  else if 0xa3fc ≤ pc ∧ pc < 0xa46b then (#{objects} : Array Nat)[pc-0xa3fc]!
+  else 256
+
+def seed : CPU := ⟨fun i => if i = 0xe7 then 0xfc else if i = 0xe8 then 0xa3 else 0,
+  0,0,false,false,false⟩
+
+/-- The decoder reads a pair from the castle stream. Resume after
+the activation check at the dispatch table. -/
+def dispatch (offset : Nat) (test : Nat → Byte → Bool) :=
+  execute rom (.before 0x9618) (fun t =>
+    execute rom (.call 0x9664 0x8e04) (fun u =>
+      execute rom (.before 0x8e16) (fun v =>
+        test ((v.ram 6).toNat + 256*(v.ram 7).toNat) (v.ram 0))
+        16 0x8e04 u 0 [0x66,0x96]) 4 0x965f t 0 [])
+    40 0x959d (seed.ldy (BitVec.ofNat 8 offset)) 0 []
+
+def pageOnly (offset : Nat) :=
+  rom (0xa3fc+offset)%16 == 13 && (rom (0xa3fd+offset)/64)%2 == 0
+
+/-- Require a successful dispatch for every non-page pair, so fuel
+exhaustion cannot count as evidence that a record is harmless. -/
+def checked (offset : Nat) :=
+  if pageOnly offset then
+    run rom .rts (fun _ => true) 40 0x959d (seed.ldy (BitVec.ofNat 8 offset))
+  else dispatch offset (fun addr _ => decide (0x8000 ≤ addr ∧ addr < 65536))
+
+def issue (offset : Nat) :=
+  dispatch offset (fun addr _ => addr == 0x972b)
+
+theorem records :
+    rom 0x8e16 = 0x6c ∧ rom 0x8e17 = 6 ∧ rom 0x8e18 = 0 ∧
+    rom (0xa3fc+110) = 0xfd ∧
+    (∀ i : Fin 55, checked (2*i.val) = true) ∧
+    (∀ i : Fin 55, issue (2*i.val) = true ↔
+      i.val = 37 ∨ i.val = 41) ∧
+    dispatch 74 (fun _ b => b == 8) = true ∧
+    dispatch 82 (fun _ b => b == 10) = true := by decide +kernel
+
+def scan (s : CPU) (v : Byte) (test : Byte → Bool) :=
+  choose (inv (equal v (s.ram 0x1a)))
+    (choose (inv (equal v (s.ram 0x19)))
+      (choose (inv (equal v (s.ram 0x18)))
+        (choose (inv (equal v (s.ram 0x17)))
+          (choose (inv (equal v (s.ram 0x16))) (test v) (test 0))
+          (test 0)) (test 0)) (test 0)) (test 0)
+
+def take (s : CPU) (i : Fin 6) (test : Byte → Byte → Byte → Bool) :=
+  execute rom (.before 0xc141) (fun u =>
+    test (u.ram 0x6cd) (u.ram (22+i.val)) (u.ram (15+i.val)))
+      9 0xc12f s (BitVec.ofNat 8 i.val) []
+
+theorem consume (s : CPU) (i : Fin 6) (test : Byte → Byte → Byte → Bool) :
+    take s i test = choose (equal (s.ram 0x6cd) 0) false (test 0 (s.ram 0x6cd) 1) := by
+  match i with
+  | 0 | 1 | 2 | 3 | 4 | 5 => branch_refl
+
+abbrev Record := Fin 55
+abbrev Slot := Fin 3
+
+def timer (slot : Slot) := 0x730+slot.val
+
+/-- The fresh activation saves the cursor and calls the advance
+helper. Check both increments and the timer carried through it. -/
+def advance (s : CPU) (slot : Slot) (test : Byte → Byte → Byte → Bool) :=
+  let x := BitVec.ofNat 8 slot.val
+  execute rom (.call 0x965c 0x9589) (fun t =>
+    execute rom .rts (fun u =>
+      test (u.ram 0x72c) (u.ram (0x72d+slot.val)) (u.ram (timer slot)))
+      5 0x9589 t x []) 3 0x9656 s x []
+
+def inc (v : Byte) := BitVec.ofNat 8 (v.toNat+1)
+
+theorem advanced (s : CPU) (slot : Slot) (test : Byte → Byte → Byte → Bool) :
+    advance s slot test = test (inc (inc (s.ram 0x72c))) (s.ram 0x72c) (s.ram (timer slot)) := by
+  match slot with
+  | 0 | 1 | 2 => branch_refl
+
+def write (s : CPU) (slot : Slot) (cmd : Byte) (test : Byte → Byte → Bool) :=
+  run rom .rts (fun m => test (m 0x6cd) (m (timer slot))) 27 0x972b (s.store 0 cmd)
+
+theorem untouched (s : CPU) (slot : Slot) (test : Byte → Byte → Bool) :
+    write s slot 8 test = scan s 20 (fun v => test v (s.ram (timer slot))) ∧
+    write s slot 10 test = scan s 24 (fun v => test v (s.ram (timer slot))) := by
+  match slot with
+  | 0 | 1 | 2 => constructor <;> branch_refl
+
+def opcode (i : Record) : Byte := if i.val = 37 then 8 else 10
+
+def Command (i : Record) (cmd : Byte) :=
+  issue (2*i.val) = true ∧ cmd = opcode i
+
+theorem commands (h : Command i cmd) :
+    (i.val = 37 ∧ cmd = 8 ∨ i.val = 41 ∧ cmd = 10) ∧
+    dispatch (2*i.val) (fun _ b => b == cmd) = true := by
+  obtain ⟨target,rfl⟩ := h
+  rcases (records.2.2.2.2.2.1 i).mp target with a|a
+  · exact ⟨.inl ⟨a,by simp [opcode,a]⟩,by
+      simp only [opcode,a,↓reduceIte]
+      exact records.2.2.2.2.2.2.1⟩
+  exact ⟨.inr ⟨a,by simp [opcode,a]⟩,by
+    rw [show opcode i = 10 by simp [opcode,a],a]
+    exact records.2.2.2.2.2.2.2⟩
+
+theorem result (s : CPU) (slot : Slot) (h : Command i cmd)
+    (w : ∀ test, write s slot cmd test = test v b) :
+    b = s.ram (timer slot) ∧ (v = 20 → i.val = 37) := by
+  have eq := w (fun q t => q == v && t == b)
+  have cases (u : Byte) (hit : scan s u (fun q => q == v && s.ram (timer slot) == b) = true) :
+      b = s.ram (timer slot) ∧ (v = u ∨ v = 0) := by
+    unfold scan choose at hit
+    repeat' first | split at hit | (simp at hit; grind)
+  rcases (commands h).1 with ⟨a,rfl⟩|⟨a,rfl⟩
+  · rw [(untouched _ _ _).1] at eq
+    simp only [beq_self_eq_true,Bool.and_self] at eq
+    exact ⟨(cases 20 eq).1,fun _ => a⟩
+  rw [(untouched _ _ _).2] at eq
+  simp only [beq_self_eq_true,Bool.and_self] at eq
+  have := cases 24 eq
+  grind
+
+#print axioms result
+
+end GlobalRun.Fish
