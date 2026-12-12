@@ -1,0 +1,43 @@
+diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
+--- a/nes_emu/Nes_Cpu.cpp
++++ b/nes_emu/Nes_Cpu.cpp
+@@ -10 +10,6 @@
++extern "C" {
++__attribute__((visibility("default"))) unsigned retro_area_count;
++__attribute__((visibility("default"))) unsigned retro_area_samples[512][13];
++}
++
+ #include "nes_cpu_io.h"
+@@ -183,0 +189,32 @@ loop:
++	{
++		const unsigned current = pc - 1;
++		if (low_mem[0x770] == 1 && low_mem[0x772] == 3 &&
++		    low_mem[0x75f] == 0 && low_mem[0x75c] == 0 && low_mem[0x0e] == 8 &&
++		    (current == 0xaf6f || current == 0xaf92 ||
++		     current == 0x93fc || current == 0x88ae || current == 0x896a ||
++		     current == 0x92bf || current == 0x92c7 || current == 0x9a0b ||
++		     current == 0x9664 || current == 0x9743 || current == 0x94f7 ||
++		     (current >= 0x93fc && current < 0x9bf6 &&
++		      (opcode == 0x99 || opcode == 0x9d || opcode == 0xde) &&
++		      (page[pc + 1] == 6 || page[pc + 1] == 7))))
++		{
++			unsigned i = retro_area_count++;
++			if (i < 512)
++			{
++				unsigned* row = retro_area_samples[i];
++				row[0] = current;
++				row[1] = low_mem[0x71f];
++				row[2] = low_mem[0x773];
++				row[3] = low_mem[0x73d];
++				row[4] = a;
++				row[5] = x;
++				row[6] = y;
++				row[7] = low_mem[6];
++				row[8] = low_mem[7];
++				row[9] = opcode;
++				row[10] = page[pc] + 256 * page[pc + 1];
++				row[11] = low_mem[0x726];
++				row[12] = low_mem[0x6a0];
++			}
++		}
++	}
