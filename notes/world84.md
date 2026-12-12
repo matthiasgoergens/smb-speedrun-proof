@@ -20,13 +20,143 @@ route. The last castle has no further 21-frame rounding.
 | Four transfers | 684 | 684 | 684 |
 | **Total** | **2,644** | **2,658** | **2,644** |
 
-The model assumes this sequence of rooms and at least 48 + 122
-ticks for each down pipe and 52 + 122 for the side pipe. It allows
-arbitrary extra time. The room witnesses are mathematical paths in
+[CastlePath.forced](../Speedrun/CastlePath.lean) proves that a tie
+requires this sequence of rooms under the assumptions below.
+The model charges at least 48 + 122 ticks for each down pipe and
+52 + 122 for the side pipe. It allows arbitrary extra time. The room witnesses are mathematical paths in
 relaxed movement constraints. They need not have jointly realisable
 inputs. QuickNES independently attains the reference timing.
 Neither the emulator replay nor its connection to the model is
 verified in Lean.
+
+## Which pipes can win?
+
+The enemy stream selects a destination independently of which
+pipe Mario enters. Allow any previously available transfer record,
+even after a newer one has been read. The right edge of the screen
+is 255 pixels beyond the camera origin. The enemy parser can see
+48 more pixels. A record at X therefore needs a camera origin
+of at least X − 303 at some point.
+
+| Area | Record X | Earliest camera X | Destination |
+| --- | ---: | ---: | --- |
+| Castle | 896 | 593 | Restart on page 1 |
+| Castle | 1,328 | 1,025 | Raised pipe room on page 7 |
+| Castle | 2,128 | 1,825 | Restart |
+| Castle | 2,544 | 2,241 | Turnaround room on page 12 |
+| Castle | 3,392 | 3,089 | Restart |
+| Castle | 3,648 | 3,345 | Underwater |
+| Castle | 4,592 | 4,289 | Restart |
+| Underwater | 1,056 | 753 | Axe room on page 16 |
+
+A `Journey` records every entrance. For ordinary trips the
+progress argument charges 2,644 ticks still to go from the start,
+2,516 on a restart, 1,950 in the raised room, 1,513 in the
+turnaround room, 1,148 underwater and 278 in the axe room.
+Each pipe transition plus the remaining charge at its destination
+covers the previous charge. A wrong destination costs at least
+42 extra ticks. This permits any finite number of wrong pipes.
+For a restart the calculation assumes X = 312 and 988 pixels of
+remaining movement to the first forward pipe, including loop-back.
+
+### If the first two loops fail
+
+Lean also accepts the following shortcuts via `Journey.skip`.
+They have no loop guard requirement. The timing proof still assumes
+a speed cap and counts net advances and reversals separately.
+
+* Walk straight to the raised pipe and use it to reach page 12.
+  Allow any lip from X = 2,436 onwards, or an earlier one through
+  X = 2,124. Require a peak at least 48 pixels beyond the minimum
+  camera position for the record. Count the return to the lip.
+* Walk straight to the water record from the raised room. Assume
+  a 48-pixel lead and the ordinary running bound from rest.
+* Walk straight to the water record from the start or restart.
+  Here the peak need only reach the minimum camera X. From the start
+  assume at most 18 pixels in the first 12 ticks. From a restart
+  give full speed immediately. The same openings apply to the
+  first shortcut.
+
+All lose at least one tick. `shortcut` constructs a **2,645-tick**
+path in the relaxation. It covers 18 pixels in 12 ticks and 3,287
+more in 1,315 ticks, enters the water at the very first opportunity,
+then pays 170 + 1,148 ticks. This example need not be playable.
+An unmodelled way past the **third** loop could reach the axe
+without swimming. The proof still depends on excluding that.
+
+### Pipe entrances in the turnaround room
+
+The ordinary turnaround uses X = 3,396–3,404. The later pipe starts
+at X = 3,648. The ROM shows enterable pipes in columns 212, 228
+and 266 in the suffix from page 12. `bands` uses the two foot probes
+and the [buffer history](../Speedrun/Lip.lean) for these columns.
+Even with old tiles restored in either buffer bank, other entrances
+are at X ≤ 3,244 or X ≥ 3,652. This assumes clean initial banks and
+no other source of left lips. The earlier aliases require returning
+from a peak at least 96 pixels beyond the water record's minimum
+camera X. This costs at least 204 ticks. The far pipe costs at least
+210 even from a running start. Neither needs the braking argument.
+
+### Local code and replay checks
+
+After `lake build`, run the following. Omit the optional replay
+arguments to use just the ROM.
+
+```sh
+nice ionice -c 3 uv run tools/check_castle_path.py ROM --replay CORE HAPPY.fm2
+```
+
+The temporary Lean proof checks both area pointers, transfer
+streams, lip columns, three loop commands and the axe at column
+301. Starting at $C164, it bounds the temporary lookahead. It
+checks both routes through the comparisons at $C1B6 and $C1CB.
+This assumes the correct record position in the selected enemy
+slot, the low byte in A, stable screen coordinates and preservation
+of the temporary values. Correct parsing across reloads, increments,
+skips and rewinds is still an assumption. The exact room entry
+coordinates and transfer durations also remain assumptions.
+
+The World 8 checks at parser pages 6, 11 and 16 start at $C0CC.
+With a nonzero loop flag and column zero, Lean proves the call to
+$C08C if the low Y byte differs from 240 or the movement state
+differs from zero. The routine subtracts four from the camera
+page modulo 256. The independent py65 test covers all 65,536 pairs
+at each page. Only (240, 0) bypassed the rewind. A cleared flag
+or nonzero column also bypassed it. This does not establish that
+the exceptional pair is reachable in normal play. The same test
+checked all eight transfer coordinates at camera X = 0–5,000 for
+each of six slots. All 240,048 outcomes matched.
+
+For the ordinary route the local theorem `fence` assumes the
+parser starts before the checkpoint, advances at most one column
+per step and cannot advance past it without an armed check missing
+the rewind. It excludes the exceptional pair on that check.
+It allows camera X + 384 to exceed 16 times the parser column by
+up to 127 pixels. These conditions imply camera X below 1,280,
+2,560 or 3,840 respectively. Finishing without entering the final
+room would require the axe marker within 640 pixels of the camera.
+Even the third limit precludes this.
+
+QuickNES replays from power-on with the published NTSC prefix.
+The first rewind is on the reference path. Two input changes skip
+the usual pipes to exercise the remaining rewinds. Here are the
+before and after camera positions and the pre-frame flag, Y and
+movement state.
+
+| Page | Frame | Camera X | Flag | Y | State |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 6 | 15,739 | 1,170 → 149 | 3 | 105 | 1 |
+| 11 | 16,260 | 2,450 → 1,429 | 11 | 176 | 0 |
+| 16 | 16,707 | 3,729 → 2,708 | 12 | 128 | 0 |
+
+The maximum observed camera excess was 39 pixels on each checked
+prefix. Two further controller schedules exercise alternative pipes.
+Braking one tick earlier kept the peak camera X at 3,342. Entering
+at X = 3,403 returned Mario to X = 312 after 170 ticks. Continuing
+right and jumping again reached the far pipe at X = 3,652 after
+268 movement ticks. It gave control underwater at X = 56 after
+another 170. The schedules were found by exploring input changes
+and then replayed without save states. They test specific cases.
 
 ## Where the bounds come from
 

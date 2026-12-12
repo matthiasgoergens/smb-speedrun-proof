@@ -27,10 +27,11 @@ to 8-4 control under stronger assumptions. Key conditions include
 the [1-2 wall clip and scroll freeze](notes/wall.md),
 [4-2 camera offset and roof descent](notes/four-two.md) and
 [8-2 enemy and contact rules](notes/rebound.md).
-The [five castle rooms](notes/world84.md) require another 2,644
-frames including their transfers. The witnesses are projections.
-QuickNES separately replays the published NTSC movie to the same
-axe frame.
+The [castle route proof](notes/world84.md) requires another 2,644
+frames and forces the five-room sequence for a tie. It allows wrong
+pipes, the later water pipe and walking past both early loops.
+The witnesses are projections. QuickNES separately replays the
+published NTSC movie to the same axe frame.
 
 Lean proves [frame 1942 optimal for two modelled NTSC 1-1
 routes](notes/normal-route.md). The proof combines an opening bound,
