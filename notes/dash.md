@@ -53,10 +53,10 @@ from an early arrival then puts every step on or above the line.
 The room clock needs only an abstract arrival of the right duration,
 so `Candidate.arrival` can pad the 368-tick witness for slower routes.
 
-## Checking two routines against a local cartridge
+## Checking movement code against a local cartridge
 
-Run from the repository root with the World NTSC ZIP. Neither check
-uses a movie or samples states from a run.
+Run from the repository root with the World NTSC ZIP. These checks
+use no movie or sampled states.
 
 ```sh
 nice ionice -c 3 lake build
@@ -64,35 +64,50 @@ nice ionice -c 3 uv run --no-project tools/prove_accel.py \
   'Super Mario Bros. (World).zip'
 nice ionice -c 3 uv run --no-project tools/check_accel_calls.py \
   'Super Mario Bros. (World).zip'
+nice ionice -c 3 uv run --no-project tools/check_pad_calls.py \
+  'Super Mario Bros. (World).zip'
 ```
 
-The first script checks the PRG digest and inserts the local bytes at
-$B440–$B449 and $B51C–$B5CB into a temporary Lean file. The ordinary
+The first script checks the PRG digest and inserts the relevant local
+code and tables into a temporary Lean file. The ordinary
 build checks the interpreter and the general theorems. Running the
 script also proves their premises for this cartridge. The local
 [template](../tools/selector-proof.lean.in) reduces the instruction
 tree and proves the remaining symbolic tests with `grind`. Lean checks
-the proof against the original interpreter expression. All four axiom
+the proof against the original interpreter expression. All ten axiom
 reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 
+* $B0E9 splits the saved pad into A/B and directional inputs. Down
+  suppresses horizontal input on the ground, before testing for a jump.
+  The saved pad itself is still available to the skid test.
+* $B329 handles crouching. $B450 tests whether A initiates a jump.
+  The [jump proof](../Speedrun/JumpGate.lean) covers all ten bytes
+  the selector reads on entry, including the updated movement state.
 * $B51C selects both speed limits and the two acceleration bytes and
   updates the running timer. The proof assumes non-water terrain and
   excludes engine subroutine 7. It includes air movement.
 * $B58F updates the running flag, movement direction, speed and force
   during ground movement. Changing the skid threshold from 11 to 10
   prevents the reset on a checked speed-10 reversal.
+* $B141 updates direction based on the sign of the speed byte. Zero
+  preserves the previous direction even with a nonzero fractional force.
 
 The [contracts](../Speedrun/SelectorSpec.lean) quantify over all RAM
-values and incoming A, Y, zero and carry. The [model proofs](../Speedrun/SelectorModel.lean)
-translate the selected outputs to `Frame` under explicit entry conditions.
-These include a consistent absolute speed, the caller's direction and B
-bits, and the decremented timer at selector entry. Proving those entry
-conditions for every reachable call remains open.
+values and incoming A, Y, zero, negative and carry. The combined
+[`selectorChain` proof](../Speedrun/SelectorChain.lean) starts at $B0E9
+and derives the direction mask, B input and air decision for the
+[selector model](../Speedrun/SelectorModel.lean). It assumes non-water,
+non-climbing play outside engine subroutines 7 and 11. The absolute
+speed, running flag, movement direction, facing and decremented timer
+must match the frame on entry. The animation and direction proofs
+remain separate. Proving the entry conditions on every reachable call
+and connecting the intervening routines remain open.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
-flags needed here. It stops at RTS and assumes uninterrupted execution
-with ordinary RAM and fixed cartridge tables. It does not check cycle
-timing, stack returns, unrelated outputs or the rest of the caller.
+flags needed here. It checks both JSR destinations, omits stack writes
+and permits arbitrary registers on callee entry. It assumes uninterrupted
+execution with ordinary RAM and fixed cartridge tables. It does not check
+cycle timing, stack returns, unrelated outputs or the rest of the caller.
 The extraction script and the instruction semantics remain trusted.
 
 The second script independently runs the same routines in py65 and
@@ -102,6 +117,11 @@ both extremes of fractional force and different controller histories
 represented by direction, facing, timer and running state. Mutating
 the air, skid and running thresholds in memory changed the expected
 outputs in all three controls.
+
+The third script compares exact py65 RAM write sequences for 76,800
+pad cases and all 65,536 speed and previous-direction pairs. It also
+exercises the engine-11 bypass and water-specific height checks.
+All cases agreed and all six mutations were detected.
 
 ## Why the constraints matter
 
@@ -217,11 +237,14 @@ nice ionice lake env lean --run tools/accel-check.lean /tmp/accel.txt
 ```
 
 Lean matched all 52,352 transitions across 1,636 labelled openings.
-It carries the predicted state forward, reading only the saved pad
-and ground or air status from each new row. It compares position,
-packed velocity, absolute speed, facing, movement direction, running
-flag and run timer. Changing velocity from 304 to 305 on the first
-step of `coast-14` triggered a mismatch. The sampler
+It carries the horizontal state forward. The saved pad, previous
+A/B and previous movement state determine the air decision in these
+spring-free samples. The new state checks that prediction, including
+761 launches and 284 landings. Lean compares position, packed velocity,
+absolute speed, facing, movement direction, running flag, run timer,
+both speed limits and the acceleration adder. Changing velocity or
+the adder from 304 to 305 on the first step of `coast-14` triggered
+a mismatch in separate tests. The sampler
 also matched the controller and running timer updates against each
 observed previous RAM state. Deliberate schedules use a single
 transition before a fixed tail. Repeated transitions and longer input
