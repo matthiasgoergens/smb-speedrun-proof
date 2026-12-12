@@ -30,13 +30,13 @@ class Memory(list):
         super().__setitem__(key, value)
 
 
-def execute(cpu, entry, stop):
+def execute(cpu, entry, stop, limit=32):
     ram = cpu.memory
     ram.writes.clear()
     cpu.pc = entry
     cpu.sp = 0xFD
     cpu.p = cpu.UNUSED | cpu.CARRY | cpu.NEGATIVE
-    for _ in range(32):
+    for _ in range(limit):
         cpu.step()
         if cpu.pc == stop:
             if cpu.sp != 0xFD:
@@ -84,6 +84,28 @@ def direction_expected(speed, previous):
         return previous, ()
     direction = 1 if speed < 128 else 2
     return direction, ((DIRECTION, direction),)
+
+
+def jump_call(cpu, speed, state, current, previous, spring, size):
+    ram = cpu.memory
+    ram[0x700], ram[0x1D], ram[AB], ram[0x0D] = speed, state, current, previous
+    ram[0x70E], ram[0x754], ram[0x704] = spring, size, 0
+    launch = state == 0 and not spring and current & 128 and not previous & 128
+    fields = (0x416, 0x9F, 0x433, 0x709, 0x70A)
+    keep = (0x700, 0x74E, LR, DIRECTION, AB, 0x783, 0x703, 0x0E, 0x33)
+    before = tuple(ram[i] for i in keep)
+    for i in fields:
+        ram[i] = 0x55
+    execute(cpu, 0xB450, 0xB51C, 80)
+    if tuple(ram[i] for i in keep) != before or ram[0x1D] != (1 if launch else state):
+        raise ValueError(f"unexpected selector input change at speed {speed}")
+    expected = (0x55,) * 5
+    if launch:
+        expected = (
+            (0, 252, 0, 32, 112) if speed < 16 else
+            (0, 252, 0, 30, 96) if speed < 25 else (0, 251, 0, 40, 144)
+        )
+    return tuple(ram[i] for i in fields) == expected
 
 
 def check_controls(cpu):
@@ -147,8 +169,19 @@ def check(rom):
             raise ValueError(f"direction {(speed, previous)}: ROM {observed}, expected {expected}")
         direction_count += 1
     controls = check_controls(cpu)
-    print(f"{rom}: {pad_count} pad cases, {direction_count} direction cases matched; "
-          f"{controls} mutations detected")
+    jumps = 0
+    for case in product(range(256), (0, 1, 2), (64, 192), (0, 128), (0, 1), (0, 1)):
+        if not jump_call(cpu, *case):
+            raise ValueError(f"jump setup disagrees for {case}")
+        jumps += 1
+    # Move the medium-speed threshold up by one in RAM only.
+    if cpu.memory[0xB4C4] != 16:
+        raise ValueError("unexpected jump threshold")
+    cpu.memory[0xB4C4] = 17
+    if jump_call(cpu, 16, 0, 192, 0, 0, 1):
+        raise ValueError("missed medium jump threshold mutation")
+    print(f"{rom}: {pad_count} pad, {direction_count} direction and {jumps} jump cases matched, "
+          f"{controls + 1} mutations detected")
 
 
 if __name__ == "__main__":

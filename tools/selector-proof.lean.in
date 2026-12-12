@@ -1,3 +1,4 @@
+import Speedrun.LaunchBlock
 import Lean
 import Speedrun.SelectorChain
 
@@ -9,6 +10,15 @@ set_option maxHeartbeats 2000000
 -- The local driver inserts the supplied cartridge ranges here.
 def rom : ROM := fun pc =>
   __ROM__
+
+-- Ask the kernel to check reflexivity directly on the branch tree.
+-- This avoids expanding all of the unreachable swimming branches.
+theorem jumpTree : JumpTree rom := by
+  intro m a y z c n test
+  run_tac do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    g.assign (← Lean.Meta.mkEqRefl (← g.getType).appArg!)
+#print axioms jumpTree
 
 theorem padBlock : PadBlock rom := by intro s post; rfl
 theorem directionBlock : DirectionBlock rom := by intro s post; rfl
@@ -42,12 +52,9 @@ elab "execute_rom" : tactic => withMainContext do
 theorem crouchBlock : CrouchBlock rom := by intro s post; rfl
 #print axioms crouchBlock
 
-theorem jumpGate : JumpGate rom := by
-  unfold JumpGate
-  intro m a y z c n test land _free
-  execute_rom
-  simp [choose,equal,ge,inv,mask,launch,observe,write,land]
-  grind
+theorem jumpGate : JumpGate rom := gate_of_tree jumpTree
+theorem launchModel : type_of% (launch_model jumpTree) := launch_model jumpTree
+#print axioms launchModel
 #print axioms jumpGate
 
 theorem animation : Animation rom := by
