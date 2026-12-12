@@ -1,12 +1,31 @@
 # NTSC World 1-1 surface route
 
+The surface route can avoid both pipe loads. This changes the clock
+phase, so its deadline can be **1833**, two frames before the end
+of the pipe route's reference arm bucket. The old 1814 deadline
+applies to the pipe route on its observed grid only.
+
+`Route.surface_no_improvement` uses the stronger [opening bound](dash.md)
+and allows any number of stalls. At tick 32 the position is at most
+20016 subpixels. Even reaching x = 3152 before the flagpole snap
+requires at least 1262 movement ticks. With at most 53 stage-timer
+decrements by then, the ordinary countdown and raise need at least
+348 + 33 more ticks. The total of 1643 enabled ticks after frame
+194 exceeds the surface deadline of 1639 enabled ticks. Longer
+movement cannot help because each extra timer decrement costs at
+least one tick. The approach threshold, movement constraints and
+ordinary sequence are assumptions about the emulator.
+
+## Earlier estimates on the pipe route's grid
+
 From the observed opening controllable state on QuickNES frame 194 at
 x = 40, allow full speed of 2.5 pixels per frame immediately. Reaching
 the flagpole probe at x = 3158 then needs at least 1248 ticks. Give the
 surface route zero cost for the flag slide and castle walk. Charge only
 the remaining units of the displayed countdown and 32 flag-raise
 ticks. Even this optimistic route cannot arm the timer before
-**frame 1822**, past the [earlier bus deadline of 1814](world11-exit.md).
+**frame 1822**. This exceeds the [pipe deadline](world11-exit.md)
+but is insufficient for the surface route on its own clock.
 At any later pole frame the countdown can save at most one unit per
 24 ticks, so waiting at the pole is covered by the same bound.
 
