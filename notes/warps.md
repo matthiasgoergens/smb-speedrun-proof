@@ -67,6 +67,23 @@ three stages of World 8. Thus an arbitrary improvement in 8-4 still
 cannot rescue another itinerary in the second model. Either argument
 suffices. Both work without the detailed 1-1 proof.
 
+### How little do we need for a warpless run?
+
+[Warpless](../Speedrun/Warpless.lean) gives two further arguments.
+
+* `through_both` charges only Worlds 3 and 7 and the first three
+  stages of World 8 from the table. Their 5,929 + 6,632 + 6,544
+  frames give **19,105** on every finishing path visiting both
+  intervening worlds, including a warpless run.
+* `warpless` discards the entire graph, timers and transition costs.
+  Suppose the first 28 stages require an average of 1,600 pixels of
+  movement after removing teleport distances and other free advances.
+  At 2.5 pixels per frame, that already costs **17,920**. The exact
+  cut for tying or beating 17,865 is at most 44,662 whole pixels
+  across disjoint stretches. Lean checks witnesses either side of
+  this cut. The average is a sufficient assumption. We have no ROM
+  proof that all shortcuts preserve it.
+
 ### Geometry and timing premises
 
 These are deliberately rounded down from ordinary stage geometry.
@@ -153,6 +170,52 @@ independence of segment optima is assumed.
   that interval free. The first world-order proof uses only its
   coarse movement and transfer bounds.
 
+### The 1-2 turnaround
+
+[Turn](../Speedrun/Turn.lean) starts at a checkpoint t ticks after
+control with position X in subpixels, at most 2,800 pixels. Let L
+be a lower bound in whole pixels on how far ahead of scroll 2816
+Mario must turn. Require L ≥ 112. In the samples we use Mario's
+integer X minus the left screen coordinate at the checkpoint.
+This is a hypothesis about a later position, so a way to scroll
+with a smaller lead matters.
+
+Require a change from nonnegative to negative velocity at or past
+2816 + L pixels, followed by reaching X below 2861 pixels for the
+World 4 pipe. Intermediate changes of direction are allowed.
+The movement assumptions are explicit in `Motion`. Position changes
+by 16 times the signed high speed byte per tick, capped at 640
+subpixels either way. Permit braking by 456 packed velocity units,
+a walking clamp to speed byte 24 and an immediate skid reset below
+11. Leftward acceleration from rest or negative speed is at most
+456. A collision that bypasses these inequalities needs separate
+treatment.
+
+Counting backwards for nine steps before reversal costs at least
+3,232 subpixels relative to full speed. The first 21 return steps
+cost at least 6,688 more. Thus an earlier bus requires
+
+```
+640 t + 512 L − X < 94,784.
+```
+
+Each extra pixel of lead costs two pixels of travel. At tick 1,160
+HappyLee has X = 712,944 and L = 128, giving 94,992. Maru has
+X = 710,192 and L = 124, giving 95,696. Neither can save a bus
+from that checkpoint under these assumptions.
+
+[Tunnel](../Speedrun/Tunnel.lean) assumes either the coin detour
+or some checkpoint with the stated geometry, motion and a value
+at least 94,784. Under this **additional prefix assumption** the
+minimum is 1,273 movement ticks and 2,037 frames to 4-1 control.
+An optimistic synthetic skid from HappyLee's checkpoint attains
+both bounds in the relaxation. It uses seven fewer ticks than
+the movie. Lean does not establish that a controller can do this.
+With this assumption and 8-2 coverage, `Turn.remaining` leaves at
+most 4,534 frames for 4-2 and 8-4 combined to beat the reference.
+The unresolved 1-2 question is which combinations of position,
+time and camera lead are reachable after the wall clip.
+
 ### Why the other flag stages close
 
 [FlagStages](../Speedrun/FlagStages.lean) reuses the standing-start
@@ -194,6 +257,8 @@ local. Supply the two FM2 files in HappyLee, Maru order.
 
 ```sh
 nice ionice -c 3 lake build --quiet
+nice ionice -c 3 uv run --no-project tools/check_turn.py \
+  "$core" "$rom" "$happy" "$maru" > /tmp/turn.txt
 nice ionice -c 3 uv run --no-project tools/world_splits.py \
   "$core" "$rom" "$happy" "$maru" > /tmp/world-splits.txt
 nice ionice -c 3 uv run --no-project tools/flag_samples.py \
@@ -207,6 +272,16 @@ nice ionice -c 3 uv run --no-project tools/hammer_clock.py \
 | --- | ---: | ---: | ---: | ---: | ---: |
 | HappyLee | 3,812 | 3,979 | 7,769 | 7,931 | 17,865 |
 | Maru | 3,815 | 3,979 | 7,772 | 7,931 | 17,879 |
+
+For the turnaround, replay from power-on and check each World 4
+pipe entry by tick 1,340. Pair seeds 0–63 on both movies. Replace
+one to five inputs starting at ticks 1,190–1,279. Including the
+originals, 15/65 HappyLee trials entered on tick 1,280 and 23/65
+Maru trials on tick 1,283. The other 92 missed the horizon. All
+38 exits satisfied the projection. Increasing the initial lead by
+one pixel or the next X by one subpixel on HappyLee's trace gave
+the expected camera and motion failures respectively. These suffix
+edits test neither new wall clips nor the prefix assumption.
 
 Check each projected movement step against `Dash.Step`. Use the
 minimum required X at contact in place of the forced animation

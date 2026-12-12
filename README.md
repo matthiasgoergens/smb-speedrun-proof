@@ -15,7 +15,9 @@ granting a free 8-4, a detour takes at least 18,187 frames against
 and clock model leaves three possible sources of an improvement,
 in 1-2, 4-2 and 8-4. The [8-2 rebound proof](notes/rebound.md)
 rejects the earlier 17,844-frame projection under explicit enemy
-and contact assumptions. Full time optimality is open.
+and contact assumptions. The [1-2 turnaround bound](notes/warps.md#the-1-2-turnaround)
+rules out an earlier bus from both sampled post-wall checkpoints.
+Other wall clips and full time optimality remain open.
 
 Lean proves [frame 1942 optimal for two modelled NTSC 1-1
 routes](notes/normal-route.md). The proof combines an opening bound,
