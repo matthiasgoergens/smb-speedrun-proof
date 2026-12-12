@@ -1,4 +1,5 @@
 import Speedrun.Runs
+import Speedrun.Castle
 import Speedrun.RouteWitness
 import Std
 import Speedrun.DashWitness
