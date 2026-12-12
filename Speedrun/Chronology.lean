@@ -1,36 +1,50 @@
 import Speedrun.Retry
+import Speedrun.LateWorlds
 
 namespace Speedrun.Warps.Chronology
 open Speedrun.Selector Speedrun.Warps.Continue WorldStore
 
+structure Tables where
+  three : WorldThree.Layout
+  late : Option LateWorlds.Layout
+
+def Tables.Valid (l : Tables) :=
+  WorldThree.Valid l.three ∧ ∀ rooms, l.late = some rooms → LateWorlds.Valid rooms
+
 /-- Elapsed frames already needed to reach first control. The
 initial World 1 account starts at power-on. -/
-def reserve (w : Nat) (past : List Nat) : Nat :=
+def reserve (layout : Tables) (w : Nat) (past : List Nat) : Nat :=
   match w with
-  | 2 | 3 | 5 | 6 | 7 => 3132
+  | 2 | 3 | 5 => 3132
+  | 6 => if layout.late.isSome then 4923 else 3132
+  | 7 => if layout.late.isSome then 6561 else 3132
   | 4 => if past = [1] then 3979 else 6602
   | 8 => if past = [1,4] then 7931 else 9184
   | _ => 0
 
 /-- Close an episode at first control of the receiving world.
 On the direct prefix use the individual clock witnesses. Elsewhere
-allow all of Worlds 2, 5, 6 and 3-1 for free. -/
-def Leg (rom : ROM) (layout : WorldThree.Layout) (w : Nat) (past : List Nat)
+allow World 2 and 3-1 for free. Choose one tariff for Worlds 5–7. -/
+def Leg (rom : ROM) (layout : Tables) (w : Nat) (past : List Nat)
     (dest frames losses : Nat) : Prop :=
   match w with
   | 1 => if dest = 4 then
       ∃ n, Retry.Schedule rom [.boot,.one,.tunnel] n losses ∧ 3+n ≤ frames
     else losses = 0 ∧ Pays 1 frames
-  | 3 => losses = 0 ∧ WorldThree.Visit layout 74 frames
+  | 3 => losses = 0 ∧ WorldThree.Visit layout.three 74 frames
   | 4 => if past = [1] ∧ dest = 8 then
       ∃ n, Retry.Schedule rom [.four,.roof] n losses ∧ n ≤ frames
     else losses = 0 ∧ Paid (freeCastle 4) frames
-  | 7 => losses = 0 ∧ Paid (bill 7) frames
+  | 5 => losses = 0 ∧ ∀ l, layout.late = some l → LateWorlds.Visit 5 l.five 256 frames
+  | 6 => losses = 0 ∧ ∀ l, layout.late = some l → LateWorlds.Visit 6 l.six 256 frames
+  | 7 => losses = 0 ∧ match layout.late with
+      | none => Paid (bill 7) frames
+      | some l => LateWorlds.Visit 7 l.seven 256 frames
   | _ => losses = 0
 
-theorem advance (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
+theorem advance (safe : Retry.Code rom) (markers : Tables.Valid layout)
     (root : w = 1 → past = []) (hop : Hop w dest) (leg : Leg rom layout w past dest frames k) :
-    reserve dest (past ++ [w]) + 13*k ≤ reserve w past + frames := by
+    reserve layout dest (past ++ [w]) + 13*k ≤ reserve layout w past + frames := by
   cases hop with
   | one h =>
     rw [root rfl] at leg ⊢
@@ -50,7 +64,7 @@ theorem advance (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
     rcases h with rfl|rfl|rfl|rfl|rfl <;> simp [reserve] <;> omega
   | three =>
     obtain ⟨rfl,visit⟩ := leg
-    have := WorldThree.visit_bound markers visit
+    have := WorldThree.visit_bound markers.1 visit
     simp [reserve]
     split <;> omega
   | four h =>
@@ -68,11 +82,35 @@ theorem advance (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
     simp at h
     by_cases same : past = [1] <;>
       rcases h with rfl|rfl|rfl|rfl|rfl <;> simp [reserve,same] at off ⊢ <;> first | omega | split <;> omega
+  | five =>
+    obtain ⟨rfl,p⟩ := leg
+    cases h : layout.late with
+    | none => simp [reserve,h]
+    | some l =>
+      have := (LateWorlds.prices (markers.2 l h)).1 (p l h)
+      simp [reserve,h]
+      omega
+  | six =>
+    obtain ⟨rfl,p⟩ := leg
+    cases h : layout.late with
+    | none => simp [reserve,h]
+    | some l =>
+      have := (LateWorlds.prices (markers.2 l h)).2.1 (p l h)
+      simp [reserve,h]
+      omega
   | seven =>
     obtain ⟨rfl,p⟩ := leg
-    have price : 6632 ≤ frames := paid_lower p
-    simp [reserve]
-    split <;> omega
+    cases h : layout.late with
+    | none =>
+      simp only [h] at p
+      have price : 6632 ≤ frames := paid_lower p
+      simp [reserve,h]
+      split <;> omega
+    | some l =>
+      simp only [h] at p
+      have := (LateWorlds.prices (markers.2 l h)).2.2 p
+      simp [reserve,h]
+      split <;> omega
   | _ => simp [Leg] at leg; simp [reserve,leg]
 
 /-- World 8 receives a coarse clock after a detour. Count three
@@ -85,9 +123,9 @@ def Last (rom : ROM) (castle : Nat → Prop) (past : List Nat) (frames k : Nat) 
         n+t+wait+last ≤ frames ∧ k = j+losses
     else Paid (freeCastle 8) n ∧ n+last ≤ frames ∧ k = 0
 
-theorem finish (safe : Retry.Code rom) (lower : ∀ t, castle t → 2644 ≤ t)
+theorem finish (layout : Tables) (safe : Retry.Code rom) (lower : ∀ t, castle t → 2644 ≤ t)
     (leg : Last rom castle past frames k) :
-    (if past = [1,4] then 17865 else 18372) + 13*k ≤ reserve 8 past + frames := by
+    (if past = [1,4] then 17865 else 18372) + 13*k ≤ reserve layout 8 past + frames := by
   obtain ⟨n,last,path,price⟩ := leg
   have := lower last path
   simp only [reserve]
@@ -103,7 +141,7 @@ theorem finish (safe : Retry.Code rom) (lower : ∀ t, castle t → 2644 ≤ t)
 /-- The indices after the accounts are the two players' unspent
 frames, total elapsed time and the number of losses charged by
 completed schedules. Saving records a world, never unspent time. -/
-inductive Play (rom : ROM) (layout : WorldThree.Layout) (step : Nat → Nat → Nat → Prop) :
+inductive Play (rom : ROM) (layout : Tables) (step : Nat → Nat → Nat → Prop) :
     Slots Account → Nat → Nat → Nat → Nat → Prop where
   | boot : Play rom layout step ⟨fresh,fresh,fresh⟩ 0 0 0 0
   | spend (prev : Play rom layout step v a b t k) (n : Nat) :
@@ -141,12 +179,12 @@ theorem erase (p : Play rom layout step v a b t k) : Run rom step v := by
 
 /-- Every stored prefix has enough time even after reserving both
 players' unfinished episodes and *all* billed retry margins. -/
-def Enough (a : Account) (used t : Nat) :=
-  (a.world = 1 → a.worlds = []) ∧ reserve a.world a.worlds + used ≤ t
+def Enough (layout : Tables) (a : Account) (used t : Nat) :=
+  (a.world = 1 → a.worlds = []) ∧ reserve layout a.world a.worlds + used ≤ t
 
-theorem initial (h : used ≤ t) : Enough fresh used t := ⟨fun _ => rfl,by simpa [fresh,Account.world,reserve]⟩
+theorem initial (h : used ≤ t) : Enough layout fresh used t := ⟨fun _ => rfl,by simpa [fresh,Account.world,reserve]⟩
 
-theorem reduce (h : Enough x used t) (le : n ≤ used) : Enough x n t :=
+theorem reduce (h : Enough layout x used t) (le : n ≤ used) : Enough layout x n t :=
   ⟨h.1, Nat.le_trans (Nat.add_le_add_left le _) h.2⟩
 
 private theorem noReturn (h : Hop w v) : v ≠ 1 := by
@@ -169,11 +207,13 @@ private theorem charged (safe : Retry.Code rom) (leg : Leg rom layout w past des
       omega
     · simp [leg.1]
   · simp [leg.1]
+  · simp [leg.1]
+  · simp [leg.1]
   · simp [leg]
 
-theorem funded (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
+theorem funded (safe : Retry.Code rom) (markers : Tables.Valid layout)
     (code : Continue.Code rom) (ok : Sound step) (p : Play rom layout step v a b t k) :
-    Enough v.player (a+b+13*k) t ∧ Enough v.other (a+b+13*k) t ∧ Enough v.saved (a+b+13*k) t := by
+    Enough layout v.player (a+b+13*k) t ∧ Enough layout v.other (a+b+13*k) t ∧ Enough layout v.saved (a+b+13*k) t := by
   induction p with
   | boot => exact ⟨initial (by decide),initial (by decide),initial (by decide)⟩
   | spend _ n ih =>
@@ -191,7 +231,7 @@ theorem funded (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
     have := ih.1.2
     have := charged safe leg
     refine ⟨⟨fun bad => (noReturn hop bad).elim,?_⟩,reduce ih.2.1 (by omega),reduce ih.2.2 (by omega)⟩
-    · change reserve (id.toNat+1) _ + _ ≤ _
+    · change reserve layout (id.toNat+1) _ + _ ≤ _
       simp only [Account.advance]
       omega
   | unlock prev s early exit won _ =>
@@ -217,20 +257,20 @@ theorem funded (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
         exact ⟨ih.2.1,ih.1,ih.2.2⟩
       exact ih
 
-def Model (rom : ROM) (layout : WorldThree.Layout) (step : Nat → Nat → Nat → Prop)
+def Model (rom : ROM) (layout : Tables) (step : Nat → Nat → Nat → Prop)
     (castle : Nat → Prop) (ws es : List Nat) (frames losses : Nat) :=
   ∃ v a b k j, Play rom layout step v a b frames k ∧
     v.player.world = 8 ∧ ws = v.player.worlds ++ [8] ∧ es = v.player.scroll ∧
     Last rom castle v.player.worlds a j ∧ losses = k+j
 
-theorem minimum (safe : Retry.Code rom) (markers : WorldThree.Valid layout)
+theorem minimum (safe : Retry.Code rom) (markers : Tables.Valid layout)
     (code : Continue.Code rom) (ok : Sound step) (lower : ∀ t, castle t → 2644 ≤ t)
     (run : Model rom layout step castle ws es frames losses) :
     Log step 1 ws es ∧ (if ws = target then 17865 else 18372) + 13*losses ≤ frames := by
   obtain ⟨v,a,b,k,j,p,last,rfl,rfl,leg,rfl⟩ := run
   have h := (funded safe markers code ok p).1.2
   rw [last] at h
-  have price := finish safe lower leg
+  have price := finish layout safe lower leg
   refine ⟨Continue.project ok code ⟨v,erase p,last,rfl,rfl⟩,?_⟩
   simp only [show target = [1,4] ++ [8] by rfl,List.append_cancel_right_eq]
   omega
