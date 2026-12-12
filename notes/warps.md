@@ -239,7 +239,18 @@ argument. The two movies exercise neither World 3 nor World 7.
 
 ## What remains on 1 → 4 → 8
 
-`Direct` models eight intervals. A flag exit can use the first
+The global theorem accepts either of two projections for Worlds
+1 → 4 → 8. In the [clock projection](last-input.md#why-the-earliest-schedule-selects-range-17)
+the enabled ticks and missed rotations are accounted for separately.
+`AnyPercent.tied_intervals` proves that a run at or below 17,865
+frames must match all eight pairs through 8-4 control and take
+exactly 2,644 frames in the five castle rooms. This projection
+uses the wall, roof and rebound proofs directly. It needs no
+separate 1-2 surface witness or second 8-2 finish witness. It
+still requires the local load and clock assumptions.
+
+The other projection, `Direct`, models eight elapsed intervals.
+A flag exit can use the first
 eligible load and carry excess delay into the next interval. The
 card rule advances the enabled clock to phase 1 with a 21-frame
 period, allowing additional elapsed time. It assumes phase 19 at
