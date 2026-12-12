@@ -1,0 +1,23 @@
+import Speedrun.EnemyHead
+open Speedrun.Warps.EnemyHead
+
+def rom (p : Nat) :=
+  if 0xc144 ≤ p ∧ p < 0xc25e then (#{code} : Array Nat)[p-0xc144]!
+  else if 0x9ffa ≤ p ∧ p < 0xa133 then (#{data} : Array Nat)[p-0x9ffa]!
+  else 256
+
+/-- Enumerate handoffs for comparison with py65. Keep the accumulator
+only at the two entry points that consume it as an enemy ID. -/
+def leaves (ptr i : Nat) : Nat → State → List (Nat × Nat)
+  | 0, _ => [(0,256)]
+  | fuel+1,s =>
+    if stop s.pc then
+      [(s.pc, if s.pc == 0xc208 || s.pc == 0xc71b then s.a.getD 256 else 256)]
+    else
+      let xs := step rom ptr i s
+      if xs.isEmpty then [(0,256)] else xs.flatMap (leaves ptr i fuel)
+
+#eval show IO Unit from do
+  for (ptr,i) in ({records} : List (Nat × Nat)) do
+    for (pc,id) in (leaves ptr i 96 start).eraseDups do
+      IO.println s!"{{ptr}} {{i}} {{pc}} {{id}}"

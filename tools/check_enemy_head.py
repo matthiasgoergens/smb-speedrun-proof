@@ -16,6 +16,7 @@ from collections import Counter
 import hashlib
 from itertools import product
 from pathlib import Path
+import subprocess
 
 from py65.devices.mpu6502 import MPU
 
@@ -91,7 +92,7 @@ def check(cpu, area, offset, slot, distance, latch, primary, secondary, world):
     if before != m[:2048]:
         changes = [(hex(i), v, m[i]) for i, v in enumerate(before) if m[i] != v]
         raise ValueError((label, "RAM differences", changes))
-    return actual, enemy
+    return actual, cpu.a if actual in (STORE_ID, GROUP) else None
 
 
 def controls(cpu, area, offset):
@@ -113,6 +114,26 @@ def controls(cpu, area, offset):
             m[addr] = original
 
 
+def compare_lean(prg, records, observed):
+    inputs = [(ROOMS[area], i) for area, i in records]
+    template = Path(__file__).with_name("enemy-head.lean.in").read_text()
+    source = template.format(code=list(prg[0x4144:0x425E]), data=list(prg[0x1FFA:0x2133]),
+                             records=inputs)
+    result = subprocess.run(["lake", "env", "lean", "--stdin"], input=source, text=True,
+                            stdout=subprocess.PIPE, check=True)
+    allowed = set()
+    for line in result.stdout.splitlines():
+        ptr, offset, pc, enemy = map(int, line.split())
+        if pc not in EXITS or (pc in (STORE_ID, GROUP)) != (enemy < 256):
+            raise ValueError(("bad Lean handoff", line))
+        allowed.add((ptr, offset, pc, enemy))
+    if observed - allowed:
+        raise ValueError(("observed outside Lean projection", sorted(observed - allowed)))
+    if allowed - observed:
+        raise ValueError(("untested Lean handoffs", sorted(allowed - observed)))
+    print("distinct handoffs observed", len(observed), "allowed", len(allowed))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
@@ -124,6 +145,7 @@ def main():
     m = cpu.memory
     totals = Counter()
     records = []
+    observed = set()
     print("area offset slot distance latch primary secondary world pc id")
     for area, ptr in ROOMS.items():
         verify("enemy pointer", enemy_address(m, area), ptr)
@@ -136,12 +158,14 @@ def main():
             for case in product(range(6), (-1, 0, 48, 49), (0, 1, 255), range(2), range(2), worlds):
                 pc, enemy = check(cpu, area, offset, *case)
                 totals[pc] += 1
+                observed.add((ptr, offset, pc, 256 if enemy is None else enemy))
                 print(f"{area:02X}", offset, *case, f"{pc:04X}", enemy)
             if first == 0xFF:
                 break
             offset += 3 if transfer else 2
         else:
             raise ValueError(("unterminated stream", area))
+    compare_lean(prg, records, observed)
     verify("exit coverage", set(totals), EXITS - {SKIP_THREE})
     controls(cpu, *next((area, i) for area, i in records
                         if m[ROOMS[area]+i] % 16 == 14 and m[ROOMS[area]+i+1] >= 128))
