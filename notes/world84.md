@@ -447,9 +447,10 @@ There are three ways to establish the vacancy. Observe any free
 slot at its dispatch, use the slot 5 allocation argument below,
 or account for the last writers of slots 4 and 5 with
 [Plant.opening](../tools/third-plant.lean.in). The last option
-allows a surviving queued launch in **either** slot. Assume at
-most one such launch contributes to those two live bytes. The
-ordinary fish cap excludes both slots. Other ordinary records
+allows a surviving queued launch in **either** slot. Lean bounds
+the number of launches using a forward pass through the object
+stream and a separate argument for fish surviving a rewind.
+The ordinary fish cap excludes both slots. Other ordinary records
 must meet the stream and screen restrictions below. A plant can
 use slot 4 but cannot use slot 5.
 
@@ -471,11 +472,60 @@ origin of at least 3712, with no fixed stall budget. Require a
 last sample at most 39 pixels behind this camera. The trail must
 then have passed through the removal interval. This assumption
 excludes skipped cleanup over the whole interval and late refills.
-Two independent surviving launches also defeat this argument.
+
+### Can two queued fish keep both slots busy?
+
+[Fish.single](../tools/third-queue.lean.in) checks the 55 object
+pairs. Only offsets 74 and 82 dispatch to the queue writer, for
+commands 20 and 24 respectively. The scan checks **types** in slots
+4 down to 0, ignoring occupancy and slot 5. A fresh activation
+advances the cursor by two and leaves the object timer free.
+The sum of launches consumed, a pending command 20 and a cursor
+still able to reach offset 74 stays at most one. Lean also admits
+a synthetic launch into slot 5.
+
+This assumes a forward cursor, no initial pending 20 or cached
+fish command, and coverage of activations, timer changes and queue
+effects by the history. A stale busy record can repeat the command.
+A rewind can also make it available again. The reset clears slots
+0 through 4, leaving slot 5 as a possible survivor.
+
+[Third.noCarry](../tools/third-loop.lean.in) treats a downward fish
+left over from the preceding column 256 rewind. Under the projected
+[gravity rules](../Speedrun/FishLife.lean) at most 234 updates
+leave it below 512 pixels. Adding 16 to the speed fraction can
+wrap without carry. For slow fish this loss requires a low Y byte
+from 1 through 15, using target 15 from the cartridge.
+Lean proves the arithmetic implication. Applying the formula to
+every live fish, excluding upward motion and ensuring cleanup by
+the sweep after a page exit remain assumptions.
+
+The prior camera is at most 3712 + 43 + parser delay budget.
+The returning camera is at least 3712. Allow four pixels per
+update, including one last update crossing the page. Assume the
+prior delay budget plus extra camera pixels without these updates
+is at most 40. The total allowance is 43 + 40 + 4 × 235 = 1023,
+one pixel short of the 1024 needed. This argument does not cover
+arbitrary skipped updates or an untracked writer.
+
+The queue test checks 8192 type and occupancy combinations and
+1536 timer cases, plus stale and rewind controls. The CPU test
+compares 52,864 updates at $CEF0 with the byte formula. Of these,
+50,049 stay below page 2, including 1840 fraction wraps. The
+QuickNES test starts from frame 16,706 of the edited repeat replay.
+The input-only control returns 462 frames later. A synthetic fish
+at Y 120 with zero speed clears after 132 frames, also under all
+16 combinations of A, B, Left and Right for the first 40 frames.
+Some edits never return during the replay. Thirty more position
+and speed pairs clear in 2 to 178 frames. These interventions
+test the model without establishing input reachability.
 
 Run the following checks with the same NTSC inputs used below.
 
 ```sh
+uv run tools/check_third_queue.py "$rom"
+uv run tools/check_fish_cpu.py "$rom"
+uv run tools/check_fish_life.py "$core" "$rom" "$happy"
 uv run tools/check_third_loop.py "$rom"
 uv run tools/check_third_replay.py "$core" "$rom" "$happy"
 ```
