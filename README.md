@@ -37,7 +37,8 @@ transfer projections from the supplied PRG. The
 checks both possible counter parities on the critical jump.
 It derives the enemy’s walking range from the
 [route deadline, timer phase and ROM random-number loop](notes/last-input.md#why-the-earliest-schedule-selects-range-17)
-under additional timing assumptions.
+under additional timing assumptions. One version derives the
+8-4 entry phase from the [eight interval costs](Speedrun/LegClock.lean).
 The witnesses are projections. QuickNES separately replays the
 published NTSC movie to the same axe frame.
 

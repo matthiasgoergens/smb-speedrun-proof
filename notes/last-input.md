@@ -93,26 +93,54 @@ The ROM version of the last-input theorem replaces the fixed count
 of 19 missed updates with a [clock model](../Speedrun/DrawClock.lean).
 Starting on frame 3, each frame can advance both clocks, rotate
 the random register alone, or advance neither. The interval timer
-counts down modulo 21. Assume initial phase 0, random word A5 00
-and phase 1 at first control in 8-4.
+counts down modulo 21. Assume initial phase 0 and random word A5 00.
 
-The key assumption concerns how much progress a run can make
-while either clock is stopped. Before 8-4, assume the route still
-fits its projected budget after removing all frames that only
-rotate the register and counting at most 35 missed rotations.
-The [route minimum](warps.md) then requires 15,218 frames after
-frame 3. In the castle, charge enabled ticks plus one missed
-rotation per transfer, with a separate masked edge for each.
-Assume the room bounds hold on that budget, including the final
-278 active ticks. The draw comes four active ticks after spawn.
+There are now two ways to account for time through 8-4 control.
+The [interval proof](../Speedrun/LegClock.lean) assumes that after
+removing frames that only rotate the register, the enabled ticks
+and missed rotations can be allocated to the following intervals.
+Each must still pay for its projected movement, flag and card
+rules. Each charged load needs a separate masked edge. The boot
+row is an assumed lower bound. Lean proves that **every tie**
+in this projection has exactly the counts below. The phases follow
+from the enabled ticks.
 
-At the axe deadline of 17,865 there is no spare time. If the first
-segment misses m rotations, then 15,218 − m active ticks take
+| Interval ending at | Enabled ticks | Missed rotations | End phase |
+| --- | ---: | ---: | ---: |
+| 1-1 control | 188 | 3 | 1 |
+| 1-2 load | 1,746 | 2 | 19 |
+| 4-1 control | 2,034 | 3 | 1 |
+| 4-2 load | 2,061 | 0 | 19 |
+| 8-1 control | 1,887 | 4 | 1 |
+| 8-2 control | 3,045 | 1 | 1 |
+| 8-3 control | 2,142 | 1 | 1 |
+| 8-4 control | 2,100 | 1 | 1 |
+
+The surface alternative in 1-1 can avoid both pipe loads. It
+takes more than 1,748 enabled ticks even with a free castle walk.
+For the other intervals, the [route rules](warps.md) allow extra
+delays. The warp cards still need three and four masked loads.
+Runs that bypass loads must justify a different projection.
+The accounting only constrains totals, so a witness need not
+reproduce the order of individual missed edges inside an interval.
+
+The pooled alternative still allows runs without these cuts.
+Assume phase 1 at 8-4 control and that the route fits its budget
+after removing frames that only rotate the register and counting
+at most 35 missed rotations. The route minimum requires 15,218
+frames after frame 3. At equality, 15,218 − m enabled ticks take
 the timer from phase 0 to phase 1. Only m = 15 works between 0
-and 35. The four transfers cost another four misses. This forces
-17,737 rotations through the draw. The cap matters because m = 36
-would also give phase 1. The model still needs a cartridge proof
-of the budget assumption and phase alignment.
+and 35. The cap matters because m = 36 would also give phase 1.
+
+In the castle, charge enabled ticks plus one missed rotation
+per transfer, with a separate masked edge for each. Assume the
+room bounds hold on that budget, including the final 278 active
+ticks. The draw comes four active ticks after spawn. At the axe
+deadline of 17,865 there is no spare time. Both alternatives give
+15,203 enabled ticks before the castle. Another 2,362 through the
+four transfers and 172 in the final room give 17,737 rotations
+through the draw. Proving that every cartridge run admits one of
+the two projections remains open.
 
 The [ROM template](../tools/random-clock.lean.in) checks that
 $8034 writes A5 and preserves the next byte, whose initial zero
@@ -201,11 +229,16 @@ Maru RTA-rules movie and run
 
 ```sh
 nice ionice -c 3 uv run --no-project tools/check_draw_clock.py \
-  "$core" "$rom" "$happy" "$n1" "$maru"
+  "$core" "$rom" "$happy" "$n1" "$maru" > /tmp/draw-clock.txt
+nice ionice -c 3 lake env lean --run tools/leg_clock.lean /tmp/draw-clock.txt
 ```
 
 The checker compares all seven random bytes and the timer phase
 after each frame from the seed. It reports individual missed frames.
+All eight intervals matched the Lean prices in each of HappyLee,
+N1 and Maru. A 64-frame pause after frame 194 left the first six
+pairs unchanged through 8-2 control on frame 11,041. This replay
+then diverged and did not reach the next cut within the test.
 Pausing for 64 frames after 17,756 leaves four active ticks from
 spawn to draw across 68 elapsed frames. This changes the draw to
 8 and the range to 33. Pausing for 62 frames after 17,754 selects
