@@ -583,10 +583,10 @@ A queued launch would have to appear in the current passage's log.
   forward history used by `Fish.single`. That leaves no second
   launch for slot 4.
 
-The next section derives the timing from the normal game loop.
-Population accounting, queue history and plant removal remain
-projections. The lifetime
-argument above remains available when early service is unknown.
+The following sections derive population and timing bounds from
+the pipe and game loop code under explicit projections. The
+lifetime argument above remains available when early service is
+unknown.
 
 Run the CPU grid with the World ROM and the replay with the
 instrumented QuickNES build described under Instruction traces.
@@ -613,6 +613,67 @@ slot 5 occupants. Rising and defeated states preserved the launch
 index. Forcing three or four busy lower slots changed it to 3 or
 4 respectively. These interventions share a checkpoint and do not
 establish that those RAM contents are reachable through inputs.
+
+### Can a pipe allocate twice?
+
+[Pipe.accounting](../tools/third-pipes.lean.in) gives the timed
+sweep a way to establish its population bound without assuming
+one allocation per distinct site. Start at offset 64 on page 12.
+The [page latch](../Speedrun/PairPage.lean) permits repeated reads.
+Filter the prepared pairs by the ROM decoder's dispatch to $98E5.
+Before column 256 the activation check at $961D leaves these sites.
+
+| Offset | Column | Before the command at 221 |
+| ---: | ---: | :--- |
+| 64 | 195 | Yes |
+| 68 | 204 | Yes |
+| 70 | 212 | Yes |
+| 80 | 228 | No |
+
+For a fresh record, $9656 saves the cursor and $9589 advances
+it by two. The timer initially has its high bit set. The call
+through $9939 gives $9BAF a Y register of 1. The routine stores
+1 and the caller at $9573 decrements it to 0. A cached visit with
+0 skips the allocator at $98FA and leaves 255 after decrement.
+The proof even allows indefinite reuse of any prior busy result.
+No such result can reach the allocator. The increasing cursor
+prevents a fresh allocation at an already counted site.
+
+Count the slots written, keeping duplicates and cleared slots in
+the list. [Pipe.covered](../tools/third-pipes.lean.in) checks the
+indexed stores at $9913 through $9917. They set just the selected
+live byte among the six. Starting with slots 0 through 4 empty,
+allow arbitrary removals and changes to nonzero flags. An occupied
+lower slot at dispatch must then occur in the list. Slot 5 may
+start occupied. The timed example checks three new draws, three
+cached draws, writes to slots 0 through 2 and a launch in slot 3.
+
+The proof assumes one forward passage, correct classification of
+fresh and cached records, no stale positive pipe timer on entry
+and preservation of the selected timer between the checked code
+segments. It projects at most one slot write per allocator call.
+All relevant writers must be accounted for, including any effects
+of handlers outside those segments. The live-byte history must
+cover the same writes as the object history. Direct population
+evidence remains an alternative.
+
+```sh
+uv run tools/check_pipe_timer.py "$rom"
+uv run tools/check_pipe_replay.py "$traced/quicknes_libretro.so" "$rom" "$happy"
+```
+
+The CPU test crosses four pipe records, three object slots, 64
+occupancy masks and all 128 free timer values. None of the 98,304
+pairs allocated on the second draw. Forcing a cached timer of 1
+gave two allocations in 624 of 768 pairs. The other 144 lacked a
+second vacancy. All 768 World 1-1 controls suppressed allocation.
+
+The QuickNES test starts immediately after the rewind on frame
+16,707. Keep the repeat input or hold each A/B/Left/Right mask for
+12 frames. Stop at launch or after 300 frames. All 17 branches
+showed three writes and three cached draws with the predicted
+timers. Eight launched in slot 0 at 16,896 and two at 16,899.
+The other seven ended at column 220. These share a checkpoint.
 
 ### When must the sweep run?
 
