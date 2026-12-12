@@ -1,0 +1,181 @@
+# /// script
+# dependencies = ["py65==1.2.0"]
+# ///
+"""Check NTSC enemy record decoding and the fallback on isolated ROM paths."""
+
+import argparse
+from collections import Counter
+import hashlib
+from pathlib import Path
+
+from py65.devices.mpu6502 import MPU
+
+from prove_accel import PRG_DIGEST
+from replay import read_rom
+
+
+TYPE_BASE = 0x9CE0
+OFFSET, PAGE_SELECT = 0x0739, 0x073B
+POINTER = 0xE9
+FLAG, ID = 0x0F, 0x16
+VINE_FLAG, FRENZY = 0x0398, 0x06CB
+PARSE, IN_BOUNDS, MASK_ID = 0xC144, 0xC164, 0xC1F1
+STORE_ID, GROUP, CANONICAL_SKIP = 0xC208, 0xC22E, 0xC250
+FALLBACK, INITIALISE = 0xC216, 0xC226
+RETURN = 0x7FFF
+
+
+def run(cpu, start, ends, *, a=0, x=0, y=0):
+    cpu.pc, cpu.a, cpu.x, cpu.y = start, a, x, y
+    cpu.sp, cpu.p = 0xFD, cpu.UNUSED
+    cpu.stPushWord(RETURN - 1)
+    for _ in range(40):
+        if cpu.pc in ends:
+            return cpu.pc
+        cpu.step()
+    raise ValueError(f"path from ${start:04x} did not reach {sorted(ends)}")
+
+
+def verify(label, actual, expected):
+    if actual != expected:
+        raise ValueError(f"{label}: got {actual!r}, expected {expected!r}")
+
+
+def enemy_address(memory, area):
+    index = memory[TYPE_BASE + area // 32] + area % 32
+    if index >= 34:
+        raise ValueError(f"invalid enemy table index for area ${area:02x}")
+    low = TYPE_BASE + 4 + index
+    address = memory[low] + 256 * memory[low + 34]
+    if not 0x9D70 <= address < 0xAF00:
+        raise ValueError(f"invalid enemy pointer for area ${area:02x}")
+    return address
+
+
+def guard(cpu, offset, first, second):
+    memory = cpu.memory
+    for slot in (0, 5):
+        memory[OFFSET] = offset
+        expected = FALLBACK if first == 0xFF else (
+            IN_BOUNDS if slot == 0 or first % 16 == 14 or second % 64 == 0x2E
+            else RETURN
+        )
+        verify(f"guard at offset {offset}, slot {slot}",
+               run(cpu, PARSE, {IN_BOUNDS, FALLBACK, RETURN}, x=slot), expected)
+        verify("guard preserves offset", memory[OFFSET], offset)
+
+
+def skip(cpu, offset, width):
+    memory = cpu.memory
+    memory[OFFSET], memory[PAGE_SELECT] = offset, 1
+    run(cpu, CANONICAL_SKIP, {RETURN})
+    verify("canonical skip", (memory[OFFSET], memory[PAGE_SELECT]), (offset + width, 0))
+
+
+def masked_id(cpu, offset, second):
+    enemy = second % 64
+    end = run(cpu, MASK_ID, {STORE_ID, GROUP}, y=offset + 1)
+    verify("ID dispatch", (end, cpu.a), (GROUP if 0x37 <= enemy < 0x3F else STORE_ID, enemy))
+    return enemy
+
+
+def fallback(cpu, buffer_id, vine, expected):
+    memory = cpu.memory
+    memory[FRENZY], memory[VINE_FLAG], memory[ID] = buffer_id, vine, 0xFF
+    memory[OFFSET] = 0x5A
+    end = run(cpu, FALLBACK, {INITIALISE, RETURN})
+    verify("fallback result", (end, memory[ID], memory[OFFSET]),
+           (RETURN if expected == 0xFF else INITIALISE, expected, 0x5A))
+
+
+def controls(cpu):
+    memory = cpu.memory
+    memory[POINTER], memory[POINTER + 1] = 0, 2
+    memory[0x0200:0x0203] = [0x0E, 0xB4, 0]
+    skip(cpu, 0, 3)
+    masked_id(cpu, 0, 0xB4)
+    guard(cpu, 0, 0x0E, 0xB4)
+    memory[0x0200:0x0203] = [0x0F, 0xAE, 0]
+    skip(cpu, 0, 2)
+    guard(cpu, 0, 0x0F, 0xAE)
+    fallback(cpu, 0, 0, 0xFF)
+    fallback(cpu, 0, 1, 0x2F)
+    fallback(cpu, 0x14, 1, 0x14)
+    fallback(cpu, 0x34, 0, 0x34)
+    for flag in (0, 1):
+        memory[FRENZY], memory[FLAG], memory[ID] = 0x34, flag, 0xFF
+        run(cpu, FALLBACK, {RETURN})
+        verify("type-34 fallback preserves slot activation", (memory[FLAG], memory[ID]),
+               (flag, 0x34))
+    print("controls: three-byte row E, two-byte row F, slot-5 type 2E, "
+          "empty/vine/frenzy fallback, injected type 34")
+
+    # Mutate isolated ROM copies to ensure the checks detect incorrect behaviour.
+    for address, replacement, label, check in (
+        (0xC258, 0x0F, "skip width", lambda: skip(cpu, 0, 3)),
+        (0xC157, 0x06, "slot guard", lambda: guard(cpu, 0, 0x01, 0x34)),
+        (0xC1F4, 0xFF, "ID mask", lambda: masked_id(cpu, 0, 0xB4)),
+        (0xC223, 0x34, "vine fallback", lambda: fallback(cpu, 0, 1, 0x2F)),
+    ):
+        first = 0x0E if label == "skip width" else 0x01
+        second = 0x34 if label == "slot guard" else 0xB4
+        memory[0x0200:0x0203] = [first, second, 0]
+        check()
+        original = memory[address]
+        memory[address] = replacement
+        try:
+            check()
+        except ValueError as error:
+            print(f"mutation detected ({label}): {error}")
+        else:
+            raise ValueError(f"mutation was not detected: {label}")
+        finally:
+            memory[address] = original
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rom", type=Path, help="local NTSC .nes image or ZIP")
+    args = parser.parse_args()
+    prg = read_rom(args.rom)[16:32784]
+    if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
+        parser.error("expected the World NTSC PRG")
+    cpu = MPU(memory=[0] * 0x8000 + list(prg))
+    memory = cpu.memory
+    totals = Counter()
+    candidates = {}
+    for bank, count in enumerate((3, 22, 3, 6)):
+        for room in range(count):
+            area = 32 * bank + room
+            address = enemy_address(memory, area)
+            memory[POINTER], memory[POINTER + 1] = address % 256, address // 256
+            offset = 0
+            while offset < 254:
+                first, second = memory[address + offset:address + offset + 2]
+                guard(cpu, offset, first, second)
+                if first == 0xFF:
+                    print(f"area=${area:02x} offset={offset:02x} terminator")
+                    totals["terminators"] += 1
+                    break
+                width = 3 if first % 16 == 14 else 2
+                skip(cpu, offset, width)
+                enemy = "--"
+                if width == 2:
+                    value = masked_id(cpu, offset, second)
+                    enemy = f"{value:02x}"
+                    if value == 0x34:
+                        candidates.setdefault(area, []).append(offset)
+                print(f"area=${area:02x} offset={offset:02x} row={first % 16:x} "
+                      f"width={width} potential_id={enemy}")
+                totals["records"] += 1
+                offset += width
+            else:
+                raise ValueError(f"unterminated stream for area ${area:02x}")
+    verify("type-34 catalogue", candidates, {0x40: [42], 0x41: [40]})
+    controls(cpu)
+    print(f"checked {totals['records']} records and {totals['terminators']} terminators; "
+          f"type-34 candidates {candidates}")
+
+
+if __name__ == "__main__":
+    main()
