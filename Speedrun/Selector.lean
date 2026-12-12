@@ -157,6 +157,16 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0xc5 => next (pc+2) (s.cmp (s.ram arg))
     | 0xcd => next (pc+3) (s.cmp (s.ram addr))
     | 0xc9 => next (pc+2) (s.cmp imm)
+    | 0xee =>
+      if addr < 0x800 then
+        let v := BitVec.ofNat 8 ((s.ram addr).toNat + 1)
+        next (pc+3) {s.store addr v with zero := equal v 0, negative := v.msb}
+      else false
+    | 0xce =>
+      if addr < 0x800 then
+        let v := s.ram addr - 1
+        next (pc+3) {s.store addr v with zero := equal v 0, negative := v.msb}
+      else false
     | 0xe6 =>
       let v := BitVec.ofNat 8 ((s.ram arg).toNat + 1)
       next (pc+2) {s.store arg v with zero := equal v 0, negative := v.msb}
