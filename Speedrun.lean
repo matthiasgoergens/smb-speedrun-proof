@@ -1,3 +1,4 @@
+import Speedrun.FirstHop
 import Speedrun.LastInput
 import Speedrun.AnyPercent
 import Speedrun.FourTwo
