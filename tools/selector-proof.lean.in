@@ -1,4 +1,4 @@
-import Speedrun.FrictionBlock
+import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Lean
 import Speedrun.SelectorChain
@@ -27,6 +27,8 @@ theorem frictionBlock : FrictionBlock rom := by
     let g ← Lean.Elab.Tactic.getMainGoal
     g.assign (← Lean.Meta.mkEqRefl (← g.getType).appArg!)
 #print axioms frictionBlock
+theorem frictionModel : type_of% (friction_model frictionBlock) := friction_model frictionBlock
+#print axioms frictionModel
 
 theorem padBlock : PadBlock rom := by intro s post; rfl
 theorem directionBlock : DirectionBlock rom := by intro s post; rfl

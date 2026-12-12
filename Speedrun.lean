@@ -1,4 +1,4 @@
-import Speedrun.FrictionBlock
+import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain
 import Speedrun.NormalRoute

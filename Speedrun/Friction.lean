@@ -42,11 +42,11 @@ theorem physics_limits (pal : Bool) (mode : Pace) (fast intro turn : Bool) :
     p.adder < 1024 := by
   cases pal <;> cases mode <;> cases fast <;> cases intro <;> cases turn <;> decide
 
-private def wrap (n : Int) : Fin 256 := ⟨(n % 256).toNat, by omega⟩
+def Velocity.wrap (n : Int) : Fin 256 := ⟨(n % 256).toNat, by omega⟩
 
 /-- CMP followed by BMI tests bit 7 of a wrapping subtraction. -/
-private def difference (a b : Fin 256) : Nat :=
-  (wrap ((a.val : Int) - b.val)).val
+def Velocity.difference (a b : Fin 256) : Nat :=
+  (Velocity.wrap ((a.val : Int) - b.val)).val
 
 /-- Two-byte ADC or SBC at $b5de or $b5fc. Clamping keeps the new
 low byte, even if the high byte was replaced by a table entry. -/
@@ -54,12 +54,12 @@ def Velocity.adjust (v : Velocity) (p : Physics) (add : Bool) : Velocity :=
   let low := (v.force.val : Int) + (if add then 1 else -1) * (p.adder % 256 : Nat)
   let high := (v.speed.val : Int) + (if add then 1 else -1) * (p.adder / 256 : Nat)
     + low / 256
-  let raw := wrap high
+  let raw := Velocity.wrap high
   let speed := if add then
-      if 128 ≤ difference raw p.right then raw else p.right
+      if 128 ≤ Velocity.difference raw p.right then raw else p.right
     else
-      if 128 ≤ difference raw p.left then p.left else raw
-  ⟨speed, wrap low⟩
+      if 128 ≤ Velocity.difference raw p.left then p.left else raw
+  ⟨speed, Velocity.wrap low⟩
 
 /-- Input is A after AND $0490. If both directions survive, LSR sets C. -/
 def Velocity.friction (v : Velocity) (p : Physics) (masked : Fin 4) : Velocity :=
@@ -84,7 +84,7 @@ theorem Velocity.adjust_exact (v : Velocity) (p : Physics) (add : Bool)
   cases add <;> simp only [adjust, units, Bool.false_eq_true, ↓reduceIte,
     Int.one_mul, Int.neg_mul]
   all_goals split <;>
-    simp only [difference, signedByte, wrap] at * <;> omega
+    simp only [Velocity.difference, signedByte, Velocity.wrap] at * <;> omega
 
 theorem Velocity.adjust_bounded (v : Velocity) (pal : Bool) (mode : Pace)
     (fast intro turn add : Bool) (h : v.bounded pal) :
