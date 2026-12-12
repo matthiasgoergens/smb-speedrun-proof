@@ -35,6 +35,9 @@ reproves both global timing results using the castle parser and
 transfer projections from the supplied PRG. The
 [final collision proof](notes/last-input.md#collision-check-from-the-supplied-rom)
 checks both possible counter parities on the critical jump.
+It derives the enemy’s walking range from the
+[route deadline, timer phase and ROM random-number loop](notes/last-input.md#why-the-earliest-schedule-selects-range-17)
+under additional timing assumptions.
 The witnesses are projections. QuickNES separately replays the
 published NTSC movie to the same axe frame.
 

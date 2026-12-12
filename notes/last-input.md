@@ -87,6 +87,43 @@ The code paths used for the projection are `InitJS`, `JumpSwimSub`,
 `ImposeGravity`, `RotPRandomBit`, `BowserControl` and
 `PlayerEnemyCollision` in the [annotated disassembly](https://www.6502disassembly.com/nes-smb/SuperMarioBros.html).
 
+## Why the earliest schedule selects range 17
+
+The ROM version of the last-input theorem replaces the fixed count
+of 19 missed updates with a [clock model](../Speedrun/DrawClock.lean).
+Starting on frame 3, each frame can advance both clocks, rotate
+the random register alone, or advance neither. The interval timer
+counts down modulo 21. Assume initial phase 0, random word A5 00
+and phase 1 at first control in 8-4.
+
+The key assumption concerns how much progress a run can make
+while either clock is stopped. Before 8-4, assume the route still
+fits its projected budget after removing all frames that only
+rotate the register and counting at most 35 missed rotations.
+The [route minimum](warps.md) then requires 15,218 frames after
+frame 3. In the castle, charge enabled ticks plus one missed
+rotation per transfer, with a separate masked edge for each.
+Assume the room bounds hold on that budget, including the final
+278 active ticks. The draw comes four active ticks after spawn.
+
+At the axe deadline of 17,865 there is no spare time. If the first
+segment misses m rotations, then 15,218 − m active ticks take
+the timer from phase 0 to phase 1. Only m = 15 works between 0
+and 35. The four transfers cost another four misses. This forces
+17,737 rotations through the draw. The cap matters because m = 36
+would also give phase 1. The model still needs a cartridge proof
+of the budget assumption and phase alignment.
+
+The [ROM template](../tools/random-clock.lean.in) checks that
+$8034 writes A5 and preserves the next byte, whose initial zero
+is assumed. It executes the loop at $811B symbolically for arbitrary
+RAM and proves the two-byte recurrence. With X = 1, the code at
+$D0DE reads byte 198 on this schedule and writes 17 to $06DC.
+Lean checks the table for every byte and constructs a schedule
+attaining 17 in the projection. The py65 cross-check covers all
+65,536 leading words with one five-byte suffix per word and all
+256 selector inputs.
+
 ## Collision check from the supplied ROM
 
 [The local ROM check](world84.md#local-code-and-replay-checks)
@@ -154,10 +191,27 @@ nice ionice -c 3 lake env lean --run tools/first_hop.lean /tmp/hop-enemy.txt
 Both movies reached the expected axe frame after replacing the
 suffix with neutral input. Removing the last active input from
 either failed to reach the axe within 180 more frames. Both
-random traces followed the two-byte recurrence with 19 pauses.
+random traces followed the two-byte recurrence with 19 missed shifts.
 All 154 enemy states matched the predicted integer positions and
 frame counters, including the draw, range and hop fractions where
 applicable.
+
+To check both clocks on ten streams, set `maru` to the pinned
+Maru RTA-rules movie and run
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_draw_clock.py \
+  "$core" "$rom" "$happy" "$n1" "$maru"
+```
+
+The checker compares all seven random bytes and the timer phase
+after each frame from the seed. It reports individual missed frames.
+Pausing for 64 frames after 17,756 leaves four active ticks from
+spawn to draw across 68 elapsed frames. This changes the draw to
+8 and the range to 33. Pausing for 62 frames after 17,754 selects
+65. These variations test the clock independently of the earliest
+schedule. They share movie prefixes and provide no general bound
+on missed shifts.
 
 For a separate controlled test, restore HappyLee's frame 17,821,
 place Mario on the bridge and vary the speed class and A hold.
