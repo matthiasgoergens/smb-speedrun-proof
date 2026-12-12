@@ -23,7 +23,7 @@ def generate(prg):
     return template.format(table=list(prg[0x1cb4:0x1d70]),
         enemies=list(prg[0x1e1f:0x1e1f+58]), pool=list(prg[0x219b:0x219b+20]),
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
-        decode=list(prg[0x15d2:0x15dd]), window=list(prg[0x23fc:0x24fc]),
+        decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
         slots=list(prg[0x4047:0x405f]), code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
 
@@ -37,7 +37,7 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
-                     "decodeFlag", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
+                     "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
                     "does not depend on any axioms", "depends on axioms: [propext]",
@@ -64,9 +64,9 @@ def exercise(prg):
     for offset in (19, 43, 79):
         ram[0x745] = 0
         for n in range(1, 257):
-            cpu.pc, cpu.y = 0x95d2, offset
+            cpu.pc, cpu.y, ram[8] = 0x959d, offset-1, n % 256
             reach(cpu, {0x95dd})
-            if ram[0x745] != n % 256:
+            if (ram[0x745], cpu.x, cpu.y, ram[7]) != (n % 256, ram[8], offset, 0x22):
                 raise ValueError(("wrap", offset, n, ram[0x745]))
     print("decode", 256*256, "and three wrap controls")
 

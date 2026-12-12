@@ -142,6 +142,7 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
     | 0xa0 => next (pc+2) (s.ldy imm)
     | 0xa4 => next (pc+2) (s.ldy (s.ram arg))
     | 0x84 => next (pc+2) (s.store arg s.y)
+    | 0x86 => next (pc+2) (s.store arg x)
     | 0xc8 => next (pc+1) (s.ldy (BitVec.ofNat 8 (s.y.toNat + 1)))
     | 0x88 => next (pc+1) (s.ldy (BitVec.ofNat 8 (s.y.toNat + 255)))
     | 0xa9 => next (pc+2) (s.lda imm)

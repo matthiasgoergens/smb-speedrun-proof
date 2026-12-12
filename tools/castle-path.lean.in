@@ -40,7 +40,7 @@ def rom (pc : Nat) :=
   else 256
 
 def markRom (pc : Nat) :=
-  if 0x95d2 ≤ pc ∧ pc < 0x95dd then (#{decode} : Array Nat)[pc-0x95d2]!
+  if 0x959d ≤ pc ∧ pc < 0x95dd then (#{decode} : Array Nat)[pc-0x959d]!
   else if 0xa3fc ≤ pc ∧ pc < 0xa4fc then (#{window} : Array Nat)[pc-0xa3fc]!
   else 256
 
@@ -66,6 +66,53 @@ theorem decodeFlag (s : CPU) (b : Byte) (test : Byte → Bool) :
 
 def targetRecord (p : Nat) := if p = 6 then 9 else if p = 11 then 21 else 39
 
+def readRecord (i : Nat) (s : CPU) (b : Byte) (test : Byte → Bool) :=
+  run markRom (.before 0x95dd) (fun m => test (m 0x745)) 32 0x959d
+    ((((s.ldy (BitVec.ofNat 8 (2*i))).store 0xe7 0xfc).store 0xe8 0xa3).store 0x745 b)
+
+private theorem yesBranch (h : v = true) (ok : t = b) : choose v t f = b := by
+  simp [choose,h,ok]
+private theorem noBranch (h : v = false) (ok : f = b) : choose v t f = b := by
+  simp [choose,h,ok]
+
+set_option maxHeartbeats 800000 in
+theorem readLoop (cp : p = 6 ∨ p = 11 ∨ p = 16) (s : CPU) (b : Byte)
+    (test : Byte → Bool) :
+    readRecord (targetRecord p) s b test = test (BitVec.ofNat 8 (b.toNat+1)) := by
+  have safe : ∀ i : Nat, i < 256 → (0xa3fc+i) % 65536 ≥ 0x8000 := by intros; omega
+  change (if (0xa3fc+(BitVec.ofNat 8 (2*targetRecord p)).toNat) % 65536 ≥ 0x8000 then _ else _) = _
+  rw [ite_eq_left (safe _ (BitVec.isLt _))]
+  let a := BitVec.ofNat 8 (markRom ((0xa3fc+(BitVec.ofNat 8 (2*targetRecord p)).toNat) % 65536))
+  refine noBranch ?_ ?_
+  · change equal a 253 = _
+    rcases cp with rfl|rfl|rfl <;> decide +kernel
+  refine noBranch ?_ ?_
+  · change equal (mask a 15) 15 = _
+    rcases cp with rfl|rfl|rfl <;> decide +kernel
+  refine noBranch ?_ ?_
+  · change equal (mask a 15) 12 = _
+    rcases cp with rfl|rfl|rfl <;> decide +kernel
+  refine yesBranch ?_ ?_
+  · change inv (equal (mask a 15) 14) = _
+    rcases cp with rfl|rfl|rfl <;> decide +kernel
+  refine noBranch ?_ ?_
+  · change inv (equal (mask a 15) 13) = _
+    rcases cp with rfl|rfl|rfl <;> decide +kernel
+  let y := BitVec.ofNat 8 ((BitVec.ofNat 8 (2*targetRecord p)).toNat + 1)
+  change (if (0xa3fc+y.toNat) % 65536 ≥ 0x8000 then _ else _) = _
+  rw [ite_eq_left (safe _ (BitVec.isLt _))]
+  refine noBranch ?_ ?_
+  · change equal (mask (BitVec.ofNat 8 (markRom ((0xa3fc+y.toNat) % 65536))) 64) 0 = _
+    rcases cp with rfl|rfl|rfl <;> decide +kernel
+  change (if (0xa3fc+y.toNat) % 65536 ≥ 0x8000 then _ else _) = _
+  rw [ite_eq_left (safe _ (BitVec.isLt _))]
+  refine noBranch ?_ ?_
+  · change inv (equal (mask (BitVec.ofNat 8 (markRom ((0xa3fc+y.toNat) % 65536))) 127) 75) = _
+    rcases cp with rfl|rfl|rfl <;> decide +kernel
+  rfl
+
+#print axioms readLoop
+
 /-- Record numbers count pairs of bytes. Within the last five pages
 number the three slot visits per column from 1 through 240. Only
 calls to the row-13 decoder spend a visit. Non-target records may
@@ -75,17 +122,19 @@ inductive History (target : Nat) : Nat → Nat → Byte → Prop where
   | skip (prev : History target i n b) (other : i ≠ target) :
       History target (i+1) n b
   | visit (prev : History target i n b) (s : CPU) (later : n < m)
-      (advance : j = i ∨ (j = i+1 ∧ s.y.toNat = 2*i+1))
       (effect : ∀ test : Byte → Bool, WarpCursor.mark markRom 0xa3fc s b test = test c) :
-      History target j m c
+      History target i m c
+  | consume (prev : History target target n b) (s : CPU) (later : n < m)
+      (effect : ∀ test : Byte → Bool, readRecord target s b test = test c) :
+      History target (target+1) m c
 
 theorem historyBound {{target : Nat}} (h : History target i n b) (limit : n < 256)
-    (hit : command (2*target+1) = 75) :
+    (hit : ∀ s b test, readRecord target s b test = test (BitVec.ofNat 8 (b.toNat+1))) :
     b.toNat ≤ n ∧ (target < i → 0 < b.toNat) := by
   induction h with
   | start => simp; omega
   | skip _ other ih => specialize ih limit; omega
-  | @visit i n b m j c prev s later advance effect ih =>
+  | @visit i n b m c prev s later effect ih =>
     specialize ih (by omega)
     have e := effect (fun v => v == c)
     rw [decodeFlag] at e
@@ -93,21 +142,23 @@ theorem historyBound {{target : Nat}} (h : History target i n b) (limit : n < 25
     · have eq : BitVec.ofNat 8 (b.toNat+1) = c := by simpa using e
       rw [← eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by simp; omega)]
       omega
-    · rename_i miss
-      have eq : b = c := by simpa using e
+    · have eq : b = c := by simpa using e
       rw [← eq]
-      by_cases k : s.y.toNat = 2*target+1
-      · exact False.elim (miss (k ▸ hit))
       omega
+  | @consume n b m c prev s later effect ih =>
+    specialize ih (by omega)
+    have e := effect (fun v => v == c)
+    rw [hit] at e
+    have eq : BitVec.ofNat 8 (b.toNat+1) = c := by simpa using e
+    rw [← eq, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by simp; omega)]
+    omega
 
 def parsed (p : Nat) (flag : Byte) :=
   ∃ i n, History (targetRecord p) i n flag ∧ targetRecord p < i ∧ n ≤ 3*(5*16)
 
 theorem armedFlag (cp : p = 6 ∨ p = 11 ∨ p = 16) (h : parsed p b) : b ≠ 0 := by
   obtain ⟨i,n,path,past,steps⟩ := h
-  have hit : command (2*targetRecord p+1) = 75 := by
-    rcases cp with rfl|rfl|rfl <;> decide +kernel
-  have pos := (historyBound path (by omega) hit).2 past
+  have pos := (historyBound path (by omega) (readLoop cp)).2 past
   intro eq
   simp [eq] at pos
 
