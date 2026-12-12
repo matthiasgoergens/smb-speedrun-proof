@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 
+from check_area_cycle import CORE, expected as parser_result
 from check_slots import schedule
 from prove_accel import PRG_DIGEST
 from replay import read_rom, replay
@@ -16,7 +17,8 @@ from replay import read_rom, replay
 def measure(stock, traced, path, rom, first):
     core = c.CDLL(str(traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_smb_count")
-    samples = ((c.c_uint * 16) * 64).in_dll(core, "retro_smb_samples_v2")
+    samples = ((c.c_uint * 18) * 64).in_dll(core, "retro_smb_samples_v3")
+    parsers = Counter()
     resets = Counter()
     sources = Counter()
     streaks = Counter()
@@ -26,6 +28,7 @@ def measure(stock, traced, path, rom, first):
     hits = Counter()
     matched = 0
     for seed in range(first, first + 64):
+        gate = None
         before = None
         last = None
         changes = []
@@ -38,7 +41,7 @@ def measure(stock, traced, path, rom, first):
             expected.append(bytes(ram))
 
         def compare(frame, ram):
-            nonlocal matched, before, last, streak
+            nonlocal matched, before, last, streak, gate
             if bytes(ram) != expected[frame - 1]:
                 raise ValueError(f"RAM mismatch at seed {seed}, frame {frame}")
             matched += 1
@@ -50,6 +53,21 @@ def measure(stock, traced, path, rom, first):
                 if last is not None and row[6] != row[15]:
                     changes.append(hex(row[14]))
                     history.append(hex(row[14]))
+                if pc == 0xAF6F and row[1:6] == [1, 3, 0, 0, 8]:
+                    if gate is not None or row[16] >= 8:
+                        raise ValueError(("unexpected parser entry", seed, frame, row))
+                    gate = row
+                elif pc == 0xAF92 and gate is not None:
+                    task, scroll, ctrl = gate[16], gate[17], gate[12]
+                    # The two renderers select buffer 2. Area construction
+                    # is predicted to leave the control byte unchanged.
+                    after, control, dest, attr = parser_result(task, scroll, ctrl, 6)
+                    if dest == CORE:
+                        control = ctrl
+                    if (row[16], row[12]) != (after, control):
+                        raise ValueError(("parser result", seed, frame, gate, row))
+                    parsers[hex(dest), attr, ctrl == 6] += 1
+                    gate = None
                 if pc == 0x80C6:
                     if before is not None:
                         raise ValueError("missing reset exit")
@@ -86,8 +104,9 @@ def measure(stock, traced, path, rom, first):
         for core_path, capture in [(stock, save), (traced, compare)]:
             for _ in replay(core_path, path, rom, frames, after_frame=capture):
                 pass
-        if before is not None:
-            raise ValueError("incomplete reset at end of replay")
+        if before is not None or gate is not None:
+            raise ValueError("incomplete reset or parser call at end of replay")
+    print("parsers", parsers, file=sys.stderr)
     print(first, matched, "paired frames", hits, offsets, file=sys.stderr)
     print("resets", resets, "entries", entries, "cursor changes", sources, file=sys.stderr)
     print("secondary streaks", streaks, "nonzero histories", accumulated, file=sys.stderr)
@@ -110,8 +129,8 @@ def main():
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         print("seed frame pad pc mode task world level engine offset player vine slot x y "
-              "control secondary previous_pc previous_cursor")
-        for first in (1088, 1152, 1216):
+              "control secondary previous_pc previous_cursor task_number scroll")
+        for first in (1088, 1152, 1216, 1280):
             measure(args.stock, args.traced, path, rom, first)
 
 

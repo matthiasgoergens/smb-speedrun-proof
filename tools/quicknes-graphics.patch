@@ -4,23 +4,25 @@ diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
 @@ -10 +10,6 @@
 +extern "C" {
 +__attribute__((visibility("default"))) unsigned retro_smb_count;
-+__attribute__((visibility("default"))) unsigned retro_smb_samples_v2[64][16];
++__attribute__((visibility("default"))) unsigned retro_smb_samples_v3[64][18];
 +}
 +
  #include "nes_cpu_io.h"
-@@ -183,0 +189,33 @@ loop:
+@@ -183,0 +189,37 @@ loop:
 +	{
 +		static unsigned previous_pc, previous_cursor;
 +		const unsigned current = pc - 1;
 +		if (low_mem[0x300] != previous_cursor || current == 0x80c6 ||
 +		    current == 0x80de || current == 0xdc64 || current == 0xbced ||
 +		    current == 0xde05 || current == 0x863f || current == 0x8f5b ||
-+		    current == 0xbc43)
++		    current == 0xbc43 || current == 0xaf6f || current == 0xaf92 ||
++		    current == 0x92bf || current == 0x92c7 ||
++		    current == 0x8a5d)
 +		{
 +			unsigned i = retro_smb_count++;
 +			if (i < 64)
 +			{
-+				unsigned* row = retro_smb_samples_v2[i];
++				unsigned* row = retro_smb_samples_v3[i];
 +				row[0] = pc - 1;
 +				row[1] = low_mem[0x770];
 +				row[2] = low_mem[0x772];
@@ -37,6 +39,8 @@ diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
 +				row[13] = low_mem[0x340];
 +				row[14] = previous_pc;
 +				row[15] = previous_cursor;
++				row[16] = low_mem[0x71f];
++				row[17] = low_mem[0x73d];
 +			}
 +		}
 +		previous_cursor = low_mem[0x300];
