@@ -1,3 +1,4 @@
+import Speedrun.Detour
 import WorldCode
 import Markers
 import CastleCode
@@ -181,6 +182,53 @@ theorem chronologicalInput : HistoryInput target [2816,768] 17844 17866 0 ∧
   obtain ⟨route,count,_⟩ := tie (by omega)
   exact ⟨route,count⟩
 
+/-- Give competing world orders the option of an 8-4 priced only
+by camera progress to each selected record and travel to the axe. -/
+def Relaxed (ws es : List Nat) (frames k : Nat) :=
+  History ws es frames k ∨ (ws ≠ target ∧
+    ∃ rooms, (rooms = none ∨ rooms = some Markers.late) ∧
+      Chronology.Model ResumeCode.rom ⟨Markers.mazeRom,Markers.layout,rooms⟩
+        storeStep (Detour.Visit .start) ws es frames k)
+
+theorem relaxedOptimal : Relaxed target [2816,768] 17865 0 ∧
+    ∀ ws es frames k, Relaxed ws es frames k →
+      (if ws = target then 17865 else 17875) + 13*k ≤ frames := by
+  refine ⟨.inl chronological.1,?_⟩
+  rintro ws es frames k (h|⟨other,rooms,choice,play⟩)
+  · have price := (chronological.2 _ _ _ _ h).1
+    split at price <;> split <;> first | contradiction | omega
+  rw [ite_eq_right other]
+  have checked : Chronology.Tables.Valid ⟨Markers.mazeRom,Markers.layout,rooms⟩ := by
+    refine ⟨Markers.verified,?_⟩
+    intro l selected
+    rcases choice with rfl | rfl
+    · contradiction
+    cases selected
+    exact ⟨Markers.lateValid,Markers.mazeCode⟩
+  exact Detour.otherOrder ResumeCode.checkpoints checked ResumeCode.verified storeSound other play
+
+def RelaxedInput (ws es : List Nat) (last axe k : Nat) :=
+  Relaxed ws es axe k ∧ last ≤ axe ∧
+    ∃ a h n, Coast.Jump last axe a h n ∧ Critical.Scene axe a h n
+
+theorem relaxedInputOptimal : RelaxedInput target [2816,768] 17844 17866 0 ∧
+    ∀ ws es last axe k, RelaxedInput ws es last axe k →
+      (if ws = target then 17844 else 17853) ≤ last ∧
+      (last = 17844 → ws = target ∧ k = 0) := by
+  refine ⟨⟨.inl (feasible 1),Critical.optimal.1.2⟩,?_⟩
+  rintro ws es last axe k ⟨play,elapsed,scene⟩
+  by_cases direct : ws = target
+  · rw [ite_eq_left direct]
+    have ordinary : History ws es axe k := play.elim id (fun h => False.elim (h.1 direct))
+    exact chronologicalInput.2 ws es last axe k ⟨ordinary,elapsed,scene⟩
+  obtain ⟨_,_,_,jump,_⟩ := scene
+  have price := relaxedOptimal.2 _ _ _ _ play
+  have := (Coast.cutoff jump).1
+  rw [ite_eq_right direct] at price ⊢
+  omega
+
+#print axioms relaxedOptimal
+#print axioms relaxedInputOptimal
 #print axioms chronological
 #print axioms chronologicalInput
 

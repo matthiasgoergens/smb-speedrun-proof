@@ -52,7 +52,8 @@ def prove(prg, directory):
     check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
           ["WorldCode.recordScan", "WorldCode.stallControl", "WorldCode.exitCode",
            "WorldCode.headAt", "WorldCode.headTrigger", "WorldCode.cpuHead", "WorldCode.headerPair",
-           "WorldCode.preparePair", "WorldCode.loadedPair", "WorldCode.finishPair", "WorldCode.loadedHead",
+           "WorldCode.startClear", "WorldCode.shortClear", "WorldCode.preparePair",
+           "WorldCode.loadedPair", "WorldCode.finishPair", "WorldCode.loadedHead",
            "WorldCode.groupCode", "WorldCode.memberCode", "WorldCode.beforeFlag",
            "WorldCode.ordinarySafe", "WorldCode.ordinaryStep", "WorldCode.storeOptimal", "WorldCode.storeSound"])
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
@@ -136,6 +137,7 @@ def prove(prg, directory):
            "GlobalRun.mappedLower", "GlobalRun.mappedInput",
            "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.Approach.late", "GlobalRun.window",
            "GlobalRun.raisedWork", "GlobalRun.chronological", "GlobalRun.chronologicalInput",
+           "GlobalRun.relaxedOptimal", "GlobalRun.relaxedInputOptimal",
            "GlobalRun.retryBound", "GlobalRun.noRetry",
            "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
 
