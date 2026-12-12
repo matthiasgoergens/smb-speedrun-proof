@@ -1,5 +1,5 @@
 diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
-index 2753167..6523869 100644
+index 2753167..ef04a96 100644
 --- a/nes_emu/Nes_Cpu.cpp
 +++ b/nes_emu/Nes_Cpu.cpp
 @@ -9,0 +10,5 @@
@@ -14,7 +14,7 @@ index 2753167..6523869 100644
 +    {
 +        switch (pc - 1)
 +        {
-+        case 0xaf6f:
++        case 0x80c6: case 0x80de: case 0x8a5d: case 0xaf6f:
 +        case 0xc150: case 0xc164: case 0xc163: case 0xc77a:
 +        case 0xc583: case 0xbc64: case 0xb924: case 0xba09:
 +        case 0xc138: case 0xc20c: case 0xc540: case 0x9917:

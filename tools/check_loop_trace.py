@@ -96,6 +96,7 @@ class Camera:
     def __init__(self):
         self.prev = None
         self.delay = self.frames = self.calls = self.rewinds = 0
+        self.charges = self.max_charges = self.resets = self.erasures = 0
         self.max_delay = self.max_lag = self.max_scroll = self.peak_credit = 0
 
     def observe(self, frame, ram, events):
@@ -110,7 +111,7 @@ class Camera:
             if r or t or e+384 != 16*c:
                 raise ValueError(("parser load", frame, e, c, r, t))
             self.prev = (e, c, r, t)
-            self.delay = 0
+            self.delay = self.charges = 0
         left, col, rem, task = self.prev
         if any(ev.pc == 0xc11c for ev in events):
             self.rewinds += 1
@@ -119,6 +120,17 @@ class Camera:
         d = e-left
         if not 0 <= d <= 4 or len(gates) > 1:
             raise ValueError(("scroll", frame, d, gates))
+        keys = [ev.pc for ev in events if ev.pc in (0x80c6, 0x80de, 0xaf6f)]
+        if any(ev.control for ev in events if ev.pc == 0x80de):
+            raise ValueError(("queue reset", frame))
+        self.erasures += sum(ev.pc == 0x8a5d for ev in events)
+        if keys == [0x80c6, 0x80de, 0xaf6f] and gates[0].control == 0:
+            self.resets += 1
+        elif d:
+            self.charges += 1
+            self.max_charges = max(self.max_charges, self.charges)
+            if self.charges > 21:
+                raise ValueError(("missing reset or gate", frame, keys))
         rem += d
         self.delay += d
         if gates:
@@ -146,6 +158,35 @@ class Camera:
         self.max_delay = max(self.max_delay, self.delay)
         self.max_lag = max(self.max_lag, e+384-16*c)
         self.peak_credit = max(self.peak_credit, r)
+
+
+def camera_controls():
+    # Saturate the bound with a clean 31-pixel approach and three tasks,
+    # then interleave missing gates and secondary queue selections.
+    r = bytearray(2048)
+    r[0x772], r[0xe7], r[0xe8], r[0x725], r[0x726] = 3, 0xfc, 0xa3, 1, 8
+    camera = Camera()
+    camera.observe(0, r, [])
+    reset = Event(*([0]*len(Event._fields)))._replace(pc=0x80c6)
+    for frame, edge in enumerate([4, 8, 12, 16, 20, 24, 28, 31, *range(35, 132, 4)], 1):
+        held = edge > 43
+        gate = reset._replace(pc=0xaf6f, page=1, col=8, edge=edge, credit=edge if edge <= 35 else edge-32,
+                              task=r[0x71f], control=6 if held else 0)
+        events = [reset, reset._replace(pc=0x80de), gate]
+        if held and frame % 2:
+            events = []
+        r[0x71c], r[0x73d] = edge, edge if edge < 32 else edge-32
+        r[0x71f] = 0 if edge < 32 else max(5, 7-(edge-35)//4)
+        try:
+            camera.observe(frame, r, events)
+        except ValueError as err:
+            if edge != 131 or err.args[0][0] != "missing reset or gate":
+                raise
+            break
+    else:
+        raise ValueError("accepted a 22nd scrolling exception")
+    if (camera.max_delay, camera.max_lag) != (84, 127):
+        raise ValueError(("stall boundary", vars(camera)))
 
 
 class SlotTrace:
@@ -282,6 +323,7 @@ def main():
     for name in ("stock", "traced", "rom", "movie"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
+    camera_controls()
     rom = read_rom(args.rom)
     core = c.CDLL(str(args.traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_loop_count")
@@ -321,6 +363,7 @@ def main():
                 raise ValueError(("truncated replay", label, len(reference), frame_count))
             if not camera.calls or camera.rewinds != len(loops):
                 raise ValueError(("camera coverage", label, vars(camera)))
+            print("resets", label, camera.resets, camera.erasures, camera.max_charges)
             print("camera", label, camera.frames, camera.calls, camera.rewinds,
                   camera.max_scroll, camera.max_delay, camera.max_lag, camera.peak_credit)
             if label == "fall" and counts["y240"] != 2:
