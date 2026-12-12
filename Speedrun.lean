@@ -27,6 +27,7 @@ import Speedrun.CastleUncapped
 import Speedrun.AxeTile
 import Speedrun.ScrollFrame
 import Speedrun.FirstHop
+import Speedrun.Front
 import Speedrun.LastInput
 import Speedrun.Chronology
 import Speedrun.Snapshot
