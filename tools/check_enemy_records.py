@@ -73,6 +73,35 @@ def skip(cpu, offset, width):
     verify("canonical skip", (memory[OFFSET], memory[PAGE_SELECT]), (offset + width, 0))
 
 
+def other_advances(cpu, offset, first, second, totals):
+    """Compare consuming exits with the skip on the same record."""
+    memory = cpu.memory
+    if first % 16 == 14:
+        third = memory[memory[POINTER] + 256 * memory[POINTER + 1] + offset + 2]
+        for world in range(8):
+            memory[0x075F] = world
+            memory[0x0750], memory[0x0751] = 0xFF, 0xFF
+            memory[OFFSET], memory[PAGE_SELECT] = offset, 1
+            run(cpu, 0xC231, {RETURN}, y=offset)
+            verify("transfer advance", (memory[OFFSET], memory[PAGE_SELECT]), (offset + 3, 0))
+            dest = (second, third % 32) if third // 32 == world else (0xFF, 0xFF)
+            verify("transfer destination", (memory[0x0750], memory[0x0751]), dest)
+        totals["transfer"] += 1
+        return
+    if first % 16 == 15:
+        memory[OFFSET], memory[PAGE_SELECT] = offset, 0
+        run(cpu, 0xC197, {0xC0CC}, y=offset)
+        verify("page advance", (memory[OFFSET], memory[PAGE_SELECT], memory[0x073A]),
+               (offset + 2, 1, second % 64))
+        totals["page"] += 1
+    for flag in (0, 1):
+        memory[OFFSET], memory[PAGE_SELECT], memory[FLAG] = offset, 1, flag
+        run(cpu, 0xC211, {RETURN})
+        verify("post-init advance", (memory[OFFSET], memory[PAGE_SELECT]),
+               (offset + 2 * flag, 1 - flag))
+    totals["pair"] += 1
+
+
 def masked_id(cpu, offset, second):
     enemy = second % 64
     end = run(cpu, MASK_ID, {STORE_ID, GROUP}, y=offset + 1)
@@ -186,6 +215,7 @@ def main():
                     break
                 width = 3 if first % 16 == 14 else 2
                 skip(cpu, offset, width)
+                other_advances(cpu, offset, first, second, totals)
                 enemy = "--"
                 if width == 2:
                     value = masked_id(cpu, offset, second)
@@ -199,6 +229,7 @@ def main():
             else:
                 raise ValueError(f"unterminated stream for area ${area:02x}")
     verify("type-34 catalogue", candidates, {0x40: [42], 0x41: [40]})
+    print(f"alternate advances: {dict(totals)}")
     queue(cpu)
     controls(cpu)
     print(f"checked {totals['records']} records and {totals['terminators']} terminators; "
