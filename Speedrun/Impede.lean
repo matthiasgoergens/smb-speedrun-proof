@@ -68,6 +68,44 @@ theorem impede_position {rom : ROM} (code : ImpedeBlock rom)
   repeat' split
   all_goals first | contradiction | congr 1; omega
 
+/-- Full horizontal projection when the caller selects the right wall.
+The collision clears Right even if the player is already moving away. -/
+theorem right_wall {rom : ROM} (code : ImpedeBlock rom) (s : CPU)
+    (test : Int → Int → Bool → Bool) :
+    check rom (fun m => test (coord m) (velocity m).units ((m 0x490 &&& 1) == 0))
+        36 0xdf4b (s.store 0 1) =
+      let x := coord s.ram
+      let v := (velocity s.ram).units
+      if v < 0 then test x v true else test ((x-256)%16777216) (v%256) true := by
+  have blocked (m : RAM) : ((blockSide m 1 0x490 &&& 1) == 0) = true := by
+    unfold blockSide mask
+    change (((254 : Byte) &&& m 0x490 &&& 1) == 0) = true
+    generalize m 0x490 = b
+    revert b
+    decide +kernel
+  have sign (b : Byte) : (b-0).msb = true ↔ signedByte b.toFin < 0 := by
+    revert b
+    decide +kernel
+  have left : (s.ram 0x57-0).msb = true ↔ (velocity s.ram).units < 0 := by
+    rw [sign]
+    simp only [velocity,Velocity.units,BitVec.val_toFin]
+    omega
+  let m := (s.store 0 1).ram
+  rw [code]
+  simp only [show (s.store 0 1).ram 0 = 1 by rfl, show (1:Byte)-1+1 = 1 by decide]
+  change choose (inv (equal ((1:Byte)-1) 0)) _ (choose (s.ram 0x57 - 0).msb
+    (test (coord s.ram) (velocity s.ram).units ((blockSide m 1 0x490 &&& 1) == 0))
+    (test (coord (push m 255 255)) ((0 : Int) + (s.ram 0x705).toNat)
+      ((blockSide (push m 255 255) 1 0x490 &&& 1) == 0))) = _
+  have speed : (velocity s.ram).units % 256 = (s.ram 0x705).toNat := by
+    simp only [velocity,Velocity.units,BitVec.val_toFin]
+    omega
+  have pos : coord (push m 255 255) = (coord s.ram - 256)%16777216 := by
+    rw [push_units,show coord m = coord s.ram by rfl,show (255 : Byte).toNat = 255 by rfl]
+    omega
+  simp only [show inv (equal ((1:Byte)-1) 0) = false by simp [inv,equal],choose,
+    Bool.false_eq_true,↓reduceIte,left,blocked,pos,speed,Int.zero_add]
+
 /-- A correction can add a pixel only at nonpositive speed. Account
 for both 24-bit wraps. A starting margin of 640 suffices since a
 negative speed can never receive a negative correction. -/
