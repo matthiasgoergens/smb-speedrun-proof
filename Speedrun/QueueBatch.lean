@@ -1,4 +1,4 @@
-import Speedrun.AreaStreak
+import Speedrun.AreaRun
 import Speedrun.Palette
 import Speedrun.GraphicsPath
 
@@ -8,6 +8,7 @@ structure Code (r : ROM) (bg hs pcs : List Nat) : Prop where
   graphics : Graphics.Code r bg hs pcs
   reset : QueueReset.Code r
   parser : AreaCycle.Code r
+  helpers : ∃ objects draws, AreaWrites.Code r objects draws
   palette : Palette.Code r
   draw : 0x8a6d ∈ pcs
   field : 0x8f11 ∈ pcs

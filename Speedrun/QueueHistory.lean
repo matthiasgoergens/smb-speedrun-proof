@@ -39,9 +39,8 @@ inductive Step (r : ROM) (m : RAM) (c : Counts) (n : RAM) : Counts → Prop wher
       irq.ram 0x773 ≠ 6 → (n 0x71f).toNat < 8 →
       (∀ test : Byte → Bool, QueueReset.segment r irq x (fun u => test (u 0x300)) =
         test (n 0x300)) → Step r m c n empty
-  | secondary (gate irq : CPU) (x : Byte) (e : AreaCycle.Effects) (d f : Nat) :
-      gate.ram 0x71f = m 0x71f → AreaCycle.permitted false e →
-      (∀ test, AreaCycle.cycle r gate e test = test (n 0x71f) 6) →
+  | secondary (gate irq : CPU) (x : Byte) (d f : Nat) :
+      gate.ram 0x71f = m 0x71f → AreaWrites.Run r gate (n 0x71f) 6 →
       irq.ram 0x773 = 6 →
       (∀ test : Byte → Bool, QueueReset.segment r irq x (fun u => test (u 0x300)) =
         test (n 0x300)) →
@@ -68,13 +67,16 @@ theorem advance (code : Code r bg hs pcs) (ok : Valid m c) (step : Step r m c n 
     rw [QueueReset.reset code.reset,ite_eq_right other] at eq
     apply fresh _ task
     exact beq_iff_eq.mp eq.symm
-  | secondary gate irq x e d f same permitted parsed alt reset clock written one cap count =>
+  | secondary gate irq x d f same run alt reset clock written one cap count =>
     have eq := reset (fun v => v == n 0x300)
     rw [QueueReset.reset code.reset,ite_eq_left alt] at eq
     have carry : irq.ram 0x300 = n 0x300 := beq_iff_eq.mp (eq.trans (by simp))
     have start := cursor ok
     obtain ⟨valid,limit,_,age,rank,bound⟩ := ok
-    have h := AreaCycle.secondaryStep code.parser permitted (by rw [same]; exact valid) parsed
+    obtain ⟨_,_,helpers⟩ := code.helpers
+    have startTask : (gate.ram 0x71f).toNat < 8 := by rw [same]; exact valid
+    obtain ⟨_,permitted,parsed⟩ := AreaWrites.project helpers code.parser run startTask
+    have h := AreaCycle.secondaryStep code.parser permitted startTask parsed
     rw [same] at h
     have growth := updates code written (by omega)
     rw [carry] at growth
