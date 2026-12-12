@@ -42,6 +42,17 @@ opening runs without horizontal corrections, early landings respect
 the flat-ground jump bounds and later movement gains at most 640
 subpixels per call. It does not verify the translation from ROM code.
 
+[`Candidate.lower`](../Speedrun/AccelCutoff.lean) relaxes those assumptions
+for routes that lose too much ground. To reach 234496 by tick 367 a
+route needs at least 256 subpixels after tick one and another 640 per
+tick on that minimum line. A step ending below the line may do anything.
+This includes a clamp anywhere in pixel zero, even with all 255 fractional
+subpixels retained. Every step ending on or above the line must satisfy
+the cap, including an attempted return from below. Induction backwards
+from an early arrival then puts every step on or above the line.
+The room clock needs only an abstract arrival of the right duration,
+so `Candidate.arrival` can pad the 368-tick witness for slower routes.
+
 ## Why the constraints matter
 
 Tick zero is QuickNES post-frame 194 at x = 40 with zero packed
