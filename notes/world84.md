@@ -140,9 +140,10 @@ following conditions on that check.
   subsequent movement state and any number of floor alignments at
   $DD47, assuming no other changes to Y. Lean proves each alignment
   can only decrease Y or leave it unchanged.
-* Assume the dispatcher reaches $C047 with a vacant slot on task
-  0 or a column increment task. Lean proves it calls the loop check.
-  Existence of that vacancy remains open.
+* Assume an enemy sweep before crossing, on task 0 or a column
+  increment task. Lean proves a vacant slot calls the loop check.
+  Pages 6 and 11 still assume a vacancy. For page 16 the proof
+  derives one under the allocation assumptions below.
 * Assume an ordered traversal of the object records as described
   below. Lean derives a nonzero loop flag from this traversal.
 
@@ -157,6 +158,50 @@ up to 127 pixels. These conditions imply camera X below 1,280,
 2,560 or 3,840 respectively. Finishing without entering the final
 room would require the axe marker within 640 pixels of the camera.
 Even the third limit precludes this.
+
+### Can enemies fill all six slots?
+
+The ROM visits slots 0 through 5 at $AF01–$AF0F. The local theorem
+`scheduled` checks the initial dispatch and each return to the
+call site, assuming the two subroutines return with X preserved.
+A rewind can happen on an earlier dispatch. For a sweep that would
+cross page 16 without rewinding, `available` uses the last dispatch.
+
+Slot 5 has a live byte at $14. Ordinary flying fish cannot set it
+through the spawn at $C540. The test at $C4BC limits those spawns
+to slots 0–2 or 0–3 depending on $06CC. Plants can use slot 4,
+but the allocator exits when the index reaches 5. The queued
+fish command is different. It sets the live byte at $C138 **before**
+the fish limit runs. With the lower five slots full this can leave
+slot 5 occupied. The queued end command clears its slot at $C7CE.
+
+The proof for the page 12 entrance uses the following assumptions.
+
+* Start empty. Before the queued fish launch, each plant can add
+  one occupant per distinct vertical pipe. Allow arbitrary removals.
+  Lean extracts four sites including decorative pipes, at columns
+  195, 204, 212 and 228. The launch at 221 may be delayed even past
+  the fourth site. Assume it passes only occupied slots. Then the
+  launch must use an index below 5.
+* Model ordinary enemy allocation by the stream positions and both
+  comparisons at $C1B6 and $C1CB. Require a screen right edge from
+  3,072 to 4,094 inclusive and the same lookahead assumptions as
+  for transfer selection. The nearest ordinary records are at
+  2,512 and 4,624. Lean excludes all 13 ordinary records, even
+  allowing the full 48 pixels of lookahead.
+* Account for all changes to the last live byte through these
+  allocations, ordinary fish, completed end commands or clears.
+  Assume the plant search and fish test use the slot subsequently
+  written. A second queued launch needs its own pre-launch population
+  justification. Unmodelled writes, enemies carried from another
+  room and corrupted cursors remain outside this argument.
+
+The py65 tests cover all 64 plant occupancy masks, 1,536 fish
+limit cases, 48 queued launches and stops, and all 256 starting
+X bytes for the caller loop. A control with five live slots and
+one vacancy reaches the rewind on slot 5. With all six marked
+live, none of the six dispatches reaches it. These controls
+initialise RAM directly and make no claim of input reachability.
 
 ### Can repeated decoding clear the loop flag?
 
@@ -230,6 +275,15 @@ The 38 streams share prefixes. All 640,790 frame comparisons matched
 across 2 KiB of RAM. There were 110 active early returns and 48,028
 tile entries. The fall control reached Y = 240 on frames 16,557 and
 16,621 in movement state 2, away from the checkpoint.
+
+The slot trace starts at the first plant in the turnaround room
+and stops at the first rewind or exit. Of 38 paths, 37 reached
+the queued launch. Across 18,229 complete sweeps before a rewind
+or exit, 592 reached the last dispatch with all five lower slots
+occupied. There were 3,075 fish routine entries on slot 5.
+The checker saw no occupied slot 5 in that window. These figures
+count repeated prefixes and do not estimate the likelihood of
+bypassing a checkpoint.
 
 The checker reconstructs a traversal for each rewind. It checks
 the order of slot visits in the last 80 columns, the decoder
