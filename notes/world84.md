@@ -248,9 +248,34 @@ room. The proof does not verify every possible RAM writer.
 
 The underwater stream has no axe. The castle stream has one at
 column 301. Assume each axe draw descends from a fresh activation
-in this room, with cursor 104, area pointer $A3FC and object page
-$072A matching the decoded stream. This excludes an already active
-axe inherited from another room or an incorrect page counter.
+in this room with the correct area pointer. This excludes an
+already active axe inherited from another room.
+
+[ObjectPage](../Speedrun/ObjectPage.lean) follows the two-byte
+records from the last load or rewind. A fresh load starts at byte
+zero with page and latch zero. Allow arbitrarily many visits to
+a pair and allow skipping it without rendering after preparation.
+Lean proves repeated visits cannot add a second page. The separate
+`pageUpdate` check runs the ROM arithmetic from $9522 through $9530
+and the page selection from $9530. It relocates the input pair to
+offset zero and treats $9554, $955D and $956E as fragment exits.
+It agrees with `prepare` for every byte pair, page and latch.
+`nextPair` checks the two increments and latch clear at $9589.
+Assume the reads use the correct pair, every consumed pair has been
+prepared, and no other writes change these fields between steps.
+
+For the last rewind, `resetCursor` executes $C0AE with Y equal to
+8, 9 or 10. The first two restart at bytes 10 and 38. A page
+selector in the remaining stream makes the incoming page irrelevant.
+The third restarts at byte 64. Assume the object page immediately
+before this reset lies in 14–253. The rewind subtracts four and the
+remaining records add six. Lean derives axe cursor 104 and page at
+least 16. In `resetBoundary` synthetic starting pages 13 and 254
+instead yield axe pages 15 and 0. These examples show where the
+argument breaks, without demonstrating reachable shortcuts.
+The py65 checks exercise all 768 index and page combinations and
+495 trials of the page logic and cursor advance across 55 records.
+
 Lean executes $961D up to $9656. It proves that activation requires
 the parser page to match the object page, column 13 within that
 page and $0728 zero. The row-14 exception cannot activate this

@@ -1395,6 +1395,31 @@ theorem axeRecordBound (h : axeRecord r cursor obj) :
   simp at recd
   omega
 
+/-- At either excluded neighbour of the last rewind range, even a
+correct scan can place the axe before the page 16 checkpoint. These
+are synthetic rewind states, with no claim of reachability. -/
+theorem resetBoundary (pre : Byte) (outside : pre = 13 ∨ pre = 254) :
+    ∃ p off obj, run rom .rts (fun m => (m 0x72c == 64 && (m 0x72a).toNat == p && m 0x72b == 0))
+      12 0xc0ae ⟨fun _ => pre,0,10,false,false,false⟩ = true ∧
+      64+off = 104 ∧ ObjectPage.Find 66 (List.drop 64 {objects}) p off obj ∧
+      16*obj + 13 < 256 := by
+  let s : CPU := ⟨fun _ => pre,0,10,false,false,false⟩
+  let p := (BitVec.ofNat 8 (pre.toNat+252)).toNat
+  have loc := suffix p
+  have early : 16*((p+6)%256)+13 < 256 := by
+    unfold p
+    rcases outside with rfl|rfl <;> decide +kernel
+  have mem : (104,(p+6)%256) ∈ ObjectPage.locations 66 (List.drop 64 {objects}) p 64 := by
+    rw [loc]
+    simp
+  obtain ⟨off,eq,path⟩ := ObjectPage.Find.exists_of_mem mem
+  refine ⟨p,off,_,?_,eq,path,early⟩
+  have e := resetCursor s (fun a b c => a == 64 && b.toNat == p && c == 0)
+  refine e.trans ?_
+  unfold s p
+  rcases outside with rfl|rfl <;> decide +kernel
+
+#print axioms resetBoundary
 #print axioms resetCursor
 #print axioms axeRecordBound
 
@@ -1474,3 +1499,73 @@ theorem freeInputOptimal : FreeInput Speedrun.Warps.target 17844 17866 ∧
 #print axioms free_iff
 #print axioms freeOptimal
 #print axioms freeInputOptimal
+
+-- Treat the three exits of the page-update fragment as returns.
+-- Relocate the pair to offset zero for the indirect-indexed loads.
+def pairRom (a b : Byte) (pc : Nat) :=
+  if 0x9522 ≤ pc ∧ pc < 0x9554 then (#{prep} : Array Nat)[pc-0x9522]!
+  else if pc = 0x9554 ∨ pc = 0x955d ∨ pc = 0x956e then 0x60
+  else if pc = 0xa3fc then a.toNat else if pc = 0xa3fd then b.toNat
+  else if 0x9589 ≤ pc ∧ pc < 0x9595 then (#{advance} : Array Nat)[pc-0x9589]!
+  else 256
+
+def incPage (p : Byte) := BitVec.ofNat 8 (p.toNat+1)
+
+def incrementPhase (a b p l : Byte) (test : Byte → Byte → Bool) :=
+  let s : CPU := ⟨fun _ => 0,b,1,false,false,false⟩
+  run (pairRom a b) (.before 0x9530) (fun m => test (m 0x72a) (m 0x72b))
+    7 0x9522 ((s.store 0x72a p).store 0x72b l)
+
+def selectorPhase (a b p l : Byte) (test : Byte → Byte → Bool) :=
+  let s : CPU := ⟨fun _ => 0,b,1,false,false,false⟩
+  run (pairRom a b) .rts (fun m => test (m 0x72a) (m 0x72b))
+    20 0x9530 ((((s.store 0x72a p).store 0x72b l).store 0xe7 0xfc).store 0xe8 0xa3)
+
+theorem highStep (a b p l : Byte) (test : Byte → Byte → Bool) :
+    incrementPhase a b p l test =
+      choose (inv b.msb) (test p l)
+        (choose (inv (equal l 0)) (test p l) (test (incPage p) (incPage l))) := by
+  branch_refl
+
+theorem selectStep (a b p l : Byte) (test : Byte → Byte → Bool) :
+    selectorPhase a b p l test =
+      choose (inv (equal (mask (BitVec.ofNat 8 a.toNat) 15) 13)) (test p l)
+        (choose (inv (equal (mask (BitVec.ofNat 8 b.toNat) 64) 0)) (test p l)
+          (choose (inv (equal l 0)) (test p l) (test (mask (BitVec.ofNat 8 b.toNat) 31) (incPage l)))) := by
+  branch_refl
+
+theorem nextPair (s : CPU) (test : Byte → Byte → Bool) :
+    run (pairRom 0 0) .rts (fun m => test (m 0x72c) (m 0x72b)) 5 0x9589 s =
+      test (incPage (incPage (s.ram 0x72c))) 0 := by
+  branch_refl
+
+#print axioms highStep
+#print axioms selectStep
+#print axioms nextPair
+
+theorem pageUpdate (a b p l : Byte) (test : Nat × Bool → Bool) :
+    incrementPhase a b p l (fun q k => selectorPhase a b q k
+      (fun z w => test (z.toNat,w != 0))) =
+    test (ObjectPage.prepare a.toNat b.toNat p.toNat (l != 0)) := by
+  have hi : b.msb = true ↔ 128 ≤ b.toNat :=
+    (show ∀ x : Byte, x.msb = true ↔ 128 ≤ x.toNat by decide +kernel) b
+  have row : mask a 15 = 13 ↔ a.toNat%16 = 13 :=
+    (show ∀ x : Byte, mask x 15 = 13 ↔ x.toNat%16 = 13 by decide +kernel) a
+  have flag : b.toNat < 128 → (mask b 64 = 0 ↔ b.toNat < 64) :=
+    (show ∀ x : Byte, x.toNat < 128 → (mask x 64 = 0 ↔ x.toNat < 64) by decide +kernel) b
+  have select : (mask b 31).toNat = b.toNat%32 :=
+    (show ∀ x : Byte, (mask x 31).toNat = x.toNat%32 by decide +kernel) b
+  rw [highStep]
+  by_cases latched : l = 0
+  · subst l
+    by_cases top : 128 ≤ b.toNat
+    · have bit := hi.mpr top
+      simp [selectStep,choose,inv,equal,bit,top,incPage,ObjectPage.prepare]
+    have clear := flag (by omega)
+    have bit : b.msb = false := Bool.eq_false_iff.mpr (mt hi.mp top)
+    simp [selectStep,choose,inv,equal,bit,top,incPage,ObjectPage.prepare]
+    grind
+  simp [selectStep,choose,inv,equal,ObjectPage.prepare]
+  grind
+
+#print axioms pageUpdate
