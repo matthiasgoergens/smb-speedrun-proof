@@ -114,3 +114,64 @@ example : Speedrun.checkLayers (fun (s : Nat) => [s + 1]) (· == 2) [0] [[]] = f
   decide
 
 #print axioms Speedrun.checkLayers_sound
+
+namespace Speedrun
+
+/-- For a fixed clock offset, round a readiness tick up to the next 21-tick boundary.
+The ROM-level transition must establish which event counts as readiness and the offset. -/
+def exitTick (offset ready : Nat) : Nat :=
+  ((offset + ready + 20) / 21) * 21 - offset
+
+theorem exitTick_mono (offset : Nat) {a b : Nat} (order : a ≤ b) :
+    exitTick offset a ≤ exitTick offset b := by
+  unfold exitTick
+  omega
+
+theorem ready_le_exitTick (offset ready : Nat) : ready ≤ exitTick offset ready := by
+  unfold exitTick
+  omega
+
+/-- At a boundary itself the rounding adds no wait. -/
+theorem exitTick_at_boundary (offset ready : Nat) (boundary : (offset + ready) % 21 = 0) :
+    exitTick offset ready = ready := by
+  unfold exitTick
+  omega
+
+/-- A lower bound at the start of a clock bucket prices out the whole earlier bucket. -/
+theorem exitTick_eq_of_between (offset : Nat) {lower ready upper : Nat}
+    (lo : lower ≤ ready) (hi : ready ≤ upper)
+    (same : exitTick offset lower = exitTick offset upper) :
+    exitTick offset ready = exitTick offset upper := by
+  have lowerBound := exitTick_mono offset lo
+  have upperBound := exitTick_mono offset hi
+  omega
+
+/-- Transfer optimality from any optimal witness to a replay with the same measured time. -/
+theorem equal_time_replay_optimal {step : State → State → Prop} (goal : State → Prop)
+    (lower : ∀ n s, Runs step n start s → goal s → witnessTime ≤ n)
+    (same : replayTime = witnessTime)
+    (replay : Runs step replayTime start endpoint) (replayGoal : goal endpoint) :
+    (∃ s, Runs step replayTime start s ∧ goal s) ∧
+      ∀ n s, Runs step n start s → goal s → replayTime ≤ n := by
+  subst replayTime
+  exact ⟨⟨endpoint, replay, replayGoal⟩, lower⟩
+
+-- The first and last readiness ticks in one bucket, and their adjacent buckets.
+example : List.map (exitTick 3) [18, 19, 39, 40] = [18, 39, 39, 60] := by decide
+
+end Speedrun
+
+#print axioms Speedrun.exitTick_eq_of_between
+#print axioms Speedrun.equal_time_replay_optimal
+
+namespace Speedrun
+
+/-- For a full boundary at least 21 ticks from the start, the prior boundary is
+the last readiness tick that can improve the witness. -/
+theorem beats_exitTick_iff {offset ready witness : Nat} (full : 21 ≤ witness)
+    (boundary : (offset + witness) % 21 = 0) :
+    exitTick offset ready < witness ↔ ready ≤ witness - 21 := by
+  unfold exitTick
+  omega
+
+end Speedrun

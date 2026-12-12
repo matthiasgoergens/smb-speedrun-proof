@@ -22,3 +22,11 @@ potential that drops at most one per tick. The simulation premise must
 cover every legal input and preserve elapsed time. Choosing a frame for
 the tick requires a bound on what controller activity within that frame
 can do.
+
+A simpler equal-time route can furnish the World 1-1 witness. Under a
+fixed clock offset, `Speedrun.beats_exitTick_iff` reduces a strictly
+earlier exit to readiness by the previous boundary. One can rule out
+that deadline, then replay whichever route reaches the target bucket.
+The RAM definition of readiness and its clock offset are still to be
+established. The full-game comparison also needs to retain differences
+between states at entry to 1-2 whenever they can affect later splits.
