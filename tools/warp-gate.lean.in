@@ -1,3 +1,4 @@
+import Speedrun.RoomClear
 import Lean
 import Speedrun.WorldStore
 import Speedrun.EnemyCPU

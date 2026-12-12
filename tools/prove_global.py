@@ -52,6 +52,7 @@ def prove(prg, directory):
     check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
           ["WorldCode.recordScan", "WorldCode.stallControl", "WorldCode.exitCode",
            "WorldCode.headAt", "WorldCode.headTrigger", "WorldCode.cpuHead", "WorldCode.headerPair",
+           "WorldCode.preparePair", "WorldCode.loadedPair", "WorldCode.finishPair", "WorldCode.loadedHead",
            "WorldCode.groupCode", "WorldCode.memberCode", "WorldCode.beforeFlag",
            "WorldCode.ordinarySafe", "WorldCode.ordinaryStep", "WorldCode.storeOptimal", "WorldCode.storeSound"])
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),

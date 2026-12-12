@@ -12,13 +12,14 @@ def header (rom : ROM) (s : CPU) (x : Byte) (post : CPU → Bool) :=
     execute rom .rts (fun u =>
       execute rom .rts post 100 0x9c28 u x []) 8 0x9c09 t x []) 3 0x9c22 s x []
 
+abbrev Saved := Byte × Byte × Byte × Byte × (Byte × Byte × Byte × Byte × Byte × Byte)
+
 def slotFlags (m : RAM) := (m 15,m 16,m 17,m 18,m 19,m 20)
 def retained (m : RAM) := (m 0x750,m 0x739,m 0x745,m 0x6d6,slotFlags m)
 def pointers (m : RAM) := ((m 0xe7).toNat + 256*(m 0xe8).toNat,EnemyHead.pointer m)
 
 theorem headerPair (room : WarpRoom base r stream) (s : CPU) (x : Byte)
-    (high : Bool) (test : Nat × Nat → Byte × Byte × Byte × Byte ×
-      (Byte × Byte × Byte × Byte × Byte × Byte) → Bool) :
+    (high : Bool) (test : Nat × Nat → Saved → Bool) :
     let t := s.store 0x750 (BitVec.ofNat 8 (r.area + 128*high.toNat))
     header headerRom t x (fun d => test (pointers d.ram) (retained d.ram)) =
       test (base,enemyPtr base) (retained t.ram) := by
@@ -26,3 +27,127 @@ theorem headerPair (room : WarpRoom base r stream) (s : CPU) (x : Byte)
   rcases room with ⟨rfl,rfl,_⟩|⟨rfl,rfl,_⟩|⟨rfl,rfl,_⟩ <;> cases high <;> queue_refl
 
 #print axioms headerPair
+
+def loadRom (pc : Nat) : Nat :=
+  if 0x8fe4 ≤ pc ∧ pc < 0x9061 then (#{loadCode} : Array Nat)[pc-0x8fe4]!
+  else if 0x90cc ≤ pc ∧ pc < 0x90e7 then (#{clearCode} : Array Nat)[pc-0x90cc]!
+  else if 0xb038 ≤ pc ∧ pc < 0xb04a then (#{pageCode} : Array Nat)[pc-0xb038]!
+  else headerRom pc
+
+def setPage (t : CPU) (post : CPU → Bool) :=
+  execute loadRom (.call 0x9007 0xb038) (fun u =>
+    execute loadRom .rts (fun v =>
+      execute loadRom (.call 0x902f 0x9c22) post 24 0x900a v 255 [])
+        9 0xb038 u 255 []) 120 0x8fe9 t 255 []
+
+def resetRoom (s : CPU) (x : Byte) (post : CPU → Bool) :=
+  execute loadRom (.call 0x8fe6 0x90cc) (fun t =>
+    t.y == 75 && RoomClear.loop loadRom &&
+    post {{t with ram := RoomClear.clear t.ram}}) 2 0x8fe4 s x []
+
+theorem startClear (s : CPU) (x : Byte) (post : CPU → Bool) :
+    resetRoom s x post = post {{s.ldy 75 with ram := RoomClear.clear s.ram}} := by
+  queue_refl
+
+def prepareRoom (s : CPU) (x : Byte) (post : CPU → Bool) :=
+  resetRoom s x (fun t => setPage t post)
+
+def fresh (area : Byte) : Saved := (area,0,0,0,0,0,0,0,0,0)
+
+theorem preparePair (s : CPU) (x : Byte) (test : Saved → Bool) :
+    prepareRoom s x (fun d => test (retained d.ram)) = test (fresh (s.ram 0x750)) := by
+  have same (b v : Bool) : choose b v v = v := by simp [choose]
+  have middle (t : CPU) :
+      setPage t (fun d => test (retained d.ram)) = test (retained t.ram) := by
+    let z := test (retained t.ram)
+    let parity := fun a => equal (mask (arithmetic a 0 true
+      (arithmetic (t.ram 0x71c) 255 true false).2).1 1) 0
+    refine Eq.trans (b := choose (equal (t.ram 0x752) 0) (choose (parity (t.ram 0x75b)) z z)
+      (choose (parity (t.ram 0x751)) z z)) ?_ ?_
+    · queue_refl
+    · simp only [same,z]
+  rw [prepareRoom,startClear,middle]
+  simp [retained,slotFlags,RoomClear.cleared,fresh]
+
+#print axioms preparePair
+
+theorem sameRead {{α : Type}} {{a b : α}} (h : ∀ test : α → Bool, test a = test b) : a = b := by
+  classical
+  exact of_decide_eq_true ((h (fun v => decide (v = b))).trans (by simp))
+
+/-- A staged load observes only the fields shared by the two routines.
+The two CPU states may differ arbitrarily elsewhere. -/
+theorem loadedPair (room : WarpRoom base r stream) (s t : CPU) (x y : Byte)
+    (high : Bool) (area : s.ram 0x750 = BitVec.ofNat 8 (r.area + 128*high.toNat))
+    (stage : ∀ test : Saved → Bool, prepareRoom s x (fun d => test (retained d.ram)) =
+      test (retained t.ram)) (test : Nat × Nat → Saved → Bool) :
+    header headerRom t y (fun d => test (pointers d.ram) (retained d.ram)) =
+      test (base,enemyPtr base) (fresh (s.ram 0x750)) := by
+  have keep : retained t.ram = fresh (s.ram 0x750) := by
+    exact sameRead fun test => (stage test).symm.trans (preparePair s x test)
+  have a : t.ram 0x750 = s.ram 0x750 := congrArg Prod.fst keep
+  have same : t.store 0x750 (BitVec.ofNat 8 (r.area + 128*high.toNat)) = t := by
+    rw [← area,← a]
+    have mem : (fun i => if i = 0x750 then t.ram 0x750 else t.ram i) = t.ram := by
+      funext i
+      split
+      · subst i
+        rfl
+      · rfl
+    simp only [CPU.store,mem]
+  have h := headerPair room t y high test
+  dsimp only at h
+  rw [same,keep] at h
+  exact h
+
+#print axioms loadedPair
+
+/-- Finish the difficulty, checkpoint and task updates at the outer RTS. -/
+def finishRoom (s : CPU) (x : Byte) (post : CPU → Bool) :=
+  execute loadRom .rts post 24 0x9032 s x []
+
+theorem finishPair (s : CPU) (x : Byte) (test : Nat × Nat → Saved → Bool) :
+    finishRoom s x (fun d => test (pointers d.ram) (retained d.ram)) =
+      test (pointers s.ram) (retained s.ram) := by
+  let v := test (pointers s.ram) (retained s.ram)
+  let checkpoint := choose (equal (s.ram 0x75b) 0) v v
+  let late := choose (inv (ge (s.ram 0x75c) 2)) checkpoint checkpoint
+  let world := s.ram 0x75f
+  refine Eq.trans (b := choose (inv (equal (s.ram 0x76a) 0)) checkpoint
+      (choose (inv (ge world 4)) checkpoint
+        (choose (inv (equal world 4)) checkpoint late))) ?_ ?_
+  · queue_refl
+  · have same (b z : Bool) : choose b z z = z := by simp [choose]
+    simp only [late,checkpoint,same,v]
+
+#print axioms finishPair
+
+theorem loadedHead (w col edge : Nat) (room : WarpRoom base r stream) (s t c : CPU) (x y : Byte)
+    (high : Bool) (area : s.ram 0x750 = BitVec.ofNat 8 (r.area + 128*high.toNat))
+    (stage : ∀ test : Saved → Bool, prepareRoom s x (fun d => test (retained d.ram)) =
+      test (retained t.ram))
+    (handoff : ∀ test : Nat × Nat → Saved → Bool,
+      header headerRom t y (fun u =>
+        finishRoom u y (fun d => test (pointers d.ram) (retained d.ram))) =
+      test (pointers c.ram) (retained c.ram)) (slot : Fin 6) :
+    pointers c.ram = (base,enemyPtr base) ∧ retained c.ram = fresh (s.ram 0x750) ∧
+    ∃ e : EnemyHead.State, ∃ d : CPU,
+      EnemyHead.Reaches parserRom (BitVec.ofNat 8 slot.val) 96 EnemyHead.start c e d ∧
+      (∀ post, execute parserRom (.before e.pc) post 96 0xc144 c
+        (BitVec.ofNat 8 slot.val) [] = post d) ∧
+      EnemyHead.matchesRecord (reader base 0) e = true ∧
+      (e.pc = 0xc208 → d.a = 52 →
+        Trigger.spawn spawnRom (enemyPtr base) 0 slot.val = some 2 ∧
+        Trace loopRom base (reader base) r w col edge 0 2 [slot] 0 0) := by
+  simp only [finishPair] at handoff
+  have h := fun test => (handoff test).symm.trans (loadedPair room s t x y high area stage test)
+  have ptr : pointers c.ram = (base,enemyPtr base) :=
+    sameRead fun test => h (fun pair _ => test pair)
+  have keep : retained c.ram = fresh (s.ram 0x750) :=
+    sameRead fun test => h (fun _ bytes => test bytes)
+  have cur : c.ram 0x739 = 0 := congrArg (fun b : Saved => b.2.1) keep
+  obtain ⟨e,d,path,run,_,_,ok,trigger⟩ := cpuHead room
+    (Trace.load (w := w) (col := col) (edge := edge)) c slot (congrArg Prod.snd ptr) (by simp [cur])
+  exact ⟨ptr,keep,e,d,path,run,ok,trigger⟩
+
+#print axioms loadedHead
