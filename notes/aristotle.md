@@ -27,3 +27,30 @@ received only [velocity.c](../tools/velocity.c). Its prompt was
 This is an independent translation of the adjustment step, with
 only the active direction's limit supplied. The Lean proof has no
 dependency on the C code or the verification service.
+
+## SystemVerilog
+
+[Project c7cd2955](https://aristotle.harmonic.fun/projects/c7cd2955-6370-446f-9f9c-49e95a46ba24)
+received [movement.sv](../tools/movement.sv) and its file lists.
+The prompt was
+
+> Prove or disprove all three combinational assertions in movement.sv
+> for all inputs. Keep the module and guards unchanged. Check
+> nonvacuity for both add and subtract including clamping and page
+> crossing.
+
+The module connects the friction and position carry chains. For a
+signed speed from −48 to 48 and a directional cap of magnitude 1 to
+48, it checks all 10-bit acceleration amounts, all fractional bytes
+and all 24-bit positions. It models the data path only. Instruction
+fetch, scheduling, other RAM writes and interrupts are outside it.
+
+The independent local SAT check passed on Yosys 0.55 (60f126cd0).
+Removing the fractional carry into the pixel addition gave a failing
+case at position 0x03fff0, speed and force zero, amount 1023, adding
+with cap 3. The mutant yields 0x03ff20 instead of 0x040020.
+
+```sh
+nice ionice uv run --no-project --with yowasp-yosys==0.55.0.0.post944 yowasp-yosys \
+  -p 'read_verilog -sv -formal tools/movement.sv; prep -top movement; chformal -lower; sat -verify -prove-asserts -show-inputs'
+```
