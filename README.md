@@ -30,7 +30,9 @@ the fall, timer and distance assumptions. The separate
 [chronological proof](notes/warps.md#charging-time-across-player-changes)
 charges each player for individual episodes. Under those local
 assumptions every different finishing order takes at least
-18,372 frames. Run
+18,372 frames. The [late-stage parser proof](notes/warps.md#can-we-skip-every-bonus-pipe-and-water-stage-in-worlds-5-to-7)
+retains that bound even with the first two stages of Worlds 5,
+6 and 7 free. Run
 `uv run --no-project tools/prove_global.py "$rom"` after the build.
 
 The [startup and entry proof](notes/intro.md) derives frame 194

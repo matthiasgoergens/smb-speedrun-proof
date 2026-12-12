@@ -45,8 +45,8 @@ nice ionice -c 3 uv run --no-project tools/check_continue.py "$rom"
 nice ionice -c 3 uv run --no-project tools/continue_samples.py "$core" "$rom" "$happy"
 ```
 
-The first script checks the PRG digest, generates three temporary
-Lean modules and imports them into a fourth proof. It checks the
+The first script checks the PRG digest, generates four temporary
+Lean modules and imports them into a fifth proof. It checks the
 reported axioms. The generated files include cartridge data and
 stay in a temporary directory. The Python extraction and the
 correspondence of the instruction model to the NES remain trusted.
@@ -194,11 +194,12 @@ Copying a completed route does not require paying for it twice.
 | 8-1 | Any other order | 9,184 |
 
 For the direct route, the three episodes cost at least 3,979,
-3,952 and 9,934 frames. For other orders we allow Worlds 2, 5,
+3,952 and 9,934 frames. One bound allows Worlds 2, 5,
 6 and 3-1 for free. Reaching 4 via 3 costs at least 3,132 plus
 3,470 using the three ROM markers below. From there the coarse
 4-1 and 4-2 charges add 2,582. Going via 7 costs at least 3,132
-plus 6,632 before World 8. After either detour we require 6,544
+plus 6,632 before World 8. The alternative below uses only the
+last two stages of Worlds 5, 6 and 7. After a detour we require 6,544
 for the first three stages of World 8 and 2,644 for the castle.
 The three cards here cover 8-2, 8-3 and 8-4.
 
@@ -221,6 +222,87 @@ control at 9,108 (one player), 10,959 (two players) and 4,108
 opening and halfway spawns from the two additional returns to
 control at frames 653 and 1,046 in the 1-1 bonus route. This
 checks the cuts in these schedules only.
+
+### Can we skip every bonus pipe and water stage in Worlds 5 to 7?
+
+For this bound we can even give away the first two stages of each
+world. [LateWorlds](../Speedrun/LateWorlds.lean) charges only the
+last flag and axe rooms. This avoids assumptions about the bonus
+pipe in 7-1 and the underwater exit in 7-2. The alternative applies
+to a whole play history. It cannot be mixed with free Worlds 5
+and 6 from the earlier argument.
+
+The [local ROM check](../tools/world-three.lean.in) indexes backwards
+from each next world's first area. This accounts for the separate
+outdoor pipe area before 7-2. It verifies the object and enemy
+addresses, the unique flag or axe column and the absence of enemy
+stream area transfers in all six rooms. Each batch pays for two
+columns together. With 24 columns initially present, column c
+requires at least `32 * (c / 2 + 1) - 384` pixels of scrolling,
+using integer division. In particular column 152 costs 2,080
+pixels even though its own right edge would cost only 2,064.
+
+| World | Flag column | Axe column | Minimum camera pixels | Frames |
+| --- | ---: | ---: | ---: | ---: |
+| 5 | 152 | 141 | 2,080 + 1,888 | 1,791 |
+| 6 | 167 | 141 | 2,304 + 1,888 | 1,881 |
+| 7 | 225 | 205 | 3,232 + 2,912 | 2,662 |
+
+Deduct 256 pixels per pair and allow 2.5 pixels per frame.
+Charge only two 153-frame entry screens with arbitrary phase.
+Ignore timer conversion, all travel after the markers, castle
+walks and the transitions into the next world. Lean constructs
+equality cases in this relaxation. On 1 → 5 → 6 → 7 → 8, the
+minimum at 8-1 is at least 3,132 + 1,791 + 1,881 + 2,662 = 9,466.
+On 1 → 4 → 7 → 8 it is at least 3,979 + 2,582 + 2,662 = 9,223.
+Both exceed the 9,184 needed for the overall detour bound.
+
+This reasoning assumes that each room still requires its marker,
+that the marker uses its decoded column, and that the entry screens
+and camera travel are disjoint. The parser allows the camera and
+column to rewind together by whole pages. It grants all successful
+7-4 loop tests for free. A glitch that moves the object cursor to
+the axe early without restoring the matching column would require
+a separate argument.
+
+#### Checking the camera assumptions
+
+Run with the World NTSC ROM and the warpless movie from TASVideos
+3728M after `lake build`.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/late_samples.py "$rom" "$core" "$warpless"
+```
+
+The test checked 19,328 frame steps. It starts each room separately from power-on and inserts
+0, 1, 7 or 21 neutral frames at first control. It checks every
+observed step through the marker, death, interruption or exhaustion
+of 1,800 further movie inputs. The schedules share prefixes. Each
+cell reports elapsed frames from first control including the delay.
+
+| Stage | Reference | +1 | +7 | +21 |
+| --- | ---: | ---: | ---: | ---: |
+| 5-3 | Marker 1011 | Death 600 | Death 438 | Death 479 |
+| 5-4 | Marker 806 | Timeout 1801 | Death 281 | Marker 827 |
+| 6-3 | Marker 987 | Death 424 | Death 430 | Death 444 |
+| 6-4 | Marker 805 | Death 500 | Death 506 | Death 322 |
+| 7-3 | Marker 1400 | Death 686 | Death 636 | Death 1405 |
+| 7-4 | Marker 1232 | Timeout 1801 | Death 254 | Marker 1253 |
+
+[Snapshot.sound](../Speedrun/Snapshot.lean) proves that the Lean
+step checker preserves the parser accounting and projects onto
+the camera movement relation. The first Python check rejected
+6-4 at delay 7 on frame 193 of the room. The snapshot showed
+task 8 between the 32-pixel debit and task 7. Counting the debit
+once at task 8 preserves the bound. The Lean calibration rejects
+a missing debit on either the split or ordinary path.
+
+The six reference stages used no camera correction credit. For
+each world the sum of the two stage maxima across these samples
+was half a pixel. The frame projection permits 254 pixels plus
+two starting fractions. Deaths and timeouts test only prefixes.
+The checks do not establish universal coverage of camera effects,
+card timing or marker necessity.
 
 ### Can a checkpoint save time?
 
