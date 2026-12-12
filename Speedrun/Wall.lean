@@ -1,4 +1,4 @@
-import Speedrun.Freeze
+import Speedrun.Scroll
 import Speedrun.CastleTurn
 import Speedrun.Tunnel
 
@@ -28,12 +28,12 @@ def ground (t n : Nat) (pos peak : Int) :=
     peak - 32 - d - 640*((n : Int)-t-51) < 2861*256
 
 def Route (n : Nat) :=
-  ∃ t pos lead peak, Prefix t pos lead ∧ (2816+lead)*256 ≤ peak ∧
+  ∃ t pos lead peak, Scroll.Approach t pos lead ∧ (2816+lead)*256 ≤ peak ∧
     (air 0 255 t n pos peak ∨ air 256 415 t n pos peak ∨ ground t n pos peak)
 
 theorem lower (path : Route n) : 1273 ≤ n := by
   obtain ⟨t,pos,lead,peak,p,scroll,branches⟩ := path
-  have := cost p
+  have := Scroll.cost p
   rcases branches with ⟨w,time,d,r,pipe⟩ | ⟨w,time,d,r,pipe⟩ | ⟨w,time,d,r,pipe⟩
   · rw [stretch_iff,show span 15 (brake 255) = 2832 by decide] at w
     rw [stretch_iff,show span 27 (back 0) = 9840 by decide] at r
@@ -66,6 +66,7 @@ private theorem motion : Recovery x speed bank 304 152 := by
 theorem reference : Route 1280 := by
   refine ⟨1219,750704,128,753664,?_,by decide,.inr (.inl
     ⟨stretch_iff.mpr (by decide),by decide,9152,stretch_iff.mpr (by decide),by decide⟩)⟩
+  apply Scroll.direct
   exact ⟨1085,685168,2563,x,56560,by decide,by decide +kernel,by decide +kernel,
     .high ⟨14368,stretch_iff.mpr (by decide),by decide,by decide⟩
       (by decide) (by decide) ⟨speed,bank,motion⟩ (by decide)⟩
@@ -102,6 +103,7 @@ theorem same_bus : Route 1287 ∧ Card 19 3 (542 + 1287 + 48) 2037 := by
   refine ⟨⟨1223,752192,125,755152,?_,by decide,.inr (.inl
     ⟨stretch_iff.mpr (by decide),by decide,9136,stretch_iff.mpr (by decide),by decide⟩)⟩,
     2034,by decide,by decide,by decide⟩
+  apply Scroll.direct
   exact ⟨1078,677824,2534,position,66992,by decide,by decide +kernel,by decide +kernel,
     .low ⟨14368,stretch_iff.mpr (by decide),by decide,by decide⟩
       (by decide) (by decide) ⟨velocity,_,recovery⟩ (stretch_iff.mpr (by decide))⟩
