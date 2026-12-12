@@ -76,3 +76,20 @@ with cap 3. The mutant yields 0x03ff20 instead of 0x040020.
 nice ionice uv run --no-project --with yowasp-yosys==0.55.0.0.post944 yowasp-yosys \
   -p 'read_verilog -sv -formal tools/movement.sv; prep -top movement; chformal -lower; sat -verify -prove-asserts -show-inputs'
 ```
+
+The service returned `COMPLETE_WITH_ERRORS`. Its importer skipped
+the three assertions because of `$signed` in the guard. It reported
+proofs of three manually translated properties and four coverage
+cases. The downloaded RTL matched the submission byte for byte.
+The archive supplies statements in `Spec/Property.lean` without
+replayable proofs. The seven reported successes therefore do not
+certify the original assertions locally.
+
+[Local bit-vector check](../tools/movement.lean) transcribes both
+sides separately. Run `nice ionice lake env lean tools/movement.lean`.
+The three equalities are packed together. Four examples exercise
+page crossing with and without clipping in each direction. Removing
+the carry into the pixel byte produced counterexamples in both
+directions. This check trusts the manual translation and Lean's
+native certificate checker, visible in the axiom report. It is
+independent of the route theorem and outside its imports.
