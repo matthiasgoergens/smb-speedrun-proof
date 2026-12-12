@@ -1,3 +1,4 @@
+import Speedrun.Tunnel
 import Speedrun.Warps
 import Speedrun.WholeRun
 import Speedrun.FlagWitness
