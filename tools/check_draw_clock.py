@@ -72,10 +72,10 @@ def check(label, trace):
         elif not final and dry and x == 4152:
             final, event = frame, "final"
         elif final and not spawn and now[16] and now[23] == 45:
-            spawn = frame
+            spawn, spawn_tick = frame, totals["tick"]
         elif spawn and not draw and now[0x6dc]:
             draw, event = frame, "draw"
-            if frame != spawn+4 or now[0x6dc] != (33, 65, 17, 49)[now[0x7a8] % 4]:
+            if totals["tick"] != spawn_tick+4 or now[0x6dc] != (33, 65, 17, 49)[now[0x7a8] % 4]:
                 raise ValueError(("draw", label, spawn, frame, now[0x7a8], now[0x6dc]))
         if frame == len(trace)-1 and not event:
             event = "end"
@@ -86,7 +86,7 @@ def check(label, trace):
             last = frame
             span.clear()
     print("holds", label, *holds)
-    return first, castle, final, spawn, draw, totals
+    return first, castle, final, spawn, draw, totals, holds
 
 
 def pause(pads, after, duration=64):
@@ -112,6 +112,7 @@ def main():
         "pause-castle": pause(happy, 15221)[:17835],
         "pause-disabled": pause(happy, 17587, 62)[:17821],
         "pause-range": pause(happy, 17754, 62)[:17821],
+        "pause-mid": pause(happy, 17756)[:17823],
         "pause-final": pause(happy, 17587)[:17823],
     }
     print("stream event frame elapsed ticks holds paused_shifts disabled_shifts",
@@ -126,13 +127,17 @@ def main():
                 pass
             if len(trace) != len(pads)+1:
                 raise ValueError(("truncated", label))
-            first, castle, final, spawn, draw, totals = check(label, trace)
+            first, castle, final, spawn, draw, totals, holds = check(label, trace)
             expected_pause = 62 if label in ("pause-range", "pause-disabled") else 64 if label.startswith("pause-") else 0
             if totals["pause"] != expected_pause:
                 raise ValueError(("pause coverage", label, totals))
-            if label in ("happy", "n1", "maru", "pause-final", "pause-range"):
+            if label in ("happy", "n1", "maru", "pause-mid", "pause-final", "pause-range"):
                 if (first, castle) != (194, 15221) or not final or not spawn or draw != len(pads):
                     raise ValueError(("missing milestone", label, first, castle, final, spawn, draw))
+                if trace[castle][0x77f] != 1 or sum(f <= castle for f in holds) != 15:
+                    raise ValueError(("castle phase or holds", label))
+                if label == "pause-mid" and draw-spawn != 68:
+                    raise ValueError("missing pause between spawn and draw")
                 if totals["hold"] != 19 or totals["disabled"]:
                     raise ValueError(("unexpected clocks", label, totals))
             if label == "pause-range" and trace[draw][0x6dc] != 65:
