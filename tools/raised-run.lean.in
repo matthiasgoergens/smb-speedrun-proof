@@ -1,0 +1,242 @@
+
+namespace GlobalRun
+open Speedrun.Selector Speedrun.Warps.Raised CastlePath CastleRuns
+
+inductive Traversal : Nat → Prop where
+  | climb (slots : Nat → Fin 6) (arc : Ascent)
+    {a : Speedrun.World11.Accel.State} {p : Nat → Speedrun.World11.Accel.State}
+    (run : CastleRuns.Run k (a.x - 1848*256))
+    (touch : ByWall (k+5+j) (Land slots arc a b))
+    (one : ByWall (k+5+j) (MoveAt slots arc 1 a b s c))
+    (two : ByWall (k+5+j) (MoveAt slots arc 2 s c t d))
+    (three : ByWall (k+5+j) (MoveAt slots arc 3 t d u e))
+    (four : ByWall (k+5+j) (MoveAt slots arc 4 u e v f))
+    (five : ByWall (k+5+j) (MoveAt slots arc 5 v f (p 0) g))
+    (air : s.v < 0 → t.air = true) (rise : v.air = true) (last : (p 0).air = true)
+    (steps : Moves p buttons j)
+    (land : j = 15 → LandedWith ScreenCode.PipeTile.missing ScreenCode.PipeTile.falling p)
+    (down : j = 15 → (p j).air = false →
+      ∃ s t : CPU, s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ s.ram 0x1d = 0 ∧
+        ScreenCode.PipeTile.enter s t (buttons 14))
+    (pipe : 2436*256 ≤ (p j).x) :
+    Traversal (k+5+j)
+
+theorem Traversal.work (h : Traversal n) : Work .raised .turn edge n := by
+  cases h with
+  | climb slots arc run touch one two three four five air rise last steps land down pipe =>
+    exact (raisedWork slots arc run touch one two three four five air rise last
+      steps land down pipe).1
+
+/-- Replace the direct climb on every visit, including revisits.
+Keep the uncapped model for bypasses and other mouths. -/
+inductive Mapped : Room → Nat → List Room → Prop where
+  | axe (tile : finish r) (run : r = .final → Axe n) : Mapped r n [r]
+  | pipe (dest : Pick r s edge)
+      (work : if r = .raised ∧ s = .turn then Traversal n ∨ RaisedAlternative n
+        else if shortcutPair r s then Bypass r s edge n else Work r s edge n)
+      (rest : Mapped s k rooms)
+      (clock : n + transfer r + k ≤ ticks) : Mapped r ticks (r::rooms)
+
+theorem Mapped.project (h : Mapped r n rooms) : Uncapped finish Pick r n rooms := by
+  induction h with
+  | axe tile run => exact .axe tile run
+  | pipe dest work _ clock ih =>
+    refine .pipe dest ?_ ih clock
+    split at work
+    · rename_i eq
+      obtain ⟨rfl,rfl⟩ := eq
+      rename_i edge n k rooms ticks
+      rcases work with h | h
+      · exact h.work (edge := edge)
+      exact Or.inr h
+    exact work
+
+def MapCastle (n : Nat) := ∃ rooms, Mapped .start n rooms
+
+def MappedHistory (ws es : List Nat) (frames k : Nat) :=
+  ∃ rooms, (rooms = none ∨ rooms = some Markers.late) ∧
+    Chronology.Model ResumeCode.rom ⟨Markers.mazeRom,Markers.layout,rooms⟩
+      storeStep MapCastle ws es frames k
+
+theorem MappedHistory.project (h : MappedHistory ws es frames k) : History ws es frames k := by
+  obtain ⟨rooms,choice,v,a,b,i,j,play,endWorld,worlds,scroll,
+    ⟨n,last,⟨order,path⟩,price⟩,count⟩ := h
+  exact ⟨rooms,choice,v,a,b,i,j,play,endWorld,worlds,scroll,
+    ⟨n,last,⟨order,path.project⟩,price⟩,count⟩
+
+def MappedInput (ws es : List Nat) (last axe k : Nat) :=
+  MappedHistory ws es axe k ∧ last ≤ axe ∧
+    ∃ a h n, Coast.Jump last axe a h n ∧ Critical.Scene axe a h n
+
+theorem mappedLower (h : MappedHistory ws es frames k) :
+    (if ws = target then 17865 else 18372) + 13*k ≤ frames ∧
+    (frames ≤ 17866 → ws = target ∧ k = 0 ∧
+      ∃ a b, es = [a,b] ∧ 2816 ≤ a ∧ 768 ≤ b) :=
+  chronological.2 _ _ _ _ h.project
+
+theorem mappedInput {last : Nat} (h : MappedInput ws es last axe k) :
+    17844 ≤ last ∧ (last = 17844 → ws = target ∧ k = 0) :=
+  chronologicalInput.2 _ _ _ _ _ ⟨h.1.project,h.2⟩
+
+#print axioms mappedLower
+#print axioms mappedInput
+end GlobalRun
+
+
+namespace GlobalRun.Sample
+open Speedrun.World11.Accel Speedrun.Warps.Raised
+
+/-- Start after the fifth wall move. The sixth airborne move lands.
+The last two moves have Down held and use the grounded input filter. -/
+def input (i : Nat) : Speedrun.World11.Accel.Input :=
+  if i < 6 then ⟨1,false,true⟩
+  else ⟨if i < 11 then 3 else if i < 14 then 65 else if i = 14 then 69 else 4,
+        true,false⟩
+
+def frame : Nat → Frame
+  | 0 => ⟨2419*256-16,⟨6,0⟩,2,1,40,0,true⟩
+  | i+1 => (frame i).next (input i)
+
+def p (i : Nat) := (frame i).project
+def buttons (i : Nat) := (input i).mask
+
+theorem steps : Moves p buttons 16 := by
+  apply of_frames frame input
+  · unfold Frame.Ready Speedrun.NES.Velocity.bounded
+    decide
+  · exact fun _ _ => rfl
+
+theorem finishX : (p 16).x = 2419*256+4752 := by decide +kernel
+
+theorem pipe : 2436*256 ≤ (p 16).x := by rw [finishX]; decide
+
+end GlobalRun.Sample
+
+
+namespace GlobalRun.Sample
+open Speedrun.Selector Speedrun.Warps.Raised CastlePath CastleRuns
+open Speedrun.World11.Accel CastleCode.ScreenCode.PipeTile
+
+def arc : Ascent where
+  y i := [96*256,91*256,86*256+40,81*256+120,77*256+88,73*256+200].getD i 0
+  v i := [-1280,-1240,-1200,-1056,-912,-768].getD i 0
+  start := by decide
+  launch := .inr ⟨.fast,rfl⟩
+  advance := by
+    intro i hi
+    revert hi
+    match i with
+    | 0 | 1 | 2 | 3 | 4 => decide
+    | n+5 => omega
+  gravity := by
+    intro i hi
+    revert hi
+    match i with
+    | 0 | 1 | 2 | 3 | 4 => decide
+    | n+5 => omega
+
+def cpu (speed : Byte) : CPU :=
+  ⟨fun
+    | 0x618 => 16
+    | 0x628 | 0x638 => 20
+    | 0x648 => 98
+    | 0x400 => 48
+    | 0x57 => speed
+    | 0x705 => 248
+    | 0x490 => 255
+    | 0x755 => 80
+    | 29 => 1
+    | _ => 0, 0,0,false,false,false⟩
+
+theorem drawn (slots : Nat → Fin 6) (w : Byte) : Resident slots (cpu w) :=
+  .drawn ((CastleCode.Renderer.layout slots).trans rfl)
+
+/-- A timing witness in the relaxed scroll model, ending at the observed
+camera and cursor. The nine skips need not be the actual gate calls. -/
+theorem observe (h : P) : ByWall 267 P := by
+  have paid (i : Nat) : Ticks (fun _ _ => True) 166 (2272+4*i) 166 (4*i) 0 i := by
+    induction i with
+    | zero => exact .load (by decide) (by decide)
+    | succ i ih =>
+      rw [Nat.mul_succ,← Nat.add_assoc]
+      exact .skip ih (by decide : 4 ≤ 4)
+  exact ⟨_,166,2308,166,36,0,9,cpu 0,2304,2419,1860,238,paid 9,
+    by decide,by decide,by unfold passedLead; decide +kernel,by decide,by decide,
+    by decide,cruise (by decide),by decide,fun _ _ => h⟩
+
+def pos (delta speed : Int) (air := true) : State :=
+  ⟨2419*256+delta,speed,2,1,true,air⟩
+
+set_option maxRecDepth 16384 in
+theorem touch (slots : Nat → Fin 6) : Land slots arc (pos 48 248 false) true := by
+  refine ⟨cpu 38,1,0,2,0,drawn slots _,by decide,by decide,by decide,by decide,by decide,
+    by decide,by decide +kernel,by decide,?_⟩
+  intro test
+  rw [← site_eq (drawn slots 38)]
+  change toWall (grounded (cpu 38) 1 2 0) _ = _
+  rw [wallReads,bodyHit _ _ _ _ (by decide) (by decide) (by decide)]
+  with_unfolding_all rfl
+
+set_option maxRecDepth 16384 in
+theorem rebound (slots : Nat → Fin 6) :
+    MoveAt slots arc 1 (pos 48 248 false) true (pos (-208) 248) true := by
+  refine ⟨248,.coast,.inr ⟨cpu 0,0,1,drawn slots _,by decide,.inl rfl,
+    by decide,by decide,?_⟩⟩
+  intro test
+  rw [← site_eq (drawn slots 0)]
+  change toWall (site (cpu 0) 0 19 1) _ = _
+  rw [wallReads,siteHit _ _ _ (by decide) (by decide) _ (.inl rfl)]
+  with_unfolding_all rfl
+
+theorem climb (slots : Nat → Fin 6) : Traversal 267 := by
+  refine .climb (k := 246) (j := 16) (p := p) (buttons := buttons)
+    (t := pos (-208) 248) (u := pos (-176) 704) (v := pos (-112) 1120)
+    (d := false) (e := false) (f := false) (g := false) slots arc
+    (run_ok (by decide) (by decide) ?_) (observe (touch slots)) (observe (rebound slots))
+    (observe ?_) (observe ?_) (observe ?_) (observe ?_) (fun _ => rfl) rfl rfl
+    steps (fun h => by contradiction) (fun h => by contradiction) pipe
+  · decide
+  · exact ⟨248,.coast,.inl (by decide)⟩
+  · exact ⟨704,.friction ⟨0,248⟩ .run true true 1 (by unfold Speedrun.NES.Velocity.bounded; decide)
+      (by decide) (.inl rfl) (by decide) (by decide),.inl (by decide)⟩
+  · exact ⟨1120,.friction ⟨2,192⟩ .walk true true 1 (by unfold Speedrun.NES.Velocity.bounded; decide)
+      (by decide) (.inl rfl) (by decide) (by decide),.inl (by decide)⟩
+  · exact ⟨1536,.friction ⟨4,96⟩ .walk true true 1 (by unfold Speedrun.NES.Velocity.bounded; decide)
+      (by decide) (.inl rfl) (by decide) (by decide),.inl (by decide)⟩
+
+end GlobalRun.Sample
+
+namespace GlobalRun
+open CastlePath CastlePath.Room CastleRuns
+
+theorem mappedCastle (slots : Nat → Fin 6) : MapCastle 2644 := by
+  have endRoom : Mapped final 278 [final] := .axe canFinish (fun _ => axe_ref)
+  have swim : Mapped pool 1148 [pool,final] :=
+    .pipe (s := final) (n := 696) (edge := 896)
+      ((pick_iff _ _ _).mpr ⟨1056,by decide,by decide⟩) Swim.optimal.1 endRoom (by decide)
+  have back : Mapped turn 1513 [turn,pool,final] :=
+    .pipe (s := pool) (n := 195) (edge := 3345)
+      ((pick_iff _ _ _).mpr ⟨3648,by decide,by decide⟩) (Or.inl turn_ref) swim (by decide)
+  have high : Mapped raised 1950 [raised,turn,pool,final] :=
+    .pipe (s := turn) (n := 267) (edge := 2315)
+      ((pick_iff _ _ _).mpr ⟨2544,by decide,by decide⟩) (Or.inl (Sample.climb slots)) back (by decide)
+  exact ⟨_,.pipe (s := raised) (n := 524) (edge := 1170)
+    ((pick_iff _ _ _).mpr ⟨1328,by decide,by decide⟩) loop_ref high (by decide)⟩
+
+theorem mappedFeasible (extra : Nat) : MappedHistory target [2816,768] (17865+extra) 0 :=
+  ⟨some Markers.late,.inr rfl,Chronology.reference firstStore fourthStore
+    (mappedCastle (fun _ => 0)) extra⟩
+
+theorem mappedOptimal :
+    MappedHistory target [2816,768] 17865 0 ∧
+    (∀ ws es frames k, MappedHistory ws es frames k →
+      (if ws = target then 17865 else 18372) + 13*k ≤ frames) ∧
+    MappedInput target [2816,768] 17844 17866 0 ∧
+    (∀ ws es last axe k, MappedInput ws es last axe k →
+      17844 ≤ last ∧ (last = 17844 → ws = target ∧ k = 0)) :=
+  ⟨mappedFeasible 0,fun _ _ _ _ h => (mappedLower h).1,
+    ⟨mappedFeasible 1,Critical.optimal.1.2⟩,fun _ _ _ _ _ => mappedInput⟩
+
+#print axioms Sample.climb
+#print axioms mappedOptimal
+end GlobalRun

@@ -71,8 +71,11 @@ def prove(prg, directory):
            "CastleCode.rewindTurn", "CastleCode.free_iff", "CastleCode.Critical.impossible"])
     global_run = Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
+    global_run += Path(__file__).with_name("raised-run.lean.in").read_text()
     check(directory, "GlobalRun", global_run,
-          ["GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.window",
+          ["GlobalRun.Sample.climb", "GlobalRun.mappedOptimal",
+           "GlobalRun.mappedLower", "GlobalRun.mappedInput",
+           "GlobalRun.cells", "GlobalRun.raisedFromMap", "GlobalRun.window",
            "GlobalRun.raisedWork", "GlobalRun.chronological", "GlobalRun.chronologicalInput",
            "GlobalRun.retryBound", "GlobalRun.noRetry",
            "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
