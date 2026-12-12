@@ -136,6 +136,44 @@ def check(room, rows):
     return "exit", n, x[n]
 
 
+def check_camera(room, rows, edges):
+    """Test the cumulative allowance even on prefixes of abandoned attempts."""
+    start = (0, 1792, 3072, 0)[room-1]
+    rate = 3 if room == 4 else 5  # half-pixels per frame
+    if edges[0] != start or len(rows) != len(edges):
+        raise ValueError(("camera start", room, edges[0], len(rows), len(edges)))
+    peak = start
+    reset = None
+    for i, (row, edge) in enumerate(zip(rows, edges)):
+        if 2*(edge-start) > rate*i:
+            raise ValueError(("camera speed", room, i, edge, start, rate))
+        peak = max(peak, edge)
+        if reset is None and row[5:] != (1, 3):
+            if not i or rows[i-1][4:] != (6, 1, 3) or row[4:] != (0, 1, 0):
+                raise ValueError(("unexpected task", room, i, row))
+            reset = i
+        if reset is None and row[4] == (2 if room == 4 else 3):
+            return "pipe", i, peak
+    if reset is not None:
+        return "reset", len(rows)-1, peak, reset
+    return "prefix", len(rows)-1, peak
+
+
+def camera_controls(room, rows, edges):
+    # Equality after two frames must pass. One extra pixel must fail.
+    limit = edges[0] + (3 if room == 4 else 5)
+    trial = [edges[0], edges[0], limit]
+    check_camera(room, rows[:3], trial)
+    trial[2] += 1
+    try:
+        check_camera(room, rows[:3], trial)
+    except ValueError as error:
+        if error.args[0][:3] != ("camera speed", room, 2):
+            raise
+    else:
+        raise ValueError(("missed camera violation", room))
+
+
 def run(core_path, path, rom, movie, index, room, output):
     core = state_api(core_path)
     start, end = BOUNDARIES[index][room-1:room+1]
@@ -143,6 +181,7 @@ def run(core_path, path, rom, movie, index, room, output):
     pads = read_movie(movie, rom)[2:] + [(0, 0)]*256
     pads = pads[:end+24]
     rows = []
+    edges = []
     ram = None
 
     def capture(frame, view):
@@ -150,11 +189,14 @@ def run(core_path, path, rom, movie, index, room, output):
         ram = view
         if frame >= start:
             rows.append(project(view))
+            edges.append(256*view[0x71A]+view[0x71C])
 
     for _ in replay(core_path, path, rom, pads, after_frame=capture):
         pass
     expected = rows.copy()
+    expected_edges = edges.copy()
     rows.clear()
+    edges.clear()
     pending = deque(pads[:start])
 
     def schedule():
@@ -186,10 +228,18 @@ def run(core_path, path, rom, movie, index, room, output):
                 edit = i+1, length, mask
             pending.extend(suffix)
             del rows[1:]
+            del edges[1:]
             for _ in suffix:
                 next(frames)
-            if seed < 0 and rows != expected:
+            if seed < 0 and (rows != expected or edges != expected_edges):
                 raise ValueError("replay divergence")
+            if room < 5:
+                sample = check_camera(room, rows, edges)
+                if seed < 0 and sample[:2] != ("pipe", duration):
+                    raise ValueError(("camera control", index, room, sample))
+                if seed < 0:
+                    camera_controls(room, rows, edges)
+                print("camera", index, room, seed, *sample, file=sys.stderr)
             if seed < 32:
                 air = False
                 for i, (x, v, face, state, *_) in enumerate(rows[:41]):
