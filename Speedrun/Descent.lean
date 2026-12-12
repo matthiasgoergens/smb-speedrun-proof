@@ -137,7 +137,45 @@ theorem at_most_three (band : Band k) : k ≤ 3 := by
   change y (n+3) = y (n+2) + v (n+2) at f
   omega
 
+/-- Start at a jump from the floor or a higher surface. No
+assumption about a minimum speed when the first foot check occurs. -/
+theorem from_jump (c : Class) (y v : Nat → Int) (first : Nat)
+    (start : y 0 ≤ 176*256) (launchSpeed : v 0 = launch c)
+    (air : ∀ i < first+k, y (i+1) = y i + v i ∧
+      v (i+1) ≤ v i + gravity c i ∧
+      (0 ≤ v i → min 1024 (v i + minimum c) ≤ v (i+1)))
+    (falling : 0 ≤ v first)
+    (deep : ∀ j < k, 165*256 ≤ y (first+j) ∧ y (first+j) < 176*256) :
+    Band k := by
+  have late : checkpoint c ≤ first := by
+    have bound (n : Nat) (h : n ≤ first) : v n ≤ (envelope c n).2 := by
+      induction n with
+      | zero => simp [launchSpeed,envelope]
+      | succ i ih =>
+        have := (air i (by omega)).2.1
+        simp only [envelope]
+        exact Int.le_trans this (Int.add_le_add_right (ih (by omega)) _)
+    have early : (List.range (checkpoint c)).all
+        (fun i => decide ((envelope c i).2 < 0)) = true := by cases c <;> decide
+    apply Nat.le_of_not_gt
+    intro short
+    have neg := of_decide_eq_true (List.all_eq_true.mp early first (List.mem_range.mpr short))
+    have := bound first (by omega)
+    omega
+  refine ⟨c,fun i => y (checkpoint c+i),fun i => v (checkpoint c+i),
+    first-checkpoint c,?_,?_,?_⟩
+  · exact apex c y v start launchSpeed (fun i hi =>
+      ⟨Int.le_of_eq (air i (by omega)).1, (air i (by omega)).2.1⟩)
+  · intro i hi
+    have step := air (checkpoint c+i) (by omega)
+    exact ⟨step.1,step.2.2⟩
+  · intro j hj
+    dsimp only
+    rw [show checkpoint c + (first - checkpoint c + j) = first+j by omega]
+    exact deep j hj
+
 end Speedrun.World11.Descent
 
 #print axioms Speedrun.World11.Descent.apex
 #print axioms Speedrun.World11.Descent.at_most_three
+#print axioms Speedrun.World11.Descent.from_jump
