@@ -86,7 +86,7 @@ def load(ram, case):
         ram[case.pointer + case.row - 16] = 0xC2
 
 
-def execute(cpu, case):
+def execute(cpu, case, matcher=None):
     ram = cpu.memory
     load(ram, case)
     before = tuple(ram[address] for address in PROTECTED)
@@ -96,6 +96,9 @@ def execute(cpu, case):
     targets = []
     for _ in range(4000):
         pc = cpu.pc
+        if pc == 0xBDB1 and matcher is not None:
+            last = next(w for w in reversed(ram.writes) if w[2] == 5)
+            matcher.append((cpu.a, ram[5], last[0], last[3]))
         _, mode = cpu.disassemble[ram[pc]]
         ram.pc = pc
         ram.index = (
@@ -152,11 +155,55 @@ def aliases():
     )
 
 
+def probe(cpu, a, carry):
+    cpu.memory.reset()
+    cpu.pc, cpu.sp, cpu.a, cpu.p = 0xE404, 0xFD, a, carry
+    cpu.stPush(0xAB)
+    for _ in range(24):
+        cpu.step()
+        if cpu.pc == 0xE40B:
+            if cpu.sp != 0xFC or cpu.stPop() != 0xAB:
+                raise ValueError("block probe corrupted the pending stack byte")
+            return cpu.memory[6] + 256 * cpu.memory[7]
+    raise ValueError("block probe failed to return")
+
+
+def check_probe(prg):
+    cpu = MPU(memory=Memory(prg))
+    for a, carry in product(range(256), range(2)):
+        actual = probe(cpu, a, carry)
+        expected = (0x05D0 if carry else 0x0500) + a // 16
+        if actual != expected:
+            raise ValueError((a, carry, actual, expected))
+    cpu.memory.data[0x9BE0] = 0x08
+    if probe(cpu, 0, 1) != 0x08D0:
+        raise ValueError("high-byte table mutation missed")
+    print("512 probe pointers matched, high-byte mutation detected")
+
+
+def check_coin_above(cpu):
+    for tile in TILES:
+        base = Fixture(tile=tile, pointer=0x05D7, row=0x70, offset=7, slot=1)
+        for coin in (False, True):
+            case = replace(base, coin_above=coin)
+            matcher = []
+            _, _, _, targets = execute(cpu, case, matcher)
+            expected_pc = 0x8AC9 if coin else 0xBD53
+            value = matcher[0][0] if matcher else None
+            if matcher != [(value, value, expected_pc, value)] or targets != expected_dispatch(case):
+                raise ValueError((case, matcher, targets))
+            print(json.dumps({"tile": tile, "coin_above": coin, "matcher": value,
+                              "targets": targets}), file=sys.stderr)
+    print(f"{len(TILES)} paired coin-above cases matched")
+
+
 def check(rom, observations):
     prg = read_rom(rom)[16:16 + 32768]
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError(f"{rom}: unexpected NTSC PRG fingerprint")
+    check_probe(prg)
     cpu = MPU(memory=Memory(prg))
+    check_coin_above(cpu)
     indices = defaultdict(set)
     addresses = defaultdict(set)
     counts = Counter()

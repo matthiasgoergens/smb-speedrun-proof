@@ -76,7 +76,7 @@ build checks the interpreter and the general theorems. Running the
 script also proves their premises for this cartridge. The local
 [template](../tools/selector-proof.lean.in) reduces the instruction
 tree and proves the remaining symbolic tests with `grind`. Lean checks
-the proof against the original interpreter expression. All 29 axiom
+the proof against the original interpreter expression. All 32 axiom
 reports must contain only `propext`, `Classical.choice` and `Quot.sound`.
 
 * $B0E9 splits the saved pad into A/B and directional inputs. Down
@@ -158,7 +158,7 @@ absolute speed bytes. Both a nested store redirected to $86 and a
 nested JSR redirected to $DF4B fail the certificate. The proof
 assumes matched calls and returns and ignores stack page traffic.
 
-The remaining helper is PlayerHeadCollision at $BCED. Its indexed
+The remaining helper in `ordinaryCap` is PlayerHeadCollision at $BCED. Its indexed
 stores need bounds on the block slot and VRAM offset, among others.
 For instance, at $BCFA, X = $31 would make STA $26,X target $57.
 This is an alias in unconstrained RAM. Its reachability is unproved.
@@ -184,6 +184,65 @@ $00, $01 and $FD gave the expected destination and restored stack
 pointer. Of 1,536 cases, 1,452 bypassed dispatch. The other destination
 counts in the order above were 18, 24, 18, 12 and 12. Flipping the low
 bit at $BDC0 changed the destination for $C1 from $BDD2 to $BDD3.
+
+[`blockCap`](../Speedrun/BlockWrites.lean) replaces that last helper
+contract with conditions on the addresses of indexed writes. It
+includes coin exits at $DE05. Axe and climbing exits remain outside
+the theorem. Lean checks 470 candidate instruction starts, following
+both branches and nested calls. At the indirect jump it allows any
+target reachable from any matcher input. The store analysis includes
+the JumpEngine scratch writes. It assumes matched returns elsewhere,
+an intact stack and the same projection from CPU execution as above.
+
+The following limits apply at each store, including stores in loops.
+All store values are arbitrary. The index assumptions still need
+proof for reachable game states.
+
+| Store group | Allowed index or address |
+| --- | --- |
+| Block graphic updates through $8B02 | Y ≤ 245 |
+| Status bar updates through $8F55 | X ≤ 251 |
+| Digit store at $8F75 | Y ≤ 40 |
+| Digit modifiers through $8F91 | any X |
+| Vine list at $B93E | Y ≤ 101 |
+| Sprite slots in vine and coin routines | X or Y ≤ 8 |
+| Leading digit at $BC43 | any Y |
+| Indexed block-object stores | X ≤ 1 |
+| Indirect stores through ($06),Y | $0500–$06FE |
+
+[`bufferPointer`](../Speedrun/Buffer.lean) checks the calculation from
+$E404 through the return of $9BE1. For any accumulator and carry the
+pointer is in $0500–$050F or $05D0–$05DF. This proves the high byte
+is 5 at probe return. Preservation until the actual store remains open.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_head_writes.py \
+  'Super Mario Bros. (World).zip' --observations /tmp/head-index.txt
+nice ionice -c 3 lake env lean --run tools/check-head-writes.lean /tmp/head-index.txt
+```
+
+Keep the observations local. Each row includes the instruction bytes.
+The py65 test checked all 512 probe inputs and detected a changed
+high-byte table entry. It then ran 4,032 head-block and 128 coin cases
+with NES RAM mirroring. None wrote horizontal state. The runs reached
+all five dispatch destinations. In the coin-above cases, coin erasure
+reused $05 before the matcher and the original item dispatch was
+skipped. The runs are synthetic routine calls with selected RAM inputs.
+
+A fresh paired check at pointer $05D7, row $70, offset 7 and block
+slot 1 covered all fourteen matched tiles. Without the upper coin the
+matcher received the original tile from $BD53. With the coin it
+received $26 from $8AC9 in all fourteen cases. The test records the
+most recent write to $05 at $BDB1. Checking the final write instead
+failed because JumpEngine itself later writes $05 at $8E0A.
+
+The first index comparison rejected six observations at $BC43 because
+the initial model treated Y as a sprite slot. The ROM loads Y from
+$0300 and writes $02FB,Y, so even Y = 255 reaches only $03FA. Allowing
+all Y there admitted all 237 distinct bounded writes. Ten deliberately
+invalid cases changed horizontal state and failed the range checks.
+These include mirrored writes through the digit and block-buffer
+addresses. Their reachability in play is unknown.
 
 The [interpreter](../Speedrun/Selector.lean) covers the instructions and
 flags needed here. It checks the modelled JSR destinations and uses a
