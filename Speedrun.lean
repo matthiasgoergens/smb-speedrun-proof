@@ -15,6 +15,7 @@ import Speedrun.ScrollFrame
 import Speedrun.FirstHop
 import Speedrun.LastInput
 import Speedrun.Chronology
+import Speedrun.Snapshot
 import Speedrun.WorldStore
 import Speedrun.AnyPercent
 import Speedrun.FourTwo
