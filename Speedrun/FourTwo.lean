@@ -1,3 +1,4 @@
+import Speedrun.WarpEdges
 import Speedrun.Offsets
 import Speedrun.RoofWitness
 import Speedrun.Tunnel
@@ -32,10 +33,13 @@ theorem main_witness : Main pos 577 := by
   · decide +kernel
 
 def Rooms (ticks : Nat) :=
-  ∃ a b x y v t, Main x a ∧ Roof.Path y v t b ∧ a+b ≤ ticks
+  (∃ a b x y v t, Main x a ∧ Roof.Path y v t b ∧ a+b ≤ ticks) ∨
+  -- Refund the entire intermediate transfer charged by the card.
+  WarpEdges.Late (ticks+75)
 
 theorem lower (path : Rooms ticks) : 1052 ≤ ticks := by
-  obtain ⟨a,b,_,_,_,_,main,roof,time⟩ := path
+  rcases path with ⟨a,b,_,_,_,_,main,roof,time⟩ | bypass
+  case inr => have := WarpEdges.late bypass; omega
   have := Offsets.lower main
   have := Roof.lower roof
   omega
@@ -47,7 +51,7 @@ theorem split (path : Rooms ticks)
   omega
 
 theorem attainable (time : 1052 ≤ ticks) : Rooms ticks :=
-  ⟨577,475,_,_,_,_,main_witness,Roof.witness,time⟩
+  .inl ⟨577,475,_,_,_,_,main_witness,Roof.witness,time⟩
 
 theorem tight : Rooms 1052 ∧ Card 19 4 (542 + 1052 + 48 + 27 + 48) 1891 :=
   ⟨attainable (by decide),1887,by decide,by decide,by decide⟩
