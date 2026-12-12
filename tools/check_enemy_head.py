@@ -23,7 +23,7 @@ from py65.devices.mpu6502 import MPU
 
 from check_enemy_records import (
     FALLBACK, OFFSET, PAGE_SELECT, PARSE, POINTER, PRIMARY, RETURN, SECONDARY, STORE_ID,
-    enemy_address, run, verify,
+    enemy_address, run_counted, verify,
 )
 from prove_accel import PRG_DIGEST
 from replay import read_rom
@@ -75,7 +75,7 @@ def check(cpu, area, offset, slot, distance, latch, primary, secondary, world, f
     m[0x0750:0x0752] = [0xFF, 0xFF]
     before = m[:2048]
     label = (area, offset, slot, distance, latch, primary, secondary, world)
-    actual = run(cpu, PARSE, EXITS, x=slot, limit=96)
+    actual, steps = run_counted(cpu, PARSE, EXITS, x=slot, limit=96)
     verify(label, (actual, cpu.x, cpu.sp), (exit_pc, slot, 0xFB))
     if enemy is not None:
         verify(label, cpu.a, enemy)
@@ -87,7 +87,7 @@ def check(cpu, area, offset, slot, distance, latch, primary, secondary, world, f
         ram = [item for a, b in enumerate(before) if b != 0xA5 for item in (a, b)]
         flags = [int(bool(cpu.p & bit)) for bit in (cpu.CARRY, cpu.ZERO, cpu.NEGATIVE)]
         result = [cpu.a, cpu.y, *flags, *(m[a] for a in WATCH)]
-        fixtures.append([actual, slot, *result, *ram])
+        fixtures.append([actual, slot, steps, *result, *ram])
     # Ignore temporary position calculations and check all unrelated RAM.
     if first != 0xFF and actual != SLOT_REJECT:
         before[6:8] = m[6:8]
@@ -132,14 +132,18 @@ def compare_lean(prg, records, observed, fixtures):
     # accept a later stop instead of the first one on a transfer.
     first = next(row for row in fixtures if row[0] == TRANSFER)
     negative = []
-    for index in range(2, 8):
+    for index in range(3, 9):
         bad = first.copy()
         bad[index] ^= 1
         negative.append(bad)
-    negative.append([SKIP_THREE, *first[1:]])
+    for delta in (-1, 1):
+        negative.append([*first[:2], first[2]+delta, *first[3:]])
+    # JMP at $C24D takes one instruction to $C25B with unchanged
+    # registers. Only the earlier-exit test should reject this case.
+    negative.append([SKIP_THREE, first[1], first[2]+1, *first[3:]])
     rows = "\n".join(" ".join(map(str, row)) for row in fixtures + negative)
     template = Path(__file__).with_name("enemy-selector.lean.in").read_text()
-    source += template.format(watch=list(WATCH), rows=rows)
+    source += template.format(watch=list(WATCH), exits=sorted(EXITS), rows=rows)
     result = subprocess.run(["lake", "env", "lean", "--stdin"], input=source, text=True,
                             stdout=subprocess.PIPE, check=True)
     allowed = set()
@@ -173,7 +177,7 @@ def main():
     records = []
     observed = set()
     fixtures = []
-    print("area offset slot distance latch primary secondary world pc id a y c z n",
+    print("area offset slot distance latch primary secondary world pc id steps a y c z n",
           *(f"ram_{a:04X}" for a in WATCH))
     for area, ptr in ROOMS.items():
         verify("enemy pointer", enemy_address(m, area), ptr)
@@ -188,7 +192,7 @@ def main():
                 totals[pc] += 1
                 observed.add((ptr, offset, pc, 256 if enemy is None else enemy))
                 print(f"{area:02X}", offset, *case, f"{pc:04X}", enemy,
-                      *fixtures[-1][2:7+len(WATCH)])
+                      *fixtures[-1][2:8+len(WATCH)])
             if first == 0xFF:
                 break
             offset += 3 if transfer else 2

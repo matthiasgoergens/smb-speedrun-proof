@@ -8,19 +8,20 @@ def initialRAM : List Nat → RAM
     fun i => if i == p then BitVec.ofNat 8 v else m i
   | [_] => panic! "incomplete RAM cell"
 
-/-- Mask exit opcodes so a wrong target cannot match a later stop.
-The actual exit is tested before instruction fetch. -/
-def untilExit (p : Nat) := if stop p then 256 else rom p
-
+/-- Count the exit test as one unit of fuel. With only the
+instruction count available, no stop address can be reached. -/
 def checkConcrete (row : List Nat) : Bool :=
   let watch : List Nat := {watch}
   match row with
-  | pc::slot::a::y::c::z::n::rest =>
+  | pc::slot::steps::a::y::c::z::n::rest =>
     let s : CPU := ⟨initialRAM (rest.drop watch.length),0,0,false,false,false⟩
-    execute untilExit (.before pc) (fun t =>
+    let x := BitVec.ofNat 8 slot
+    let exits : List Nat := {exits}
+    exits.all (fun p => !execute rom (.before p) (fun _ => true) steps 0xc144 s x []) &&
+    execute rom (.before pc) (fun t =>
       [t.a.toNat,t.y.toNat,t.carry.toNat,t.zero.toNat,t.negative.toNat] == [a,y,c,z,n] &&
       watch.map (fun i => (t.ram i).toNat) == rest.take watch.length)
-      96 0xc144 s (BitVec.ofNat 8 slot) []
+      (steps+1) 0xc144 s x []
   | _ => false
 
 #eval show IO Unit from do

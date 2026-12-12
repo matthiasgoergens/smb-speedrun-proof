@@ -29,15 +29,19 @@ QUEUE, QUEUE_TABLE, QUEUE_WRITE, QUEUE_READ = 0x06CD, 0x9720, 0x972B, 0xC12F
 RETURN = 0x7FFF
 
 
-def run(cpu, start, ends, *, a=0, x=0, y=0, limit=40):
+def run_counted(cpu, start, ends, *, a=0, x=0, y=0, limit=40):
     cpu.pc, cpu.a, cpu.x, cpu.y = start, a, x, y
     cpu.sp, cpu.p = 0xFD, cpu.UNUSED
     cpu.stPushWord(RETURN - 1)
-    for _ in range(limit):
+    for steps in range(limit):
         if cpu.pc in ends:
-            return cpu.pc
+            return cpu.pc, steps
         cpu.step()
     raise ValueError(f"path from ${start:04x} did not reach {sorted(ends)}")
+
+
+def run(cpu, start, ends, **kwargs):
+    return run_counted(cpu, start, ends, **kwargs)[0]
 
 
 def verify(label, actual, expected):
