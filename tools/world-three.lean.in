@@ -1,4 +1,4 @@
-import Speedrun.WorldThree
+import Speedrun.LateWorlds
 
 open Speedrun.Warps.WorldThree
 
@@ -44,3 +44,29 @@ example : columns 65 [0x1c,0xc1,253] 12 = [] ∧
 #print axioms verified
 #print axioms timing
 #print axioms calibration
+
+-- The last two area records precede the next world's first entry.
+-- In particular the extra outside pipe in 7-2 cannot shift the cut.
+def lateRoom (world back : Nat) :=
+  let a := table[8 + table[world]! - back]! % 128
+  (a,pointer 116 a + 2,pointer 44 a)
+
+theorem lateAddresses :
+    lateRoom 5 2 = (38,0xa6f5,0x9f1f) ∧ lateRoom 5 1 = (98,0xa291,0x9db0) ∧
+    lateRoom 6 2 = (45,0xa8f8,0x9fce) ∧ lateRoom 6 1 = (96,0xa1b1,0x9d70) ∧
+    lateRoom 7 2 = (39,0xa74a,0x9f3c) ∧ lateRoom 7 1 = (100,0xa371,0x9e0a) := by
+  decide +kernel
+
+open Speedrun.Warps in
+def late : LateWorlds.Layout :=
+  ⟨⟨⟨{o53},{e53}⟩,⟨{o54},{e54}⟩⟩,
+   ⟨⟨{o63},{e63}⟩,⟨{o64},{e64}⟩⟩,
+   ⟨⟨{o73},{e73}⟩,⟨{o74},{e74}⟩⟩⟩
+
+open Speedrun.Warps in
+theorem lateValid : LateWorlds.Valid late := by
+  unfold LateWorlds.Valid LateWorlds.Pair.Valid Match
+  decide +kernel
+
+#print axioms lateAddresses
+#print axioms lateValid

@@ -31,7 +31,13 @@ def generate(prg):
         table=list(prg[0x1cb4:0x1d70]),
         o2=stream(0xac04, 49, 253), e2=stream(0xa0b3, 37, 255),
         o3=stream(0xa46d, 97, 253), e3=stream(0x9e59, 37, 255),
-        o4=stream(0xa304, 107, 253), e4=stream(0x9ddf, 43, 255))
+        o4=stream(0xa304, 107, 253), e4=stream(0x9ddf, 43, 255),
+        o53=stream(0xa6f5, 83, 253), e53=stream(0x9f1f, 29, 255),
+        o54=stream(0xa291, 113, 253), e54=stream(0x9db0, 47, 255),
+        o63=stream(0xa8f8, 99, 253), e63=stream(0x9fce, 35, 255),
+        o64=stream(0xa1b1, 95, 253), e64=stream(0x9d70, 39, 255),
+        o73=stream(0xa74a, 131, 253), e73=stream(0x9f3c, 21, 255),
+        o74=stream(0xa371, 137, 253), e74=stream(0x9e0a, 21, 255))
 
 
 def prove(rom, directory):
@@ -41,7 +47,7 @@ def prove(rom, directory):
                             text=True, stdout=subprocess.PIPE)
     print(result.stdout, end="")
     result.check_returncode()
-    for name in ("locations", "verified", "timing", "calibration"):
+    for name in ("locations", "verified", "timing", "calibration", "lateAddresses", "lateValid"):
         lines = [line for line in result.stdout.splitlines() if line.startswith(f"'{name}' ")]
         if len(lines) != 1 or lines[0].split("'", 2)[2] not in (
                 " does not depend on any axioms", " depends on axioms: [propext, Quot.sound]",

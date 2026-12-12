@@ -112,9 +112,12 @@ theorem noRetry (path : Retry.Direct ResumeCode.rom FreeCastle axe k)
 
 /-- The two players accumulate time in a single chronological
 history. No premise selects an overall itinerary or elapsed bound. -/
-abbrev History := Chronology.Model ResumeCode.rom Markers.layout storeStep FreeCastle
+def History (ws es : List Nat) (frames k : Nat) :=
+  ∃ rooms, (rooms = none ∨ rooms = some Markers.late) ∧
+    Chronology.Model ResumeCode.rom ⟨Markers.layout,rooms⟩ storeStep FreeCastle ws es frames k
 
 theorem feasible (extra : Nat) : History target [2816,768] (17865+extra) 0 := by
+  refine ⟨some Markers.late,.inr rfl,?_⟩
   apply Chronology.reference firstStore fourthStore _ extra
   rw [castle]
   exact AnyPercent.castle_ref.route
@@ -130,8 +133,16 @@ theorem chronological : History target [2816,768] 17865 0 ∧
     rw [castle]
     rintro t ⟨_,path⟩
     exact CastlePath.lower path
-  obtain ⟨log,time⟩ := Chronology.minimum ResumeCode.checkpoints Markers.verified
-    ResumeCode.verified storeSound price h
+  obtain ⟨rooms,choice,play⟩ := h
+  have checked : Chronology.Tables.Valid ⟨Markers.layout,rooms⟩ := by
+    refine ⟨Markers.verified,?_⟩
+    intro l selected
+    rcases choice with rfl | rfl
+    · contradiction
+    cases selected
+    exact Markers.lateValid
+  obtain ⟨log,time⟩ := Chronology.minimum ResumeCode.checkpoints checked
+    ResumeCode.verified storeSound price play
   refine ⟨time,fun early => ?_⟩
   split at time
   · rename_i direct
