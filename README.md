@@ -32,7 +32,9 @@ frames and forces the five-room sequence for a tie. It allows wrong
 pipes, the later water pipe and walking past both early loops.
 The [local ROM check](notes/world84.md#local-code-and-replay-checks)
 reproves both global timing results using the castle parser and
-transfer projections from the supplied PRG.
+transfer projections from the supplied PRG. The
+[final collision proof](notes/last-input.md#collision-check-from-the-supplied-rom)
+checks both possible counter parities on the critical jump.
 The witnesses are projections. QuickNES separately replays the
 published NTSC movie to the same axe frame.
 

@@ -87,6 +87,57 @@ The code paths used for the projection are `InitJS`, `JumpSwimSub`,
 `ImposeGravity`, `RotPRandomBit`, `BowserControl` and
 `PlayerEnemyCollision` in the [annotated disassembly](https://www.6502disassembly.com/nes-smb/SuperMarioBros.html).
 
+## Collision check from the supplied ROM
+
+[The local ROM check](world84.md#local-code-and-replay-checks)
+also generates `Critical.optimal` from the
+[collision template](../tools/final-collision.lean.in). This gives
+the same global last-input minimum with a different survival test.
+It permits either parity of the game counter on frame 17,831.
+Assume the counter increments once by the next movement update.
+The low bit is zero on exactly one of these two checks, even on
+byte wrap. On the only jump capable of beating N1, the predictions
+for that check are as follows.
+
+| Frame | Mario X | Mario Y | Enemy X | Enemy Y |
+| --- | ---: | ---: | ---: | ---: |
+| 17,831 | 4719–4720 | 85 | 4728 | 95–96 |
+| 17,832 | 4721–4722 | 81 | 4728 | 95–96 |
+
+The proof applies the first-hop assumptions to the selected tick.
+The enemy still takes 19 horizontal steps. Its vertical position
+before adding the inherited fraction is 24,322 or 24,485 in units
+of 1/256 pixel. Mario's horizontal bounds use the dash limit and
+the remaining 34 or 33 updates at full speed.
+
+Lean executes the box builder at $E29C with player shape 1 and
+enemy shape 10. Assume a common camera origin, Mario on screen
+and enemy X at most 239 relative to the camera. Neither box
+wraps or needs clipping. The proof follows both axes of $E325,
+passing RAM and Y through the axis change at $E37E. At the
+comparison boundaries it supplies the expected X indices 0 and 1.
+Both axes overlap for every position in the table.
+
+The caller checks at $D853 and the injury path at $D874 are
+separate instruction fragments. The proof assumes normal calls
+with slot 1 selected, stable relevant RAM, the player in gameplay
+state 8 and on vertical page 1, and the player offscreen byte below
+240. The enemy must have ID 45, state zero, and zero offscreen and
+prior collision bytes. Assume small-player status, no star or
+injury protection, and that entering death precludes this finish.
+Under these conditions the ROM sets the contact byte and writes
+11 to $0E. This replaces the geometric survival premise for the
+critical jump. The fragment boundaries, availability of the
+collision check, first-hop prediction and coverage of all possible
+jump types still need justification for arbitrary cartridge play.
+
+The py65 check runs the box builder and continuous caller with
+real subroutine calls. All 3,720 combinations of horizontal gap
+6–9, fitting screen origin, player height 81 or 85 and enemy
+height 95 or 96 entered death. Negative controls change the
+counter parity, star, injury, prior contact, visibility or enemy
+state, or separate the boxes along one axis.
+
 ## Reproduction
 
 Use the [pinned movies and QuickNES setup](../tools/README.md).
@@ -116,3 +167,27 @@ position and velocity. With the original injury timer the critical
 jump instead entered the death routine on frame 17,831. The
 invulnerable control reached the axe on 17,865. These RAM edits
 test the projection and are excluded from the controller witnesses.
+
+
+### Controller-only early release search
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_early_release.py \
+  "$core" "$rom" "$happy" "$n1" > /tmp/early.csv 2> /tmp/early.log
+```
+
+Keep HappyLee through frame 17,743. Hold B and Right until 17,843.
+Vary a preceding A press over every start from 17,744 through
+17,820 and lengths 1–35 ending no later than 17,820. Include no
+preceding press. Release A on 17,821, press it on 17,822–17,843
+and then use neutral input for 180 frames.
+
+Of 2,101 schedules, 671 launched the fast jump from the bridge.
+All 671 reached X = 4720 + 16/256, Y = 85 + 8/256 on 17,831 and
+entered death. None of the 2,101 reached the axe by 18,023. The
+CSV retains every attempt. Two launches, starting the preceding
+press on 17,751 for 15 frames and 17,783 for 13 frames, also
+matched from power-on. Both original endings and their one-frame
+truncations serve as controls. The RAM observations bracket the
+collision at frame boundaries. The schedules share a long prefix
+and cover only this family of approaches.
