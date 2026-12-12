@@ -659,17 +659,58 @@ theorem reserved (h : LastSlot b) : b = 0 := by
 #print axioms sites
 #print axioms reserved
 
+def sweepRom (pc : Nat) :=
+  if 0xaf01 ≤ pc ∧ pc < 0xaf10 then (#{sweep} : Array Nat)[pc-0xaf01]!
+  else 256
+
+/-- Project the slot number stored at $08 immediately before JSR.
+Between visits both subroutines may change RAM arbitrarily but
+must return with the current slot in X. -/
+def dispatchAt (s : CPU) (pc : Nat) (x : Byte) (i : Nat) :=
+  execute sweepRom (.call 0xaf05 0xc047)
+    (fun t => t.ram 8 == BitVec.ofNat 8 i) 6 pc s x []
+
+inductive Scheduled : Nat → Prop where
+  | first (start : ∀ s x, dispatchAt s 0xaf01 x 0 = true) : Scheduled 0
+  | more (prev : Scheduled i)
+      (next : ∀ s, dispatchAt s 0xaf0b (BitVec.ofNat 8 i) (i+1) = true) : Scheduled (i+1)
+
+theorem scheduled (slot : Fin 6) : Scheduled slot.val := by
+  have advance (i : Nat) (lt : i < 5) (s : CPU) :
+      dispatchAt s 0xaf0b (BitVec.ofNat 8 i) (i+1) = true := by
+    let n := BitVec.ofNat 8 ((BitVec.ofNat 8 i).toNat + 1)
+    change choose (inv (equal n 6)) (n == BitVec.ofNat 8 (i+1)) false = true
+    have all : ∀ k : Fin 5,
+        let v := BitVec.ofNat 8 ((BitVec.ofNat 8 k.val).toNat + 1)
+        choose (inv (equal v 6)) (v == BitVec.ofNat 8 (k.val+1)) false = true := by
+      unfold choose inv equal
+      decide +kernel
+    exact all ⟨i,lt⟩
+  obtain ⟨i,h⟩ := slot
+  change Scheduled i
+  induction i with
+  | zero =>
+    apply Scheduled.first
+    intro s x
+    change ((0 : Byte) == 0) = true
+    decide
+  | succ i ih => exact .more (ih (by omega)) (advance i (by omega))
+
+#print axioms scheduled
+
 /-- If the page 16 sweep completes without an earlier rewind,
 consider its last dispatch. The other loops retain the vacancy premise. -/
-def opportunity (p : Nat) (s : CPU) (slot : Fin 6) :=
-  if p = 16 then slot = 5 ∧ LastSlot (s.ram 0x14) else vacant s slot
+def opportunity (p : Nat) (states : Fin 6 → CPU) :=
+  if p = 16 then LastSlot ((states 5).ram 0x14)
+  else ∃ slot, vacant (states slot) slot
 
-theorem available (h : opportunity p s slot) : vacant s slot := by
+theorem available (h : opportunity p states) :
+    ∃ slot : Fin 6, Scheduled slot.val ∧ vacant (states slot) slot := by
   unfold opportunity at h
   split at h
-  · obtain ⟨rfl,h⟩ := h
-    exact reserved h
-  exact h
+  · exact ⟨5, scheduled 5, reserved h⟩
+  obtain ⟨i,free⟩ := h
+  exact ⟨i,scheduled i,free⟩
 
 #print axioms available
 
@@ -683,10 +724,12 @@ def page : CastlePath.Room → Nat
 Leaving the checkpoint to the right requires a missed rewind. -/
 def step (p x y : Nat) :=
   y ≤ x+1 ∧ (x = 16*p → x < y →
-    ∃ (s : CPU) (slot : Fin 6), opportunity p s slot ∧ eligible s ∧
-      s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧
-      s.ram 0x726 = 0 ∧ parsed p (s.ram 0x745) ∧
-      Player s ∧ service s slot = false)
+    ∃ states, opportunity p states ∧ ∀ slot : Fin 6, Scheduled slot.val →
+      let s := states slot
+      vacant s slot → eligible s ∧
+        s.ram 0x75f = 7 ∧ s.ram 0x725 = BitVec.ofNat 8 p ∧
+        s.ram 0x726 = 0 ∧ parsed p (s.ram 0x745) ∧
+        Player s ∧ service s slot = false)
 
 theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
     (h : Speedrun.Runs (step p) n first col) (load : first ≤ 16*p) : col ≤ 16*p := by
@@ -696,12 +739,16 @@ theorem bound (cp : p = 6 ∨ p = 11 ∨ p = 16)
     obtain ⟨one,check⟩ := update
     by_cases passed : y ≤ 16*p
     · exact passed
-    obtain ⟨s,slot,free,inc,w,hi,low,f,y,miss⟩ := check (by omega) (by omega)
+    obtain ⟨states,opening,missed⟩ := check (by omega) (by omega)
+    obtain ⟨slot,visit,free⟩ := available opening
+    let s := states slot
+    obtain ⟨inc,w,hi,low,f,y,miss⟩ := missed slot visit free
     have key : s.ram 0x725 = 6 ∨ s.ram 0x725 = 11 ∨ s.ram 0x725 = 16 := by
+      unfold s
       rw [hi]
       rcases cp with rfl|rfl|rfl <;> decide
-    have := serviced s slot (available free) inc w (armedFlag cp f) low key y
-    simp [miss] at this
+    have := serviced s slot free inc w (armedFlag cp f) low key y
+    exact False.elim (Bool.noConfusion (miss.symm.trans this))
 
 theorem fence (h : Speedrun.Runs (step (page r)) n first col)
     (load : first ≤ 16*page r) (lag : edge+384 ≤ 16*col+127) :

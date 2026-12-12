@@ -25,6 +25,7 @@ def generate(prg):
         objects=list(prg[0x23fc:0x23fc+111]), wet=list(prg[0x2ec2:0x2ec2+25]),
         decode=list(prg[0x159d:0x15dd]), window=list(prg[0x23fc:0x24fc]),
         bg=list(prg[0x5c64:0x5c98]), snap=list(prg[0x5d47:0x5d4d]),
+        sweep=list(prg[0x2f01:0x2f10]),
         plant=list(prg[0x194a:0x1957]), fish=list(prg[0x44bc:0x44ca]),
         stop=list(prg[0x47c9:0x47d1]),
         slots=list(prg[0x4047:0x405f]), code=list(prg[0x406b:0x41d5]), reset=list(prg[0x1bf8:0x1c03]))
@@ -39,7 +40,7 @@ def prove(prg):
         print(result.stdout, end="", flush=True)
         result.check_returncode()
         for name in ("rewind", "shift", "air", "playerGuard", "fence", "serviced",
-                     "noOrdinary", "plantLimit", "fishLimit", "stopClears", "sites", "reserved", "available",
+                     "scheduled", "noOrdinary", "plantLimit", "fishLimit", "stopClears", "sites", "reserved", "available",
                      "decodeFlag", "readLoop", "armedFlag", "dispatchGuard", "taskGuard", "locations", "layout",
                      "credit", "radius", "selected", "waterGate", "pipeColumns"):
             if not any(f"'{name}' {expected}" in result.stdout.splitlines() for expected in (
@@ -51,6 +52,16 @@ def prove(prg):
 
 def exercise_slots(cpu):
     ram = cpu.memory
+    # Simulate arbitrary X on entry, then preserve it across both calls.
+    for x in range(256):
+        cpu.pc, cpu.x = 0xaf01, x
+        for slot in range(6):
+            reach(cpu, {0xaf05, 0xaf10})
+            if (cpu.pc, cpu.x, ram[8]) != (0xaf05, slot, slot):
+                raise ValueError(("slot order", x, slot, cpu.pc, cpu.x, ram[8]))
+            cpu.pc = 0xaf0b
+        if reach(cpu, {0xaf05, 0xaf10}) != 0xaf10:
+            raise ValueError(("extra slot", x))
     for mask in range(64):
         ram[15:21] = [(mask >> i) & 1 for i in range(6)]
         cpu.pc = 0x994a
