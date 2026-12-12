@@ -603,8 +603,8 @@ def exercise(prg):
     print("dispatcher", 6*256*2)
 
     # Run the two comparison blocks with a latched row-14 position.
-    records = (896, 1328, 2128, 2544, 3392, 3648, 4592, 1056)
-    ordinary = (944, 1120, 2048, 2080, 2224, 2256, 2480, 2512, 4624, 4720, 4944, 4976, 5264)
+    records = (896, 1328, 2128, 2544, 3392, 3648, 4336, 1056)
+    ordinary = (944, 1120, 2048, 2080, 2224, 2256, 2480, 2512, 4368, 4464, 4688, 4720, 5008)
     for slot in range(6):
         first = {}
         for edge in range(5001):
@@ -613,7 +613,7 @@ def exercise(prg):
             reach(cpu, {0xc175})
             if ram[6]*256+ram[7] != (edge+303)//16*16:
                 raise ValueError(("lookahead", slot, edge))
-            check_ordinary = 3072 <= edge+255 <= 4094 or edge+255 in (2512, 4576)
+            check_ordinary = 3072 <= edge+255 < 4320 or edge+255 in (2512, 4320)
             for record in records + (ordinary if check_ordinary else ()):
                 ram[0x6e+slot], ram[0x87+slot] = divmod(record, 256)
                 cpu.pc, cpu.a = 0xc1b6, record % 256
@@ -622,7 +622,7 @@ def exercise(prg):
                             0xc1d5 if record <= edge+303 else 0xc216)
                 if stop != expected:
                     raise ValueError(("gate", edge, slot, record, stop, expected))
-                if record in ordinary and stop == 0xc1d5 and 3072 <= edge+255 <= 4094:
+                if record in ordinary and stop == 0xc1d5 and 3072 <= edge+255 < 4320:
                     raise ValueError(("ordinary enemy admitted", slot, edge, record))
                 if stop != 0xc216:
                     first.setdefault(record, edge)

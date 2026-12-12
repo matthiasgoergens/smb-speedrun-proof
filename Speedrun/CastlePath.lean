@@ -15,24 +15,33 @@ open Room
 /-- Enemy X, area pointer without its high bit, entrance page. -/
 abbrev Record := Nat × Nat × Nat
 
-/-- World 8 enemy stream. Row 15 changes page and row 14 takes a
-third byte. Keep even records behind the current entrance. -/
-def scan : List Nat → Nat → List Record
-  | a :: b :: rest, page =>
-    if a = 255 then [] else
-    let p := if b ≥ 128 then (page+1)%256 else page
+/-- Decode aligned World 8 records in order. The flag at $073B stays
+set across a page selector and clears on ordinary record consumption.
+Keep even transfers behind the current entrance. -/
+def records : List Nat → Nat → Bool → List Record × List Nat
+  | a :: b :: rest, page, latched =>
+    if a = 255 then ([],[]) else
+    let p := if ¬latched ∧ b ≥ 128 then (page+1)%256 else page
+    let x := 256*p+16*(a/16)
     if a%16 = 14 then
       match rest with
-      | [] => []
+      | [] => ([],[])
       | c :: tail =>
-        let later := scan tail p
-        if c/32 = 7 then (256*p+16*(a/16),b%128,c%32)::later else later
-    else scan rest (if a%16 = 15 then b%64 else p)
-  | _, _ => []
+        let later := records tail p false
+        if c/32 = 7 then ((x,b%128,c%32)::later.1,later.2) else later
+    else if a%16 = 15 ∧ ¬latched ∧ b < 128 then records rest (b%64) true
+    else
+      let later := records rest p false
+      (later.1,x::later.2)
+  | _, _, _ => ([],[])
+
+def scan (bytes : List Nat) (page : Nat) := (records bytes page false).1
+
+def enemyPositions (bytes : List Nat) (page : Nat) := (records bytes page false).2
 
 def land : List Record :=
   [(896,101,1),(1328,101,7),(2128,101,1),(2544,101,12),
-   (3392,101,1),(3648,2,0),(4592,101,1)]
+   (3392,101,1),(3648,2,0),(4336,101,1)]
 
 def water : List Record := [(1056,101,16)]
 

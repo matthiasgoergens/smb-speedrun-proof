@@ -502,32 +502,18 @@ theorem radius (s : CPU) (x : Byte) (low : s.a = s.ram ((0x87+x.toNat)%256))
 
 #print axioms credit
 #print axioms radius
-/-- Positions of ordinary enemy records, including grouped spawns.
-Page selectors and transfer records do not themselves allocate enemies. -/
-def enemyPositions : List Nat → Nat → List Nat
-  | a :: b :: rest, page =>
-    if a = 255 then [] else
-    let next := if 128 ≤ b then (page+1)%256 else page
-    if a%16 = 14 then
-      match rest with
-      | [] => []
-      | _ :: tail => enemyPositions tail next
-    else if a%16 = 15 then enemyPositions rest (b%64)
-    else (256*next+16*(a/16)) :: enemyPositions rest next
-  | _, _ => []
-
 structure Ordinary (s : CPU) (x : Byte) : Prop where
   member : record s x ∈ enemyPositions {enemies} 0
   low : s.a = s.ram ((0x87+x.toNat)%256)
   loaded : 3072 ≤ right s
-  window : right s < 4576 ∨ record s x ∈ enemyPositions (List.take 47 {enemies}) 0
+  window : right s < 4320 ∨ record s x ∈ enemyPositions (List.take 47 {enemies}) 0
   tmp : ahead s ≤ right s + 48
   present : behind s x = false
   close : near s x = true
 
 theorem noOrdinary (h : Ordinary s x) : False := by
   have positions : enemyPositions {enemies} 0 =
-      [944,1120,2048,2080,2224,2256,2480,2512,4624,4720,4944,4976,5264] := by
+      [944,1120,2048,2080,2224,2256,2480,2512,4368,4464,4688,4720,5008] := by
     decide +kernel
   have far := radius s x h.low h.tmp (.inr h.close)
   have past := h.present
@@ -1251,7 +1237,7 @@ def creditValue (s : CPU) :=
   let hi := arithmetic (s.ram 0x71b) 0 true lo.2
   pair hi.1 (mask lo.1 240)
 
-theorem recordState (h : k ∈ [896,1328,2128,2544,3392,3648,4592,1056]) :
+theorem recordState (h : k ∈ [896,1328,2128,2544,3392,3648,4336,1056]) :
     let s := atRecord k
     (∀ test : Nat → Bool, run rom (.before 0xc175)
       (fun m => test (pair (m 6) (m 7))) 9 0xc164 s = test (ahead s)) ∧
@@ -1270,7 +1256,7 @@ theorem pick_iff (r d : CastlePath.Room) (edge : Nat) : Pick r d edge ↔ Select
   · rintro ⟨a,s,i,lo,setup,stable,camera,accepted,mem⟩
     exact selected r d a s (BitVec.ofNat 8 i.val) lo setup stable camera accepted mem
   rintro ⟨k,mem,reach⟩
-  have ok : k ∈ [896,1328,2128,2544,3392,3648,4592,1056] := by
+  have ok : k ∈ [896,1328,2128,2544,3392,3648,4336,1056] := by
     split at mem <;> simp [land,water] at mem ⊢ <;> grind
   obtain ⟨setup,eq,yes,pos⟩ := recordState ok
   refine ⟨atRecord k,atRecord k,0,rfl,setup,rfl,by omega,.inr yes,?_⟩
