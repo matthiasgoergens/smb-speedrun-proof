@@ -7,8 +7,9 @@ For every table entry and both area high bits, use four synthetic RAM
 fixtures across the two page sources and both page parities. Repeat
 with explicit difficulty, checkpoint and task-counter boundary cases. Start with
 dirty cursors, slots and warp control. Require exact agreement on all
-2 KiB before and after the pointer routine and at the outer return,
-including the stack residue.
+2 KiB after the clear, before and after the pointer routine and at
+the outer return, including the stack residue. Also check the clear
+routine's instruction count, registers and flags through its RTS.
 These are isolated 6502 runs with no interrupts or decimal arithmetic.
 """
 
@@ -33,11 +34,20 @@ OBJECT_OFFSETS = (0, 3, 25, 28)
 ENEMY_OFFSETS = (31, 6, 28, 0)
 WARP_ROOMS = {0x40: (0xAC37, 0xA0D8), 0x41: (0xACDA, 0xA105), 0x2F: (0xA9D0, 0x9FFA)}
 
+# Three setup instructions, STX/DEX/BPL on each page and the final RTS.
+# Each byte normally takes six instructions. Page 1 adds CPY and BCS
+# and skips STA for the 160 protected stack bytes.
+CLEAR_COUNT = 3 + 8*3 + 1 + 6*(76 + 7*256) + 2*256 - 160
+
 
 def predict_clear(ram, sp):
-    page = ram[0x751] if ram[0x752] else ram[0x75B]
+    ram[0x100+sp-1:0x100+sp+1] = [0xE8, 0x8F]  # JSR at $8FE6
     ram[:0x160] = [0] * 0x160
     ram[0x200:0x74C] = [0] * (0x74C - 0x200)
+
+
+def predict_page(ram, sp):
+    page = ram[0x751] if ram[0x752] else ram[0x75B]
     ram[0x780:0x7A2] = [0] * 34
     ram[0x71A:0x71F] = [page, page, 0, 255, 11]
     ram[0x720:0x722] = [32 + 4 * (page % 2), 128]
@@ -99,15 +109,22 @@ def check(cpu, area, fixture, boundary=False):
     cpu.a, cpu.x, cpu.y, flags = rng.randbytes(4)
     cpu.p = (flags | cpu.UNUSED) & ~cpu.DECIMAL
     expected = m[:2048]
-    for stop, limit in ((0x902F, 20000), (0x9032, 100), (0x9060, 24)):
-        if stop == 0x902F:
+    cpu.step()  # LDY
+    cpu.step()  # JSR
+    verify("clear entry", (cpu.pc, cpu.sp), (0x90CC, sp-2))
+    # CPY #$FF sets carry. DEX wraps X to $FF, setting N and clearing Z.
+    status = (cpu.p | cpu.CARRY | cpu.NEGATIVE) & ~cpu.ZERO
+    for stop, limit in ((0x8FE9, 20000), (0x902F, 200), (0x9032, 100), (0x9060, 24)):
+        if stop == 0x8FE9:
             predict_clear(expected, sp)
+        elif stop == 0x902F:
+            predict_page(expected, sp)
         elif stop == 0x9032:
             predict_header(m, expected, sp)
         else:
             predict_finish(expected)
         label = f"area ${area:02X}, fixture {fixture}, {boundary=}, stop ${stop:04X}"
-        for _ in range(limit):
+        for count in range(limit):
             if cpu.pc == stop:
                 break
             cpu.step()
@@ -117,13 +134,17 @@ def check(cpu, area, fixture, boundary=False):
         if expected != m[:2048]:
             differences = [(hex(i), v, m[i]) for i, v in enumerate(expected) if v != m[i]]
             raise RamMismatch(label, differences)
+        if stop == 0x8FE9:
+            verify(label + " clear instructions including RTS", count, CLEAR_COUNT)
+            verify(label + " A/X/Y/P", (cpu.a, cpu.x, cpu.y, cpu.p), (0, 255, 255, status))
 
 
 def controls(cpu):
-    # Shorten the clear, discard area bit 6, advance by one header byte,
-    # or write zero to $FB instead of $80.
-    for address, value, target in ((0x8FE5, 0x38, 0x739), (0x9C0A, 0x20, 0xE9),
-                                   (0x9CAA, 1, 0xE7), (0x9055, 0, 0xFB)):
+    # Shorten the clear, erase one protected byte, discard area bit 6,
+    # advance by one header byte, or write zero to $FB instead of $80.
+    for address, value, target in ((0x8FE5, 0x38, 0x739), (0x90D9, 0x61, 0x160),
+                                   (0x9C0A, 0x20, 0xE9), (0x9CAA, 1, 0xE7),
+                                   (0x9055, 0, 0xFB)):
         check(cpu, 0xC0, 0)
         saved = cpu.memory[address]
         cpu.memory[address] = value
@@ -155,6 +176,7 @@ def main():
             for high, fixture, boundary in product((0, 128), range(4), (False, True)):
                 check(cpu, area + high, fixture, boundary)
             print(f"area ${area:02X} and ${area+128:02X} passed all eight fixtures")
+    print(f"clear including RTS took {CLEAR_COUNT} instructions in all cases")
 
 
 if __name__ == "__main__":
