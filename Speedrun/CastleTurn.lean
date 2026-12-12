@@ -63,6 +63,17 @@ theorem turn_ref : Turn 195 :=
     stretch_iff.mpr (by decide),by decide,stretch_iff.mpr (by decide),
     by decide,by decide⟩
 
+/-- If braking can use the high bin while the return uses the low
+one, the projection admits a one-tick saving. No inputs are implied. -/
+theorem uncoupled : Air 0 415 194 ∧ ¬ Turn 194 := by
+  refine ⟨⟨136,6,76304,8112,9840,run_ok (by decide) (by decide) (by decide),
+    stretch_iff.mpr (by decide),by decide,stretch_iff.mpr (by decide),
+    by decide,by decide⟩,?_⟩
+  intro h
+  have := turn_lower h
+  omega
+
 end Speedrun.Warps.CastleRuns
+#print axioms Speedrun.Warps.CastleRuns.uncoupled
 #print axioms Speedrun.Warps.CastleRuns.turn_lower
 #print axioms Speedrun.Warps.CastleRuns.turn_ref
