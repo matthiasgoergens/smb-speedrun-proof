@@ -207,6 +207,10 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
         next (pc+2) (s.lda (BitVec.ofNat 8 (rom effective)))
       else if effective < 0x800 then next (pc+2) (s.lda (s.ram effective))
       else false
+    | 0x91 =>
+      let ptr := (s.ram arg).toNat + 256 * (s.ram ((arg+1)%256)).toNat
+      let effective := (ptr + s.y.toNat) % 65536
+      if effective < 0x800 then next (pc+2) (s.store effective s.a) else false
     | 0x85 => next (pc+2) (s.store arg s.a)
     | 0x8d => next (pc+3) (s.store addr s.a)
     | 0x8c => next (pc+3) (s.store addr s.y)
