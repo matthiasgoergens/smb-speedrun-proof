@@ -107,7 +107,7 @@ open World11 World11.Route
 grab. A bonus detour is too slow even with no walk. -/
 theorem eight_two
     (run : (Surface 3440 n ∧ Finish 401 n walk elapsed) ∨ Pipe 3200 401 walk elapsed)
-    (better : elapsed < 1977) : Surface 3440 n ∧ n ≤ 1477 ∧ walk ≤ 96 := by
+    (better : elapsed < 1977) : Surface 3440 n ∧ n + walk ≤ 1477 ∧ walk ≤ 96 := by
   rcases run with ⟨path,finish⟩ | pipe
   · have := surface_bound path (by decide)
     obtain ⟨bus,phase,time,cost⟩ := finish_grid finish
