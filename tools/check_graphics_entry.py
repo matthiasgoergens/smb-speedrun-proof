@@ -17,7 +17,7 @@ from replay import read_rom, replay
 def measure(stock, traced, path, rom, first):
     core = c.CDLL(str(traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_smb_count")
-    samples = ((c.c_uint * 18) * 64).in_dll(core, "retro_smb_samples_v3")
+    samples = ((c.c_uint * 19) * 64).in_dll(core, "retro_smb_samples_v4")
     parsers = Counter()
     resets = Counter()
     sources = Counter()
@@ -129,8 +129,8 @@ def main():
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         print("seed frame pad pc mode task world level engine offset player vine slot x y "
-              "control secondary previous_pc previous_cursor task_number scroll")
-        for first in (1088, 1152, 1216, 1280):
+              "control secondary previous_pc previous_cursor task_number scroll counter")
+        for first in (1088, 1152, 1216, 1280, 1344, 1408):
             measure(args.stock, args.traced, path, rom, first)
 
 

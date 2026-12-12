@@ -9,19 +9,19 @@ structure Code (r : ROM) (bg hs pcs : List Nat) : Prop where
   reset : QueueReset.Code r
   parser : AreaCycle.Code r
   palette : Palette.Code r
-  draw : 0x8a6b ∈ pcs
+  draw : 0x8a6d ∈ pcs
   field : 0x8f11 ∈ pcs
 
 /-- Forget the rest of RAM between writes. A queued block draw and
 one numeric field have different entry points and different costs. -/
 inductive Batch (r : ROM) : Byte → Byte → Nat → Nat → Prop where
   | nil : Batch r b b 0 0
-  | draw : (m 0x753).toNat ≤ 1 → Graphics.Run r 0x8a6b m s n t →
+  | draw : (m 0x753).toNat ≤ 1 → Graphics.Run r 0x8a6d m s n t →
       Batch r (n 0x300) b d f → Batch r (m 0x300) b (d+1) f
   | field : (m 0x753).toNat ≤ 1 → Graphics.Run r 0x8f11 m s n t →
       Batch r (n 0x300) b d f → Batch r (m 0x300) b d (f+1)
 
-private theorem writer (code : Code r bg hs pcs) (entry : a = 0x8a6b ∨ a = 0x8f11)
+private theorem writer (code : Code r bg hs pcs) (entry : a = 0x8a6d ∨ a = 0x8f11)
     (player : (m 0x753).toNat ≤ 1) (tr : Graphics.Run r a m s n t)
     (room : (m 0x300).toNat + Graphics.cost a ≤ 140) :
     (n 0x300).toNat ≤ (m 0x300).toNat + Graphics.cost a := by
@@ -45,8 +45,8 @@ theorem batch (code : Code r bg hs pcs) (tr : Batch r a b d f)
   induction tr with
   | nil => omega
   | draw player tr _ ih =>
-    have h := writer code (.inl rfl) player tr (by rw [show Graphics.cost 0x8a6b = 10 by decide]; omega)
-    rw [show Graphics.cost 0x8a6b = 10 by decide] at h
+    have h := writer code (.inl rfl) player tr (by rw [show Graphics.cost 0x8a6d = 10 by decide]; omega)
+    rw [show Graphics.cost 0x8a6d = 10 by decide] at h
     specialize ih (by omega)
     omega
   | field player tr _ ih =>
