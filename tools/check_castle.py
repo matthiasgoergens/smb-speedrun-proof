@@ -190,14 +190,22 @@ def camera_controls(room, rows, edges):
 def final_events(records, *, complete=True):
     """Check the first front-enemy spawn. Short trials may never reach it."""
     events = []
-    for i, (cursor, page, latch, active) in enumerate(records):
+    for i, (cursor, page, latch, active, flags, ids) in enumerate(records):
         if not events or cursor != events[-1][1]:
             events.append((i, cursor, page, latch))
+        if len(events) >= 3 and not active and cursor == 53:
+            if (flags[0], ids[0]) != (1, 21):
+                raise ValueError(("flame", i, events, flags, ids))
         if active:
+            if (flags[0], ids[0]) != (1, 21):
+                raise ValueError(("flame at Bowser", i, events, flags, ids))
             if active != [(1, 4720)] or [row[1:] for row in events] != [
                     (49, 17, 0), (51, 18, 1), (53, 18, 0), (55, 19, 1)]:
                 raise ValueError(("front enemy", i, events, active))
-            return events, active
+            u = events[2][0]
+            if records[u-1][4][0] or records[i-1][4][1]:
+                raise ValueError(("occupied before spawn", u, i, records[u-1], records[i-1]))
+            return events, active, ("flame ticks", i-u)
     if complete:
         raise ValueError(("missing front enemy", events))
     return events, []
@@ -231,7 +239,7 @@ def run(core_path, path, rom, movie, index, room, output):
             if room == 5:
                 active = [(j, 256*view[0x6E+j]+view[0x87+j]) for j in range(6)
                           if view[15+j] == 1 and view[22+j] == 45]
-                records.append((*view[0x739:0x73C], active))
+                records.append((*view[0x739:0x73C], active, tuple(view[15:21]), tuple(view[22:28])))
 
     for _ in replay(core_path, path, rom, pads, after_frame=capture):
         pass

@@ -77,6 +77,43 @@ places the front enemy at stream offset 53. The ROM theorem
 from offset 53, page 18 and a clear latch. This is conditional on
 reaching that parser state and on the choice of slot.
 
+The [allocation proof](../tools/front-spawn.lean.in) derives the
+index used for the random lookup. With the same 112-pixel lead,
+[Front.windows](../Speedrun/Front.lean) puts the first crossing
+for record 51 at tick 155 or 156 and record 53 at tick 168.
+Both earlier timings have witnesses in the dash relaxation.
+The right edges at those crossings lie in 4640–4643 and 4672–4673.
+For every such edge, Lean executes the ROM from $C0CC up to the
+call at $C20E. It checks ID 21 at (4688, 176) and ID 45 at
+(4720, 128). Initialisation can move the flame immediately.
+
+The proof assumes ascending visits, the stated cursor, page and
+latch at each crossing, no loop or queued enemy, and an eligible
+task at each required free visit. Slot 0 must be free at the first
+crossing and slot 1 at the second. If the parser sets a live flag
+for ID 21, the flag must persist until the second visit up to
+13 ticks later. This includes the effects of initialisation.
+The dispatcher then skips slot 0 and selects slot 1. Each slot has
+a separate snapshot so intervening AI calls can change RAM.
+
+`GlobalRun.allocatedInputOptimal` joins this to the route bound.
+`FrontCode.equivalent` checks that hiding the snapshots gives
+exactly the previous scene predicate. The witness uses synthetic
+slot states. The later collision still assumes a live slot 1 and
+the clock and uninterrupted hop conditions still apply.
+
+Run the separate allocation sweep with
+
+```sh
+nice ionice -c 3 uv run tools/check_front_spawn.py "$rom"
+```
+
+With fixed occupied slots it checks 9,792 isolated parser calls and
+4,096 six-slot passes. In 140 synthetic passes Bowser took the
+only free slot and the rear search continued to index 6, where the
+fixture leaves $15 zero. No pass with two or more free slots did
+this. The test leaves reachability of the overflow open.
+
 The [QuickNES test](../tools/check_castle.py) records the first
 active enemy of type 45 and the preceding changes of cursor,
 page and latch. The two unedited endings and 64 late edits showed
@@ -96,6 +133,13 @@ states reached the spawn. Maru seeds 25–31 also reached it.
 The test retains all outcomes and requires the seed 4 controls
 to reach the record. These probes do not establish the slot or
 timing for every possible earliest approach.
+
+For each spawn the preceding frame showed the required slot free.
+ID 21 stayed live in slot 0 at every frame boundary through
+Bowser's appearance. The gap was 13 ticks for HappyLee, 14 for
+Maru and 11 for all nine generated successes. Only the earliest
+schedule has the 12–13 tick bound. Frame boundaries cannot rule
+out changes within a frame.
 
 Delaying the final room one tick changes the random byte to 99,
 selecting range 49. The measured origin 76 updates after spawn
