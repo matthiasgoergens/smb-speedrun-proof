@@ -57,6 +57,21 @@ theorem Approach.first (movement : MotionCode rom) (wall : ImpedeBlock rom)
     simp only [Nat.add_zero] at *
     omega
 
+/-- Two ordinary moves reach at most 96 subpixels after a reset.
+The second call is still before the correction column if the first
+cannot reach pixel 468. -/
+theorem Approach.two (movement : MotionCode rom) (wall : ImpedeBlock rom)
+    (feet : ClearFeet rom) (approach : Approach rom x a)
+    (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
+    (time : a+1+6 ≤ b) (near : x (a+1)+32 < 468*256) :
+    x (a+3) ≤ x (a+1) + 96 := by
+  have h := approach.before movement wall feet cap time (j := 2) (by decide)
+    (fun i hi ↦ by
+      have : travel i ≤ 32 := (by decide : ∀ z : Fin 2, travel z.val ≤ 32) ⟨i,hi⟩
+      omega)
+  rw [show travel 2 = 96 by decide] at h
+  exact h
+
 theorem Approach.loss (movement : MotionCode rom) (wall : ImpedeBlock rom)
     (feet : ClearFeet rom) (approach : Approach rom x a)
     (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)

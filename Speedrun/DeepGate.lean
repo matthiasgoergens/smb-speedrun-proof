@@ -3,14 +3,43 @@ import Speedrun.GateSpan
 namespace Speedrun.Warps.WorldStore
 open Skid FreezeSearch Offsets
 
+theorem twoPairs {x : Nat → Int} (front : a+1 ≤ z ∧ z ≤ a+2 ∧ z+9 ≤ b)
+    (loss : slip x a b ≤ 383)
+    (seg : ∀ p q, a+1 ≤ p → p ≤ q → q ≤ b → x q - x p ≤ 256*((q:Int)-p)) :
+    ∃ i, z ≤ i ∧ i ≤ z+1 ∧ 65 ≤ x (i+1)-x i ∧ 65 ≤ x (i+7+1)-x (i+7) := by
+  unfold slip at loss
+  have cap : DriftCapAt x a b := fun t lo hi ↦ by
+    have := seg t (t+1) lo (by omega) hi
+    omega
+  apply Classical.byContradiction
+  intro miss
+  have pair (i : Nat) (lo : z ≤ i) (hi : i ≤ z+1) :
+      x (i+1)-x i + (x (i+7+1)-x (i+7)) ≤ 320 := by
+    have := cap i (by omega) (by omega)
+    have := cap (i+7) (by omega) (by omega)
+    by_cases h : 65 ≤ x (i+1)-x i
+    · have bad : ¬65 ≤ x (i+7+1)-x (i+7) := fun k => miss ⟨i,lo,hi,h,k⟩
+      omega
+    omega
+  have one := pair z (by omega) (by omega)
+  have two := pair (z+1) (by omega) (by omega)
+  simp only [Nat.add_assoc, Nat.reduceAdd] at one two
+  have := seg (a+1) z (by omega) (by omega) (by omega)
+  have := seg (z+2) (z+7) (by omega) (by omega) (by omega)
+  have := seg (z+9) b (by omega) (by omega) (by omega)
+  omega
+
 /-- Pair moves 1–3 with moves 8–10. A gain below 65 in each pair would
 cost at least 3 × 192 units of slip. -/
 private theorem pairedGains {x : Nat → Int} (long : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 383)) (loss : slip x a b < 528)
     (seg : ∀ p q, a+1 ≤ p → p ≤ q → q ≤ b → x q - x p ≤ 256*((q:Int)-p)) :
     ∃ i, a+1 ≤ i ∧ i ≤ a+3 ∧ i+7 < b ∧ 65 ≤ x (i+1)-x i ∧ 65 ≤ x (i+7+1)-x (i+7) := by
+  rcases long with long | ⟨short,tight⟩
+  case inr =>
+    obtain ⟨i,lo,hi,first,last⟩ := twoPairs (z := a+1) (by omega) tight seg
+    exact ⟨i,lo,by omega,by omega,first,last⟩
   apply Classical.byContradiction
   intro missing
-  have len : a+10 ≤ b := by omega
   have pair (i : Nat) (lo : a+1 ≤ i) (hi : i ≤ a+3) (endpt : i+7 < b) :
       x (i+1)-x i + (x (i+7+1)-x (i+7)) ≤ 320 := by
     have := seg i (i+1) lo (by omega) (by omega)
@@ -21,13 +50,6 @@ private theorem pairedGains {x : Nat → Int} (long : a+11 ≤ b ∨ (a+10 = b �
     omega
   have h1 := pair (a+1) (by omega) (by omega) (by omega)
   have h2 := pair (a+2) (by omega) (by omega) (by omega)
-  rcases long with long | ⟨short,tight⟩
-  case inr =>
-    have := seg (a+3) (a+8) (by omega) (by omega) (by omega)
-    simp only [Nat.add_assoc, Nat.reduceAdd] at h1 h2
-    rw [← short] at tight
-    unfold slip at tight
-    omega
   have h3 := pair (a+3) (by omega) (by omega) (by omega)
   simp only [Nat.add_assoc, Nat.reduceAdd] at h1 h2 h3
   have := seg (a+4) (a+8) (by omega) (by omega) (by omega)

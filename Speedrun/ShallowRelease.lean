@@ -1,4 +1,5 @@
 import Speedrun.DeepPrice
+import Speedrun.ShiftPair
 import Speedrun.WideLanding
 import Speedrun.SecondSpan
 
@@ -30,7 +31,7 @@ of the main room. All horizontal positions are in 1/256 pixel units. -/
 def Shallow (x : Nat → Int) (n a b : Nat) :=
   let h := x n/256-1348
   let k := (b:Int)-a-1
-  199 ≤ a ∧ 9+h ≤ k ∧ 224 ≤ slip x a b ∧ slip x a b ≤ 975 ∧
+  199 ≤ a ∧ 9+h ≤ k ∧ 384 ≤ slip x a b ∧ slip x a b ≤ 975 ∧
     (474+h)*256+48 ≤ x b ∧
     ((n = 575 ∧ h = 0 ∧ b ≤ 211 ∧ x b < 477*256) ∨
      (n = 576 ∧ h = 1 ∧ b ≤ 212 ∧ x b < 478*256) ∨
@@ -72,9 +73,14 @@ theorem shallowRelease (code : DriftCode rom) (feet : ClearFeet rom)
   unfold lost at first price
   unfold slip at loss
   have len : 9+(x n/256-1348) ≤ (b:Int)-a-1 := by omega
+  have high : 384 ≤ slip x a b := by
+    apply Int.le_of_not_gt
+    intro cheap
+    exact reject (by omega) (shiftPair code feet opening candidate motion right approach
+      (by omega) (by omega))
   unfold Shallow
   dsimp only
-  refine ⟨early.1,len,loss,?_,by omega,?_,?_⟩
+  refine ⟨early.1,len,high,?_,by omega,?_,?_⟩
   · unfold slip
     by_cases k : (b:Int)-a-1 ≤ 11 <;> omega
   · by_cases last : n = 576
