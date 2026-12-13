@@ -1,8 +1,24 @@
-import Speedrun.FirstEight
+import Speedrun.RecordedBump
+import Speedrun.EightPassage
 import Speedrun.EntryCrossing
 
 namespace Speedrun.Warps.WorldStore
 open Skid Selector
+
+structure DriftCode (rom : Selector.ROM) : Prop extends ContactCode rom where
+  air : Air.Code rom
+  strip : StripCode rom
+  offset : OffsetCode rom
+  passage : PassageCode rom
+  entryFeet : FeetAt rom 469
+
+/-- Two advances separated by at least seven moves. All probes after
+the first fall inside the landing routine's horizontal range. -/
+def GateSpan (x : Nat → Int) (a b i j : Nat) :=
+  a+1 ≤ i ∧ i+7 ≤ j ∧ j < b ∧
+    (33 ≤ x (i+1)-x i ∨ (0 < x (i+1)-x i ∧ x (i+1)/256 = 469)) ∧
+    0 < x (j+1)-x j ∧ 463*256 ≤ x (i+1) ∧ x (i+1) < 479*256 ∧
+    ∀ t, i < t → t ≤ j → 469*256 ≤ x (t+1) ∧ x (t+1) < 483*256
 
 /-- For a small advance entering pixel 469 the ordinary branch
 includes the foot contact. For larger gains a speed cap suffices. -/
@@ -13,14 +29,14 @@ def SpanEntry (rom : ROM) (start stop y v : Int) :=
     SidePass rom raw stop (sideColumn s (raw/256).toNat h)) ∨
   (FootPass rom v ∧ OffsetPass rom y)
 
-theorem SpanEntry.band (code : DriftCode rom) (feet : FeetAt rom 469)
+theorem SpanEntry.band (code : DriftCode rom)
     (path : SpanEntry rom start stop y v) (gain : 0 < stop-start)
     (left : 463*256 ≤ stop) (right : stop < 479*256) :
     0 ≤ v ∧ 1280 ≤ y%4096 := by
   rcases path with ⟨fast,step⟩ | ⟨pixel,ordinary⟩ | side | ⟨foot,offset⟩
   · exact (step.foot code.pair.movement code.pair.wall code.loop code.column code.strip
       code.gate code.offset fast left right).2
-  · have := ordinary.stopped code.pair feet pixel
+  · have := ordinary.stopped code.pair code.entryFeet pixel
     omega
   · obtain ⟨raw,s,h,advance,lo,hi,path⟩ := side
     obtain ⟨pos,fail⟩ := path.left code.pair.wall code.loop advance
@@ -44,14 +60,14 @@ def SpanFlight (rom : ROM) (x : Nat → Int) (a i : Nat) :=
     (g = 144 → ∀ k, 1 ≤ k → k ≤ 7 → 0 < v k → y k%4096 < 1280 →
       OffsetPass rom (y k) ∨ 117*256 ≤ y k ∧ y k < 176*256 ∧ LandingTrace rom (x (i+k+1)) (y k) (v k))
 
-theorem SpanFlight.excluded (code : DriftCode rom) (feet : FeetAt rom 469)
+theorem SpanFlight.excluded (code : DriftCode rom)
     (start : x 0 ≤ 40*256) (opening : Drop.Opening x s)
     (candidate : FourTwo.Contender x a b) (lo : a+1 ≤ i) (early : i+8 ≤ b)
     (gain : 0 < x (i+1)-x i) (left : 463*256 ≤ x (i+1)) (right : x (i+1) < 479*256)
     (inside : ∀ t, i < t → t ≤ i+7 → 469*256 ≤ x (t+1) ∧ x (t+1) < 483*256)
     (flight : SpanFlight rom x a i) : False := by
   obtain ⟨y,v,g,entry,jump,calls,floor⟩ := flight
-  obtain ⟨down,band⟩ := entry.band code feet gain left right
+  obtain ⟨down,band⟩ := entry.band code gain left right
   obtain ⟨rfl,small⟩ := jump.forced code.toContactCode start opening candidate lo early down
   have update (k : Nat) (h : k < 7) (d : 0 ≤ v k) (cap : v k ≤ 1295+144*(k:Int))
       (openRow : 1280 ≤ y k%4096) :
@@ -84,6 +100,16 @@ theorem SpanFlight.excluded (code : DriftCode rom) (feet : FeetAt rom 469)
   · intro k h
     obtain ⟨d,_,openRow⟩ := stay k (by omega)
     exact ⟨d,openRow⟩
+
+def Spanned (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  ∃ i j, GateSpan x a b i j ∧ SpanFlight rom x a i
+
+theorem Spanned.excluded (code : DriftCode rom) (start : x 0 ≤ 40*256)
+    (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
+    (path : Spanned rom x a b) : False := by
+  obtain ⟨i,j,⟨lo,gap,hi,gain,_,l,h,inside⟩,flight⟩ := path
+  exact flight.excluded code start opening candidate lo (by omega) (by omega) l h
+    (fun t low high ↦ inside t low (by omega))
 
 end Speedrun.Warps.WorldStore
 #print axioms Speedrun.Warps.WorldStore.SpanFlight.excluded

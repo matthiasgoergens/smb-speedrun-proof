@@ -1,20 +1,14 @@
-import Speedrun.RecordedBump
-import Speedrun.EightPassage
+import Speedrun.SpanFlight
 
 namespace Speedrun.Warps.WorldStore
 open AnyPercent Skid FreezeSearch
-
-structure DriftCode (rom : Selector.ROM) : Prop extends ContactCode rom where
-  air : Air.Code rom
-  strip : StripCode rom
-  offset : OffsetCode rom
-  passage : PassageCode rom
 
 /-- Additional alternatives for the actual segment. The rapid
 branches use the same horizontal prefix as the room proof. -/
 def BumpEvidence (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.Frame)
     (n a b : Nat) :=
   ContactEvidence rom x a b n ∨ EightCheck rom x a b ∨ EightPassage rom x a b ∨
+  Spanned rom x a b ∨
   FallingRetreat rom x a b n ∨ LinkedRetreat rom x s a b n ∨
   (a = 200 ∧ 120000 ≤ x 201 ∧ x 203 ≤ 120031 ∧
     ((211 ≤ b ∧ 476*256 ≤ x 211 ∧ ∃ y u, EightDrift rom x s y u) ∨
@@ -26,13 +20,14 @@ theorem BumpEvidence.excluded (code : DriftCode rom)
     (candidate : FourTwo.Contender x a b) (budget : PipeBudget x a b n)
     (fail : ¬ Protected x b) (motion : MotionPrefix x a b)
     (check : BumpEvidence rom x s n a b) : False := by
-  rcases check with old | eight | passage | fall | jump | ⟨rfl,edge,before,rapid⟩
+  rcases check with old | eight | passage | span | fall | jump | ⟨rfl,edge,before,rapid⟩
   · exact old.excluded code.pair code.side code.floor code.brick code.clear
       code.gate code.loop code.column code.gravity code.coin room short o finish camera
       candidate budget fail
   · exact eight.excluded code.toContactCode code.air code.strip code.offset room.start o candidate motion
   · have eight := passage.project code.toContactCode code.air code.strip code.passage o candidate motion
     exact eight.excluded code.toContactCode code.air code.strip code.offset room.start o candidate motion
+  · exact span.excluded code room.start o candidate
   · exact fall.excluded code.toContactCode code.air room short candidate o budget camera
   · exact jump.excluded code.toContactCode code.air room short candidate o budget camera
   rcases rapid with ⟨time,far,y,u,path⟩ | ⟨time,far,y,u,path⟩

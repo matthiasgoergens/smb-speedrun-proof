@@ -1,5 +1,4 @@
 import Speedrun.GateSpan
-import Speedrun.SpanFlight
 
 namespace Speedrun.Warps.WorldStore
 open Skid FreezeSearch
@@ -15,9 +14,9 @@ def SecondSpan (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel
       PipeScroll.RecoveryWindow rom x b ∧
       (slip x a b ≤ 223 → ProbeSeries rom x a (a+1)) ∧
       (x (a+1) < 468*256 → Approach rom x a) ∧
-      ((∃ i j, GateSpan x a b i j) → ∃ i j, GateSpan x a b i j ∧ SpanFlight rom x a i)))
+      ((∃ i j, GateSpan x a b i j) → Spanned rom x a b)))
 
-theorem secondLower (code : DriftCode rom) (feet : ClearFeet rom) (entryFeet : FeetAt rom 469)
+theorem secondLower (code : DriftCode rom) (feet : ClearFeet rom)
     (room : RoomWith x (fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b) n count)
     (opening : Drop.Opening x s) (short : n ≤ 576) :
     575 + (x n/256 - 1348) ≤ (n:Int) := by
@@ -33,17 +32,15 @@ theorem secondLower (code : DriftCode rom) (feet : ClearFeet rom) (entryFeet : F
       (pipeBudget r short finish candidate opening camera) fail motion
   have pair := gateSpan code r opening candidate motion left right finish camera entry recovery
     probes short clock feet approach
-  obtain ⟨i,j,⟨lo,gap,hi,gain,_,l,h,inside⟩,flight⟩ := cover pair
-  exact flight.excluded code entryFeet r.start opening candidate lo (by omega) (by omega) l h
-    (fun t low high ↦ inside t low (by omega))
+  exact (cover pair).excluded code r.start opening candidate
 
-theorem secondFour (code : DriftCode rom) (feet : ClearFeet rom) (entryFeet : FeetAt rom 469)
+theorem secondFour (code : DriftCode rom) (feet : ClearFeet rom)
     (room : RoomWith x (fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b) n count)
     (opening : Drop.Opening x s) (roof : Roof.Path y v t m)
     (total : n+m ≤ ticks) (early : ticks ≤ 1051) :
     1050 + (x n/256-1348) ≤ (ticks:Int) ∧ x n/256 ≤ 1349 := by
   have := Roof.lower roof
-  have := secondLower code feet entryFeet room opening (by omega)
+  have := secondLower code feet room opening (by omega)
   omega
 
 end Speedrun.Warps.WorldStore

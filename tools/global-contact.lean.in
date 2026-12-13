@@ -108,7 +108,8 @@ private theorem passage : PassageCode Cartridge.read :=
   ⟨footEntry,MovementCode.sameImage ▸ MovementCode.directFoot,
     MovementCode.sameImage ▸ MovementCode.transitCode⟩
 
-private theorem drift : DriftCode Cartridge.read := ⟨checked,airDispatch,strip,offset,passage⟩
+private theorem drift : DriftCode Cartridge.read :=
+  ⟨checked,airDispatch,strip,offset,passage,MovementCode.sameImage ▸ MovementCode.entryFeet⟩
 
 theorem eightClock {count : Nat}
     (room : FreezeSearch.RoomWith x (fun a b ↦ FreezeSearch.MotionPrefix x a b ∧
@@ -124,8 +125,7 @@ theorem secondSpan {count : Nat}
     (opening : Drop.Opening x s) (roof : Roof.Path y v t m)
     (total : n+m ≤ ticks) (early : ticks ≤ 1051) :
     1050 + (x n/256-1348) ≤ (ticks:Int) ∧ x n/256 ≤ 1349 :=
-  secondFour drift feet (MovementCode.sameImage ▸ MovementCode.entryFeet)
-    room opening roof total early
+  secondFour drift feet room opening roof total early
 
 theorem nextWindow {count : Nat} (room : FreezeSearch.Room x n count)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b) :

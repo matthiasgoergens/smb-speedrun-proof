@@ -3,14 +3,6 @@ import Speedrun.FirstEight
 namespace Speedrun.Warps.WorldStore
 open Skid FreezeSearch Offsets
 
-/-- Two advances separated by at least seven moves. All probes after
-the first fall inside the landing routine's horizontal range. -/
-def GateSpan (x : Nat → Int) (a b i j : Nat) :=
-  a+1 ≤ i ∧ i+7 ≤ j ∧ j < b ∧
-    (33 ≤ x (i+1)-x i ∨ (0 < x (i+1)-x i ∧ x (i+1)/256 = 469)) ∧
-    0 < x (j+1)-x j ∧ 463*256 ≤ x (i+1) ∧ x (i+1) < 479*256 ∧
-    ∀ t, i < t → t ≤ j → 469*256 ≤ x (t+1) ∧ x (t+1) < 483*256
-
 private theorem segment (cap : DriftCapAt x a b) (lo : a+1 ≤ p) (mid : p ≤ q)
     (hi : q ≤ b) : x q - x p ≤ 256*((q:Int)-p) := by
   induction mid with
