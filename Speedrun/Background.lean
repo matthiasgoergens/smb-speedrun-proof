@@ -82,11 +82,11 @@ private theorem last {r : ROM} (inside : outside p = false)
     (ret : decode r p = .ret) (path : Path r p es) : es = [] := by
   cases path <;> simp_all
 
-theorem safe {r : ROM} {pcs : List Nat} (check : certificate r pcs = true)
-    (path : Path r 0xdc64 es) : Safe es := by
+theorem safeFrom {r : ROM} {pcs : List Nat} (check : certificate r pcs = true)
+    (start : pc ∈ pcs) (path : Path r pc es) : Safe es := by
   simp only [certificate,Bool.and_eq_true,List.contains_iff_mem,List.all_eq_true] at check
   suffices ∀ p xs, Path r p xs → p ∈ pcs ∨ (outside p = true ∧ terminal p = true) →
-      Safe xs from this _ _ path (.inl check.1)
+      Safe xs from this _ _ path (.inl start)
   intro p xs run
   induction run with
   | leave out =>
@@ -107,5 +107,9 @@ theorem safe {r : ROM} {pcs : List Nat} (check : certificate r pcs = true)
       · rw [last ok ret suffix]
         exact .wall
     · simp [inside] at out
+
+theorem safe {r : ROM} {pcs : List Nat} (check : certificate r pcs = true)
+    (path : Path r 0xdc64 es) : Safe es :=
+  safeFrom check (List.contains_iff_mem.mp (Bool.and_eq_true _ _ |>.mp check).1) path
 
 end Speedrun.Selector.Background
