@@ -1,3 +1,4 @@
+import Speedrun.CoastColumns
 import Speedrun.TurnBack
 import Speedrun.WorldWrites
 import Speedrun.Lookahead
