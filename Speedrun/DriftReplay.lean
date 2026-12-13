@@ -22,16 +22,16 @@ def RawMove (rom : ROM) (s t : CPU) (p z : Int) :=
   ∃ (u r a h j : CPU) (reg : Byte), play rom s u r a h j reg (fun m _ ↦ decide
     (coord m = p ∧ (velocity m).units = z ∧ m 0x33 = t.ram 0x33 ∧ m 0x700 = t.ram 0x700)) = true
 
-theorem Tick.raw (transit : Transit.Code rom) (pair : PairCode rom)
+theorem Tick.preCollision (transit : Transit.Code rom) (pair : PairCode rom)
     (active : Tick rom s t predicate) : Directed rom t ∧
-    ∃ p z, RawMove rom s t p z ∧ BurstExit rom p z (coord t.ram) (velocity t.ram).units := by
+    ∃ (probe last : RAM) (es : List Event), RawMove rom s t (coord probe) (velocity probe).units ∧
+      Collision rom probe last es ∧ predicate es last ∧ EqualMotion last t.ram := by
   obtain ⟨engine,normal,land,dry,state,spring,u,r,a,h,j,dir,reg,before,probe,last,es,
-    seen,turn,flow,collision,_,tail⟩ := active
+    seen,turn,flow,collision,mark,tail⟩ := active
   have mid := flow.preserve transit
-  obtain ⟨contact,face,cache,stable⟩ := collision.exit pair
+  obtain ⟨_,face,cache,stable⟩ := collision.exit pair
   obtain ⟨pos,speed,facing,saved⟩ := directionKeeps pair.direction dir turn
-  rw [tail.pos,tail.speed] at contact
-  refine ⟨⟨dir,fun _ ↦ ?_⟩,_,_,⟨engine,normal,land,dry,state,spring,u,r,a,h,j,reg,?_⟩,contact⟩
+  refine ⟨⟨dir,fun _ ↦ ?_⟩,_,_,_,⟨engine,normal,land,dry,state,spring,u,r,a,h,j,reg,?_⟩,collision,mark,tail⟩
   · rw [turn,decide_eq_true_eq]
     have := mid.stable
     have := tail.stable
@@ -40,6 +40,14 @@ theorem Tick.raw (transit : Transit.Code rom) (pair : PairCode rom)
   rw [← mid.pos,← mid.speed,← pos,← speed,← tail.face,← face,← mid.face,← facing,
     ← tail.cache,← cache,← mid.cache,← saved]
   exact seen
+
+theorem Tick.raw (transit : Transit.Code rom) (pair : PairCode rom)
+    (active : Tick rom s t predicate) : Directed rom t ∧
+    ∃ p z, RawMove rom s t p z ∧ BurstExit rom p z (coord t.ram) (velocity t.ram).units := by
+  obtain ⟨dir,m,n,es,raw,collision,_,tail⟩ := active.preCollision transit pair
+  have exit := (collision.exit pair).1
+  rw [tail.pos,tail.speed] at exit
+  exact ⟨dir,_,_,raw,exit⟩
 
 theorem RawMove.update (code : MotionCode rom) (raw : RawMove rom s t p z)
     (prior : Directed rom s) :
@@ -97,4 +105,158 @@ theorem RawMove.burst (code : Code rom) (pair : PairCode rom) (raw : RawMove rom
     all_goals decide
   exact result
 
+
+private theorem consistentExit (wall : ImpedeBlock rom)
+    (exit : BurstExit rom p z y w) (input : Consistent z saved) : Consistent w saved := by
+  rcases exit with ⟨_,rfl⟩ | ⟨t,_,rfl,out⟩
+  · exact input
+  let test := fun (_ v : Int) ↦ decide (v = (velocity t.ram).units ∨ 0 ≤ v ∧ v ≤ 255)
+  have reset (a b c : Byte) :
+      test (coord (blockSide (push t.ram a b) c))
+        (velocity (blockSide (push t.ram a b) c)).units = true := by
+    apply decide_eq_true
+    right
+    change 0 ≤ (0 : Int) + (t.ram 0x705).toNat ∧ (0 : Int) + (t.ram 0x705).toNat ≤ 255
+    omega
+  have keep (c : Byte) :
+      test (coord (blockSide t.ram c)) (velocity (blockSide t.ram c)).units = true :=
+    decide_eq_true (.inl rfl)
+  have result := out test
+  rw [wall] at result
+  simp only [choose,reset,keep,ite_self] at result
+  rcases of_decide_eq_true result.symm with rfl|slow
+  · exact input
+  exact ⟨by omega,by omega⟩
+
+def Prepared (rom : ROM) (s : CPU) :=
+  Directed rom s ∧ Consistent (velocity s.ram).units (s.ram 0x700)
+
+theorem Tick.drift (code : Code rom) (transit : Transit.Code rom) (pair : PairCode rom)
+    (tick : Tick rom s t predicate) (input : Prepared rom s)
+    (left : 128*256 ≤ coord s.ram) (right : coord t.ram < 16777216-256) :
+    Prepared rom t ∧ BurstStep (coord s.ram) (coord t.ram) (velocity s.ram).units
+      (velocity t.ram).units (s.ram 0x33).toNat (t.ram 0x33).toNat := by
+  obtain ⟨dir,p,z,raw,exit⟩ := tick.raw transit pair
+  obtain ⟨out,gain,dist,_⟩ :=
+    (raw.update pair.movement input.1).travel code pair.movement (by omega) input.2
+  refine ⟨⟨dir,consistentExit pair.wall exit out⟩,?_⟩
+  by_cases pos : 256 ≤ (velocity s.ram).units
+  · exact (raw.burst code pair input.1 input.2 left pos exit).bound pair.movement pair.wall
+  have range := out.1
+  have cases := exit.cases pair.wall range.1
+  have bounds (m : RAM) : 0 ≤ coord m ∧ coord m < 16777216 := by
+    simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
+    omega
+  have := bounds t.ram
+  have pre : 0 ≤ p := by
+    rcases exit with ⟨eq,_⟩ | ⟨u,eq,_⟩
+    · omega
+    rw [← eq]
+    exact (bounds u.ram).1
+  refine ⟨z,⟨gain,by omega,by omega⟩,?_,?_,?_,by omega⟩
+  all_goals omega
+
+#print axioms Tick.drift
+
+theorem RawMove.cap (code : Code rom) (mc : MotionCode rom) (raw : RawMove rom s t p z)
+    (bounded : (velocity s.ram).bounded false) (left : 640 ≤ coord s.ram) :
+    p - coord s.ram ≤ 640 ∧ -40 ≤ z / 256 := by
+  obtain ⟨engine,normal,land,dry,state,spring,u,r,a,h,j,reg,seen⟩ := raw
+  have free : s.ram 0x1d ≠ 3 := by intro bad; rw [bad] at state; contradiction
+  have exactMove : play rom s u r a h j reg (fun m _ ↦
+      decide (coord m = p ∧ (velocity m).units = z)) = true := by
+    apply play_weaker mc _ _ _ _ _ _ _ _ seen
+    intro m b
+    simp only [decide_eq_true_eq]
+    exact fun h ↦ ⟨h.1,h.2.1⟩
+  obtain ⟨m,air,vel,⟨pace,fast,turn,_,table⟩,mask,_,_,start,result⟩ :=
+    loose code s u r a h j reg engine normal land dry free exactMove
+  let buttons : Fin 4 := ⟨(m 12 &&& m 0x490).toNat,by
+    rw [BitVec.toNat_and]; exact Nat.lt_of_le_of_lt Nat.and_le_left mask⟩
+  have base : (velocity m).bounded false := by
+    rcases vel with e|e <;> rw [e]
+    · exact bounded
+    unfold Velocity.bounded; decide
+  obtain ⟨right,final⟩ := nextSpeed_bounded air {j with ram := m} buttons base
+    ⟨pace,fast,false,turn,table⟩
+  unfold coord at result start left ⊢
+  rw [motion_result mc air _ reg buttons rfl right
+    (fun q v ↦ decide (q.position.units = p ∧ v.units = z)),decide_eq_true_eq] at result
+  dsimp only at result final
+  obtain ⟨rfl,rfl⟩ := result
+  have lower : -40 ≤ signedByte (nextSpeed m air buttons).speed := final.1
+  rw [← start]
+  refine ⟨PlayerX.playerMove_cap _ _ _ final.2 (by omega),?_⟩
+  unfold Velocity.units
+  omega
+
+def ImpactMark (es : List Event) (last : RAM) :=
+  ReachesWall es ∧ last 0 = 255 ∧ last 0x57 = 0
+
+theorem WallExit.impact (wall : ImpedeBlock rom) (exit : WallExit rom m n)
+    (high : n 0 = 255) (zero : n 0x57 = 0) (room : coord n < 16777216-256) :
+    coord n = coord m - 256 := by
+  obtain ⟨s,eq,out⟩ := exit
+  rw [eq.pos]
+  have side : s.ram 0 = 1 := by
+    apply Classical.byContradiction
+    intro ne
+    have branch : inv (equal (s.ram 0 - 1) 0) = true := by
+      generalize s.ram 0 = b at ne ⊢
+      revert b
+      decide +kernel
+    have h := out (fun r ↦ r 0 == 255 && r 0x57 == 0)
+    rw [wall] at h
+    simp only [choose,branch,↓reduceIte,high,zero,beq_self_eq_true,Bool.and_self] at h
+    split at h
+    · rename_i pos
+      have z : s.ram 0x57 = 0 := (Bool.and_eq_true _ _ |>.mp h).2 |> beq_iff_eq.mp
+      rw [z] at pos
+      simp [inv] at pos
+      exact (by decide : (255#8).msb ≠ false) pos
+    have impossible : ((0 : Byte) == 255) = true := (Bool.and_eq_true _ _ |>.mp h).1
+    exact (by decide : ((0 : Byte) == 255) ≠ true) impossible
+  have h := out (fun r ↦ decide (coord r = coord n ∧ (velocity r).units = (velocity n).units))
+  have e := right_wall wall s (fun p w _ ↦ decide (p = coord n ∧ w = (velocity n).units))
+  rw [sameStore s 0 1 side] at e
+  rw [e] at h
+  have speed : 0 ≤ (velocity n).units := by simp [velocity,Velocity.units,signedByte,zero]
+  have bounds : 0 ≤ coord s.ram ∧ coord s.ram < 16777216 := by
+    simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
+    omega
+  simp only [and_self,decide_true] at h
+  split at h <;> rw [decide_eq_true_eq] at h <;> omega
+
+
+theorem Tick.hit (code : Code rom) (transit : Transit.Code rom) (pair : PairCode rom)
+    (tick : Tick rom s t ImpactMark) (bounded : (velocity s.ram).bounded false)
+    (left : 640 ≤ coord s.ram) (room : coord t.ram < 16777216-256) :
+    coord t.ram - coord s.ram ≤ 384 ∧ (velocity t.ram).units ≤ 255 ∧ Prepared rom t := by
+  obtain ⟨dir,m,n,es,raw,collision,⟨wall,high,zero⟩,tail⟩ := tick.preCollision transit pair
+  have cap := (raw.cap code pair.movement bounded left).1
+  have correction := (collision.wallExit pair wall).impact pair.wall high zero (tail.pos ▸ room)
+  have slow : 0 ≤ (velocity n).units ∧ (velocity n).units ≤ 255 := by
+    simp [velocity,Velocity.units,signedByte,zero]
+    omega
+  rw [tail.speed] at slow
+  exact ⟨by have := tail.pos; omega,slow.2,dir,by omega,by omega⟩
+
+theorem Tick.release (code : Code rom) (transit : Transit.Code rom) (pair : PairCode rom)
+    (tick : Tick rom s t predicate) (input : Prepared rom s) (left : 640 ≤ coord s.ram)
+    (marked : ∀ es last, predicate es last → ReachesWall es ∧ PushMark last) :
+    Release rom t := by
+  obtain ⟨_,m,n,es,raw,collision,ok,tail⟩ := tick.preCollision transit pair
+  obtain ⟨wall,mark⟩ := marked es n ok
+  have bounded : (velocity s.ram).bounded false := by
+    have range := input.2.1
+    unfold Velocity.units at range
+    unfold Velocity.bounded speedLimit
+    simp
+    omega
+  have low := (raw.cap code pair.movement bounded left).2
+  unfold Velocity.units at low
+  exact ⟨m,n,es,collision,wall,mark,by omega,tail.pos,congrArg Velocity.units tail.speed⟩
+
+#print axioms Tick.hit
+#print axioms Tick.release
 end Speedrun.Warps.Skid.PadMotion
