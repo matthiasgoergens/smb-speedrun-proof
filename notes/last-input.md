@@ -445,8 +445,8 @@ Larger indices elsewhere are allowed.
 | $078A,X | $BA63, $C568, $C9AC, $CA4E, $D0C5, $D136, $D407 | Shared with slot 5 |
 
 `TimerCode.elapsed` proves the countdown for arbitrary projected
-store histories. Both phases exclude direct reloads. The first flame
-load separates them. Before it, allow zero stores at setup and slot 5
+store histories up to the first flame load and again while the delay
+remains positive. Before it, allow zero stores at setup and slot 5
 erasure. After it, exclude another setup until Bowser. Charge any
 other indexed store in the table with X = 5 to a live sixth slot
 on entry to its handler. The [allocation argument](#can-slot-5-erase-the-delay)
@@ -463,6 +463,38 @@ The isolated timer sweep also forces an erase in each of the six
 slots after a fresh delay. Only slot 5 clears the timer and allows
 a second flame in slot 1. An empty slot 5 stalls at record 53 even
 with a zero timer. The forced erase does not establish reachability.
+
+### Can another enemy reload the delay?
+
+[FrenzyCode](../tools/frenzy.lean.in) checks the ROM's initialisation
+table for 55 IDs in each of six slots. Only IDs 18 and 20–23 reach
+$C7A0. The second table selects a handler. The first instructions
+of all five handlers require a zero timer to proceed. Lean checks
+this for arbitrary guard RAM and registers. A positive control
+takes both jumps and passes the guard for ID 21 at zero.
+
+Before the first flame, the timer is zero. Here the proof uses the
+aligned records before offset 51 in the castle enemy stream, allowing
+even page selectors and hard-mode records. None supplies those IDs or
+the prerequisite actors in the model. Assume the other sources are
+limited to the IDs and actor dependencies in `Source`, with repeated
+requests derived from an earlier source. After the first flame, the
+countdown excludes a successful guard until expiry regardless of ID.
+
+The projection assumes the two dispatches match the simplified CPU
+state seeded with the slot and ID, and that each direct store requires
+a successful guard with the same timer value. A jump into the middle
+of a handler would require a separate argument.
+
+Run the isolated guard checks with
+
+```sh
+nice ionice -c 3 uv run tools/check_frenzy_guards.py "$rom"
+```
+
+At each of $C26C and $C7A0, all 9,180 nonzero cases retained their
+timer (six IDs, six slots and 255 values). At zero, 29 of 36 cases
+reloaded it at each entry point.
 
 ### Can slot 5 erase the delay?
 
@@ -526,6 +558,10 @@ core. Each generated suffix replaces the final room inputs with
 
 All four reached maxima of 14 and 26 in the two index bands.
 Each loaded 207 once and decremented once per frame thereafter.
+The harness follows both dispatches to the guard by frame, slot
+and ID. Each original replay reached the ID 21 guard 37 times and
+each generated suffix reached it 33 times. Only the first visit
+passed in each run. IDs 5 and 12 each initialised once per run.
 
 The front index at $0368 changed from zero to 36 on frame 17474
 for both HappyLee starts and 17485 for both Maru starts. The store

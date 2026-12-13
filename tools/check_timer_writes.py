@@ -11,6 +11,7 @@ from replay import read_movie, read_rom, replay
 
 DIRECT = {0xC3AF, 0xC4B9, 0xC5C9, 0xC644, 0xC6F7}
 INDEXED = {0xBA63, 0xC568, 0xC9AC, 0xCA4E, 0xD0C5, 0xD136, 0xD407}
+GUARDS = {18: 0xC3A4, 20: 0xC4A8, 21: 0xC5A3, 22: 0xC63D, 23: 0xC69C}
 BY_X = {0x9D, 0x1E, 0x3E, 0x5E, 0x7E, 0xDE, 0xFE}
 
 
@@ -20,11 +21,14 @@ def inspect(prg, events, start, end):
     indirect = absolute = 0
     decrements = []
     owners = []
+    initial = {}
+    pending = None
+    guards = []
     dispatches = {}
     cleared = None
     maxima = [0, 0]
     for frame, row in events:
-        pc, op, a, x, y, old, pointer, owner, sixth, queue, cursor, obj = row
+        pc, op, a, x, y, old, pointer, owner, sixth, queue, cursor, obj, kind = row
         if sixth or queue or (cleared and owner):
             raise ValueError(("slot or owner", frame, row))
         if not owners or owners[-1][1] != owner:
@@ -37,7 +41,24 @@ def inspect(prg, events, start, end):
             dispatches[cursor] = dispatches.get(cursor, 0) + 1
         if old != timer or not 0x8000 <= pc <= 0xFFFD or prg[pc-0x8000] != op:
             raise ValueError(("timer or fetch", frame, row, timer))
+        if pc == 0xC26C:
+            if pending or x >= 6 or kind >= 55:
+                raise ValueError(("initialisation", frame, row, pending))
+            initial[kind] = initial.get(kind, 0) + 1
+            if kind in GUARDS:
+                pending = (frame, x, kind, 0xC7A0)
+        elif pc == 0xC7A0 or pc in GUARDS.values():
+            if pending != (frame, x, kind, pc):
+                raise ValueError(("dispatch", frame, row, pending))
+            if pc == 0xC7A0:
+                pending = (frame, x, kind, GUARDS[kind])
+            else:
+                guards.append((frame, x, kind, old))
+                pending = None if old else (frame, x, kind, 0xC5C9)
         if pc == 0xC208 and a == 45:
+            if pending:
+                raise ValueError(("unfinished dispatch", pending))
+            print("initial IDs", initial, "guards (frame, slot, ID, timer)", guards)
             if not cleared or [v for _, v in owners] != [0, 36, 0]:
                 raise ValueError(("missing owner clear", frame, owners))
             if not dispatches.get(53) or set(dispatches) - {9, 21, 27, 37, 49, 51, 53}:
@@ -49,7 +70,7 @@ def inspect(prg, events, start, end):
                   "absolute", absolute, "indirect", indirect, "max indices", maxima,
                   "decrements", decrements)
             return
-        if op in (0x95, 0xB5):
+        if op in (0x95, 0xB5, 0xAD):
             continue
         if op in (0x81, 0x91):
             addr = (pointer + (y if op == 0x91 else 0)) % 65536
@@ -75,6 +96,9 @@ def inspect(prg, events, start, end):
         if pc in DIRECT:
             if pc != 0xC5C9 or reload is not None or a != 207:
                 raise ValueError(("reload", frame, row))
+            if pending != (frame, x, 21, pc):
+                raise ValueError(("missing flame guard", frame, row, pending))
+            pending = None
             timer, reload = a, frame
         elif pc == 0x8113:
             if not timer or frame == reload or frame in decrements:
@@ -89,7 +113,7 @@ def inspect(prg, events, start, end):
 def compare(args, path, rom, pads, end):
     core = c.CDLL(str(args.traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_timer_count")
-    samples = ((c.c_uint * 12) * 8192).in_dll(core, "retro_timer_samples")
+    samples = ((c.c_uint * 13) * 8192).in_dll(core, "retro_timer_samples_v2")
     reference = []
     for _ in replay(args.stock, path, rom, pads, after_frame=lambda _, r: reference.append(bytes(r))):
         pass
