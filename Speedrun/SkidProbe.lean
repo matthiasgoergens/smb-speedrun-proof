@@ -75,8 +75,9 @@ def HeadTrace (rom : ROM) (m n : RAM) :=
 def HeadCode (rom : ROM) :=
   Head.SafeDispatch rom ∧ ∃ pcs, BlockWrites.checked rom pcs = true
 
-theorem HeadTrace.keep (code : ProbeCode rom) (blocks : HeadCode rom)
-    (trace : HeadTrace rom m n) : m 0x45 = n 0x45 ∧ m 0x57 = n 0x57 := by
+theorem HeadTrace.cell (code : ProbeCode rom) (blocks : HeadCode rom)
+    (trace : HeadTrace rom m n) (i : Nat) (field : i ∈ BlockWrites.fields)
+    (protectedCell : quiet (.store i) = false) : m i = n i := by
   obtain ⟨pcs,subs,cert,start,_,calls⟩ := code
   obtain ⟨dispatch,bs,checked⟩ := blocks
   obtain ⟨es,tail,path,effects⟩ := trace
@@ -84,21 +85,25 @@ theorem HeadTrace.keep (code : ProbeCode rom) (blocks : HeadCode rom)
     prefixQuiet (safeFrom cert start path) e (List.mem_append_left _ h)
   clear path
   induction effects with
-  | done => exact ⟨rfl,rfl⟩
+  | done => rfl
   | @step m n e es z step _ ih =>
     have allowed := ok e (by simp)
-    obtain ⟨dir,speed⟩ := ih (fun a h ↦ ok a (List.mem_cons_of_mem _ h))
-    rw [← dir,← speed]
+    have keep := ih (fun a h ↦ ok a (List.mem_cons_of_mem _ h))
+    rw [← keep]
     cases e with
     | pass =>
       change n = m at step
       subst n
-      exact ⟨rfl,rfl⟩
+      rfl
     | transfer => contradiction
     | store a =>
       obtain ⟨b,rfl⟩ := step
-      simp [quiet] at allowed
-      simp [write] <;> grind
+      have ne : i ≠ a%2048 := by
+        intro eq
+        rw [eq] at protectedCell
+        simp [quiet] at protectedCell allowed
+        grind
+      simp [write,ne]
     | call a =>
       have ne : a ≠ 0xdf4b := by intro eq; subst a; revert allowed; decide
       simp only [effect,ne,↓reduceIte,withHead] at step
@@ -107,13 +112,17 @@ theorem HeadTrace.keep (code : ProbeCode rom) (blocks : HeadCode rom)
           simp only [BlockWrites.checked,Bool.and_eq_true,List.contains_iff_mem] at checked
           exact checked.1.1.1
         have eq := BlockWrites.preserves_cell checked dispatch step mem
-        exact ⟨eq _ (by decide),eq _ (by decide)⟩
+        exact eq i field
       rename_i other
       simp only [quiet,List.contains_iff_mem,List.mem_cons] at allowed
       have mem := List.all_eq_true.mp (Bool.and_eq_true _ _ |>.mp calls).1 a
         (allowed.resolve_left other)
       have eq := preserves_cell calls step (List.contains_iff_mem.mp mem)
-      exact ⟨eq _ rfl,eq _ rfl⟩
+      exact eq i protectedCell
+
+theorem HeadTrace.keep (code : ProbeCode rom) (blocks : HeadCode rom)
+    (trace : HeadTrace rom m n) : m 0x45 = n 0x45 ∧ m 0x57 = n 0x57 :=
+  ⟨trace.cell code blocks _ (by decide) rfl,trace.cell code blocks _ (by decide) rfl⟩
 
 /-- From BDA2 to BDB1 the last zero-page store can overwrite
 vertical speed only at X = 247. In that case a preceding store

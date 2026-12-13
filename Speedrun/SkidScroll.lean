@@ -47,7 +47,8 @@ def edgeOK (r : ROM) (pcs : List Nat) (p : Nat) (edge : Event × Nat) :=
     | .pass => true
     | .call a => pcs.contains a
     | .store a => a + width r p < 2048 &&
-        (a + width r p < 0x45 || 0x45 < a) && (a + width r p < 0x57 || 0x57 < a)
+        (a + width r p < 0x45 || 0x45 < a) && (a + width r p < 0x57 || 0x57 < a) &&
+        (a + width r p < 0x705 || 0x705 < a) && (a + width r p < 0x700 || 0x700 < a)
     | .transfer _ => false
 
 def valid (r : ROM) (pcs : List Nat) (p : Nat) :=
@@ -65,7 +66,8 @@ def Code (r : ROM) := ∃ pcs, checked r pcs = true
 def Stable (m n : RAM) :=
   m 0x45 = n 0x45 ∧ (m 0x57 = n 0x57 ∨ n 0x57 = 0)
 
-theorem stable (code : Code r) (path : Trace r 0xb14c m n) : Stable m n := by
+theorem stableForce (code : Code r) (path : Trace r 0xb14c m n) :
+    Stable m n ∧ m 0x705 = n 0x705 ∧ m 0x700 = n 0x700 := by
   obtain ⟨pcs,proof⟩ := code
   simp only [checked,Bool.and_eq_true,List.contains_iff_mem,List.all_eq_true] at proof
   have member {p} (start : reaches pcs p = true) (active : Active p) : p ∈ pcs := by
@@ -80,18 +82,18 @@ theorem stable (code : Code r) (path : Trace r 0xb14c m n) : Stable m n := by
       · simp [instruction,eq] at d
     simp only [valid,no,Bool.false_eq_true,↓reduceIte,d,List.all_eq_true] at ok
     exact ok _ h
-  suffices ∀ p a b, Trace r p a b → reaches pcs p = true → Stable a b by
+  suffices ∀ p a b, Trace r p a b → reaches pcs p = true → Stable a b ∧ a 0x705 = b 0x705 ∧ a 0x700 = b 0x700 by
     exact this _ _ _ path (by simp [reaches,proof.1])
   intro p a b run
   induction run with
-  | probe | done => intro; exact ⟨rfl,.inl rfl⟩
+  | probe | done => intro; exact ⟨⟨rfl,.inl rfl⟩,rfl,rfl⟩
   | @clear p m n active clr _ ih =>
     intro start
     have ok := proof.2 p (member start active)
     simp [valid,clr] at ok
-    obtain ⟨dir,speed⟩ := ih ok
-    simp [write] at dir speed
-    exact ⟨dir,.inr (by grind)⟩
+    obtain ⟨⟨dir,speed⟩,force⟩ := ih ok
+    simp [write] at dir speed force
+    exact ⟨⟨dir,.inr (by grind)⟩,force⟩
   | pass active d h _ ih =>
     intro start
     exact ih (Bool.and_eq_true _ _ |>.mp (edge (member start active) d h)).1
@@ -101,7 +103,9 @@ theorem stable (code : Code r) (path : Trace r 0xb14c m n) : Stable m n := by
     simp only [edgeOK,Bool.and_eq_true,Bool.or_eq_true,decide_eq_true_eq] at ok
     have dir : 0x45 ≠ (a+k)%2048 := by omega
     have speed : 0x57 ≠ (a+k)%2048 := by omega
-    simpa [Stable,write,dir,speed] using ih ok.1
+    have force : 0x705 ≠ (a+k)%2048 := by omega
+    have saved : 0x700 ≠ (a+k)%2048 := by omega
+    simpa [Stable,write,dir,speed,force,saved] using ih ok.1
   | enter active d h _ sub =>
     intro start
     have ok := edge (member start active) d h
@@ -115,6 +119,9 @@ theorem stable (code : Code r) (path : Trace r 0xb14c m n) : Stable m n := by
     have two := after ok.1
     unfold Stable at *
     grind
+
+theorem stable (code : Code r) (path : Trace r 0xb14c m n) : Stable m n :=
+  (stableForce code path).1
 
 /-- A control-flow witness for the scroll model. Record which branch
 successor to take (zero for fall-through), and distinguish calls
