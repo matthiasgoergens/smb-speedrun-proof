@@ -158,6 +158,7 @@ def check_contact(directory):
            "ContactCode.firstWall", "ContactCode.rejectsFirstWall",
            "ContactCode.padDispatch", "ContactCode.padRecovery", "ContactCode.rawRecovery",
            "ContactCode.padTrace", "ContactCode.padRelease", "ContactCode.padFirstWall",
+           "ContactCode.replay", "ContactCode.segment",
            "ContactCode.transit", "ContactCode.wallFields", "ContactCode.wallFirstWall", "ContactCode.wallRecovery",
            "ContactCode.recoveryBoundary",
            "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)

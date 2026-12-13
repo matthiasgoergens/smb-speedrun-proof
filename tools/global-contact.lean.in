@@ -5,7 +5,7 @@ import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
 import Speedrun.FirstWallRun
 import Speedrun.RecoveryBoundary
-import Speedrun.RecoveryScroll
+import Speedrun.ReplayRun
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -234,6 +234,16 @@ theorem transit {m n} (path : PadMotion.Transit.Trace Cartridge.read 0xb14c m n 
     PadMotion.EqualMotion m n :=
   path.preserve transitCode
 
+theorem replay :
+    type_of% (replayOptimal storeSound firstStore fourthStore drift feet pads transitCode) :=
+  replayOptimal storeSound firstStore fourthStore drift feet pads transitCode
+
+theorem segment {x a b k frames} (seg : PadMotion.Segment Cartridge.read x a b k frames)
+    (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256) :
+    x (a+1) - x a ≤ 384 ∧ FreezeSearch.MotionPrefix x a b ∧
+    PadMotion.Replay Cartridge.read x b k (PadMotion.shiftFrames frames b) :=
+  seg.project pads transitCode drift.pair bounds
+
 theorem wallFields :
     type_of% (PadMotion.handlerKeeps drift.pair.wall) :=
   PadMotion.handlerKeeps drift.pair.wall
@@ -294,6 +304,8 @@ theorem rejectsSynthetic :
 #print axioms padRelease
 #print axioms padFirstWall
 #print axioms transit
+#print axioms replay
+#print axioms segment
 #print axioms wallFields
 #print axioms wallFirstWall
 #print axioms wallRecovery
