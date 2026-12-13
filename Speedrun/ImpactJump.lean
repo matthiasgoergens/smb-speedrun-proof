@@ -151,11 +151,12 @@ private theorem fastOfApex (speed : Byte) (v : Nat → Int) (age : Nat)
 /-- The first of eight separated resets is descending. Allow a new
 jump after impact, or charge the approach via a linked impact run.
 No height, subsequent gravity or individual drift cap is needed. -/
-def ResetLaunch (rom : ROM) (x : Nat → Int) (a i : Nat) :=
+def ResetLaunch (rom : ROM) (x : Nat → Int) (a i : Nat)
+    (probe : Int → Prop := fun w ↦ 0 ≤ w) :=
   ∃ (j : Nat) (speed : Byte) (v : Nat → Int),
     (a ≤ j ∨ (ImpactRun rom x j a speed ∧ launchClass speed ≠ .fast)) ∧
     v 0 = World11.Jump.launch (launchClass speed) ∧
-    (∀ k < i-j, v (k+1) ≤ v k + gravity (launchClass speed) k) ∧ 0 ≤ v (i-j)
+    (∀ k < i-j, v (k+1) ≤ v k + gravity (launchClass speed) k) ∧ probe (v (i-j))
 
 theorem ResetLaunch.excluded (code : MotionCode rom) (start : x 0 ≤ 40*256)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)

@@ -38,6 +38,23 @@ theorem FloorSpan.short (path : FloorSpan i j z) (gap : i+7 ≤ j)
   unfold EightPhase at hit
   omega
 
+/-- Locate an early reset using total movement on either side.
+The prefix starts at impact, the suffix at the newly reset speed. -/
+theorem BurstSteps.resetWindow (steps : BurstSteps x v f (a+1) b)
+    (start : v (a+1) ≤ 255) (time : b-a-1 ≤ 15)
+    (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (lo : a+1 ≤ i) (early : i+8 ≤ b) (first : LargeReset x v i) :
+    463*256 ≤ x (i+1) ∧ x (i+1) < 477*256 := by
+  have pre := steps.average start (by omega : a+1+(i-a) ≤ b) (by omega)
+  rw [show a+1+(i-a) = i+1 by omega] at pre
+  have tail : BurstSteps x v f (i+1) b := fun t l h ↦ steps t (by omega) h
+  have post := tail.average first.1 (by omega : i+1+(b-i-1) ≤ b) (by omega)
+  rw [show i+1+(b-i-1) = b by omega] at post
+  omega
+
+def ResetSign (rom : ROM) (x : Nat → Int) (i : Nat) (w : Int) :=
+  0 ≤ w ∨ (StripCode rom ∧ RapidChoice rom (x i) (x (i+1)) (FootPass rom w))
+
 /-- Near 477 the fall must already be fast. One pixel deeper a
 medium-flight phase check suffices. At 479 no phase is needed. -/
 def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
@@ -45,9 +62,10 @@ def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
     477*256 ≤ x b → i+7 ≤ j →
     (478*256 ≤ x b → i+8 ≤ j) → (479*256 ≤ x b → i+9 ≤ j) →
     FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j) ∨
-      FloorSpan i j (x b) ∨ ResetLaunch rom x a i
+      FloorSpan i j (x b) ∨ ResetLaunch rom x a i (ResetSign rom x i)
 
-theorem ResetSpan.near (code : MotionCode rom) (init : x 0 ≤ 40*256)
+theorem ResetSpan.near (code : PairCode rom) (loop : Side.Code rom)
+    (column : ColumnCode rom) (gate : FootGate rom) (init : x 0 ≤ 40*256)
     (steps : BurstSteps x v f (a+1) b)
     (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
     (opening : Drop.Opening x s) (right : x (a+1) < 469*256)
@@ -76,7 +94,15 @@ theorem ResetSpan.near (code : MotionCode rom) (init : x 0 ≤ 40*256)
   have time := (shortlist candidate opening).1
   have avg := steps.average start (by omega : a+1+(b-a-1) ≤ b) (by omega)
   rw [show a+1+(b-a-1) = b by omega] at avg
-  exact launch.excluded code init opening candidate (by omega) lo (by omega)
+  obtain ⟨left,upper⟩ := steps.resetWindow start time right far lo (by omega) first
+  apply ResetLaunch.excluded code.movement init opening candidate (by omega) lo (by omega)
+  obtain ⟨t,speed,w,origin,initial,flight,probe⟩ := launch
+  refine ⟨t,speed,w,origin,initial,flight,?_⟩
+  rcases probe with down | ⟨strip,choice⟩
+  · exact down
+  have := first.2
+  exact (choice.required code.movement code.wall loop column strip
+    (by omega) left (by omega)).down gate
 
 /-- No first-push index or bound on the number of pushes is supplied.
 The vertical checks concern only large resets, and the recovery
@@ -117,13 +143,13 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
     obtain ⟨u,g,start,steps,check,options⟩ := deep far
     apply Int.not_lt.mpr far
     rcases options with ⟨quiet,extra⟩ | ⟨stop,entry,tail⟩
-    · apply check.near code.movement room.start steps start candidate opening right _ quiet
+    · apply check.near code loop column gate room.start steps start candidate opening right _ quiet
       intro one two _ hi
       have := deadline (extra one two hi)
       omega
     have cost := deadline tail
     have quiet := entry.quiet code.movement code.wall loop column gate code.snap steps start stop candidate opening right far cost
-    exact check.near code.movement room.start steps start candidate opening right (by intros; omega) quiet
+    exact check.near code loop column gate room.start steps start candidate opening right (by intros; omega) quiet
   obtain ⟨low,high,fast⟩ := secondByTrace candidate left recovery near
   rcases contact near with top | foot
   · have := top.slow side code.wall low high
@@ -136,3 +162,4 @@ end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ResetCoverage.excluded
 
 #print axioms Speedrun.Warps.Skid.FloorSpan.short
+#print axioms Speedrun.Warps.Skid.BurstSteps.resetWindow
