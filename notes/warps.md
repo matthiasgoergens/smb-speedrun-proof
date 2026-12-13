@@ -45,8 +45,8 @@ nice ionice -c 3 uv run --no-project tools/check_continue.py "$rom"
 nice ionice -c 3 uv run --no-project tools/continue_samples.py "$core" "$rom" "$happy"
 ```
 
-The first script checks the PRG digest, generates four temporary
-Lean modules and imports them into a fifth proof. It checks the
+The first script checks the PRG digest, generates temporary Lean
+modules and imports them into the combined proof. It checks the
 reported axioms. The generated files include cartridge data and
 stay in a temporary directory. The Python extraction and the
 correspondence of the instruction model to the NES remain trusted.
@@ -99,6 +99,98 @@ The independent py65 test of these two stores checks all
 for each of six control values. Injecting control 2 reaches
 World 8 from the left pipe. Four mutations test sensitivity to
 the final-world guard, pipe boundary and both store addresses.
+
+### Which instructions can change the world bytes?
+
+[WorldBytes.routes](../tools/world-writes.lean.in) starts from the
+writes that produced the finishing player's world. It allows a copy
+from any earlier world history, including after a swap, game over or
+continue. [WorldWrites.project](../Speedrun/WorldWrites.lean) reduces
+this history to a world order. `GlobalRun.sameRoutes` proves equality
+with the separate player model below at the level of world orders
+and camera bounds. Both `axeOptimal` and `inputOptimal` use the scan.
+
+The kernel checks every offset of the 32 KiB PRG, including data and
+overlapping instructions, for documented absolute 6502 writes. This
+includes read-modify-write instructions, address wrap and RAM mirrors.
+The table gives every candidate under the index bounds.
+
+| Physical byte | Absolute write PCs |
+| --- | --- |
+| $075F active | $830E, $8478, $929E, $DF26 |
+| $0766 other | $8311, $92A2, **$A61D** |
+| $07FC menu | $8493 |
+| $07FD saved | $9254 |
+
+**$A61D decodes as ROR $0766.** The model excludes execution at
+this address. Neither the scan nor the five traces below proves
+it unreachable. The other sites require the local behaviour of
+the corresponding routine. In particular, the two advances require
+the matching victory or pipe execution, and copies must carry an
+earlier byte. Reaching the unlock branch early permits arbitrary
+output. The end-game and Minus World checks rule this out.
+
+For bases below $2000, reduce the base modulo $800 before using
+these exclusive index limits. Elsewhere any byte index is allowed.
+
+| Base | Limit | Largest index in the five traces |
+| --- | ---: | ---: |
+| $0660–$06FF | 99 | 14 |
+| $0700–$077F except the two below | 21 | 2 |
+| $075A and $0761 | 7 | 6 |
+| $0780–$07CF | 76 | 34 |
+| $07D0–$07DC | 37 | 35 |
+| $07DD–$07FD | 31 | 23 |
+
+An initial limit of 31 for $07D7 failed on frame 194 at $8F75.
+Index 36 still lands below the menu byte. Index 37 hits it.
+The limits remain assumptions, as do complete instruction fetch
+from PRG, documented opcodes and coverage of relevant indirect
+writes by the RAM clear at $90CC.
+
+At cold start assume $07DC is 255 after the PPU waits. Lean runs
+from $8014 to the clear call. The first score digit fails the check,
+so Y is 254. The [clear loop](../Speedrun/ClearCPU.lean) executes
+for arbitrary Y and RAM. It clears page seven through $0700 + Y
+inclusive, preserving higher bytes. This derives four initial
+zeroes. A warm-start example with valid digits and signature $A5
+leaves Y at 214, preserving $07FC and $07FD. Starting from such
+a saved game is outside this timing result.
+
+The py65 world-store check above compares all 256 starting Y values,
+the instruction counts up to RTS and every byte of page seven.
+With signature $A5 and five zero digits, a sixth digit of 9 preserved
+the saved world. Values 10 and 255 cleared it. Changing the signature
+to zero with digit 9 also cleared it.
+
+For full traces use a separate clean checkout of the
+[pinned QuickNES core](../tools/README.md) as `$traced`.
+
+```sh
+nice ionice -c 3 git -C "$traced" apply --unidiff-zero \
+  "$PWD/tools/quicknes-world.patch"
+nice ionice -c 3 make -C "$traced" -j4
+nice ionice -c 3 uv run --no-project tools/check_world_writes.py \
+  "$core" "$traced/quicknes_libretro.so" "$rom" "$happy" "$maru"
+```
+
+Each row is one schedule. The harness checks frame-end RAM against
+the stock core, checks the score byte after frame one and prints
+every tracked write, even if the value is unchanged. Counts include
+dummy writes from read-modify-write instructions.
+
+| Schedule | Frames | Absolute | Indirect | Tracked |
+| --- | ---: | ---: | ---: | ---: |
+| HappyLee | 17866 | 5940281 | 61389 | 8 |
+| Maru | 17880 | 5864248 | 61377 | 8 |
+| Two players, generated | 4152 | 778201 | 25119 | 21 |
+| HappyLee opening, one player, continue | 9152 | 2975919 | 32140 | 12 |
+| HappyLee opening, two players, continue | 11003 | 3299779 | 38668 | 22 |
+
+Both movies had six initial clears and two pipe stores. The fourth
+schedule saved byte 3 and restored it to both players. The fifth
+exchanged bytes 3 and 0 five times. These are checks of particular
+executions and share input prefixes.
 
 ### Can a continue or a player swap skip worlds?
 

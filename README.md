@@ -20,7 +20,7 @@ time in replay and reaches the axe one frame later than HappyLee.
 [NTSC movie](https://tasvideos.org/1715M) · [PAL movie](https://tasvideos.org/6622M)
 
 The [combined ROM proof](notes/warps.md#deriving-world-order-from-writes-to-075f)
-derives the finishing route from modelled world-byte writes and
+derives the finishing route from a [scan of world-byte writes](notes/warps.md#which-instructions-can-change-the-world-bytes) and
 joins it to the castle and final collision checks. It allows
 [continues and player swaps](notes/warps.md#can-a-continue-or-a-player-swap-skip-worlds)
 assuming the timing bounds hold for the retained route. A
