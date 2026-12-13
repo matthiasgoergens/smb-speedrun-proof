@@ -33,7 +33,11 @@ def backwards(prg):
         cpu.step()
         if cpu.pc != 0xA61D:
             raise ValueError(("forced RAM jump", pc, cpu.pc))
-    pending = [0xA61D, *sites]
+    # Include all potential floor stores and increments, plus the
+    # decrement whose predecessors are closed. $A410 is a positive
+    # control for an attainable target with an arbitrary accumulator.
+    pending = [0xA61D, *sites, 0x8015, 0x833B, 0x9D7B, 0x9D7F, 0xA3DD,
+               0xAC79, 0xAD44, 0xD2C4, 0xE279]
     blocked = set()
     while pending:
         dest = pending.pop()
@@ -111,6 +115,7 @@ def main():
         raise ValueError(("caller count", callers))
     cpu = MPU(memory=Memory(prg))
     wrapped = below = absent = 0
+    decrements = []
     for caller in callers:
         results = [trial(cpu, caller, a) for a in range(256)]
         if results[:128] != results[128:]:
@@ -118,6 +123,8 @@ def main():
         for a, (lo, hi, target) in enumerate(results):
             wrapped += hi < lo
             below += target < 0x8000
+            if target == 0xA410:
+                decrements.append((caller, a))
             if target in blocked:
                 raise ValueError(("unexpected jump entry", caller, a, target))
             if args.verbose:
@@ -127,8 +134,10 @@ def main():
         if not paired:
             absent += 2
         print(f"${caller:04X} wrapped A=$7F/$FF -> ${exceptional:04X}, PRG pair={paired}")
+    if decrements != [(0xB04C, 82), (0xB04C, 210)]:
+        raise ValueError(("unexpected decrement entries", decrements))
     print(f"{256*len(callers)} calls, {wrapped} wrapped, {absent} with no PRG pair, "
-          f"{below} below PRG, none to $A61D")
+          f"{below} below PRG, none to the closed predecessor set")
     for pc, change in ((0x8E11, 0xEA), (0x8E17, 4)):
         original = cpu.memory[pc]
         cpu.memory[pc] = change
