@@ -54,3 +54,98 @@ theorem world {s : CPU} {a : Nat} (record : Record Cartridge.read s) (x : Byte)
 
 #print axioms setup
 #print axioms world
+
+theorem bounds : Bounds Cartridge.read = true := by decide +kernel
+
+set_option maxHeartbeats 600000
+
+private abbrev get (f pc : Nat) (s : CPU) (x : Byte) (post : CPU → Bool) :=
+  execute Cartridge.read .rts post f pc s x []
+
+private theorem indirect (s : CPU) (x : Byte) (post : CPU → Bool) (f pc : Nat)
+    (op : Cartridge.read pc = 0xb1) (arg : Cartridge.read (pc+1) = 0xe7)
+    (lo : 0x8000 ≤ ptr s) (hi : ptr s+s.y.toNat < 65536) :
+    get (f+1) pc s x post =
+      get f (pc+2) (s.lda (BitVec.ofNat 8 (Cartridge.read (ptr s+s.y.toNat)))) x post := by
+  unfold get
+  rw [execute,op,arg]
+  change (if (ptr s+s.y.toNat)%65536 ≥ 0x8000 then
+    get f (pc+2) (s.lda (BitVec.ofNat 8 (Cartridge.read ((ptr s+s.y.toNat)%65536)))) x post
+    else _) = _
+  rw [Nat.mod_eq_of_lt hi,ite_eq_left (by omega)]
+
+private def first (s : CPU) (x : Byte) := s.ldy (s.ram (0x72d+x.toNat))
+
+private def second (s : CPU) :=
+  let b := mask s.a 15
+  ((s.lda b).store 7 b).ldy (inc s.y)
+
+private theorem read (s : CPU) (x : Byte) (post : CPU → Bool)
+    (slot : x.toNat < 3) (lo : 0x8000 ≤ ptr s)
+    (hi : ptr s + (s.ram (0x72d+x.toNat)).toNat < 0xffff)
+    (idx : (s.ram (0x72d+x.toNat)).toNat < 255) :
+    get 10 0x9bbb s x post =
+      let t := first s x
+      let u := second (t.lda (BitVec.ofNat 8 (Cartridge.read (ptr s+t.y.toNat))))
+      let b := mask (BitVec.ofNat 8 (Cartridge.read (ptr s+t.y.toNat+1))) 15
+      post ((u.lda b).ldy b) := by
+  have start (f : Nat) : get (f+1) 0x9bbb s x post = get f 0x9bbe (first s x) x post := by
+    have casesX : x = 0 ∨ x = 1 ∨ x = 2 :=
+      (show ∀ b : Byte, b.toNat < 3 → b = 0 ∨ b = 1 ∨ b = 2 by decide +kernel) _ slot
+    rcases casesX with rfl|rfl|rfl <;> branch_refl
+  have mid (f : Nat) (t : CPU) : get (f+3) 0x9bc0 t x post = get f 0x9bc5 (second t) x post := by branch_refl
+  have finish (t : CPU) : get 4 0x9bc7 t x post =
+      post ((t.lda (mask t.a 15)).ldy (mask t.a 15)) := by branch_refl
+  have low : ptr (first s x) = ptr s := rfl
+  have valid : ptr (first s x)+(first s x).y.toNat < 65535 := hi
+  rw [start 9,indirect (first s x) x post 8 0x9bbe (by rfl) (by rfl) (by omega) (by omega),mid 5]
+  let t := first s x
+  let u := second (t.lda (BitVec.ofNat 8 (Cartridge.read (ptr s+t.y.toNat))))
+  have next : u.y.toNat = t.y.toNat+1 := by
+    change (inc t.y).toNat = _
+    have small : t.y.toNat < 255 := idx
+    simp [inc,Nat.mod_eq_of_lt (show t.y.toNat+1 < 256 by omega)]
+  have same : ptr u = ptr s := rfl
+  have limit : ptr s+t.y.toNat < 65535 := hi
+  change get 5 0x9bc5 u x post = _
+  rw [indirect u _ _ 4 0x9bc5 (by rfl) (by rfl) (by omega) (by omega),
+    finish,same,next,← Nat.add_assoc]
+  rfl
+
+private def after (s : CPU) (x : Byte) (test : Byte → Bool) :=
+  execute Cartridge.read (.call 0x980d 0x9baf) (fun c ↦
+    execute Cartridge.read .rts (fun d ↦
+      execute Cartridge.read (.before 0x9815) (fun e ↦ test (e.ram 7)) 4 0x9810 d x [])
+    8 0x9baf c x [])
+  3 0x9809 s x []
+
+private theorem saved (s : CPU) (x : Byte) (test : Byte → Bool) (slot : x.toNat < 3) :
+    after s x test = test s.y := by
+  have h : after s x test =
+      choose (inv (s.ram (0x730+x.toNat)).msb) (test s.y) (test s.y) := by
+    have casesX : x = 0 ∨ x = 1 ∨ x = 2 :=
+      (show ∀ b : Byte, b.toNat < 3 → b = 0 ∨ b = 1 ∨ b = 2 by decide +kernel) _ slot
+    rcases casesX with rfl|rfl|rfl <;> branch_refl
+  rw [h,choose,ite_self]
+
+theorem loaded : LoadCode Cartridge.read := by
+  intro s x test slot p lo hi idx
+  have enterCall (post : CPU → Bool) :
+      execute Cartridge.read (.call 0x9806 0x9bbb) post 1 0x9806 s x [] = post s := by rfl
+  unfold loadRow
+  rw [enterCall]
+  change get 10 0x9bbb s x (fun b ↦ after b x test) = _
+  rw [read _ _ _ slot lo hi idx]
+  dsimp only
+  rw [saved _ _ _ slot]
+  rfl
+
+theorem selected {s t : CPU} {x : Byte} (choice : Selected Cartridge.read s x i)
+    (link : ∀ test, loadRow Cartridge.read s x test = test (t.ram 7))
+    (out : outside a) (test : Byte → Bool) :
+    paint Cartridge.read t x (fun u ↦ test (u.ram a)) = test (t.ram a) :=
+  preserve records setup loop (choice.record records loaded bounds link) x out test
+
+#print axioms bounds
+#print axioms loaded
+#print axioms selected

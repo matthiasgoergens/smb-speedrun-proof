@@ -150,6 +150,59 @@ theorem world (code : Code r) (setup : Setup r) (loop : Loop r)
   unfold outside
   omega
 
+def ptr (s : CPU) := (s.ram 0xe7).toNat + 256*(s.ram 0xe8).toNat
+
+def loadRow (r : ROM) (s : CPU) (x : Byte) (test : Byte → Bool) :=
+  execute r (.call 0x9806 0x9bbb) (fun a ↦
+    execute r .rts (fun b ↦
+      execute r (.call 0x980d 0x9baf) (fun c ↦
+        execute r .rts (fun d ↦
+          execute r (.before 0x9815) (fun e ↦ test (e.ram 7)) 4 0x9810 d x [])
+        8 0x9baf c x [])
+      3 0x9809 b x [])
+    10 0x9bbb a x [])
+  1 0x9806 s x []
+
+def LoadCode (r : ROM) : Prop :=
+  ∀ (s : CPU) (x : Byte) (test : Byte → Bool), x.toNat < 3 →
+    let p := ptr s + (s.ram (0x72d+x.toNat)).toNat
+    0x8000 ≤ ptr s → p < 0xffff → (s.ram (0x72d+x.toNat)).toNat < 255 →
+    loadRow r s x test = test (mask (BitVec.ofNat 8 (r (p+1))) 15)
+
+structure Selected (r : ROM) (s : CPU) (x : Byte) (i : Nat) : Prop where
+  area : i < 34
+  slot : x.toNat < 3
+  pointer : ptr s = base r i
+  cursor : Cursor r i (s.ram (0x72d+x.toNat)).toNat
+  kind : castle r (ptr s + (s.ram (0x72d+x.toNat)).toNat) = true
+
+def Bounds (r : ROM) := (List.range 34).all fun i ↦
+  decide (0x8000 ≤ base r i ∧ base r i + 255 < 65536)
+
+unseal mask in
+theorem Selected.record {t : CPU} (code : Code r) (load : LoadCode r) (bounds : Bounds r = true)
+    (choice : Selected r s x i) (link : ∀ test, loadRow r s x test = test (t.ram 7)) :
+    Record r t := by
+  have b := List.all_eq_true.mp bounds _ (List.mem_range.mpr choice.area)
+  simp only [decide_eq_true_eq] at b
+  have hi := (choice.cursor.bound code).2
+  have cap : limit i ≤ 254 := by unfold limit; split <;> first | omega | split <;> omega
+  have pointer := choice.pointer
+  have kind := choice.kind
+  rw [pointer] at kind
+  refine ⟨i,_,choice.area,choice.cursor,kind,?_⟩
+  have eq := load s x (fun v ↦ v == t.ram 7) choice.slot
+  simp only [pointer,link,beq_self_eq_true] at eq
+  have h := eq b.1 (by omega) (by omega)
+  rw [eq_comm,beq_iff_eq] at h
+  rw [← h]
+  unfold row
+  generalize r _ = v
+  have reduced : ∀ b : Byte, (mask b 15).toNat = b.toNat%16 := by decide +kernel
+  rw [reduced,BitVec.toNat_ofNat]
+  omega
+
 end Speedrun.Warps.CastleRender
 #print axioms Speedrun.Warps.CastleRender.initial
 #print axioms Speedrun.Warps.CastleRender.world
+#print axioms Speedrun.Warps.CastleRender.Selected.record

@@ -172,8 +172,9 @@ def check_flow(prg, directory):
     check(directory, "IndirectCode", scoped(indirect, "IndirectCode"),
           ["IndirectCode.backward", "IndirectCode.audit"])
     castle = Path(__file__).with_name("castle-render.lean.in").read_text()
-    check(directory, "CastleCode", scoped(castle, "CastleCode"),
-          ["CastleCode.records", "CastleCode.loop", "CastleCode.setup", "CastleCode.world"])
+    check(directory, "RenderCode", scoped(castle, "RenderCode"),
+          ["RenderCode.records", "RenderCode.loop", "RenderCode.setup", "RenderCode.world",
+           "RenderCode.bounds", "RenderCode.loaded", "RenderCode.selected"])
     pointer = Path(__file__).with_name("indirect-pointer.lean.in").read_text()
     check(directory, "PointerCode", scoped(pointer, "PointerCode"),
           ["PointerCode.title", "PointerCode.blocks", "PointerCode.resetSite", "PointerCode.world"])
