@@ -1,3 +1,4 @@
+import Speedrun.PageGate
 import Speedrun.ToFeet
 import Speedrun.AirFeed
 import Speedrun.FootEntry
@@ -200,14 +201,15 @@ theorem Heights.ofCalls (gravity : PlayerGravity rom) {y v : Nat → Int} {g : N
 
 
 /-- Either control the initial speed by launch history or use
-the height bound with a speed below sixteen pixels per update. -/
-def SeriesEntry (rom : ROM) (y : Int) (v : Nat → Int) (g : Nat → Nat) :=
+the height bound. Page evidence at very high speeds removes
+the initial speed cap from the latter alternative. -/
+def SeriesEntry (rom : ROM) (y v : Nat → Int) (g : Nat → Nat) :=
   SeriesRates rom (v 0) g ∨
-    (35348 < y ∧ v 0 ≤ 4095 ∧ ∀ k < 9, Heights.Rate (g k) ∨
+    (35348 < y 0 ∧ (v 0 ≤ 4095 ∨ PageGate.Extra rom y v g) ∧ ∀ k < 9, Heights.Rate (g k) ∨
       (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom (v k) (g k)))
 
 def RapidSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
-  ∃ y v : Nat → Int, ∃ g, SeriesEntry rom (y 0) v g ∧
+  ∃ y v : Nat → Int, ∃ g, SeriesEntry rom y v g ∧
     (∀ k < 10, RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k)) ∧
     (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 → v k < 8192 →
       Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) (g k))
@@ -225,12 +227,14 @@ theorem RapidSeries.blocked (motion : MotionCode rom) (wall : ImpedeBlock rom)
       (gain (a+1+k) (by omega) (by omega)) (pixels k h).1 (pixels k h).2
   rcases source with source | ⟨low,cap,rates⟩
   case inr =>
-    apply (Int.not_le.mpr low)
-    apply Heights.ofCalls gravity band cap _ calls
-    intro k h
-    rcases rates k h with dry | ⟨tree,force,sel⟩
-    · exact dry
-    exact sel.dryRate tree force (band k (by omega)).2.1
+    have dryRates (k : Nat) (h : k < 9) : Heights.Rate (g k) := by
+      rcases rates k h with dry | ⟨tree,force,sel⟩
+      · exact dry
+      exact sel.dryRate tree force (band k (by omega)).2.1
+    apply Int.not_le.mpr low
+    rcases cap with small | extra
+    · exact Heights.ofCalls gravity band small dryRates calls
+    exact PageGate.upper gravity band dryRates calls extra
   obtain ⟨init,rate⟩ := source.1.bounds gravity (band 0 (by decide)).2.1
   unfold FallRange at init
   have move (k : Nat) (h : k < 9) (cap : v k ≤ 1807) := by
@@ -259,7 +263,7 @@ def LinkedStep (rom : ROM) (start stop y v z w : Int) :=
 
 def ContactSeries (rom : ROM) (x : Nat → Int) (a : Nat)
     (step : Int → Int → Int → Int → Nat → Prop) :=
-  ∃ y v z w : Nat → Int, ∃ g, SeriesEntry rom (y 0) v g ∧
+  ∃ y v z w : Nat → Int, ∃ g, SeriesEntry rom y v g ∧
     (∀ k < 10, LinkedStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) (z k) (w k)) ∧
     (∀ k < 9, step (z k) (w k) (y (k+1)) (v (k+1)) (g k))
 
