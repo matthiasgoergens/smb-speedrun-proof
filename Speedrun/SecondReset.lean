@@ -86,7 +86,7 @@ routine. The first call here is the pre-correction observation of
 move two. Its speed bound follows from the motion code. -/
 def SecondWall (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
     (f : Nat → Nat) (air : Nat → Bool) :=
-  ∃ t : CPU, 256 ≤ coord t.ram ∧ 0 ≤ (velocity t.ram).units ∧
+  ∃ t : CPU,
     Call rom 1 (x (b+1)) (coord t.ram) (v 1) (velocity t.ram).units (f 1) (f 2) (air 1) ∧
     check rom (fun m ↦ decide (coord m = x (b+2) ∧ (velocity m).units = v 2))
       36 0xdf4b (t.store 0 1) = true
@@ -96,22 +96,33 @@ theorem noSecondWall (code : MotionCode rom) (wall : ImpedeBlock rom)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (seq : Sequence rom x b v f air) :
     ¬ SecondWall rom x b v f air := by
-  rintro ⟨t,margin,forward,call,seen⟩
+  rintro ⟨t,call,seen⟩
   rw [right_wall wall t (fun p u _ ↦ decide (p = x (b+2) ∧ u = v 2))] at seen
+  have r := seq.trace code wall
+  have forward : 0 ≤ (velocity t.ram).units := by
+    apply Int.le_of_not_gt
+    intro back
+    simp only [back,↓reduceIte,decide_eq_true_eq] at seen
+    have reset : v 2 ≤ 255 := by omega
+    obtain ⟨_,_,_,_,_,fast,_⟩ := secondReset code wall room short endpt candidate opening seq reset
+    have gain : v 3 ≤ max (v 2) 0 + 456 := (r.step 2 (by decide)).gain
+    omega
   simp only [ite_eq_right (Int.not_lt.mpr forward),decide_eq_true_eq] at seen
   have reset : v 2 ≤ 255 := by omega
   obtain ⟨_,_,enough,force,_⟩ := secondReset code wall room short endpt candidate opening seq reset
   have pushes := candidate.1.2.1
   unfold slip at enough force
-  have r := seq.trace code wall
   have start := r.start
   have gain : v 1 ≤ max (v 0) 0 + 456 := (r.step 0 (by decide)).gain
   have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := r.move 0 (by decide)
   have second := (call.bounds code).1.gain
   have travel := (call.bounds code).2.1
-  have range : coord t.ram < 16777216 := by
+  have range : 0 ≤ coord t.ram ∧ coord t.ram < 16777216 := by
     simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
     omega
+  have cap := mono room.cap (Nat.zero_le (b+2)) (by omega)
+  have := room.start
+  unfold lost at cap
   omega
 
 end Speedrun.Warps.Skid
