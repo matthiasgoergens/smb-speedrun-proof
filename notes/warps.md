@@ -205,8 +205,11 @@ With only the [first eight probes](four-two.md#how-much-does-the-first-eight-pro
 and the specified pipe, impact and short recovery conditions at
 the earliest room clock, `ContactCode.eightClock` raises the lower
 end of the 4-2 movement window from 1,047 to 1,049 plus whole
-pixels of pipe overshoot. This intermediate result leaves open
-the rest of the earlier frame rule.
+pixels of pipe overshoot. Adding the
+[separated advance checks](four-two.md#separated-advances-at-the-second-room-clock)
+at the next clock raises this to 1,050 plus overshoot in
+`ContactCode.secondSpan`. The 1,051-update deadline remains open
+under these limited checks.
 
 The [descent certificate](four-two.md#descending-into-the-first-wall)
 takes the release height and follows the vertical updates at the

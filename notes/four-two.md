@@ -2399,6 +2399,63 @@ bytes would cost at least 528 subpixels. Two moves gaining at most
 gain at least 17 and all other moves at least 241. Thus a retreat
 and a second gain of at most 32 cannot occur together here.
 
+#### Separated advances at the second room clock
+
+[GateSpan](../Speedrun/GateSpan.lean) narrows the impact to pixels
+466–468 as a premise and asks for the approach calls only below
+pixel 468. With the preceding checks at 574 + h it proves that
+two advances must occur at least seven updates apart. The first
+either gains at least 33 subpixels or enters pixel 469. The latter
+case matters when a nine-move drift starts with two small gains.
+The camera and recovery cost force that crossing. Every exit
+after the first through the second advance is in pixels 469–482,
+even if a move between them goes backwards.
+
+[SpanFlight](../Speedrun/SpanFlight.lean) checks one uninterrupted
+descent starting at such an advance. Ordinary entry to pixel 469
+and side corrections are checked separately from the foot path.
+The launch forces fast gravity for the first four updates under
+the launch and rate links. The remaining three may use any dry
+rate from 96 through 144. The vertical states must link across
+the intervening calls, including any pauses. If a probe enters
+the first five pixels of a row, supply either the offset branch
+or a landing trace in the height range 117–175. In the latter
+case the floor code clears both speed bytes, contradicting the
+positive incoming speed required to survive unchanged. Without a
+landing the eight offsets contradict the gravity bound.
+
+[SecondSpan](../Speedrun/SecondSpan.lean) combines these checks
+with the earlier clock. A real landing can interrupt the flight.
+Such histories still need a separate explanation, for example
+the existing `BumpEvidence` alternative. Under these premises
+`ContactCode.secondSpan` proves **1,050 + h** movement updates
+as a lower bound for attempts meeting the 1,051-update deadline.
+This leaves 1,050 or 1,051 at h = 0 and only 1,051 at h = 1.
+
+Counting favourable offsets alone misses a problem. Starting at
+rest in row seven with gravity 144, each example below has eight
+favourable offsets out of nine if collisions are ignored. The
+index starts at zero. Positions and speeds use 1/256 pixel units.
+
+| Initial row offset | Landing index | Packed Y | Incoming speed |
+| ---: | ---: | ---: | ---: |
+| 3216 | 5 | 33328 | 720 |
+| 2352 | 6 | 33184 | 864 |
+| 1344 | 7 | 33040 | 1008 |
+
+```sh
+nice ionice -c 3 uv run tools/check_span_flight.py "$rom" > /tmp/span.txt
+```
+
+This runs the NTSC gravity routine in py65, then the foot routine
+at the isolated landing. For each example it tests pixels 468–483
+with Down held and released. Both solid tiles ($52 and $23) reset
+the speed in all 192 cases. All 96 empty controls preserve it.
+An initial fixture with the X page unset read empty space instead
+of the intended brick. The fixture now sets page one and checks
+both tile reads. These are synthetic states with no movie input.
+Their reachability in a full run is unknown.
+
 #### Testing the speed byte in QuickNES
 
 Use stock QuickNES and a second build of the same revision
