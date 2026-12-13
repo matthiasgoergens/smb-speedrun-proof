@@ -2941,15 +2941,56 @@ direction and motion observations are linked.
 * The second direction update can preserve its input or write 1
   or 2. It cannot introduce 3.
 
-The proof still needs the call observations, their RAM links,
-ordinary land physics and contact coverage. It allows observations
-of the directions directly in place of reconstructing the writes.
-To check the four code contracts and the grounded exclusion on
+#### Which bytes survive wall contact?
+
+`WallBytes.keep` preserves the movement direction ($45), velocity
+fraction ($0705) and saved magnitude ($0700) from the scroll call
+at $b14c to return from $df4b. This includes the screen clamp,
+ordinary background helpers and the block-object handler. The two
+new protected addresses are checked against the whole allowed
+index range at each store. Two negative controls redirect the
+store at $af9a to $0705 and $0700. Both fail the scroll certificate.
+
+`MotionWall.project` connects motion and the direction update to
+this trace using the same RAM at adjacent call boundaries. A
+grounded reset can now supply this path instead of assuming the
+velocity fraction survived contact. For the airborne case,
+`SlowReport.read` allows the saved magnitude to be observed after
+the collision while testing the speed before contact.
+
+This covers a transfer from the head probe to the wall handler.
+It still requires the path and call observations, ordinary physics
+and the indexed-store bounds in `BlockWrites`, including page 5
+for the indirect block-buffer write. It does not derive those
+observations or every intervening frame from power-on.
+
+To check both selector exclusions and wall preservation against
 the supplied NTSC cartridge, run
 
 ```sh
 nice ionice -c 3 uv run --no-project tools/prove_accel.py --reset "$rom"
 ```
+
+For a separate emulator check, rebuild QuickNES with the updated
+`tools/quicknes-mask.patch` as described above. The new log records
+the three bytes before each instruction. Run
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_wall_bytes.py \
+  "$src/quicknes_libretro.so" "$rom" "$maru" > /tmp/wall-byte-empty.txt
+```
+
+The 12,288 prescribed cases share Maru's frame 6783 map. They
+cross pixels 473–480, six speed bytes, four velocity fractions,
+two facings, two movement modes and all 16 combinations of A, B,
+Left and Right. Every case reached $df8a and preserved the three
+bytes from $b14c. In 7,200 cases a nonzero high velocity byte
+became zero. The log saw 2 directions, 25 fractions and 11 saved
+magnitudes. These are synthetic initial states, with no claim of
+reachability. Moving to Y = 64 still triggered contact on the
+first neutral control. Clearing the block buffer instead gave
+16 misses across all pads at pixel 476. Repeating the original
+grid with those controls gave identical observations.
 
 ### Pipe scroll checks
 

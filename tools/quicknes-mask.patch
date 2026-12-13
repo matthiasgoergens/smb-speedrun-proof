@@ -9,17 +9,21 @@ diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
 index 2753167..65bd64c 100644
 --- a/nes_emu/Nes_Cpu.cpp
 +++ b/nes_emu/Nes_Cpu.cpp
-@@ -116,0 +117,5 @@ static const unsigned char clock_table [256] = {
+@@ -116,0 +117,6 @@ static const unsigned char clock_table [256] = {
 +extern "C" {
 +	unsigned quicknes_mask_enabled, quicknes_mask_count;
 +	unsigned quicknes_mask_log[16384][8];
++	unsigned quicknes_mask_wall[16384][3];
 +}
 +
-@@ -183,0 +189,18 @@ loop:
+@@ -183,0 +190,21 @@ loop:
 +	if ( quicknes_mask_enabled ) {
 +		unsigned i = quicknes_mask_count++;
 +		if ( i < 16384 ) {
 +			unsigned* row = quicknes_mask_log[i];
++			quicknes_mask_wall[i][0] = low_mem[0x45];
++			quicknes_mask_wall[i][1] = low_mem[0x705];
++			quicknes_mask_wall[i][2] = low_mem[0x700];
 +			row[0] = pc - 1;
 +			row[1] = x;
 +			row[2] = y;
