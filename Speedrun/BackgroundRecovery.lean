@@ -84,36 +84,45 @@ private theorem terminalWall (step : Index.invoke rom 0xdf4b m n) :
   obtain ⟨s,rfl,out⟩ := step
   exact ⟨s,.refl _,out⟩
 
+def ReachesWall (es : List Event) :=
+  .call 0xdf4b ∈ es ∨ .transfer 0xdf4b ∈ es
+
 theorem projectBackground (code : Index.Code rom bg hs pcs)
     (path : Background.Path rom 0xdc64 es) (normal : BlockWrites.OrdinaryOrCoin es)
     (slot : Index.Slot m) (run : Index.Execution rom es m n) :
-    EqualMotion m n ∨ WallExit rom m n := by
+    (EqualMotion m n ∧ ¬ ReachesWall es) ∨ (WallExit rom m n ∧ ReachesWall es) := by
   have ok := safe code.background path
   clear path
   induction ok generalizing m with
-  | done => cases run; exact .inl (.refl _)
-  | helper good _ ih =>
+  | done => cases run; exact .inl ⟨.refl _,by simp [ReachesWall]⟩
+  | @helper firstEvent tail good _ ih =>
     cases run with
     | step first rest =>
       obtain ⟨eq,mid⟩ := ordinary code slot good first
-      rcases ih (fun a h ↦ normal a (List.mem_cons_of_mem _ h)) mid rest with keep|⟨s,before,out⟩
-      · exact .inl (eq.trans keep)
-      exact .inr ⟨s,eq.trans before,out⟩
+      have noCall : firstEvent ≠ .call 0xdf4b := by intro h; rw [h] at good; contradiction
+      have noTail : firstEvent ≠ .transfer 0xdf4b := by intro h; rw [h] at good; contradiction
+      have same : ReachesWall (firstEvent::tail) ↔ ReachesWall tail := by
+        simp [ReachesWall,Ne.symm noCall,Ne.symm noTail]
+      rw [same]
+      rcases ih (fun a h ↦ normal a (List.mem_cons_of_mem _ h)) mid rest with
+        ⟨keep,none⟩|⟨⟨s,before,out⟩,hit⟩
+      · exact .inl ⟨eq.trans keep,none⟩
+      exact .inr ⟨⟨s,eq.trans before,out⟩,hit⟩
   | wall =>
     cases run with
     | step first rest =>
       cases rest
-      exact .inr (terminalWall first)
+      exact .inr ⟨terminalWall first,by simp [ReachesWall]⟩
   | @exit a _ =>
     cases run with
     | step first rest =>
       cases rest
       rcases normal a (by simp) with rfl|rfl
-      · exact .inr (terminalWall first)
+      · exact .inr ⟨terminalWall first,by simp [ReachesWall]⟩
       simp only [Index.action,Index.invoke,show (0xde05 : Nat) ≠ 0xdf4b by decide,
         or_true,↓reduceIte] at first
       obtain ⟨_,_,call⟩ := first
-      exact .inl (block code slot (.inr rfl) call).1
+      exact .inl ⟨(block code slot (.inr rfl) call).1,by simp [ReachesWall]⟩
 
 /-- A rightward push from the left wall always leaves this signature.
 An untouched timer at 16 alone does not identify a push. -/
@@ -153,4 +162,67 @@ theorem WallExit.contact (wall : ImpedeBlock rom) (exit : WallExit rom m n)
 
 #print axioms projectBackground
 #print axioms WallExit.contact
+
+/-- The observed mark is exact on wall exits, including selector
+values other than 1 and 2. The subtraction wraps at speed byte $80,
+so the signed interpretation needs its stated lower bound. -/
+theorem wallMark (wall : ImpedeBlock rom) (s : CPU) {n : RAM}
+    (out : ∀ test, check rom test 36 0xdf4b s = test n)
+    (range : -40 ≤ NES.signedByte (velocity s.ram).speed) :
+    PushMark n ↔ s.ram 0 ≠ 1 ∧ (velocity s.ram).units ≤ 255 := by
+  have h := out (fun r ↦ r 0 == 0 && r 0x785 == 16 && r 0x57 == 0)
+  have branch : inv (equal (s.ram 0 - 1) 0) = true ↔ s.ram 0 ≠ 1 := by
+    generalize s.ram 0 = b
+    revert b
+    decide +kernel
+  have sign (b : Byte) (lo : -40 ≤ NES.signedByte b.toFin) :
+      inv (b-1).msb = true ↔ 0 < NES.signedByte b.toFin := by
+    revert b
+    decide +kernel
+  have speed : inv (s.ram 0x57 - 1).msb = true ↔ 255 < (velocity s.ram).units := by
+    rw [sign _ range]
+    simp only [velocity,NES.Velocity.units,BitVec.val_toFin]
+    omega
+  have same (m : RAM) (d : Byte) (a : Nat) (ne : a ≠ 0x490) : blockSide m d a = m a := by
+    simp [blockSide,write,ne]
+  have fields (a b : Byte) :
+      push s.ram a b 0 = b ∧ push s.ram a b 0x785 = 16 ∧ push s.ram a b 0x57 = 0 :=
+    ⟨rfl,rfl,rfl⟩
+  rw [wall] at h
+  simp only [choose,branch,speed,same _ _ 0 (by decide),same _ _ 0x785 (by decide),
+    same _ _ 0x57 (by decide),(fields _ _).1,(fields _ _).2.1,(fields _ _).2.2] at h
+  have zero (e : s.ram 0x57 = 0) : (velocity s.ram).units ≤ 255 := by
+    simp [velocity,NES.Velocity.units,NES.signedByte,e]
+    omega
+  unfold PushMark
+  repeat' split at h
+  all_goals
+    have hh := Bool.eq_iff_iff.mp h
+    simp at hh
+    grind
+
+/-- A marked terminal wall can supply the push at the start of
+the recovery chain, without guessing the selector value. -/
+theorem WallExit.start (wall : ImpedeBlock rom) (exit : WallExit rom m n)
+    (mark : PushMark n) (range : -40 ≤ NES.signedByte (velocity m).speed) :
+    ∃ s : CPU, -40 ≤ NES.signedByte (velocity s.ram).speed ∧ (velocity s.ram).units ≤ 255 ∧
+      check rom (fun r ↦ decide (coord r = coord n ∧
+        (velocity r).units = (velocity n).units ∧ r 0x785 = 16))
+        36 0xdf4b (s.store 0 2) = true := by
+  obtain ⟨s,eq,out⟩ := exit
+  rw [eq.speed] at range
+  obtain ⟨side,slow⟩ := (wallMark wall s out range).mp mark
+  refine ⟨s,range,slow,?_⟩
+  have h := out (fun r ↦ decide (coord r = coord n ∧
+    (velocity r).units = (velocity n).units ∧ r 0x785 = 16))
+  have branch : inv (equal (s.ram 0 - 1) 0) = true := by
+    generalize s.ram 0 = b at side ⊢
+    revert b
+    decide +kernel
+  rw [wall] at h ⊢
+  simp only [choose,branch,show (s.store 0 2).ram 0 = 2 by rfl,
+    show inv (equal ((2:Byte)-1) 0) = true by simp [inv,equal],↓reduceIte,mark.2.1,and_self,decide_true] at h ⊢
+  exact h
+
+#print axioms WallExit.start
 end Speedrun.Warps.Skid.PadMotion
