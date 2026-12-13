@@ -173,3 +173,10 @@ theorem linkedFootWindow (x : Nat → Int) (a : Nat) (path : FootSeries rom x a)
   have window := rapidSeries x a (a+11) series (by omega) all pixels
   exact rapidWindow x a (a+11) window (by omega) all pixels
 #print axioms linkedFootWindow
+
+theorem airborneWindow (x : Nat → Int) (a : Nat)
+    (path : ContactSeries rom x a (Air.Step rom))
+    (gain : ∀ k < 10, 33 ≤ x (a+1+k+1) - x (a+1+k))
+    (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False :=
+  linkedFootWindow x a (airContacts airCode motionCode path) gain pixels
+#print axioms airborneWindow

@@ -1,3 +1,4 @@
+import Speedrun.AirFeed
 import Speedrun.FootEntry
 import Speedrun.WallTravel
 import Speedrun.TenProbes
@@ -131,11 +132,22 @@ return. Ordinary and side alternatives need no vertical evidence. -/
 def LinkedStep (rom : ROM) (start stop y v z w : Int) :=
   RapidChoice rom start stop (FootRoute.Passage rom y v z w)
 
-def FootSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
+def ContactSeries (rom : ROM) (x : Nat → Int) (a : Nat)
+    (step : Int → Int → Int → Int → Nat → Prop) :=
   ∃ y v z w : Nat → Int, ∃ g, FallRange (v 0) g ∧
     ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom (v 0) g)) ∧
     (∀ k < 10, LinkedStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) (z k) (w k)) ∧
-    (∀ k < 9, Integrate rom (z k) (w k) (y (k+1)) (v (k+1)) g)
+    (∀ k < 9, step (z k) (w k) (y (k+1)) (v (k+1)) g)
+
+def FootSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
+  ContactSeries rom x a (fun y v z w g ↦ 0 ≤ v → Integrate rom y v z w g)
+
+theorem airContacts (code : Air.Code rom) (move : MotionCode rom)
+    (path : ContactSeries rom x a (Air.Step rom)) : FootSeries rom x a := by
+  obtain ⟨y,v,z,w,g,init,source,paths,calls⟩ := path
+  exact ⟨y,v,z,w,g,init,source,paths,fun k h ↦ (calls k h).integrate code move⟩
+
+#print axioms airContacts
 
 def LinkedSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
   FootRoute.EntryCode rom ∧ FootRoute.Code rom ∧ FootRoute.Suffix rom ∧ FootSeries rom x a
@@ -156,10 +168,10 @@ theorem LinkedSeries.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
     obtain ⟨sign,depth,pos,speed⟩ := foot.result entry code suffix wall
     exact ⟨.inr (.inr ⟨foot.height entry,sign,depth⟩),pos,speed⟩
   refine ⟨y,v,g,init,source,fun k h ↦ (fixed k h).1,?_⟩
-  intro k h _ _
+  intro k h down _
   obtain ⟨_,pos,speed⟩ := fixed k (by omega)
   rw [← pos,← speed]
-  exact calls k h
+  exact calls k h (speed.symm ▸ down)
 
 #print axioms LinkedSeries.project
 
