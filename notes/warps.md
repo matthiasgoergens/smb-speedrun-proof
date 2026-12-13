@@ -90,6 +90,61 @@ The ROM checks `storeSearch`, `storeClocks` and `storePrices`
 specialise the route, timing and example results. The collision contracts in
 `globalContact` are parameters.
 
+### Which contacts still matter for the global minimum?
+
+[ClassifiedRun](../Speedrun/ClassifiedRun.lean) keeps the world-store
+log and the off-route charges of `SearchRun`. On the direct route
+it accepts interval evidence or a 4-2 search with contact evidence.
+The latter only needs classification for the competitive clocks
+above. Within the chosen trajectory it must cover **every** candidate
+that meets the timing, camera and pipe tests. Different candidates
+may use different certificates. This imposes no greedy choice at
+the level boundaries.
+
+`classifiedMinimum` proves a lower bound of 17,865 frames to axe
+contact and forces 1 → 4 → 8 for equality. `classifiedAttainable`
+uses the interval witness and two allowed stores. The proof assumes
+sound stores, the existing route and movement models, the collision
+code contracts and the stated coverage. We have no proof that every
+NES execution admits such a projection. The broader `SearchRun`
+still has a 17,844-frame witness in the relaxation.
+
+[ImpactJump](../Speedrun/ImpactJump.lean) supplies a new way to
+classify contacts. Measure loss against 640 subpixels per update.
+The budget through recovery is 21,616. Subtract at least 8,176 by
+the opening, 7,136 for recovery and 8 × 384 for eight necessary
+drift updates. That leaves **3,232** for the approach, impact and
+extra drift time.
+
+* Let update j end with the horizontal speed used for take-off on
+  j+1. Count the launch as vertical update one. The probe at the
+  end of update i has age i−j. The drift must include an advance
+  starting no farther right than the impact, with another advance
+  at least seven updates later.
+* Below speed byte 25 the airborne calls stay below 25. Preserving
+  facing bounds the increase at positive speed by 416 packed units
+  once the speed byte is at least one. The proof allows a separate
+  bound of 711 on the resulting velocity at lower speeds.
+* A slow jump (byte below 16) needs at least ten updates to reach
+  nonnegative vertical speed. The preceding move and nine airborne
+  moves cost at least 2,992, plus 256 for the impact. Replacing
+  airborne moves with extra drift updates cannot reduce this bound.
+  Medium jumps need twelve updates and also exceed the budget.
+  `ImpactRun.early` allows pauses and reversals during the drift.
+* `ImpactRun.rising` connects the jump selector at `$b450` to the
+  speed byte at `$0700` and the gravity bytes. It needs the cached
+  magnitude to bound the preceding forward speed, a linked sequence
+  of horizontal calls starting at or after update 50, a one-pixel
+  left correction at impact, drift gains of at most one pixel per
+  update and the gravity upper bound through at most eleven updates.
+  For either slower class a qualifying advance must occur while
+  rising. The proof does not exclude a side push or a vertical
+  impulse that breaks these conditions.
+* `JumpCoverage` uses the weaker vertical envelope for gains known
+  to be descending. Its other branch uses the existing fast
+  `FootFlight` evidence at impact pixels 465–475. Neither branch
+  establishes that the required collision observations always exist.
+
 ### Could a restart spend the earlier frame rule?
 
 [SearchRetries](../Speedrun/SearchRetries.lean) also admits a
