@@ -44,7 +44,7 @@ def trial(prg, force, interrupt, ground, turn=False, facing=2):
     impact = 201 if turn else 200
     last_idle = 205 if turn else 204
     crossing = 0
-    for tick in range(impact, 235):
+    for tick in range(impact, 238):
         # A masked Right on the last drift update refreshes magnitude
         # without changing velocity. It is the negative control.
         m[12] = int(tick > 213 or (tick == 213 and interrupt))
@@ -88,7 +88,13 @@ def trial(prg, force, interrupt, ground, turn=False, facing=2):
                 raise ValueError(("release", force, interrupt, v))
         if tick == 228:
             lead = x//256-(468 if turn else 467)
-    return lead, 640*234-x, crossing
+        if tick == 234:
+            loss21 = 640*234-x
+    loss24 = 640*237-x
+    release_loss = 14224 if turn else 14464
+    if loss24 < release_loss + 7520:
+        raise ValueError(("recovery tail", force, ground, interrupt, turn, loss24))
+    return lead, loss21, crossing, loss24
 
 
 def main():
@@ -101,8 +107,8 @@ def main():
     for force in range(256):
         for interrupt in (False, True):
             for ground in (0, 15, 16, 17):
-                lead, loss, crossing = trial(prg, force, interrupt, ground)
-                print("result", force, int(interrupt), ground, lead, loss, crossing)
+                lead, loss, crossing, loss24 = trial(prg, force, interrupt, ground)
+                print("result", force, int(interrupt), ground, lead, loss, crossing, loss24)
                 if loss < 14464 + 7216 or (not crossing and loss < 14464 + 7536):
                     raise ValueError(("deadline", force, interrupt, ground, loss))
                 if force == 255 and not interrupt and ground == 15 and crossing != 15:
@@ -110,8 +116,8 @@ def main():
 
     for facing in (2, 3):
         for force in range(256):
-            lead, loss, crossing = trial(prg, force, False, 15, turn=True, facing=facing)
-            print("turn-result", facing, force, lead, loss, crossing)
+            lead, loss, crossing, loss24 = trial(prg, force, False, 15, turn=True, facing=facing)
+            print("turn-result", facing, force, lead, loss, crossing, loss24)
             if (lead >= 21 and loss <= 21616) != (force >= 248):
                 raise ValueError(("turn threshold", facing, force, lead, loss))
 

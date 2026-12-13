@@ -125,6 +125,9 @@ def main_room(rows):
         return "opening", n, max(dx)
     if not window(n-6, 6, lambda i: 4095+456*(5-i)):
         return "stop", n, dx[-6:]
+    brake_loss = 6*640-sum(dx[-6:])
+    if brake_loss < 1952:
+        raise ValueError(("pipe brake", n, brake_loss, dx[-6:]))
     evidence = camera(rows, n, window)
     if evidence[0] != "camera":
         return evidence
@@ -284,6 +287,27 @@ def flight_check(movie, seed, rows, b, gain, loss):
         raise ValueError(("hot-flight", movie.name, b, seed, rows[b:b+8]))
 
 
+def tail_check(movie, seed, rows, b):
+    """Check the final three steps separately to retain the 21-move sample."""
+    for j in range(b+21, b+24):
+        x, v, _, _, face = rows[j][:5]
+        y, w, _, _, new = rows[j+1][:5]
+        if (w > max(0, v)+456 or
+                (256 <= v < 6400 and
+                 ((face == 1 and w > v+228) or (new != 1 and w > v+416)))):
+            raise ValueError(("tail acceleration", movie.name, seed, j, v, w))
+        if y-x > max(0, 16*(w//256)):
+            if rows[j+1][7] != 16:
+                raise ValueError(("tail displacement", movie.name, seed, j, x, y, w))
+            print(movie.name, "tail-push", b, seed, j)
+            return
+    loss = 24*640-(rows[b+24][0]-rows[b][0])
+    right = rows[b+16][4] == 1
+    print(movie.name, "tail", b, seed, loss, int(right), *(r[1] for r in rows[b+15:b+25]))
+    if loss < (7552 if right else 7520):
+        raise ValueError(("tail price", movie.name, seed, b, loss, right))
+
+
 def recovery_sweep(movie, restore, pads, rows, expected, fork):
     """Hold the approach fixed and vary each post-contact update."""
     for first in range(fork+1, 500):
@@ -303,8 +327,11 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
             if seed >= 0:
                 length = 21 if seed < 128 else 16
                 suffix[-length:] = [(rng.choice(PADS), 0) for _ in range(length)]
+            # Preserve the original 21 updates, then extend by three.
+            suffix.extend(pads[b-fork+21:b-fork+24] if seed < 0 else
+                          [(rng.choice(PADS), 0) for _ in range(3)])
             restore(suffix)
-            if rows[b] != expected[b] or (seed < 0 and rows != expected[:b+22]):
+            if rows[b] != expected[b] or (seed < 0 and rows != expected[:b+25]):
                 raise ValueError(("release restore", b))
             # Project FastAir onto frame boundaries. A landing may hide
             # the air routine, so retain both states without filtering.
@@ -328,6 +355,7 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
                         raise ValueError(("turn reset", b, seed, j, rows[j:j+2]))
             result = recovery(rows, b)
             if result[0] == "ok":
+                tail_check(movie, seed, rows, b)
                 if rows[b][1] >= 0:
                     flight_check(movie, seed, rows, b, *result[1:])
                 print(movie.name, "first-speed", b, seed, rows[b+1][1], rows[b+1][4], *result[1:])
@@ -459,6 +487,10 @@ def run(core_path, path, rom, movie, start, output, *, happy_prefix=False):
                     raise ValueError(pair)
                 continue
             result = check(rows) if roof else main_room(rows)
+            if not roof and result[0] == "exit":
+                n = result[1]
+                motion = [rows[j+1][0]-rows[j][0] for j in range(n-6, n)]
+                print(movie.name, "pipe-brake", seed, n, 3840-sum(motion), *motion)
             counts[result[0]] += 1
             print(movie.name, start, seed, *edit, *result)
             if seed == -1 and result[0] != "exit":
