@@ -32,8 +32,8 @@ def Integrate (rom : ROM) (y v z w : Int) (g : Nat) :=
 
 /-- Changing just the height byte does not change the velocity
 returned by gravity. Use a safe height to reason about speed alone. -/
-theorem Integrate.rebase (code : PlayerGravity rom) (step : Integrate rom y v z w g) :
-    ∃ p q, 1280 ≤ p ∧ p < 207*256 ∧ Integrate rom p v q w g := by
+theorem Integrate.rebaseLow (code : PlayerGravity rom) (step : Integrate rom y v z w g) :
+    ∃ p q, 1280 ≤ p ∧ p < 101*256 ∧ Integrate rom p v q w g := by
   obtain ⟨s,rfl,rfl,rfl,seen⟩ := step
   let t := s.store 0xce 100
   let f := (arithmetic (t.ram 0x416) (t.ram 0x433) true false).1
@@ -41,7 +41,7 @@ theorem Integrate.rebase (code : PlayerGravity rom) (step : Integrate rom y v z 
     t,rfl,rfl,rfl,?_⟩
   · change 1280 ≤ 256*(100 : Int) + (t.ram 0x416).toNat
     omega
-  · change 256*(100 : Int) + (t.ram 0x416).toNat < 207*256
+  · change 256*(100 : Int) + (t.ram 0x416).toNat < 101*256
     omega
   rw [code] at seen ⊢
   simp only [choose,ite_self,gravityResult,inv,equal,beq_self_eq_true,↓reduceIte] at seen ⊢
@@ -49,6 +49,11 @@ theorem Integrate.rebase (code : PlayerGravity rom) (step : Integrate rom y v z 
   split at seen
   · split <;> first | contradiction | exact seen.2
   split at seen <;> repeat' first | assumption | contradiction | exact seen.2 | split
+
+theorem Integrate.rebase (code : PlayerGravity rom) (step : Integrate rom y v z w g) :
+    ∃ p q, 1280 ≤ p ∧ p < 207*256 ∧ Integrate rom p v q w g := by
+  obtain ⟨p,q,lo,hi,call⟩ := step.rebaseLow code
+  exact ⟨p,q,lo,by omega,call⟩
 
 private theorem high (u : Byte) (c : Bool)
     (lo : -5 ≤ signedByte u.toFin) (hi : signedByte u.toFin < 0) :
@@ -175,6 +180,20 @@ theorem Integrate.fall (code : PlayerGravity rom) (step : Integrate rom y v z w 
   obtain ⟨pos,vel⟩ := step.descend code height down (by omega)
   omega
 
+/-- The velocity update is independent of the height carry. -/
+theorem Integrate.afterWrap (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (down : 0 ≤ v) (after : 0 ≤ w) :
+    w = (if 1024 ≤ v+g ∧ 128 ≤ (v+g)%256 then 1024 else v+g) := by
+  obtain ⟨p,q,_,hi,rebased⟩ := step.rebaseLow code
+  have upper : v < 32768 := by
+    obtain ⟨s,_,rfl,_⟩ := step
+    have bound (u : Byte) : signedByte u.toFin < 128 := by revert u; decide +kernel
+    have := bound (s.ram 0x9f)
+    unfold verticalSpeed
+    omega
+  exact (rebased.descendWithin code (by omega) down (.inr after)).2
+
+#print axioms Integrate.afterWrap
 #print axioms Integrate.descendWithin
 #print axioms Integrate.descendExact
 #print axioms Integrate.descendAtFoot
