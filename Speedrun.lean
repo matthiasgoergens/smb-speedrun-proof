@@ -67,6 +67,7 @@ import Speedrun.Impede
 import Speedrun.SkidJump
 import Speedrun.DriftLanding
 import Speedrun.InterruptedRooms
+import Speedrun.OpenFourExample
 import Speedrun.TerminalFlight
 import Speedrun.DriftPause
 import Speedrun.FlightWitness
