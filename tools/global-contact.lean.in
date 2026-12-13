@@ -256,6 +256,14 @@ theorem segment {x a b k frames} (seg : PadMotion.Segment Cartridge.read x a b k
     PadMotion.Replay Cartridge.read x b k (PadMotion.shiftFrames frames b) :=
   seg.project pads transitCode drift.pair bounds
 
+theorem replayApproach {x a b k frames n} (seg : PadMotion.Segment Cartridge.read x a b k frames)
+    (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256)
+    (near : 466*256 ≤ x (a+1)) (candidate : FourTwo.Contender x a b)
+    (budget : PipeBudget x a b n) (pipe : 1348*256 ≤ x n) (early : n ≤ 576)
+    (geo : PadMotion.PushGeometry Cartridge.read x a frames) :
+    Approach Cartridge.read x a :=
+  seg.approach pads transitCode drift feet bounds near candidate budget pipe early geo
+
 theorem wallPass {m n} (call : PadMotion.WallExit Cartridge.read m n)
     (noPush : ¬ PadMotion.PushMark n) (noImpact : ¬ (n 0 = 255 ∧ n 0x57 = 0)) :
     PadMotion.EqualMotion m n :=
@@ -324,6 +332,7 @@ theorem rejectsSynthetic :
 #print axioms transitWitness
 #print axioms replay
 #print axioms segment
+#print axioms replayApproach
 #print axioms wallPass
 #print axioms wallFields
 #print axioms wallFirstWall
