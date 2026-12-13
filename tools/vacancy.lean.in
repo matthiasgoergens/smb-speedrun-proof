@@ -1,0 +1,195 @@
+import Speedrun.Front
+import Speedrun.Selector
+import Lean
+
+open Speedrun.Selector Speedrun.Warps
+set_option maxRecDepth 4096
+set_option maxHeartbeats 1500000
+
+def code (pc : Nat) :=
+  if 0xd67a ≤ pc ∧ pc < 0xd6d6 then (#LIMIT : Array Nat)[pc-0xd67a]!
+  else if 0xc998 ≤ pc ∧ pc < 0xc9b0 then (#CLEAR : Array Nat)[pc-0xc998]!
+  else if 0xc216 ≤ pc ∧ pc < 0xc22e then (#FALLBACK : Array Nat)[pc-0xc216]!
+  else if 0xc59c ≤ pc ∧ pc < 0xc5cc then (#FLAME : Array Nat)[pc-0xc59c]!
+  else if 0xd1d1 ≤ pc ∧ pc < 0xd1eb then (#TIMER : Array Nat)[pc-0xd1d1]!
+  else if 0x8fe9 ≤ pc ∧ pc < 0x8ff3 then (#RESET : Array Nat)[pc-0x8fe9]!
+  else 256
+
+elab "slot_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq? | throwError "expected equality"
+    g.assign (← Lean.Meta.mkEqRefl rhs)
+
+abbrev Slot := Fin 2
+def index (i : Slot) := BitVec.ofNat 8 i.val
+def flag (i : Slot) := 0x0f + i.val
+
+/-- At tick 116 allow either an already empty slot or its original
+stationary plant. Execute the offscreen call and the erase routine. -/
+def clear (s : CPU) (i : Slot) (plant : Bool) (edge : Int) (test : Byte → Bool) :=
+  if plant then
+    let z := (((s.store (flag i) 1).store (0x16+i.val) 13).store (0x6e+i.val) 16).store
+      (0x87+i.val) (BitVec.ofNat 8 (56+112*i.val))
+    let w := (((z.store 0x71a 16).store 0x71c (BitVec.ofInt 8 (edge-255))).store
+      0x71b 17).store 0x71d (BitVec.ofInt 8 edge)
+    execute code (.call 0xd6d2 0xc998) (fun t =>
+      execute code .rts (fun u => test (u.ram (flag i))) 12 0xc998 t (index i) [])
+      35 0xd67a w (index i) []
+  else test 0
+
+theorem plants (p : Front.Pace x) (s : CPU) (i : Slot) (plant : Bool) (test : Byte → Bool) :
+    clear s i plant (Front.right x 116) test = test 0 := by
+  have := CastleRuns.run_bound (p.reach 116 (by decide) (by decide))
+  have := p.deadline 116 (by decide) (by decide)
+  have pos : Front.right x 116 = 4542 ∨ Front.right x 116 = 4543 := by
+    unfold Front.right
+    omega
+  cases plant
+  · rfl
+  rcases pos with eq|eq <;> rw [eq] <;> match i with
+    | 0 | 1 => slot_refl
+
+/-- Quiet and frenzy fallbacks for out-of-range records. No vine. -/
+def quiet (s : CPU) (i : Slot) (f : Byte) (test : Byte → Bool) :=
+  let z := ((s.store (flag i) f).store 0x6cb 0).store 0x398 0
+  execute code .rts (fun t => test (t.ram (flag i))) 8 0xc216 z (index i) []
+
+theorem idle (s : CPU) (i : Slot) (f : Byte) (test : Byte → Bool) :
+    quiet s i f test = test f := by
+  match i with
+  | 0 | 1 => slot_refl
+
+def repeatFlame (s : CPU) (f timer : Byte) (test : Byte → Bool) :=
+  let z := ((s.store 0x10 f).store 0x6cb 21).store 0x78f timer
+  execute code (.call 0xc22a 0xc26c) (fun t =>
+    if t.ram 0x17 == 21 then
+      execute code .rts (fun u => test (u.ram 0x10)) 3 0xc5a3 t 1 []
+    else false) 10 0xc216 z 1 []
+
+theorem cooling (s : CPU) (f timer : Byte) (test : Byte → Bool) (hot : timer ≠ 0) :
+    repeatFlame s f timer test = test f := by
+  have eq : repeatFlame s f timer test =
+      choose (inv (equal timer 0)) (test f) false := by slot_refl
+  rw [eq,show equal timer 0 = false by unfold equal; exact beq_eq_false_iff_ne.mpr hot]
+  simp [choose,inv]
+
+def setTimer (s : CPU) (k : Fin 8) (hard : Bool) (test : Byte → Bool) :=
+  let z := (s.store 0x367 (BitVec.ofNat 8 k.val)).store 0x6cc (if hard then 1 else 0)
+  execute code .rts (fun t => execute code (.before 0xc5cc)
+    (fun u => test (u.ram 0x78f)) 10 0xc5be t 0 []) 10 0xd1d9 z 0 []
+
+theorem delay (s : CPU) (k : Fin 8) (hard : Bool) (test : Byte → Bool) :
+    setTimer s k hard test =
+      test (BitVec.ofNat 8 ((if k.val = 1 ∨ k.val = 5 ∨ k.val = 6 then 96 else 223) -
+        (if hard then 16 else 0))) := by
+  cases hard <;> match k with
+    | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => slot_refl
+
+#print axioms plants
+#print axioms idle
+#print axioms cooling
+#print axioms delay
+
+def reset (s : CPU) (test : Byte → Bool) :=
+  execute code (.before 0x8ff3) (fun t => test (t.ram 0x78f)) 105 0x8fe9 s 0 []
+
+theorem fresh (s : CPU) (test : Byte → Bool) : reset s test = test 0 := by
+  slot_refl
+
+/-- The camera comparison uses an upper bound on lookahead. Reject
+the projection if a pending record could already be in range. -/
+def waitFor (edge : Nat → Int) (pos : Int) (step : Nat → Byte → (Byte → Bool) → Bool)
+    (test : Byte → Bool) : Nat → Nat → Byte → Bool
+  | _, 0, f => test f
+  | i, n+1, f =>
+    decide (edge i + 48 < pos) && step i f (waitFor edge pos step test (i+1) n)
+
+theorem waiting (first : Front.First x limit t) (step : Nat → Byte → (Byte → Bool) → Bool)
+    (test : Byte → Bool) (i n : Nat) (lo : 32 ≤ i) (hi : i+n ≤ t)
+    (stable : ∀ j, i ≤ j → j < t → ∀ f k, step j f k = k f) (f : Byte) :
+    waitFor (Front.right x) (limit+48 : Int) step test i n f = test f := by
+  induction n generalizing i with
+  | zero => rfl
+  | succ n ih =>
+    have := first.2.2.1 i lo (by omega)
+    rw [waitFor,decide_eq_true (by omega),Bool.true_and,stable i (by omega) (by omega)]
+    exact ih _ (by omega) (by omega) (fun j l => stable j (by omega))
+
+structure Context where
+  ram : Nat → CPU
+  plant : Slot → Bool
+  skip : Slot → Nat → Bool
+  table : Fin 8
+  hard : Bool
+  /-- Timer service may stall. Count decrements since the first flame. -/
+  count : Nat → Nat
+  bound : ∀ n, count n ≤ n
+
+def before (c : Context) (x : Nat → Int) (u : Nat) (i : Slot) (test : Byte → Bool) :=
+  clear (c.ram 116) i (c.plant i) (Front.right x 116) fun f =>
+    waitFor (Front.right x) 4688 (fun j g k =>
+      if c.skip i j then k g else quiet (c.ram j) i g k) test 116 (u-116) f
+
+theorem beforeFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
+    (b : Front.First x 4672 t) (i : Slot) (test : Byte → Bool) :
+    before c x u i test = test 0 := by
+  have := (Front.windows p a b).1
+  unfold before
+  rw [plants p]
+  refine waiting a _ _ _ _ (by decide) (by omega) ?_ _
+  intro j _ _ f k
+  split
+  · rfl
+  exact idle _ _ _ _
+
+#print axioms fresh
+#print axioms beforeFree
+
+def after (c : Context) (x : Nat → Int) (u t : Nat) (timer : Byte) (test : Byte → Bool) :=
+  before c x u 1 fun f =>
+    waitFor (Front.right x) 4720 (fun j g k =>
+      if c.skip 1 j then k g else
+        repeatFlame (c.ram j) g (BitVec.ofNat 8 (timer.toNat - c.count (j-u))) k)
+      test u (t-u) f
+
+/-- Include the slot 1 visit on the first flame tick. At the Bowser
+threshold the parser handles the record before checking the timer. -/
+theorem afterFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
+    (b : Front.First x 4672 t) (timer : Byte) (long : t-u ≤ timer.toNat)
+    (test : Byte → Bool) : after c x u t timer test = test 0 := by
+  obtain ⟨early,late,_⟩ := Front.windows p a b
+  unfold after
+  rw [beforeFree c p a b]
+  refine waiting b _ _ _ _ (by omega) (by omega) ?_ _
+  intro j l r f k
+  split
+  · rfl
+  apply cooling
+  have := c.bound (j-u)
+  have := timer.isLt
+  simp [← BitVec.toNat_inj]
+  omega
+
+/-- Assume no timer reload between the area reset and the flame.
+The supplied delay index and difficulty may be arbitrary. -/
+def second (c : Context) (x : Nat → Int) (u t : Nat) (test : Byte → Bool) :=
+  reset (c.ram 0) fun v =>
+    if v == 0 then setTimer (c.ram u) c.table c.hard (fun w => after c x u t w test)
+    else after c x u t v test
+
+theorem secondFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
+    (b : Front.First x 4672 t) (test : Byte → Bool) :
+    second c x u t test = test 0 := by
+  have gap := (Front.windows p a b).2.2.1
+  unfold second
+  rw [fresh,ite_eq_left (by decide),delay]
+  apply afterFree c p a b
+  simp only [BitVec.toNat_ofNat]
+  split <;> split <;> omega
+
+def sample : Context :=
+  ⟨fun _ => ⟨fun _ => 0,0,0,false,false,false⟩,fun _ => true,fun _ _ => false,
+    0,true,id,fun n => Nat.le_refl n⟩
+
+#print axioms afterFree
+#print axioms secondFree
