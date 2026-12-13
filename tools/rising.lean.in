@@ -201,3 +201,12 @@ theorem gapWindow (x : Nat → Int) (a : Nat)
     (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False :=
   padWindow x a (Gap.contacts gapVerified path) gain pixels
 #print axioms gapWindow
+
+theorem heightWindow (y v : Nat → Int) (g : Nat → Nat) :
+    type_of% (Heights.ofCalls (y := y) (v := v) (g := g) playerGravity) :=
+  Heights.ofCalls playerGravity
+#print axioms heightWindow
+
+theorem heightBoundary : type_of% (FallWitness.Boundary.attained playerGravity) :=
+  FallWitness.Boundary.attained playerGravity
+#print axioms heightBoundary

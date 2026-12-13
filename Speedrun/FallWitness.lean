@@ -14,7 +14,7 @@ def v (i : Nat) : Int :=
 def g (i : Nat) : Nat :=
   [112,144,112,144,112,144,112,96,96][i]?.getD 0
 
-private def state (i : Nat) : CPU :=
+private def state (y v : Nat → Int) (g : Nat → Nat) (i : Nat) : CPU :=
   let m : RAM := fun a => match a with
     | 0xce => BitVec.ofInt 8 (y i / 256)
     | 0x416 => BitVec.ofInt 8 (y i)
@@ -33,9 +33,37 @@ theorem counterexample (code : PlayerGravity rom) :
       Integrate rom (y i) (v i) (y (i.val+1)) (v (i.val+1)) (g i)) := by
   refine ⟨by decide +kernel,by unfold FallRange; decide +kernel,by decide +kernel,?_⟩
   intro i
-  refine ⟨?_,state i,?_,?_,?_,?_⟩
+  refine ⟨?_,state y v g i,?_,?_,?_,?_⟩
   all_goals try rw [code]
   all_goals revert i; decide +kernel
 
 #print axioms counterexample
+namespace Boundary
+
+def y (i : Nat) : Int :=
+  [35348,36863,38522,40325,42240,44299,46470,48785,51196,52220][i]?.getD 0
+
+def v (i : Nat) : Int :=
+  [1515,1659,1803,1915,2059,2171,2315,2411,1024,1120][i]?.getD 0
+
+def g (i : Nat) : Nat :=
+  [144,144,112,144,112,144,96,96,96][i]?.getD 0
+
+/-- The upper bound is attained for the vertical projection alone. -/
+theorem attained (code : PlayerGravity rom) :
+    y 0 = 35348 ∧ v 0 ≤ 4095 ∧
+    (∀ i : Fin 10, 0 ≤ v i ∧ y i < 207*256 ∧ 1280 ≤ y i%4096) ∧
+    (∀ i : Fin 9, Heights.Rate (g i) ∧
+      Integrate rom (y i) (v i) (y (i.val+1)) (v (i.val+1)) (g i)) := by
+  refine ⟨by decide +kernel,by decide +kernel,by decide +kernel,?_⟩
+  intro i
+  refine ⟨?_,state y v g i,?_,?_,?_,?_⟩
+  · unfold Heights.Rate
+    revert i
+    decide +kernel
+  all_goals try rw [code]
+  all_goals revert i; decide +kernel
+
+#print axioms attained
+end Boundary
 end Speedrun.Warps.Skid.FallWitness
