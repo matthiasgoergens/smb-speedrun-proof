@@ -76,7 +76,7 @@ theorem classifiedMinimum (ok : Sound step)
     exact pair.excluded code side brick loop column gate gravity room (by omega)
       finish candidate o budget
   · have := (earlierCard d c t j p o fast).2.2.1
-    exact descent.excluded code side floor brick loop column gate gravity room (by omega)
+    exact descent.excluded code side floor brick loop column gate gravity clear room (by omega)
       finish candidate o budget
   · have := (earlierCard d c t j p o fast).2.2.1
     exact pipe.excluded code room (by omega) finish candidate o budget camera

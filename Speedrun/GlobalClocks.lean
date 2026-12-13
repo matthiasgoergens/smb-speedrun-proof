@@ -147,7 +147,7 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     fun reset ↦ reset.excluded code loop column gate gravity room (by omega) finish candidate o budget,
     i,u,v,fun pair ↦ pair.excluded code side brick loop column gate gravity room (by omega)
       finish candidate o budget,
-    fun descent ↦ descent.excluded code side floor brick loop column gate gravity room
+    fun descent ↦ descent.excluded code side floor brick loop column gate gravity clear room
       (by omega) finish candidate o budget,f,?_⟩
   intro entry drift
   exact ⟨entry.early code.movement code.wall feet drift room candidate o budget camera,

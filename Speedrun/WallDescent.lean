@@ -1,5 +1,4 @@
-import Speedrun.TopSpan
-import Speedrun.CoinPassage
+import Speedrun.ReleaseFoot
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -66,6 +65,11 @@ theorem TopFollow.contact (code : PairCode rom) (start : LowerState.topFall u)
   have := air.height code.jump code.gravity (by omega)
   exact side.contact (by omega) (by omega)
 
+/-- Accept either a projected initial state or a trace of the last foot push. -/
+def DescentStart (rom : ROM) (x v : Int) (u : LowerState) :=
+  (FootBand u.y ∧ u.mode ≠ 0 ∧ u.vy.msb = false ∧ (133 ≤ u.y → 0 ≤ v)) ∨
+  (ReleaseCode rom ∧ ReleaseFoot rom x v u)
+
 /-- A common recovery trace starting with a descending foot
 correction. Only request evidence for the actual height at release.
 For a lower entry, follow ten steps, including waits and relaunches.
@@ -73,22 +77,29 @@ For a top entry, the first two suffice. -/
 def WallDescent (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
   ∃ (u : Nat → LowerState), ∃ v f air,
-    FootBand (u 0).y ∧ (u 0).mode ≠ 0 ∧ (u 0).vy.msb = false ∧
+    DescentStart rom (x b) (v 0) (u 0) ∧
     Recovery.Trace x b 21 v f ∧
     ((u 0).y < 128 →
       (x b < 477*256 ∨ TerminalCoverage rom x a b ∨ TopSpan rom x a b (u 0)) ∧
       Nonempty (LowerUpdate rom (u 0) (u 1) (air 0)) ∧
       TopFollow rom (u 1) (x (b+2)) (v 2)) ∧
-    (133 ≤ (u 0).y → Calls rom x b v f air 10 ∧ 0 ≤ v 0 ∧
+    (133 ≤ (u 0).y → Calls rom x b v f air 10 ∧
       PairTiming rom x a b n v f ∧ (LowerSteps rom x b v air u ∨ CoinSteps rom x b v air u))
 
 theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
     (floor : BandCode rom) (brick : LowerHeadCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom) (gravity : PlayerGravity rom)
-    (room : FreezeSearch.Room x n count) (short : n ≤ 576) (finish : b+21 ≤ n-6)
+    (clear : TopGeometry rom) (room : FreezeSearch.Room x n count) (short : n ≤ 576) (finish : b+21 ≤ n-6)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (budget : PipeBudget x a b n) (path : WallDescent rom x a b n) : False := by
-  obtain ⟨left,right,u,v,f,air,band,mode,down,trace,top,lower⟩ := path
+  obtain ⟨left,right,u,v,f,air,release,trace,top,lower⟩ := path
+  obtain ⟨band,mode,down,initialSpeed⟩ : FootBand (u 0).y ∧ (u 0).mode ≠ 0 ∧
+      (u 0).vy.msb = false ∧ (133 ≤ (u 0).y → 0 ≤ v 0) := by
+    rcases release with projected | ⟨checks,path⟩
+    · exact projected
+    obtain ⟨_,_,_,_,lo,hi,_⟩ := (schedule candidate opening).2.2 left right
+    obtain ⟨band,mode,down,start,_⟩ := path.result code checks gate clear (by omega) (by omega)
+    exact ⟨band,mode,down,fun _ ↦ start⟩
   unfold FootBand at band
   by_cases high : (u 0).y < 128
   · obtain ⟨near,⟨one⟩,next⟩ := top high
@@ -105,7 +116,8 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
     have := hit.slow code.direction code.foot code.probe code.scroll code.head code.bump
       code.wall lo (by omega)
     omega
-  obtain ⟨calls,start,timing,updates⟩ := lower (by omega)
+  obtain ⟨calls,timing,updates⟩ := lower (by omega)
+  have start := initialSpeed (by omega)
   have initial : (u 0).belowTop := .inr ⟨mode,by omega,by omega,down⟩
   have pair : PairTrace rom x a b n := by
     rcases updates with normal | pickup
