@@ -343,6 +343,38 @@ across 33 slow, 22 medium and 11 fast launches. A second process
 reproduced the CSV byte for byte with core SHA-256
 `792d3bc910d6beb8a9ea310e08eb56f99b78de49acbaa66c0f0fe775f8fec25c`.
 
+### Drawing the first wall from the NTSC cartridge
+
+```sh
+nice ionice -c 3 lake build Speedrun.WallMap
+nice ionice -c 3 uv run tools/prove_wall_render.py "$rom"
+```
+
+`Draw.Layout` gives the initial contents of column 29. Start with
+world index 3, area index 2, a cleared parser and three inactive
+object slots. The Lean CPU selects the area at `$9c03`, reads the
+header at `$9c22` and runs the draw and advance routines 30 times.
+Each draw receives only the pointer, area type and parser fields.
+It must write all 13 rows. Lean checks every row and the next
+cursor against py65, including the active object of length zero
+on the last column. The six cells from `$61d` through `$66d` at
+stride 16 are empty and `$67d` holds the coin.
+
+The py65 checks use continuous RAM with three initial patterns
+(zero, all bits set and random seed 42), varying registers too.
+The first Lean check failed at column 28 because the supplied
+ROM ranges missed a lookup at `$bdf1`. Flipping its low bit in
+a private py65 control changed only column 28. Including the
+table resolved the mismatch.
+
+`Draw.History.probes` supplies the earlier `ProbeMap` obligation
+given this layout, the player registers and the matching foot
+trace. The history starts with the copied column and permits
+clears anywhere and arbitrary writes outside the seven cells.
+Applying it to a run still requires justifying the parser setup,
+the projection between calls and the absence of later nonzero
+stores to those cells. A subsequent redraw can reuse the buffer.
+
 ### Ruling out the seven-push witness
 
 [Recovery](../Speedrun/Recovery.lean) starts with packed velocity at

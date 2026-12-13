@@ -50,7 +50,7 @@ def source(prg):
             if a != b:
                 raise ValueError(("unexpected RAM or register dependency", i, a, b))
     lines = [
-        "import Speedrun.WallRender",
+        "import Speedrun.WallMap",
         "namespace WallCheck",
         "open Speedrun.Warps.Skid.Draw",
         "set_option Elab.async false",
@@ -66,8 +66,8 @@ def source(prg):
             lines.append(f"  apply Speedrun.Warps.Skid.Draw.next stage{i-1}")
         lines.append("  decide +kernel")
     lines.extend([
-        "theorem layout : wall code = some [82,82,82,82,0,0,0,0,0,0,194,84,84] := by",
-        "  unfold wall",
+        "theorem layout : Layout code := by",
+        "  unfold Layout wall",
         "  rw [stage30]",
         "  rfl",
         "#print axioms layout",
