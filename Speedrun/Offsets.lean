@@ -1,4 +1,5 @@
 import Speedrun.Turn
+import Speedrun.Recovery
 
 namespace Speedrun.Warps.Offsets
 
@@ -36,6 +37,45 @@ def stop (i : Nat) : Int := 4095 + 456*(5-(i : Int))
 /-- Cumulative speed envelope after pushing through a block. -/
 def release (i : Nat) : Int := 304 + 304*((i : Int)+1)
 
+/-- Project the local speed constraints onto displacement, allowing
+arbitrary negative corrections during recovery. -/
+theorem recovery_window (r : Recovery.Trace x b 21 v f) (time : k ≤ 21) :
+    Window x b k Recovery.limit := by
+  intro i hi
+  have := r.speed (i := i) (by omega)
+  have := r.move i (by omega)
+  unfold Recovery.limit at *
+  omega
+
+theorem thaw (r : Recovery.Trace x b 21 v f) :
+    x (b+15) - x b ≤ 3312 := by
+  have h := charge (recovery_window r (k := 15) (by decide))
+  rw [show deficit Recovery.limit 15 = 6288 by decide] at h
+  unfold lost at h
+  omega
+
+/-- A single contact that needs a sharper recovery analysis.
+Count the ticks after impact and before the release, and their
+net displacement. The last inequality excludes slow drifts. -/
+def Candidate (k : Nat) (dx : Int) :=
+  8 ≤ k ∧ k ≤ 18 ∧ 1808 < dx ∧ 640*(k : Int) < dx + 7200
+
+/-- Any contact gaining 20 pixels of lead without paying the full
+movement charge has to be in the candidate region. -/
+theorem narrow (r : Recovery.Trace x b 21 v f)
+    (hit : x (a+1) - x a ≤ 384)
+    (pushes : x b - x (a+1) ≤ 256*((b : Int)-a-1))
+    (duration : a+2 ≤ b)
+    (camera : after ≤ before - 1 + x (b+15)/256 - x (a+1)/256) :
+    lost x a + 7744 ≤ lost x (b+21) ∧
+    (before+20 ≤ after → lost x (b+21) < lost x a + 14560 →
+      Candidate (b-a-1) (x b - x (a+1))) := by
+  have g := thaw r
+  have h := charge (recovery_window r (k := 21) (by decide))
+  rw [show deficit Recovery.limit 21 = 7104 by decide] at h
+  unfold Candidate lost at *
+  omega
+
 /-- A rightward impact followed by k updates before the recovery starts.
 The camera can stand still throughout the pushes and 15 further updates.
 The lead variables are whole pixels, measured at the beginning of the
@@ -46,7 +86,9 @@ structure EpisodeFor (fast : Nat) (x : Nat → Int) (a b t : Nat) (before after 
   duration : a+2 ≤ b
   camera : after ≤ before - 1 + x (b+15)/256 - x (a+1)/256
   recovery : (b ≤ a+1+fast ∧ t = b+21 ∧ Window x b 21 recover) ∨
-    (t = b+33 ∧ Window x b 33 release)
+    (t = b+33 ∧ Window x b 33 release) ∨
+    (t = b+21 ∧ ¬ Candidate (b-a-1) (x b - x (a+1)) ∧
+      ∃ v f, Recovery.Trace x b 21 v f)
 
 abbrev Episode := EpisodeFor 6
 
@@ -55,7 +97,7 @@ abbrev Episode := EpisodeFor 6
 theorem Episode.cost (e : Episode x a b t u v) :
     lost x a + 14560 ≤ lost x t ∨
     (v < u+20 ∧ lost x a + 7328 ≤ lost x t) := by
-  obtain ⟨hit,pushes,duration,camera,(⟨short,rfl,w⟩|⟨rfl,w⟩)⟩ := e
+  obtain ⟨hit,pushes,duration,camera,(⟨short,rfl,w⟩|⟨rfl,w⟩|⟨rfl,exclude,_,_,trace⟩)⟩ := e
   · have h := charge w
     have g := charge (show Window x b 15 recover from fun i hi ↦ w i (by omega))
     rw [show deficit recover 21 = 6688 by decide] at h
@@ -67,6 +109,11 @@ theorem Episode.cost (e : Episode x a b t u v) :
     rw [show deficit release 33 = 10080 by decide] at h
     rw [show deficit release 15 = 7152 by decide] at g
     unfold lost at *
+    omega
+  · obtain ⟨base,necessary⟩ := narrow trace hit pushes duration camera
+    by_cases full : lost x a + 14560 ≤ lost x (b+21)
+    · exact .inl full
+    have : ¬ u+20 ≤ v := fun h ↦ exclude (necessary h (by omega))
     omega
 
 /-- Between episodes, ordinary scrolling can restore the lead to 112
@@ -102,7 +149,7 @@ theorem Lead.cost (l : Lead x t v) (cap : ∀ i < t, x (i+1) ≤ x i + 640) :
   | @bump a u b t v prev episode ih =>
     have duration := episode.duration
     have time : a ≤ t := by
-      rcases episode.recovery with ⟨_,h,_⟩ | ⟨h,_⟩ <;> omega
+      rcases episode.recovery with ⟨_,h,_⟩ | ⟨h,_⟩ | ⟨h,_⟩ <;> omega
     have := ih (fun i hi ↦ cap i (by omega))
     have := Episode.cost episode
     omega
@@ -175,5 +222,6 @@ theorem lower (m : Main x n) : 577 ≤ n := by
   omega
 
 end Speedrun.Warps.Offsets
+#print axioms Speedrun.Warps.Offsets.narrow
 #print axioms Speedrun.Warps.Offsets.Lead.cost
 #print axioms Speedrun.Warps.Offsets.lower

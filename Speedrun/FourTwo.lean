@@ -28,7 +28,7 @@ theorem main_witness : Main pos 577 := by
     .camera 132 (.run (.bump (.run .start (b := 200) (v := 112) (by decide) (by decide))
       (b := 212) (t := 245) (v := 132)
       ⟨by decide +kernel,by decide +kernel,by decide,by decide +kernel,
-       .inr ⟨rfl,window ?_⟩⟩) (by decide) (by decide)) (by decide +kernel),
+       .inr (.inl ⟨rfl,window ?_⟩)⟩) (by decide) (by decide)) (by decide +kernel),
     window ?_,by decide +kernel⟩
   · decide +kernel
   · have h : ∀ i : Fin 577, pos (i.val+1) ≤ pos i.val + 640 := by decide +kernel
@@ -64,6 +64,12 @@ theorem seven_pushes :
     exact fun i hi ↦ h ⟨i,hi⟩
   · decide +kernel
   · decide +kernel
+
+theorem seven_unphysical (v : Nat → Int) (f : Nat → Nat) :
+    ¬ Recovery.Trace seven 208 21 v f := by
+  intro path
+  have impossible : ¬ seven (208+15) - seven 208 ≤ 3312 := by decide +kernel
+  exact impossible (thaw path)
 
 def Rooms (ticks : Nat) :=
   (∃ a b x y v t, Main x a ∧ Roof.Path y v t b ∧ a+b ≤ ticks) ∨
@@ -115,6 +121,7 @@ theorem earlier (model : Model ws axe) (fast : axe < 17865) :
   exact ⟨order,d,ok,tunnel,rooms,by omega,by omega⟩
 
 end Speedrun.Warps.FourTwo
+#print axioms Speedrun.Warps.FourTwo.seven_unphysical
 #print axioms Speedrun.Warps.FourTwo.seven_pushes
 #print axioms Speedrun.Warps.FourTwo.tight
 #print axioms Speedrun.Warps.FourTwo.reference
