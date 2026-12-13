@@ -3,6 +3,7 @@ import ContactImage
 import Speedrun.ContactTie
 import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
+import Speedrun.FirstEight
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -88,6 +89,54 @@ theorem retreat {ws es axe} (run : SearchRun storeStep ws es axe) (fast : axe < 
     type_of% (globalLinkedRetreat storeSound checked airDispatch feet run fast) :=
   globalLinkedRetreat storeSound checked airDispatch feet run fast
 
+private theorem strip : StripCode Cartridge.read :=
+  MovementCode.sameImage ▸ MovementCode.stripCode
+
+private theorem offset : OffsetCode Cartridge.read :=
+  MovementCode.sameImage ▸ MovementCode.offsetCode
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 4000000 in
+private theorem footEntry : FootRoute.EntryCode Cartridge.read := by
+  refine ⟨?_,?_,by decide +kernel,?_,?_⟩
+  · intro s test; rfl
+  · intro s test; rfl
+  · intro s test; rfl
+  · intro s saved test; rfl
+
+private theorem passage : PassageCode Cartridge.read :=
+  ⟨footEntry,MovementCode.sameImage ▸ MovementCode.directFoot,
+    MovementCode.sameImage ▸ MovementCode.transitCode⟩
+
+private theorem drift : DriftCode Cartridge.read := ⟨checked,airDispatch,strip,offset,passage⟩
+
+theorem eightClock {count : Nat}
+    (room : FreezeSearch.RoomWith x (fun a b ↦ FreezeSearch.MotionPrefix x a b ∧
+      FirstEight Cartridge.read x n a b) n count)
+    (opening : Drop.Opening x s) (roof : Roof.Path y v t m)
+    (total : n+m ≤ ticks) (early : ticks ≤ 1051) :
+    1049 + (x n/256-1348) ≤ (ticks:Int) ∧ x n/256 ≤ 1350 :=
+  firstEightFour drift room opening roof total early
+
+theorem nextWindow {count : Nat} (room : FreezeSearch.Room x n count)
+    (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b) :
+    type_of% (nextEightWindow drift room opening candidate) :=
+  nextEightWindow drift room opening candidate
+
+theorem recorded :
+    type_of% (recordedOptimal storeSound firstStore fourthStore drift) :=
+  recordedOptimal storeSound firstStore fourthStore drift
+
+theorem rejectsRecorded :
+    ¬ RecordedRoom Cartridge.read OpenFourExample.pos 574 := by
+  intro record
+  have := record.lower drift
+  omega
+
+theorem rapidDrift {ws es axe} (run : SearchRun storeStep ws es axe) (fast : axe < 17865) :
+    type_of% (globalRapidDrift storeSound checked airDispatch strip offset feet run fast) :=
+  globalRapidDrift storeSound checked airDispatch strip offset feet run fast
+
 theorem rejectsSynthetic :
     ¬ RoomCoverage Cartridge.read OpenFourExample.pos 574 1 :=
   syntheticUncovered checked
@@ -98,4 +147,9 @@ theorem rejectsSynthetic :
 #print axioms earlierRooms
 #print axioms mediumOnly
 #print axioms retreat
+#print axioms eightClock
+#print axioms nextWindow
+#print axioms recorded
+#print axioms rejectsRecorded
+#print axioms rapidDrift
 #print axioms rejectsSynthetic

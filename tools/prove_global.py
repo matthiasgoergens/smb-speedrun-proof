@@ -149,7 +149,9 @@ def check_contact(directory):
     check(directory, "ContactCode", scoped(text, "ContactCode"),
           ["ContactCode.contactOptimal", "ContactCode.timedRooms",
            "ContactCode.uncovered", "ContactCode.earlierRooms", "ContactCode.retreat",
-           "ContactCode.mediumOnly", "ContactCode.rejectsSynthetic"], export=False)
+           "ContactCode.mediumOnly", "ContactCode.rapidDrift", "ContactCode.recorded",
+           "ContactCode.eightClock", "ContactCode.nextWindow",
+           "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)
 
 
 def check_world(prg, directory):
