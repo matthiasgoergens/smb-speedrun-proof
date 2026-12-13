@@ -1,3 +1,4 @@
+import Speedrun.MediumFlight
 import Speedrun.AirLanding
 
 namespace Speedrun.Warps.Skid
@@ -102,6 +103,49 @@ theorem noTopBand (motion : MotionCode rom) (wall : ImpedeBlock rom) (side : Top
   exact noTopSide motion wall side room short candidate opening left right seq
     (band.eight (fun i lo hi ↦ (calls i lo hi).cap motion index) (by omega) rate phase)
 
+/-- An alternative to classifying the first fast pair. Only the second
+recovery contact is needed, at the cost of a single falling band. -/
+def SecondCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+  (∃ y w row g, FallingBand x y w a b row g ∧ 96 ≤ g ∧
+    ∀ i, a+1 ≤ i → i < b → DriftCall rom (x i) (x (i+1)) ∧
+      (g ≤ 100 → i+8 < b → x i < x (i+1) → 0 ≤ w i → w i ≤ 15 →
+        ∃ holding, MediumFlight holding (y i) (w i))) ∧
+  ∃ v f air, Sequence rom x b v f air ∧
+    (TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2))
+
+theorem secondRooms (code : PairCode rom) (side : TopCode rom)
+    (index : Index.Code rom bg hs pcs) (path : FourTwo.Search ticks count x)
+    (opening : Drop.Opening x s)
+    (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
+      FourTwo.Contender x a b → SecondCoverage rom x a b ∨
+        PairCoverage rom x a b ∨ FreezeSearch.Protected x b) :
+    FourTwo.Rooms ticks := by
+  by_cases slow : 1052 ≤ ticks
+  · exact FourTwo.attainable slow
+  apply pairRooms code path opening
+  intro one a b start endpt candidate
+  rcases cover one a b start endpt candidate with
+    ⟨left,right,⟨y,w,row,g,band,rate,calls⟩,v,f,air,seq,contact⟩ | other
+  · obtain ⟨n,_,_,_,_,room,roof,time⟩ := path
+    have := Roof.lower roof
+    have duration := candidate.1.2.2.1
+    have gain := band.eight (fun i l h ↦ (calls i l h).1.cap code.movement index)
+      (by omega) rate (fun limit i l h advance down near ↦ by
+        obtain ⟨_,flight⟩ := (calls i l (by omega)).2 limit h advance down near
+        exact flight.phase near)
+    obtain ⟨lo,hi,fast⟩ := secondAtTop code.movement code.wall room (by omega)
+      candidate opening left right seq gain
+    exfalso
+    rcases contact with top | foot
+    · have := top.slow side code.wall lo hi
+      omega
+    have := foot.slow code.direction code.foot code.probe code.scroll code.head
+      code.bump code.wall lo (by omega)
+    omega
+  exact other
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.noTopSide
 #print axioms Speedrun.Warps.Skid.noTopBand
+#print axioms Speedrun.Warps.Skid.secondRooms
