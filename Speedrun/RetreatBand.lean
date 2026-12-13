@@ -77,4 +77,53 @@ theorem MissWindow.sideBand (win : MissWindow x v a b n d i)
   simp only [ha,Nat.reduceAdd] at pos pair
   omega
 
+/-- The remaining phase can be checked at just one move. A medium
+jump may start with any fractional height above a tile boundary. -/
+def SideBand (rom : ROM) (x v : Nat → Int) (a b n : Nat) :=
+  PipeScroll.FullTail rom x a b n ∧
+  ∃ d y u row, a+1 ≤ d ∧ d < b ∧ SideRetreat rom x v d ∧
+    RetreatBand x v y u (a+1) b row ∧
+    (a = 200 → b = 212 → n = 576 → d = 202 →
+      120000 ≤ x 201 → x 201 < 120064 → 120064 ≤ x 202 → x 202 < 120128 →
+      x 203 < 119904 → 0 ≤ u 203 → u 203 ≤ 15 →
+      4096*row+1280 ≤ y 203 → y 203 + 8*u 203 < 4096*row+1408 →
+      RecoveryContact rom x b ∨
+        ∃ floorRow frac holding, 0 ≤ frac ∧ frac < 256 ∧
+          MediumFlight (16*floorRow) holding (y 203-frac) (u 203))
+
+theorem SideBand.split (code : PairCode rom) (loop : Side.Code rom) (column : ColumnCode rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s) (budget : PipeBudget x a b n)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
+    (check : SideBand rom x v a b n) : RetreatSplit rom x v a b n := by
+  obtain ⟨tail,d,y,u,row,lo,hi,side,band,phase⟩ := check
+  have limit := (tail.deep code.movement room short candidate budget opening left right far).1
+  have time := (shortlist candidate opening).1
+  have clock : 384*((b:Int)-a-1) + slip x a b ≤ 6048 := by
+    have := (schedule candidate opening).2.1
+    unfold slip
+    omega
+  have back := side.back code loop column
+  have interior := back.interior steps start (by omega) (by omega) clock right far lo hi
+    side.2.1 side.2.2.1
+  refine ⟨tail,d,lo,hi,.inl side,?_,?_⟩
+  · intro dense
+    have first := dense (a+1) (by omega) (by omega) (by omega)
+    have last := dense (b-1) (by omega) (by omega) (by omega)
+    have := (band.tight (by omega) (by omega) (by omega) first last).1
+    omega
+  intro i miss win
+  obtain ⟨_,wall,l,h,l',h',stop,down,slow,bottom,top⟩ :=
+    win.sideBand band interior side.2.1 miss
+  rcases phase win.impact win.release win.finish wall l h l' h' stop down slow bottom top with
+      hit | ⟨_,_,_,low,high,flight⟩
+  · exact hit
+  have := flight.eight low high down (by omega) bottom (by omega)
+  unfold EightPhase at this
+  omega
+
 end Speedrun.Warps.Skid
+
+#print axioms Speedrun.Warps.Skid.MissWindow.sideBand
+#print axioms Speedrun.Warps.Skid.SideBand.split
