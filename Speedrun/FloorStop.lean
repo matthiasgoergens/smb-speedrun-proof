@@ -43,6 +43,43 @@ theorem NoRefill.paint (draw : Paint rom c m n) (past : 29 < c) (early : c < 61)
     apply ih.trans
     exact edit _ _ (.inl (by unfold address; omega))
 
+/-- By the time the parser can spend this much scroll credit it
+cannot draw column 29 again. Include any skipped parser call. -/
+theorem NoRefill.gate {s : CPU}
+    (path : FieldTo rom last initial edge (s.ram 0x73d).toNat loss c (s.ram 0x71f).toNat m)
+    (paid : 96 + (s.ram 0x73d).toNat + loss < edge) (early : edge < 608)
+    (effect : if WarpGate.dispatched s = 0x93fc then Paint rom c m n else m = n) :
+    NoRefill m n := by
+  split at effect
+  · rename_i dispatched
+    obtain ⟨meter,balance⟩ := path.balance
+    have parity := WarpGate.aligned meter
+    have small := WarpGate.valid meter
+    have draw : (s.ram 0x71f).toNat = 0 ∨ (s.ram 0x71f).toNat = 4 := by
+      unfold WarpGate.dispatched at dispatched
+      split at dispatched
+      · exact (show ∀ b : Byte, b.toNat < 8 →
+          AreaCycle.target (AreaCycle.index (AreaCycle.task b)).toNat = 0x93fc →
+          b.toNat = 0 ∨ b.toNat = 4 by decide +kernel) _ small dispatched
+      contradiction
+    apply paint effect (by omega) (by omega)
+  subst n
+  exact .inr rfl
+
+/-- The same impact prefix that pays for the original column
+also prevents a subsequent parser call from refilling the gap. -/
+theorem NoRefill.impact {s : CPU}
+    (path : FieldTo rom last initial edge (s.ram 0x73d).toNat loss c (s.ram 0x71f).toNat m)
+    (prefixRun : FreezeSearch.Series x a lead 0)
+    (cap : ∀ i < a, x (i+1) ≤ x i + 640)
+    (hit : x (a+1) - x a ≤ 384) (left : 466*256 ≤ x (a+1))
+    (camera : x a/256 - lead ≤ edge) (visible : edge < 474)
+    (credit : (s.ram 0x73d).toNat + loss ≤ 255)
+    (effect : if WarpGate.dispatched s = 0x93fc then Paint rom c m n else m = n) :
+    NoRefill m n := by
+  have := (FreezeSearch.locate prefixRun cap).2.2.1 rfl
+  exact gate path (by omega) (by omega) effect
+
 /-- If the landing path runs, match both speed stores to the
 next pad frame. A path exiting earlier makes no speed promise. -/
 def Prior (rom : ROM) (start t : RAM) :=
@@ -75,4 +112,5 @@ theorem Prior.stops {start : RAM} (code : FloorStopCode rom) (prior : Prior rom 
   rfl
 
 end Speedrun.Warps.Skid.PadMotion.Sites
+#print axioms Speedrun.Warps.Skid.PadMotion.Sites.NoRefill.impact
 #print axioms Speedrun.Warps.Skid.PadMotion.Sites.Prior.stops
