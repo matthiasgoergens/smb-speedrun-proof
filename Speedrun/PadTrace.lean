@@ -206,32 +206,84 @@ theorem Update.observed (mc : MotionCode rom) (direction : DirectionBlock rom)
 saved speed byte connect successive updates. -/
 structure Chain (rom : ROM) (x : Nat → Int) (b n : Nat) (v : Nat → Int)
     (f : Nat → Nat) (cache : Nat → Byte) : Prop where
-  start : 0 ≤ v 0 ∧ v 0 ≤ 255
+  push : ∃ s : CPU, -40 ≤ signedByte (velocity s.ram).speed ∧ (velocity s.ram).units ≤ 255 ∧
+    check rom (fun m ↦ decide (coord m = x b ∧ (velocity m).units = v 0 ∧ m 0x785 = 16))
+      36 0xdf4b (s.store 0 2) = true
   left : ∀ j < n, 128*256 ≤ x (b+j)
   calls : ∀ j < n, Update rom (x (b+j)) (x (b+j+1)) (v j) (v (j+1))
-    (f j) (f (j+1)) (cache j) (cache (j+1))
+    (f j) (f (j+1)) (cache j) (cache (j+1)) ∨
+    (x (b+j+1) ≤ x (b+j) ∧ v (j+1) = v j ∧ cache (j+1) = cache j)
 
-theorem Chain.consistent (code : Code rom) (mc : MotionCode rom)
+theorem Chain.start (wall : ImpedeBlock rom) (c : Chain rom x b n v f cache) :
+    0 ≤ v 0 ∧ v 0 ≤ 255 := by
+  obtain ⟨s,range,slow,seen⟩ := c.push
+  rw [left_push wall s range slow (fun p u t ↦ decide (p = x b ∧ u = v 0 ∧ t = 16)),
+      decide_eq_true_eq] at seen
+  have := seen.2.1
+  omega
+
+theorem Chain.consistent (code : Code rom) (pair : PairCode rom)
     (c : Chain rom x b n v f cache) (hi : j ≤ n) : Consistent (v j) (cache j) := by
   induction j with
-  | zero => have := c.start; exact ⟨by omega,by omega⟩
+  | zero => have := c.start pair.wall; exact ⟨by omega,by omega⟩
   | succ i ih =>
     have := c.left i hi
-    exact ((c.calls i hi).travel code mc (by omega) (ih (by omega))).1
+    rcases c.calls i hi with call | ⟨_,same,keep⟩
+    · exact (call.travel code pair.movement (by omega) (ih (by omega))).1
+    rw [same,keep]
+    exact ih (by omega)
 
 theorem Chain.trace (code : Code rom) (pair : PairCode rom)
     (c : Chain rom x b n v f cache) (len : k ≤ n) : Recovery.Trace x b k v f := by
-  have data (j : Nat) (hi : j < k) :=
-    (c.calls j (by omega)).travel code pair.movement
-      (by have := c.left j (by omega); omega) (c.consistent code pair.movement (by omega))
-  refine ⟨c.start.2,?_,fun j hi ↦ (data j hi).2.2.1⟩
-  intro j hi
-  by_cases positive : 256 ≤ v j
-  · have obs := (c.calls j (by omega)).observed pair.movement pair.direction
-      (c.left j (by omega)) (c.consistent code pair.movement (by omega)) positive
-    obtain ⟨_,call⟩ := obs.call code (i := 1) (by decide)
-    exact (call.bounds pair.movement).1
-  exact ⟨(data j hi).2.1,by omega,by omega⟩
+  have data (j : Nat) (hi : j < k) :
+      Recovery.Step (v j) (v (j+1)) (f j) (f (j+1)) ∧
+      x (b+j+1) - x (b+j) ≤ max 0 (16*(v (j+1)/256)) := by
+    rcases c.calls j (by omega) with call | ⟨back,same,_⟩
+    · have left := c.left j (by omega)
+      have input := c.consistent code pair (j := j) (by omega)
+      have travel := call.travel code pair.movement (by omega) input
+      refine ⟨?_,travel.2.2.1⟩
+      by_cases positive : 256 ≤ v j
+      · have obs := call.observed pair.movement pair.direction left input positive
+        obtain ⟨_,step⟩ := obs.call code (i := 1) (by decide)
+        exact (step.bounds pair.movement).1
+      exact ⟨travel.2.1,by omega,by omega⟩
+    exact ⟨⟨by omega,by omega,by omega⟩,by omega⟩
+  exact ⟨(c.start pair.wall).2,fun j hi ↦ (data j hi).1,fun j hi ↦ (data j hi).2⟩
+
+theorem Chain.samples (code : Code rom) (pair : PairCode rom)
+    (c : Chain rom x b n v f cache) (len : k ≤ n) : Samples rom x b v f k := by
+  intro j hi _ fast gain
+  have pos : 256 ≤ threshold j := by unfold threshold; split <;> decide
+  rcases c.calls j (by omega) with call | stopped
+  · exact call.observed pair.movement pair.direction (c.left j (by omega))
+      (c.consistent code pair (by omega)) (by omega)
+  omega
 
 #print axioms Chain.trace
+
+/-- Supply the recovery part of any recorded impact from its own chain. -/
+theorem Chain.bump (code : Code rom) (pair : PairCode rom)
+    (c : Chain rom x b n v f cache) (len : 21 ≤ n)
+    (prev : FreezeSearch.SeriesWith x drift a u count)
+    (hit : x (a+1) - x a ≤ 384) (pushes : drift a b) (duration : a+2 ≤ b)
+    (camera : w ≤ u - 1 + x (b+15)/256 - x (a+1)/256) :
+    FreezeSearch.SeriesWith x drift (b+21) w (count+1) :=
+  .bump prev hit pushes duration camera (c.trace code pair len)
+
+/-- The same calls cover both the ordinary series trace and the special
+release check. Only a small overshoot needs three more updates. -/
+theorem Chain.release (code : Code rom) (pair : PairCode rom)
+    (c : Chain rom x 213 k v f cache) (len : 21 ≤ k)
+    (extra : n = 576 → x n < 1349*256 → 24 ≤ k)
+    (entry : n = 576 → x n < 1348*256+384 → PipeScroll.Entry x a 213 n) :
+    WorldStore.ReleaseCheck rom x a 213 n := by
+  change PipeScroll.LateRecovery rom x a 213 n
+  apply PipeScroll.PadRecovery.project code
+  intro final _
+  refine ⟨entry final,v,f,c.trace code pair len,fun _ _ _ ↦ ?_⟩
+  exact ⟨c.samples code pair (by unfold PipeScroll.probes; split <;> omega),
+    fun small ↦ c.trace code pair (extra final small)⟩
+
+#print axioms Chain.release
 end Speedrun.Warps.Skid.PadMotion
