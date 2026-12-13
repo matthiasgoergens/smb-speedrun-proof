@@ -22,7 +22,7 @@ from prove_accel import PRG_DIGEST
 from replay import read_rom
 
 
-def call(cpu, entry, pattern):
+def call(cpu, entry, pattern, *, fuel=3000):
     # The 2A03 has no decimal arithmetic. Disable it on py65.
     cpu.a, cpu.x, cpu.y, flags = pattern[:4]
     cpu.p = (flags | cpu.UNUSED) & ~cpu.DECIMAL
@@ -30,7 +30,7 @@ def call(cpu, entry, pattern):
     cpu.stPushWord(0x3fff)
     cpu.pc = entry
     pcs = Counter()
-    for _ in range(3000):
+    for _ in range(fuel):
         if cpu.pc == 0x4000 and cpu.sp == 0xfd:
             return pcs
         if not 0x8000 <= cpu.pc <= 0xffff:

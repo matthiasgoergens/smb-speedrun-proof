@@ -16,7 +16,7 @@ from replay import read_rom
 
 INPUTS = (0xe7, 0xe8, 0x74e, *FIELDS)
 SLICES = (
-    (0x8e04, 0x8e19), (0x92db, 0x92f7), (0x93ad, 0x96f2),
+    (0x8e04, 0x8e19), (0x90cc, 0x90e7), (0x92db, 0x92f7), (0x93ad, 0x96f2),
     (0x98dd, 0x9957), (0x99f0, 0x99fb), (0x9a25, 0x9a69),
     (0x9b0e, 0x9bf6), (0x9c03, 0x9d80), (0xacd8, 0xacf6),
     (0xbde8, 0xbdf8), (0xc68a, 0xc692), (0xc787, 0xc7a0), (0xc7db, 0xc7df),
@@ -41,9 +41,23 @@ def frames(prg, pattern):
         yield [m[p] for p in INPUTS], [m[base+16*i] for i in range(13)]
 
 
+def check_clear(prg):
+    cpu = MPU()
+    m = cpu.memory
+    m[0x8000:] = prg
+    for y in range(256):
+        m[:2048] = [0xa5]*2048
+        call(cpu, 0x90cc, [255, 17, y, 0], fuel=14000)
+        if any(m[0x500:0x6a0]) or m[0x700:0x800] != [0]*(y+1) + [0xa5]*(255-y):
+            raise ValueError(("unexpected clear", y))
+        if m[0x160] != 0xa5 or m[0x15f] != 0:
+            raise ValueError(("stack exclusion", y))
+
+
 def source(prg):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
+    check_clear(prg)
     reference = list(frames(prg, bytes(2048)))
     for pattern in (bytes([255])*2048, random.Random(42).randbytes(2048)):
         for i, (a, b) in enumerate(zip(reference, frames(prg, pattern), strict=True)):
@@ -51,6 +65,7 @@ def source(prg):
                 raise ValueError(("unexpected RAM or register dependency", i, a, b))
     lines = [
         "import Speedrun.WallMap",
+        "import Speedrun.ClearCPU",
         "namespace WallCheck",
         "open Speedrun.Warps.Skid.Draw",
         "set_option Elab.async false",
@@ -66,6 +81,8 @@ def source(prg):
             lines.append(f"  apply Speedrun.Warps.Skid.Draw.next stage{i-1}")
         lines.append("  decide +kernel")
     lines.extend([
+        "theorem clear : Speedrun.Warps.RoomClear.loop code = true := by decide +kernel",
+        "#print axioms clear",
         "theorem layout : Layout code := by",
         "  unfold Layout wall",
         "  rw [stage30]",
@@ -87,7 +104,10 @@ def main():
                                 stdout=subprocess.PIPE)
         print(result.stdout, end="")
         result.check_returncode()
-        if result.stdout.strip() != "'WallCheck.layout' depends on axioms: [propext]":
+        if result.stdout.splitlines() != [
+            "'WallCheck.clear' does not depend on any axioms",
+            "'WallCheck.layout' depends on axioms: [propext]",
+        ]:
             raise ValueError("unexpected Lean diagnostics or axioms")
 
 

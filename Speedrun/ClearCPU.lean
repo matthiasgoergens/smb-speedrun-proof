@@ -279,6 +279,22 @@ theorem arbitraryY (s : CPU) (x : Byte) :
   rfl
 
 omit code in
+/-- Even if the first page is only partly cleared, pages five and
+six are full sweeps. This covers both banks of the block buffer. -/
+theorem buffer (m : RAM) (y : Byte) (j : Nat) (lo : 0x500 ≤ j) (hi : j < 0x6a0) :
+    pages 8 (y.toNat+1) (put m 6 0) j = 0 := by
+  rw [fast_eq _ _ _ (by decide) y.isLt (by rfl)]
+  simp only [fast,block,put]
+  grind
+
+theorem bufferExit (s : CPU) (x : Byte) (j : Nat) (lo : 0x500 ≤ j) (hi : j < 0x6a0) :
+    execute r (.rtsX 255) (fun u => u.ram j == 0) (count s.y) 0x90cc s x [] = true := by
+  rw [arbitraryY code]
+  exact beq_iff_eq.mpr (buffer s.ram s.y j lo hi)
+
+#print axioms bufferExit
+
+omit code in
 theorem pageSeven (m : RAM) (y : Byte) (j : Nat) (high : 0x700 ≤ j) :
     pages 8 (y.toNat+1) (put m 6 0) j =
       if j ≤ 0x700+y.toNat then 0 else m j := by
