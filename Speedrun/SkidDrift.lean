@@ -193,7 +193,40 @@ theorem schedule (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x
     right
     omega
 
+/-- A prefix that misses the camera threshold and accumulates too
+much slip cannot be rescued by further one-pixel pushes. The cap
+is local to the remaining drift, ending before recovery starts. -/
+theorem missedWindow (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (early : ∀ j, 8 ≤ j → j < k → x (a+1+j) - x (a+1) ≤ 1808)
+    (behind : 1232 ≤ slip x a (a+1+k)) :
+    ∃ i, a+1+k ≤ i ∧ i < b ∧ x i + 256 < x (i+1) := by
+  have bound := (schedule candidate opening).1
+  obtain ⟨_,_,len,_,gain,_⟩ := candidate.1
+  have late : a+1+k ≤ b := by
+    by_cases short : b-a-1 < k
+    · have h := early (b-a-1) len short
+      rw [show a+1+(b-a-1) = b by omega] at h
+      omega
+    omega
+  apply Classical.byContradiction
+  intro none
+  suffices h : ∀ j, a+1+k ≤ j → j ≤ b → 1232 ≤ slip x a j by
+    have := h b late (by omega)
+    omega
+  intro j lo
+  induction lo with
+  | refl => exact fun _ ↦ behind
+  | @step i hi ih =>
+    intro stop
+    have prev := ih (by omega)
+    have step : x (i+1) ≤ x i + 256 := by
+      exact Int.le_of_not_gt fun h ↦ none ⟨i,hi,by omega,h⟩
+    change 1232 ≤ slip x a (i+1)
+    unfold slip at prev ⊢
+    omega
+
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.missedWindow
 #print axioms Speedrun.Warps.Skid.schedule
 #print axioms Speedrun.Warps.Skid.immediate
 #print axioms Speedrun.Warps.Skid.slowRelease
