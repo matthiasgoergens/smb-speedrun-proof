@@ -62,7 +62,7 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        required = ("gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
+        required = ("floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit", "dropRooms")

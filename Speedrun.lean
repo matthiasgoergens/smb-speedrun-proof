@@ -1,6 +1,7 @@
 import Speedrun.CoastColumns
 import Speedrun.CoastSide
 import Speedrun.CoastGravity
+import Speedrun.CoastFloor
 import Speedrun.TurnBack
 import Speedrun.WorldWrites
 import Speedrun.Lookahead

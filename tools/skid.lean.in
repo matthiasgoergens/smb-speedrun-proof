@@ -6,6 +6,23 @@ theorem gravityCode : GravityCode rom := by
   branch_refl
 #print axioms gravityCode
 
+set_option maxHeartbeats 12000000 in
+theorem floorCode : FloorCode rom := by
+  intro s pixel y test lo hi top bottom
+  have x : pixel = 464 ∨ pixel = 465 ∨ pixel = 466 ∨ pixel = 467 ∨
+      pixel = 468 ∨ pixel = 469 ∨ pixel = 470 ∨ pixel = 471 := by omega
+  have h : y = 176 ∨ y = 177 ∨ y = 178 ∨ y = 179 ∨ y = 180 := by omega
+  rcases x with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases h with rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms floorCode
+
+-- Keeping the low nibble of Y must break the landing at 177.
+example (s : CPU) :
+    floorSnap (fun pc ↦ if pc = 0xdd48 then 255 else rom pc)
+      (floorSetup (s.store 0x9f 0) 469 177) (fun h ↦ h == 176) = false := by
+  branch_refl
+
 private def sidePCs : List Nat := [0xde05,0xde2e] ++ bgPCs.filter (fun p ↦ p ≥ 0xdd66) ++
       helperPCs.filter (fun p ↦ p < 0x9c00 || (0xdebd ≤ p && p < 0xdec4) ||
         (0xdedd ≤ p && p < 0xdee8) || 0xdf8f ≤ p)
