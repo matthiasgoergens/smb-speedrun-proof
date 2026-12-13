@@ -39,6 +39,19 @@ theorem BurstSteps.backCost (steps : BurstSteps x v f l b) (start : v l ≤ 255)
   have bound : distance (t-p) ≤ 64*((t-p:Nat):Int) := table ⟨_,by omega⟩
   omega
 
+theorem retreatBudget (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112) :
+    slip x a b ≤ 927 := by
+  have pre := candidate.2.2.1 s opening
+  have impact := candidate.1.1
+  have post := candidate.2.1
+  obtain ⟨_,_,_,_,_,_,_,_,r,g,trace,_⟩ := candidate.1
+  have cost := (pairedRecovery trace).2
+  unfold lost at pre post cost deadline
+  unfold slip
+  by_cases early : a ≤ 199 <;> by_cases late : b ≤ 213 <;> omega
+
 theorem TwoBacks.excluded (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
@@ -50,14 +63,8 @@ theorem TwoBacks.excluded (steps : BurstSteps x v f (a+1) b) (start : v (a+1) �
   have two := steps.backCost start time quiet (by omega : a+1 ≤ d+1) lt hi first.1 second
   have tail := steps.interval start time quiet (by omega : a+1 ≤ e+1) hi (by omega)
   have loss : 960 ≤ slip x a b := by unfold slip; omega
-  have pre := candidate.2.2.1 s opening
-  have impact := candidate.1.1
-  have post := candidate.2.1
-  obtain ⟨_,_,_,_,_,_,_,_,r,g,trace,_⟩ := candidate.1
-  have cost := (pairedRecovery trace).2
-  unfold lost at pre post cost deadline
-  unfold slip at loss
-  by_cases early : a ≤ 199 <;> by_cases late : b ≤ 213 <;> omega
+  have := retreatBudget candidate opening right far deadline
+  omega
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.TwoBacks.excluded
