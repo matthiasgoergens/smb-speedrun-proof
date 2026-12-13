@@ -360,6 +360,16 @@ theorem excludeHappy212 (x : Nat → Int) (b : Nat) :
   exclude212 motionCode indexCode
 #print axioms excludeHappy212
 
+private theorem pairCode : PairCode rom :=
+  ⟨motionCode,impedeBlock,directionBlock,feetCode,probeCode,scrollCode,
+    headCode,bumpCode,snapCode,jumpTree,gravityCode⟩
+
+theorem pairedRooms (x : Nat → Int) (ticks count : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) :
+    type_of% (pairRooms (x := x) (ticks := ticks) (count := count) (s := s) pairCode) :=
+  pairRooms pairCode
+#print axioms pairedRooms
+
 theorem dropRooms (x : Nat → Int) (ticks count : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (openingRooms (x := x) (ticks := ticks) (count := count) (s := s)
