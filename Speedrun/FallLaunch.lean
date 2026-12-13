@@ -4,7 +4,7 @@ import Speedrun.CoastPhase
 namespace Speedrun.Warps.Skid
 open Selector World11.Bonus
 
-private theorem expired (hi : hold ≤ 32) (n : Nat) :
+theorem fastExpired (hi : hold ≤ 32) (n : Nat) :
     let s := (launch hold).after n
     s.hold = 0 ∨ s.v + 40*(s.hold : Int) ≤ 0 := by
   induction n with
@@ -19,10 +19,11 @@ private theorem expired (hi : hold ≤ 32) (n : Nat) :
 descending foot probes start at offsets 5..15, the next seven
 updates include an offset 0..4. This uses the fractional speed cap,
 including the two phases above five pixels per tick. -/
-theorem launchCrosses (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : Int)
+theorem launchCrossesWithin (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : Int)
     (i : Nat) (down : 0 ≤ ((launch hold).after (delay+i)).v)
-    (inside : 1280 ≤ (256*offset + ((launch hold).after (delay+i)).y) % 4096) :
-    ∃ t, i < t ∧ t ≤ i+7 ∧
+    (inside : 1280 ≤ (256*offset + ((launch hold).after (delay+i)).y) % 4096)
+    (width : Nat) (enough : width = 7 ∨ width = 5 ∧ 288 ≤ ((launch hold).after (delay+i)).v) :
+    ∃ t, i < t ∧ t ≤ i+width ∧
       (256*offset + ((launch hold).after (delay+t)).y) % 4096 < 1280 := by
   let s (t : Nat) := (launch hold).after (delay+t)
   let y (t : Nat) := 256*offset + (s t).y
@@ -36,7 +37,7 @@ theorem launchCrosses (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset
   have fall (t : Nat) (time : i ≤ t) : 0 ≤ v t ∧ (s t).hold = 0 := by
     induction time with
     | refl =>
-      have h : (s i).hold = 0 ∨ v i + 40*((s i).hold : Int) ≤ 0 := expired hi _
+      have h : (s i).hold = 0 ∨ v i + 40*((s i).hold : Int) ≤ 0 := fastExpired hi _
       exact ⟨down,by omega⟩
     | @step t _ ih =>
       obtain ⟨pos,zero⟩ := ih
@@ -52,7 +53,7 @@ theorem launchCrosses (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset
     split <;> omega
   apply Classical.byContradiction
   intro none
-  have ceiling (t : Nat) (time : i ≤ t) (limit : t ≤ i+7) :
+  have ceiling (t : Nat) (time : i ≤ t) (limit : t ≤ i+width) :
       y t < 4096*(y i / 4096 + 1) := by
     induction time with
     | refl => omega
@@ -72,10 +73,27 @@ theorem launchCrosses (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset
       have frac : y t % 256 = (s t).y % 256 := by unfold y; omega
       rw [Nat.succ_eq_add_one]
       omega
-  have last := ceiling (i+7) (by omega) (by omega)
-  have := bandSpan (y := y) (v := v) (g := 144) i (i+7) (by omega) (by decide)
-    down (by omega) (fun t time _ ↦ step t time)
+  rcases enough with rfl | ⟨rfl,fast⟩
+  · have last := ceiling (i+7) (by omega) (by omega)
+    have := bandSpan (y := y) (v := v) (g := 144) i (i+7) (by omega) (by decide)
+      down (by omega) (fun t time _ ↦ step t time)
+    omega
+  change 288 ≤ v i at fast
+  have last := ceiling (i+5) (by omega) (by omega)
+  have h0 := step i (by omega)
+  have h1 := step (i+1) (by omega)
+  have h2 := step (i+2) (by omega)
+  have h3 := step (i+3) (by omega)
+  have h4 := step (i+4) (by omega)
+  simp only [Nat.add_assoc,Nat.reduceAdd] at h1 h2 h3 h4
   omega
+
+theorem launchCrosses (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : Int)
+    (i : Nat) (down : 0 ≤ ((launch hold).after (delay+i)).v)
+    (inside : 1280 ≤ (256*offset + ((launch hold).after (delay+i)).y) % 4096) :
+    ∃ t, i < t ∧ t ≤ i+7 ∧
+      (256*offset + ((launch hold).after (delay+t)).y) % 4096 < 1280 :=
+  launchCrossesWithin lo hi delay offset i down inside 7 (.inl rfl)
 
 /-- A qualifying drift driven only by descending foot pushes in a
 single fast flight must cross a landing window strictly between
@@ -125,7 +143,7 @@ theorem lateWindow (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : 
   have speed (t : Nat) : min 1024 (144*(t : Int)) ≤ (s t).v ∧ (s t).hold = 0 := by
     induction t with
     | zero =>
-      have h := expired hi delay
+      have h := fastExpired hi delay
       dsimp only at h
       simp only [s,Nat.add_zero]
       omega
