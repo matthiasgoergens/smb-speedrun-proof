@@ -1,4 +1,5 @@
 import Speedrun.Front
+import TimerCode
 import Speedrun.ClearCPU
 import Speedrun.Selector
 import Lean
@@ -123,9 +124,10 @@ structure Context where
   skip : Slot → Nat → Bool
   table : Fin 8
   hard : Bool
-  /-- Timer service may stall. Count decrements since the first flame. -/
-  count : Nat → Nat
-  bound : ∀ n, count n ≤ n
+  /-- Permit arbitrary intervening stores and at most one timer
+  service per tick. The return value is the observed timer. -/
+  observed : Nat → Nat → Nat
+  history : ∀ v n, ∃ k, k ≤ n ∧ TimerWrites.Trace TimerCode.image false k v (observed v n)
 
 def before (c : Context) (x : Nat → Int) (u : Nat) (i : Slot) (test : Byte → Bool) :=
   clear (c.ram 116) i (c.plant i) (Front.right x 116) fun f =>
@@ -151,7 +153,7 @@ def after (c : Context) (x : Nat → Int) (u t : Nat) (timer : Byte) (test : Byt
   before c x u 1 fun f =>
     waitFor (Front.right x) 4720 (fun j g k =>
       if c.skip 1 j then k g else
-        repeatFlame (c.ram j) g (BitVec.ofNat 8 (timer.toNat - c.count (j-u))) k)
+        repeatFlame (c.ram j) g (BitVec.ofNat 8 (c.observed timer.toNat (j-u))) k)
       test u (t-u) f
 
 /-- Include the slot 1 visit on the first flame tick. At the Bowser
@@ -167,7 +169,8 @@ theorem afterFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
   split
   · rfl
   apply cooling
-  have := c.bound (j-u)
+  obtain ⟨k,small,writes⟩ := c.history timer.toNat (j-u)
+  rw [TimerCode.elapsed writes (by simp)]
   have := timer.isLt
   simp [← BitVec.toNat_inj]
   omega
@@ -220,8 +223,21 @@ theorem newFlame (c : Context) (u : Nat) (test : Byte → Bool) :
 
 #print axioms newFlame
 
-/-- Assume no timer reload between the area reset and the flame.
-The supplied delay index and difficulty may be arbitrary. -/
+/-- Cover the interval between the reset and the first flame.
+Zero follows from the permitted store sites and index bounds. -/
+def Early (c : Context) (u : Nat) :=
+  ∃ v : Byte, (∀ test, reset (c.ram 0) test = test v) ∧
+    ∃ k, TimerWrites.Trace TimerCode.image true k v.toNat ((c.ram u).ram 0x78f).toNat
+
+theorem noReload (start : Early c u) : (c.ram u).ram 0x78f = 0 := by
+  obtain ⟨v,eq,k,writes⟩ := start
+  have zero := eq (fun a => a == 0)
+  rw [fresh] at zero
+  have init : v = 0 := eq_of_beq zero.symm
+  subst v
+  exact BitVec.eq_of_toNat_eq ((TimerCode.elapsed writes (fun _ => rfl)).trans (Nat.zero_sub k))
+
+#print axioms noReload
 def second (c : Context) (x : Nat → Int) (u t : Nat) (test : Byte → Bool) :=
   let v := (c.ram u).ram 0x78f
   if v == 0 then initialise c u v (fun w => after c x u t w test)
@@ -229,22 +245,22 @@ def second (c : Context) (x : Nat → Int) (u t : Nat) (test : Byte → Bool) :=
 
 theorem secondFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
     (b : Front.First x 4672 t)
-    (start : ∀ test, reset (c.ram 0) test = test ((c.ram u).ram 0x78f))
+    (start : Early c u)
     (test : Byte → Bool) :
     second c x u t test = test 0 := by
   have gap := (Front.windows p a b).2.2.1
   unfold second
-  have eq := start (fun v => v == 0)
-  rw [fresh] at eq
-  have zero : (c.ram u).ram 0x78f = 0 := eq_of_beq eq.symm
-  rw [zero,ite_eq_left (by decide),newFlame]
+  rw [noReload start,ite_eq_left (by decide),newFlame]
   apply afterFree c p a b
   simp only [BitVec.toNat_ofNat]
   split <;> split <;> omega
 
 def sample : Context :=
   ⟨fun _ => ⟨fun _ => 0,0,0,false,false,false⟩,fun _ => true,fun _ _ => false,
-    0,true,id,fun n => Nat.le_refl n⟩
+    0,true,Nat.sub,TimerCode.ticking⟩
+
+theorem sampleEarly : Early sample u :=
+  ⟨0,fresh _,0,.start 0⟩
 
 #print axioms afterFree
 #print axioms secondFree

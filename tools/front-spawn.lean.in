@@ -89,7 +89,7 @@ structure Visits (x : Nat → Int) (u t : Nat) (a b : Fin 6 → CPU) : Prop wher
   ready : mask ((a 0).ram 0x71f) 7 ≠ 7
   trace : ∃ c : VacancyCode.Context,
     (∀ test, VacancyCode.before c x u 0 test = test ((a 0).ram 0x0f)) ∧
-    (∀ test, VacancyCode.reset (c.ram 0) test = test ((c.ram u).ram 0x78f)) ∧
+    VacancyCode.Early c u ∧
     (∀ test, track x u t (a 0) c.ram test = test ((b 0).ram 0x0f)) ∧
     (∀ test, VacancyCode.second c x u t test = test ((b 1).ram 0x10))
   enabled : mask ((b 1).ram 0x71f) 7 ≠ 7
@@ -172,8 +172,8 @@ theorem attainable : rule 168 17 := by
     refine ⟨p,early,late,?_,?_,?_⟩
     · decide +kernel
     · exact ⟨VacancyCode.sample,VacancyCode.beforeFree _ p early late 0,
-        VacancyCode.fresh _,tracked p early late _ _,VacancyCode.secondFree _ p early late
-          (VacancyCode.fresh _)⟩
+        VacancyCode.sampleEarly,tracked p early late _ _,VacancyCode.secondFree _ p early late
+          VacancyCode.sampleEarly⟩
     · decide +kernel
   obtain ⟨s,clock,read⟩ := RandomClock.attainable
   refine ⟨x,155,a,b,1,s,v,?_,clock,read⟩

@@ -16,3 +16,25 @@ theorem sites (read : fetch image i = some w) (mode : width (w%256) = some hi)
   classify audit read mode bound hit
 
 #print axioms sites
+
+theorem elapsed (trace : Trace image early n v y) (initial : early = true → v = 0) :
+    y = v-n := countdown audit trace initial
+
+#print axioms elapsed
+
+/-- A witness with a decrement on every tick while the byte is nonzero. -/
+theorem ticking (v n : Nat) : ∃ k, k ≤ n ∧ Trace image false k v (v-n) := by
+  induction n with
+  | zero => exact ⟨0,by decide,.start v⟩
+  | succ n ih =>
+    obtain ⟨k,le,prior⟩ := ih
+    by_cases empty : v ≤ n
+    · rw [show v-(n+1) = v-n by omega]
+      exact ⟨k,by omega,prior⟩
+    have step : Phase false (0x8000+0x113) 15 (v-n) (v-(n+1)) :=
+      ⟨by decide,by omega,by omega,fun _ _ => ⟨by omega,by omega⟩⟩
+    have read : fetch image 0x113 = some 0x0780de := by decide +kernel
+    exact ⟨k+1,by omega,Trace.store (hi := 255) prior read (by decide)
+      (by decide) (by decide) (by unfold Bounded limit; decide) step⟩
+
+#print axioms ticking

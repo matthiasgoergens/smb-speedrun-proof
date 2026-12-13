@@ -155,11 +155,11 @@ def prove(prg, directory):
            "GlobalRun.Third.servedEarly", "GlobalRun.Third.fourthFree",
            "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
-    check(directory, "TimerCode", timer_source(prg), ["TimerCode.sites"])
+    check(directory, "TimerCode", timer_source(prg), ["TimerCode.sites", "TimerCode.elapsed"])
     check(directory, "VacancyCode", vacancy_source(prg),
           ["VacancyCode.plants", "VacancyCode.idle", "VacancyCode.cooling",
            "VacancyCode.delay", "VacancyCode.fresh", "VacancyCode.newFlame", "VacancyCode.beforeFree",
-           "VacancyCode.afterFree", "VacancyCode.secondFree"])
+           "VacancyCode.noReload", "VacancyCode.afterFree", "VacancyCode.secondFree"])
     check(directory, "FlameCode", flame_source(prg),
           ["FlameCode.starts", "FlameCode.advance", "FlameCode.limits",
            "FlameCode.retained", "FlameCode.boundaries"])

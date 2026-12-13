@@ -85,7 +85,7 @@ theorem verified (h : verify pc ps = true) (read : fetch ps i = some w) :
 
 /-- Effective addresses wrap at 16 bits. An overflow by a byte
 index can only reach zero page. Internal RAM has four mirrors. -/
-def hits (base offset : Nat) :=
+abbrev hits (base offset : Nat) :=
   let addr := (base+offset)%65536
   addr < 8192 ∧ addr%2048 = 0x78f
 
@@ -117,5 +117,74 @@ theorem classify (ok : verify 0x8000 ps = true) (read : fetch ps i = some w)
   subst offset
   have certificate := verified ok read
   simpa [check,possible,mode,valid,bound] using certificate
+
+/-- Restrict indices only in the two bands near the timer, including
+their mirrors. Other indexed stores can use any byte offset. -/
+def Bounded (base k : Nat) :=
+  base < 8192 → 0x690 ≤ base%2048 → base%2048 ≤ 0x78f → k < limit base
+
+/-- Between setup and the first flame, allow clears. From the first
+flame to Bowser, exclude another reset and slot-five erasure.
+Both phases exclude the five frenzy reload sites and other uses of
+slot five at the shared timer stores. -/
+structure Phase (early : Bool) (pc k old value : Nat) : Prop where
+  reload : direct pc = false
+  slot : indexed pc = true → k = 5 → pc = 0xc9ac ∧ early = true ∧ value = 0
+  setup : pc = 0x8fed → early = true ∧ value = 0
+  dec : pc = 0x8113 → k = 15 → old ≠ 0 ∧ value = old-1
+
+def cost (pc base k : Nat) : Nat :=
+  if pc = 0x8113 ∧ hits base k then 1 else 0
+
+/-- Trace all absolute writes in the interval. Zero-page and stack
+writes are disjoint. For indirect writes use physical addresses and
+require the destination below page seven or outside internal RAM. -/
+inductive Trace (ps : List Nat) (early : Bool) : Nat → Nat → Nat → Prop
+  | start (v) : Trace ps early 0 v v
+  | indirect {n v b} (prior : Trace ps early n v b) (addr value : Nat)
+      (region : addr < 0x700 ∨ 0x2000 ≤ addr) :
+      Trace ps early n v (if addr = 0x78f then value else b)
+  | store {n v b i w hi k value} (prior : Trace ps early n v b)
+      (read : fetch ps i = some w) (complete : i+2 < 32768)
+      (mode : width (w%256) = some hi) (index : k ≤ hi)
+      (bounds : Bounded (w/256) k) (rule : Phase early (0x8000+i) k b value) :
+      Trace ps early (n + cost (0x8000+i) (w/256) k) v
+        (if hits (w/256) k then value else b)
+
+theorem countdown (ok : verify 0x8000 ps = true) (trace : Trace ps early n v y)
+    (initial : early = true → v = 0) : y = v-n := by
+  induction trace with
+  | start => simp
+  | indirect prior addr value region ih =>
+    rw [ite_eq_right (by omega)]
+    exact ih initial
+  | @store n v b i w hi k value prior read complete mode index bounds rule ih =>
+    have prev := ih initial
+    unfold cost
+    by_cases hit : hits (w/256) k
+    · rw [ite_eq_left hit]
+      have cls := classify ok read mode index hit
+      have byte : hi ≤ 255 := by
+        unfold width at mode
+        split at mode <;> simp_all only [Option.some.injEq,reduceCtorEq] <;> omega
+      have size := small read
+      obtain ⟨lt,eq⟩ := index_eq hit (by omega) (by omega)
+      have tight := bounds lt (by unfold aliasIndex at eq; omega) (by unfold aliasIndex at eq; omega)
+      have site := cls.resolve_left (by omega)
+      simp only [known,Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq,rule.reload,
+        Bool.false_eq_true,false_and,false_or] at site
+      rcases site with ((⟨slot,word⟩|⟨pc,word⟩)|⟨pc,word⟩)
+      · rw [word] at eq
+        obtain ⟨_,first,zero⟩ := rule.slot slot eq
+        rw [zero,initial first]
+        simp
+      · rw [word] at eq
+        have dec := (rule.dec pc eq).2
+        rw [ite_eq_left ⟨pc,hit⟩]
+        omega
+      · obtain ⟨first,zero⟩ := rule.setup pc
+        rw [zero,initial first]
+        simp
+    simp [hit,prev]
 
 end Speedrun.Warps.TimerWrites
