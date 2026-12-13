@@ -72,6 +72,8 @@ theorem motion_recovery (code : MotionCode rom) (s : CPU) (x : Byte)
       limits s.ram = physics false (f.mode i) f.fast false f.turn) :
     ∃ w : Velocity, Step f.velocity.units w.units f.face (f.next i).face ∧
       (i.air = false → Ground f.velocity.units w.units f.moving f.face (f.next i).face) ∧
+      (256 ≤ f.velocity.units → f.velocity.units < 2816 → f.face = 1 →
+        (f.next i).face ≠ 1 → w.units ≤ 228) ∧
       ∀ test : Int → Velocity → Nat → Bool,
         motion rom i.air s x (fun r _ ↦ test (position r).position.units (velocity r)
           (r 0x33).toNat) =
@@ -90,7 +92,7 @@ theorem motion_recovery (code : MotionCode rom) (s : CPU) (x : Byte)
       exact (friction_change _ _ _ _ _ ok bounded).gain
   obtain ⟨p,h,t,ok,eq⟩ := land
   have rule := f.rule i 22 ready (by omega)
-  refine ⟨w,?_,?_,?_⟩
+  refine ⟨w,?_,?_,?_,?_⟩
   · by_cases pos : 256 ≤ f.velocity.units
     · have pace : f.mode i ≠ .swim := by
         rcases rule.pace with e|e <;> simp [e]
@@ -118,6 +120,26 @@ theorem motion_recovery (code : MotionCode rom) (s : CPU) (x : Byte)
     unfold w nextSpeed
     simp only [ground,Bool.false_eq_true,false_and,↓reduceIte,speed,eq]
     exact ground_step f i ready p h t ok buttons ground noRight
+  · intro pos low right away
+    have dir := ready.2 pos
+    have ground : i.air = false := by
+      cases e : i.air
+      · rfl
+      · simp [Frame.next,e,right] at away
+    have nz : i.mask.val ≠ 0 := by
+      intro zero
+      simp [Frame.next,zero,right] at away
+    have mismatch : i.mask.val ≠ f.moving := by
+      intro same
+      simp [Frame.next,ground,same,dir] at away
+    have zero := rule.skid ground nz mismatch (Int.le_trans (by decide) pos) low
+    have pace : f.mode i ≠ .swim := by
+      rcases rule.pace with e|e <;> simp [e]
+    have g := gain _ _ _ pace (table pos)
+    have ad := rule.adder
+    simp only [Frame.project,right,dir,↓reduceIte] at ad
+    repeat' split at ad
+    all_goals omega
   · intro test
     have right : (s.ram 0x456).toNat < 128 := by
       change (limits s.ram).right.val < 128

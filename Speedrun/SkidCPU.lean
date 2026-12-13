@@ -22,19 +22,22 @@ def Call (rom : ROM) (i : Nat) (x y v w : Int) (face next : Nat) (air : Bool) :=
       ((r 0x33).toNat = next ∧
        ((coord r = y ∧ (velocity r).units = w) ∨ (y ≤ x ∧ w ≤ 255)))) = true
 
-theorem Call.bounds (code : MotionCode rom) (call : Call rom i x y v w face next air) :
+/-- A low-speed turn away from Right resets the speed byte. Raw
+motion permits at most 228 units, a later intervention up to 255. -/
+theorem Call.details (code : MotionCode rom) (call : Call rom i x y v w face next air) :
+    (256 ≤ v → v < 2816 → face = 1 → next ≠ 1 → w ≤ 255) ∧
     Recovery.Step v w face next ∧ y - x ≤ max 0 (16*(w/256)) ∧
     (air = false ∨ w ≤ 255 → i = 0 → 0 ≤ v → v ≤ 255 → w ≤ 456) ∧
     (air = false ∨ w ≤ 255 → 256 ≤ v → v < 2816 → next ≠ 1 → w ≤ 456 ∨ (face ≠ 1 ∧ w ≤ v)) := by
   obtain ⟨s,reg,f,pad,buttons,ready,rfl,rfl,left,speed,faceEq,raw,filter,spring,
     start,margin,land,table,rfl,observed⟩ := call
-  obtain ⟨z,step,ground,result⟩ :=
+  obtain ⟨z,step,ground,turn,result⟩ :=
     motion_recovery code s reg f pad ready speed faceEq raw buttons filter spring land table
   unfold coord at observed start
   rw [result (fun p u g ↦ decide (g = next ∧
     ((p = y ∧ u.units = w) ∨ (y ≤ x ∧ w ≤ 255)))),decide_eq_true_eq,start] at observed
   obtain ⟨rfl,(⟨rfl,rfl⟩|⟨back,reset⟩)⟩ := observed
-  · refine ⟨step,?_,?_,?_⟩
+  · refine ⟨fun p l r a ↦ Int.le_trans (turn p l r a) (by decide),step,?_,?_,?_⟩
     · have minSpeed : -32768 ≤ z.units := by
         simp only [Velocity.units,signedByte]
         split <;> omega
@@ -47,8 +50,14 @@ theorem Call.bounds (code : MotionCode rom) (call : Call rom i x y v w face next
       rcases early with g | slow
       · exact (ground g).skid pos low away
       · omega
-  · refine ⟨?_,by omega,by omega,by omega⟩
+  · refine ⟨by omega,?_,by omega,by omega,by omega⟩
     constructor <;> intros <;> omega
+
+theorem Call.bounds (code : MotionCode rom) (call : Call rom i x y v w face next air) :
+    Recovery.Step v w face next ∧ y - x ≤ max 0 (16*(w/256)) ∧
+    (air = false ∨ w ≤ 255 → i = 0 → 0 ≤ v → v ≤ 255 → w ≤ 456) ∧
+    (air = false ∨ w ≤ 255 → 256 ≤ v → v < 2816 → next ≠ 1 → w ≤ 456 ∨ (face ≠ 1 ∧ w ≤ v)) :=
+  (call.details code).2
 
 /-- One observed push followed by 27 movement calls. Across calls
 we require continuity only of position, packed velocity and facing.
