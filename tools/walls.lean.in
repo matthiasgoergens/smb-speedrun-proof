@@ -1,6 +1,23 @@
 section
 open Speedrun.Warps.Skid Speedrun.Warps.MaskSpan
 
+set_option maxHeartbeats 180000000 in
+theorem lowerHeadCode : LowerHeadCode rom := by
+  constructor
+  · intro s pixel base y used route test lo hi row rise
+    have p : pixel = 472 ∨ pixel = 473 ∨ pixel = 474 ∨ pixel = 475 ∨
+        pixel = 476 ∨ pixel = 477 ∨ pixel = 478 ∨ pixel = 479 ∨
+        pixel = 480 ∨ pixel = 481 ∨ pixel = 482 ∨ pixel = 483 ∨
+        pixel = 484 ∨ pixel = 485 ∨ pixel = 486 ∨ pixel = 487 := by omega
+    have k : (base = 144 ∧ (y = 139 ∨ y = 140)) ∨ (base = 160 ∧ (y = 155 ∨ y = 156)) ∨
+        (base = 176 ∧ (y = 171 ∨ y = 172)) := by omega
+    rcases p with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+    all_goals rcases k with ⟨rfl,rfl|rfl⟩|⟨rfl,rfl|rfl⟩|⟨rfl,rfl|rfl⟩
+    all_goals cases used <;> cases route <;> branch_refl
+  · intro s slot test ok
+    rcases ok with rfl|rfl <;> branch_refl
+#print axioms lowerHeadCode
+
 theorem snapCode : SnapCode rom := by
   refine ⟨?_,?_,?_⟩
   · intro s x
