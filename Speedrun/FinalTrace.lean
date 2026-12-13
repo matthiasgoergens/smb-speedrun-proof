@@ -17,7 +17,7 @@ theorem LastPair.noOrdinary (window : FirstWallRange x a b)
   obtain ⟨_,_,_,_,_,large,_⟩ := pair
   have travel := (call.bounds code.pair.movement).2.1
   rcases large with gain | ⟨rfl,gain⟩
-  · have := slowAfterGain steps slow cost time cap lo (by omega) gain
+  · have := slowAfterGain steps slow cost (by omega) cap lo (by omega) gain
     omega
   obtain ⟨w,step,out,_,_⟩ := steps (a+1) (by omega) (by omega)
   have := step.gain

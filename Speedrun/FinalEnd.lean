@@ -3,11 +3,11 @@ import Speedrun.ReleaseWindow
 namespace Speedrun.Warps.WorldStore
 open Skid
 
-/-- Four or more successive positive speed bytes would lose at least 720
-subpixels in a drift of at most thirteen moves. The first three ordinary
+/-- Four or more successive positive speed bytes would lose at least 672
+subpixels within the first fourteen moves. The first three ordinary
 moves gain at most 32, 64 and 96 subpixels respectively. -/
 theorem slowAfterGain (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
-    (loss : slip x a b ≤ 671) (time : b-(a+1) ≤ 13) (cap : DriftCapAt x a b)
+    (loss : slip x a b ≤ 671) (time : j ≤ a+14) (cap : DriftCapAt x a b)
     (lo : a+1 ≤ j) (hi : j < b) (gain : 97 ≤ x (j+1)-x j) : v (j+1) ≤ 255 := by
   apply Int.le_of_not_gt
   intro fast
@@ -26,8 +26,8 @@ theorem slowAfterGain (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 25
   have short : j+1-p ≤ 3 := by
     apply Nat.le_of_not_gt
     intro long
-    have table : ∀ k : Fin 14, 4 ≤ k.val →
-        BurstSteps.distance k.val + 720 ≤ 256*(k.val:Int) := by decide
+    have table : ∀ k : Fin 15, 4 ≤ k.val →
+        BurstSteps.distance k.val + 672 ≤ 256*(k.val:Int) := by decide
     have := table ⟨j+1-p,by omega⟩ long
     dsimp only at this
     unfold slip at loss
@@ -44,7 +44,7 @@ account for the second advance. It either follows a large advance, is
 itself large, or hands its speed to the recovery at release. -/
 def FinalGate (x : Nat → Int) (a b i j : Nat) :=
   GateSpan x a b i j ∧ j ≤ i+9 ∧ x (j+1)<479*256 ∧
-    slip x a b ≤ 671 ∧ b-(a+1) ≤ 13 ∧ DriftCapAt x a b ∧
+    slip x a b ≤ 671 ∧ j ≤ a+14 ∧ DriftCapAt x a b ∧
     ((33 ≤ x (j+1)-x j ∧ 97 ≤ x j-x (j-1)) ∨ 97 ≤ x (j+1)-x j ∨ j+1=b)
 
 theorem EndLink.finalSlow (gate : FinalGate x a b i j) (link : EndLink x a b j v) :
@@ -56,7 +56,7 @@ theorem EndLink.finalSlow (gate : FinalGate x a b i j) (link : EndLink x a b j v
     exact trace.start
   obtain ⟨vel,f,rfl,slow,steps⟩ := link
   rcases condition with ⟨gain,prev⟩ | large | last
-  · have prior := slowAfterGain steps slow loss time cap (j := j-1)
+  · have prior := slowAfterGain steps slow loss (by omega) cap (j := j-1)
       (by omega) (by omega) (by rw [show j-1+1=j by omega]; exact prev)
     rw [show j-1+1=j by omega] at prior
     obtain ⟨w,step,out,move,_⟩ := steps j (by omega) hi

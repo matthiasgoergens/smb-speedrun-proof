@@ -7,11 +7,12 @@ open Skid FreezeSearch Offsets
 including when the recorded velocity at release is unconstrained.
 Before the last reset use the cost of the reset. After it charge
 the uninterrupted acceleration through the end of the drift. -/
-theorem releaseCap (motion : MotionPrefix x a b) (time : a+1 ≤ b)
-    (cost : slip x a b ≤ 975) (clock : 384*((b:Int)-a-1)+slip x a b ≤ 5424)
+theorem releaseCapOfBudget (motion : MotionPrefix x a b) (time : a+1 ≤ b)
+    (budget : (slip x a b ≤ 975 ∧ 384*((b:Int)-a-1)+slip x a b ≤ 5424) ∨
+      (slip x a b ≤ 815 ∧ 384*((b:Int)-a-1)+slip x a b ≤ 6048))
     (avg : x b-x (a+1) ≤ 256*((b:Int)-a-1)) : DriftCapAt x a b := by
-  unfold slip at clock cost
-  have short : b-(a+1) ≤ 14 := by omega
+  unfold slip at budget
+  have short : b-(a+1) ≤ 15 := by omega
   obtain ⟨v,f,slow,steps⟩ := motion
   rw [show min b (a+17) = b by omega] at steps
   obtain ⟨i,lo,hi,low,fast⟩ := lastBelow (z := 256) time (by omega : v (a+1) < 256)
@@ -33,9 +34,11 @@ theorem releaseCap (motion : MotionPrefix x a b) (time : a+1 ≤ b)
     have run := steps.sustained lo (by omega) (by omega : i+(b-i) ≤ b)
       (by omega) (by omega) (fun j l h ↦ fast j l (by omega))
     rw [show i+(b-i)=b by omega] at run
-    have table : ∀ k : Fin 15, 10 ≤ k.val →
-        976 ≤ 256*(k.val:Int) - (BurstSteps.distance k.val - 16) ∨
-        5424 < 640*(k.val:Int) - (BurstSteps.distance k.val - 16) := by decide
+    have table : ∀ k : Fin 16, 10 ≤ k.val →
+        (976 ≤ 256*(k.val:Int) - (BurstSteps.distance k.val - 16) ∨
+        5424 < 640*(k.val:Int) - (BurstSteps.distance k.val - 16)) ∧
+        (816 ≤ 256*(k.val:Int) - (BurstSteps.distance k.val - 16) ∨
+        6048 < 640*(k.val:Int) - (BurstSteps.distance k.val - 16)) := by decide
     have := table ⟨b-i,by omega⟩ long
     dsimp only at this
     omega
@@ -43,5 +46,11 @@ theorem releaseCap (motion : MotionPrefix x a b) (time : a+1 ≤ b)
   rw [show i+(t-i)=t by omega] at this
   exact this
 
+theorem releaseCap (motion : MotionPrefix x a b) (time : a+1 ≤ b)
+    (cost : slip x a b ≤ 975) (clock : 384*((b:Int)-a-1)+slip x a b ≤ 5424)
+    (avg : x b-x (a+1) ≤ 256*((b:Int)-a-1)) : DriftCapAt x a b :=
+  releaseCapOfBudget motion time (.inl ⟨cost,clock⟩) avg
+
+#print axioms releaseCapOfBudget
 #print axioms releaseCap
 end Speedrun.Warps.WorldStore
