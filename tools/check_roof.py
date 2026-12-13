@@ -154,8 +154,13 @@ def recovery(rows, b):
             return "push" if rows[j+1][7] == 16 else "move", j
     gain = rows[b+15][0]-rows[b][0]
     loss = 640*21-(rows[b+21][0]-rows[b][0])
-    if gain > 3312 or loss < 7104:
+    if gain > 3280 or loss < 7136:
         raise ValueError(("recovery contradiction", b, gain, loss))
+    v, face = rows[b+1][1], rows[b+1][4]
+    w, new = rows[b+2][1], rows[b+2][4]
+    turn = not (256 <= v and face == 1 and new != 1 and w > 255)
+    if turn and (v < 512 or face == 1) and (gain > 3072 or loss < 7440):
+        raise ValueError(("slow release contradiction", b, v, face, gain, loss))
     return "ok", gain, loss
 
 
@@ -169,6 +174,13 @@ def release_sweep(movie, restore, pads, rows, expected, fork):
         possible = (8 <= k <= 17 and expected[b][1] <= 255 and
                     1808 < dx <= 256*k and 640*k <= dx+6864 and
                     (expected[b][0]+3312)//256-expected[first][0]//256 >= 21)
+        # Necessary conditions before reading any more input.
+        slip = 256*k-dx
+        timing = (possible and k <= 15 and slip <= 1231 and 640*k <= dx+6048
+                  and 640*b-expected[b][0] <= 14480
+                  and (expected[b][0]+3280)//256-expected[first][0]//256 >= 21)
+        print(movie.name, "drift", k, expected[first][0], expected[b][0],
+              slip, int(possible), int(timing))
         counts = Counter()
         for buttons, vertical in product(PADS, (0, 16, 32, 48)):
             mask = buttons | vertical
@@ -226,6 +238,8 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
                     if w > 255:
                         raise ValueError(("turn reset", b, seed, j, rows[j:j+2]))
             result = recovery(rows, b)
+            if result[0] == "ok":
+                print(movie.name, "first-speed", b, seed, rows[b+1][1], rows[b+1][4], *result[1:])
             if result[0] == "ok" and rows[b][1] >= 0 and not matches:
                 for i, bound in enumerate((456, 912, 1167, 1395), 1):
                     row = rows[b+i]

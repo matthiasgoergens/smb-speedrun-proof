@@ -271,6 +271,40 @@ window and the old recovery proof on their own.
 at least 8,640 over recovery and forces at least twelve drift
 ticks. Including impact gives 13,504, already 64 over budget.
 
+[RecoveryPairs](../Speedrun/RecoveryPairs.lean) sharpens both
+recovery bounds. On moves six and fourteen, facing away costs a
+speed byte now and facing right costs one on the next move. That
+saves 32 subpixels overall. One abstract trace attains both the
+15-move maximum of **3,280** and the 21-move minimum loss of
+**7,136**. Its reachability in the game is unknown.
+
+[Skid.schedule](../Speedrun/SkidDrift.lean) uses these bounds with
+the separate opening and finish deadlines. Write a for the tick
+before impact, b for the release tick, k = b − a − 1 and d for
+the gain from impact to release. The impact costs at least 256,
+leaving 6,048 for drift. For k ≥ 13 this gives 256k − d ≤ 1,056.
+For k ≤ 12 the camera needs d ≥ 1,841 even with a favourable pixel
+fraction. So the shortfall from one pixel per tick is at most
+**1,231 subpixels**. If the impact pixel is 466–468 and the shortfall
+is at least four pixels, only these possibilities remain. Position
+ranges are inclusive in subpixels.
+
+| a | b | X after impact | X at release |
+|---:|---:|---:|---:|
+| 199 | 212 | 119344–119551 | 121392–121599 |
+| 199 | 213 | 119536–119568 | 121840–121872 |
+| 200 | 213 | 119792–120063 | 121840–122111 |
+
+For any impact position with that four-pixel shortfall, the
+eight-call proof with nonnegative starting velocity requires **an
+airborne first move** ending with packed speed at least 512 and
+facing away from Right. Otherwise the turn restriction on move
+two gives at most 3,072 travel in fifteen moves and at least 7,440
+loss in 21. The camera then requires at least thirteen drift ticks,
+costing at least 256 + 13 × 384 + 1,024 + 7,440 = 13,712 in total.
+`Skid.necessaryAir` passes this restriction to the specific contact
+branch of `Skid.openingRooms`.
+
 Eight ground skid restrictions suffice. The ninth speed is at
 most 2,535. Grant airborne turns thereafter and full acceleration
 after move 19. The first 15 moves add at most 2,288 subpixels,
@@ -637,6 +671,16 @@ pushes and 32 backward corrections, all with speed byte zero.
 Neither position satisfies the delayed release bound. At k = 18
 eight inputs avoid a fresh collision on HappyLee's path.
 
+The `drift` rows retain k, both positions, shortfall and the old
+and new tests before reading the next input. Neither prefix clears
+the new test at any k. For HappyLee at k = 8, 9 and 10 the gains
+are 1,264, 1,520 and 1,776. At k = 11 (tick 212) the backward
+correction leaves a shortfall of 1,296. By `Skid.missedWindow`
+any continuation beating the bus with this impact and prefix
+must gain **more than one pixel on some remaining drift tick**.
+The aggregate drift bound in `FreezeSearch.Target` alone permits
+this. The prefix positions come from QuickNES.
+
 The `slots` rows record the initial $03EE and every change through
 tick 700, including the overrun control and unsuccessful paths.
 All 132 schedules started with slot zero and exercised both slots.
@@ -652,6 +696,12 @@ seeds 128–255 retained the first five moves and randomised the
 remaining 16. All 128 follow-ups also encountered a forward push.
 Both sets passed on both Maru releases. All three originals passed,
 with 15-move gains of 1,984, 3,104 and 3,168 subpixels respectively.
+
+The `first-speed` rows give the first packed velocity and facing,
+15-move gain and 21-move loss for the 515 eligible sequences.
+Of these, 143 satisfied the slow release condition, including
+71 per Maru release. All passed the tighter bounds. The other
+372 include both original Maru traces, whose gains exceed 3,072.
 
 The `turn` rows check every change from facing right to another
 direction with incoming packed speed 256–2,815, including sequences
