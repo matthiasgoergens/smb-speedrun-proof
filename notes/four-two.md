@@ -1911,6 +1911,89 @@ attains the 1,232 bound. Removing the braking constraint in
 to 1,120. These paths test the arithmetic only. They need not be
 realisable in the game.
 
+#### Counting separated resets
+
+[DriftCount](../Speedrun/DriftCount.lean) counts updates gaining
+more than 64 subpixels and ending with packed velocity at most
+255. Call the count c and the drift length k. Unless four positive
+speed bytes in a row end with a gain over 64, total progress is
+at most 64k + 192c. The first one, two and three positive moves
+after a reset cover at most 32, 96 and 192 subpixels respectively.
+Later positive moves can gain at most 64 each by the exception
+test. The proof does not require monotone movement.
+
+For impact below pixel 469, the clock and displacement constraints
+then force these pairs of counted updates.
+
+| Release at or beyond | Minimum count | Minimum index difference |
+| --- | ---: | ---: |
+| 477 | 8 | 7 |
+| 478 | 9 | 8 |
+| 479 | 10 | 9 |
+
+Only the first row at a = 200, b = 213 with release below 478
+needs the extra deadline of 14,112 lost subpixels through release.
+[ResetSpan](../Speedrun/ResetSpan.lean) lets the global proof use
+vertical evidence just for such separated pairs. A gap of nine
+cannot fit an eleven-pixel descending band under gravity of at
+least 96. For a gap of eight, gravity of at least 101 or initial
+downward velocity of at least 16 suffices to exclude the pair.
+A phase check can also exclude it. For seven the corresponding
+thresholds are 135 and 115. These vertical constraints still need
+to be established for the relevant probes.
+
+[ResetBrake](../Speedrun/ResetBrake.lean) handles the four-move
+exception under stronger recovery evidence. Use 24 recovery moves
+with the five late calls, or 21 with the calls and stationary pipe
+pixel. Require a low final speed and impact in pixels 466–468.
+For release at or beyond 477, the shortfall from 256k is at most
+911. The first four retained moves cost at least 720, leaving at
+most 191. A subsequent move gaining at most 64 would cost 192.
+Thus the next reset gains more than 64 and the move before it
+must also gain more than 64. Its incoming packed speed at the
+reset is at least 1,280.
+
+The exception needs impact on tick 201 with release on tick 212
+at X = 122,112–122,159 or tick 213 at X = 122,224–122,415.
+Only four or five positive moves can precede this reset, with
+packed speed at most 2,415. With the pipe evidence, exactly four
+are possible, the speed is at most 1,999 and the reset must gain
+at least 161. At that reset, a velocity link across animation
+rules out braking fast enough. Alternatively, supply the checked
+side and foot branches plus the link that a grounded move probes
+at vertical offset 0–4 or while rising. The side probes rule out
+a forward side correction in the required region. The foot branch
+requires offset 5–15 and nonnegative vertical velocity. Hence the
+move is airborne and cannot use a ground skid to reset speed.
+
+The QuickNES prefix test above also accepts HappyLee's warped FM2.
+From frame 6,783 the same 273 trials produced 340 counted resets
+across 131 trials, versus none from Maru. Three HappyLee trials
+and 84 Maru trials had a four-move exception somewhere in the
+16 updates. The count inequality passed on all eligible prefixes
+of lengths 1–15 (4,093 and 3,380 respectively). Neither sample
+exercised the potential high-speed skid.
+
+Run `uv run tools/check_reset_skid.py MASK_CORE ROM MARU_FM2`
+with the QuickNES mask patch to exercise prescribed speed bytes
+5–9 (packed values 1,280, 1,999 and 2,415). The checker restores
+the frame 6,783 map, sets the player on one of four floors or six
+pixels below it and tests both the saved previous A button and
+a cleared previous A. The latter allows a fresh jump. All 15,360
+original observations reproduced when the grid was doubled.
+
+| Initial offset | Motion | Exits at pixels 463–478 | Large resets there |
+| ---: | --- | ---: | ---: |
+| 0 | Ground | 10,800 | 0 |
+| 0 | Air | 3,792 | 0 |
+| 6 | Ground | 11,304 | 3,384 |
+| 6 | Air | 3,648 | 0 |
+
+The other 1,176 exits were outside that interval, including 432
+large resets from aligned ground motion. The off-grid controls
+demonstrate why the alignment condition matters. These synthetic
+states need not be reachable from power-on.
+
 #### Counting from the first wall reset
 
 [CornerReset](../Speedrun/CornerReset.lean) accepts every launch

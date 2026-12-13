@@ -140,6 +140,13 @@ This still requires the overall drift budget and coverage of
 the relevant runs by the model.
 Other certificates can cover releases outside those conditions.
 
+The [reset count proof](four-two.md#counting-separated-resets)
+uses movement and recovery evidence to require at least eight
+large resets for a release at pixel 477, nine at 478 and ten at
+479. It needs vertical evidence only for sufficiently separated
+resets and a check on a possible skid after four or five positive
+moves. Shorter releases use the second recovery probe.
+
 The [pipe certificate](four-two.md#ruling-out-a-second-recovery-reset)
 covers a second recovery reset using the final pipe pixel and
 recovery timing. This avoids classifying the intervening drift
