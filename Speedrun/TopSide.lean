@@ -52,14 +52,10 @@ theorem TopContact.slow (code : TopCode rom) (wall : ImpedeBlock rom)
 
 /-- From a release before pixel 477 the first two moves stay near
 the wall. A speed reset would leave too little camera travel. -/
-theorem secondBefore477 (motion : MotionCode rom) (wall : ImpedeBlock rom)
-    (candidate : FourTwo.Contender x a b)
-    (left : 466*256 ≤ x (a+1))
-    (seq : Sequence rom x b v f air) (release : x b < 477*256) :
+theorem secondByTrace (candidate : FourTwo.Contender x a b)
+    (left : 466*256 ≤ x (a+1)) (trace : Recovery.Trace x b 21 v f)
+    (release : x b < 477*256) :
     474*256 ≤ x (b+2) ∧ x (b+2) < 478*256 ∧ 256 ≤ v 2 := by
-  have r := seq.trace motion wall
-  have trace : Recovery.Trace x b 21 v f :=
-    ⟨r.start,fun j h ↦ r.step j (by omega),fun j h ↦ r.move j (by omega)⟩
   have early := Offsets.charge (Offsets.recovery_window trace (k := 2) (by decide) (by decide))
   rw [show Offsets.deficit Recovery.limit 2 = 1184 by decide] at early
   unfold Offsets.lost at early
@@ -69,20 +65,30 @@ theorem secondBefore477 (motion : MotionCode rom) (wall : ImpedeBlock rom)
   apply Int.le_of_not_gt
   intro slow
   have shifted : Recovery.Trace x (b+2) 13 (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) := by
-    refine ⟨(by omega : v 2 ≤ 255),fun i hi ↦ r.step (2+i) (by omega),?_⟩
+    refine ⟨(by omega : v 2 ≤ 255),fun i hi ↦ trace.step (2+i) (by omega),?_⟩
     intro i hi
     rw [Nat.add_assoc b 2 i]
-    exact r.move (2+i) (by omega)
+    exact trace.move (2+i) (by omega)
   have lead := Offsets.charge (Offsets.recovery_window shifted (k := 13) (by decide) (by decide))
   rw [show Offsets.deficit Recovery.limit 13 = 5792 by decide +kernel,
       show b+2+13=b+15 by omega] at lead
-  have init := r.start
-  have accel := (r.step 0 (by decide)).gain
-  have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := r.move 0 (by decide)
-  have second : x (b+2) - x (b+1) ≤ max 0 (16*(v 2/256)) := r.move 1 (by decide)
+  have init := trace.start
+  have accel := (trace.step 0 (by decide)).gain
+  have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := trace.move 0 (by decide)
+  have second : x (b+2) - x (b+1) ≤ max 0 (16*(v 2/256)) := trace.move 1 (by decide)
   simp only [Nat.reduceAdd] at accel
   unfold Offsets.lost at lead
   omega
+
+theorem secondBefore477 (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (candidate : FourTwo.Contender x a b)
+    (left : 466*256 ≤ x (a+1))
+    (seq : Sequence rom x b v f air) (release : x b < 477*256) :
+    474*256 ≤ x (b+2) ∧ x (b+2) < 478*256 ∧ 256 ≤ v 2 := by
+  have r := seq.trace motion wall
+  have trace : Recovery.Trace x b 21 v f :=
+    ⟨r.start,fun j h ↦ r.step j (by omega),fun j h ↦ r.move j (by omega)⟩
+  exact secondByTrace candidate left trace release
 
 theorem secondAtTop (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (candidate : FourTwo.Contender x a b)
