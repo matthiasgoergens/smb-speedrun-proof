@@ -55,7 +55,7 @@ theorem bandSpan {y v : Nat → Int} {g : Int} (i j : Nat) (gap : i+7 ≤ j)
     (rate : 96 ≤ g) (initial : 0 ≤ v i) (distance : y j - y i < 2816)
     (step : ∀ t, i ≤ t → t < j →
       y t + v t ≤ y (t+1) ∧ min 1024 (v t + g) ≤ v (t+1)) :
-    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15 ∧ 2688 ≤ y j - y i) := by
+    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15 ∧ 2688 + 8*v i ≤ y j - y i) := by
   have mono (t : Nat) (lo : i ≤ t) (hi : t ≤ j) : 0 ≤ v t ∧ y t ≤ y j := by
     have forward (r : Nat) (l : i ≤ r) (h : r ≤ j) : 0 ≤ v r ∧ (t ≤ r → y t ≤ y r) := by
       induction l with
@@ -80,7 +80,7 @@ theorem bandSpan {y v : Nat → Int} {g : Int} (i j : Nat) (gap : i+7 ≤ j)
   have s6 := step (i+6) (by omega) (by omega)
   simp only [Nat.add_assoc,Nat.reduceAdd] at s1 s2 s3 s4 s5 s6
   have end7 := (mono (i+7) (by omega) gap).2
-  have edge (longer : i+8 ≤ j) : j = i+8 ∧ g ≤ 100 ∧ v i ≤ 15 ∧ 2688 ≤ y j - y i := by
+  have edge (longer : i+8 ≤ j) : j = i+8 ∧ g ≤ 100 ∧ v i ≤ 15 ∧ 2688 + 8*v i ≤ y j - y i := by
     have s7 := step (i+7) (by omega) longer
     simp only [Nat.add_assoc,Nat.reduceAdd] at s7
     have end8 := (mono (i+8) (by omega) longer).2
@@ -95,7 +95,7 @@ theorem bandSpan {y v : Nat → Int} {g : Int} (i j : Nat) (gap : i+7 ≤ j)
 private theorem spread (band : FallingBand x y v a b row g)
     (i j : Nat) (start : a+1 ≤ i) (gap : i+7 ≤ j) (finish : j < b)
     (one : x i < x (i+1)) (two : x j < x (j+1)) (rate : 96 ≤ g) :
-    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15 ∧ 2688 ≤ y j - y i) := by
+    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15 ∧ 2688 + 8*v i ≤ y j - y i) := by
   have step := band.fall i j start (by omega) finish one two
   obtain ⟨low,_,initial⟩ := band.band i start (by omega) one
   have high := (band.band j (by omega) finish two).2.1
@@ -176,11 +176,12 @@ theorem MediumPhase.miss (phase : MediumPhase y v) (lo : 0 ≤ v) (hi : v ≤ 15
 
 /-- A ninth advance needs the first probe within the lowest half
 pixel of the band. No ordinary aligned medium launch has that phase. -/
-theorem FallingBand.eight (band : FallingBand x y v a b row g)
+theorem FallingBand.eightOfMiss (band : FallingBand x y v a b row g)
     (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
     (time : a+1 ≤ b) (rate : 96 ≤ g)
     (phase : g ≤ 100 → ∀ i, a+1 ≤ i → i+8 < b → x i < x (i+1) →
-      0 ≤ v i → v i ≤ 15 → MediumPhase (y i) (v i)) :
+      0 ≤ v i → v i ≤ 15 →
+      y i < 4096*row + 1280 ∨ 4096*row + 1408 ≤ y i + 8*v i) :
     x b - x (a+1) ≤ 2048 := by
   apply Int.le_of_not_gt
   intro gain
@@ -188,7 +189,18 @@ theorem FallingBand.eight (band : FallingBand x y v a b row g)
   obtain ⟨limit,slow,distance⟩ := (spread band i j lo (by omega) hi one two rate).2.2.2 gap
   obtain ⟨bottom,_,initial⟩ := band.band i lo (by omega) one
   have top := (band.band j (by omega) hi two).2.1
-  have := (phase limit i lo (by omega) one initial slow).miss initial slow
+  have := phase limit i lo (by omega) one initial slow
+  omega
+
+theorem FallingBand.eight (band : FallingBand x y v a b row g)
+    (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
+    (time : a+1 ≤ b) (rate : 96 ≤ g)
+    (phase : g ≤ 100 → ∀ i, a+1 ≤ i → i+8 < b → x i < x (i+1) →
+      0 ≤ v i → v i ≤ 15 → MediumPhase (y i) (v i)) :
+    x b - x (a+1) ≤ 2048 := by
+  apply band.eightOfMiss cap time rate
+  intro limit i lo hi gain down slow
+  have := (phase limit i lo hi gain down slow).miss down slow
   omega
 
 end Speedrun.Warps.Skid
