@@ -11,6 +11,17 @@ theorem snapCode : SnapCode rom := by
     branch_refl
 #print axioms snapCode
 
+set_option maxHeartbeats 32000000 in
+theorem topCode : TopCode rom := by
+  intro s p y test lo hi bottom top
+  have cols : p = 474 ∨ p = 475 ∨ p = 476 ∨ p = 477 := by omega
+  have rows : y = 120 ∨ y = 121 ∨ y = 122 ∨ y = 123 ∨ y = 124 ∨ y = 125 ∨
+      y = 126 ∨ y = 127 ∨ y = 128 ∨ y = 129 ∨ y = 130 ∨ y = 131 ∨ y = 132 := by omega
+  rcases cols with rfl|rfl|rfl|rfl
+  all_goals rcases rows with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms topCode
+
 def maskPages : List Nat := __MASK_PAGES__
 
 set_option maxHeartbeats 16000000 in
@@ -81,6 +92,13 @@ theorem excludeSecondWall (x : Nat → Int) (n count a b : Nat)
       (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock) :=
   noSecondWall motionCode impedeBlock
 #print axioms excludeSecondWall
+
+theorem excludeTopBand (x y w : Nat → Int) (row g : Int) (n count a b : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
+    type_of% (noTopBand (x := x) (y := y) (w := w) (row := row) (g := g) (n := n) (count := count) (a := a) (b := b)
+      (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock topCode indexCode) :=
+  noTopBand motionCode impedeBlock topCode indexCode
+#print axioms excludeTopBand
 
 theorem secondSpeed (x : Nat → Int) (n count a b : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :

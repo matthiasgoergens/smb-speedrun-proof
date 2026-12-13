@@ -87,5 +87,21 @@ theorem noTopSide (motion : MotionCode rom) (wall : ImpedeBlock rom) (side : Top
   have := hit.slow side wall lo hi
   omega
 
+theorem noTopBand (motion : MotionCode rom) (wall : ImpedeBlock rom) (side : TopCode rom)
+    (index : Index.Code rom bg hs pcs)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (seq : Sequence rom x b v f air)
+    (band : FallingBand x y w a b row g) (rate : 96 ≤ g)
+    (calls : ∀ i, a+1 ≤ i → i < b → DriftCall rom (x i) (x (i+1)))
+    (phase : g ≤ 100 → ∀ i, a+1 ≤ i → i+8 < b → x i < x (i+1) →
+      0 ≤ w i → w i ≤ 15 → MediumPhase (y i) (w i)) :
+    ¬ TopContact rom (x (b+2)) (v 2) := by
+  have time := candidate.1.2.2.1
+  exact noTopSide motion wall side room short candidate opening left right seq
+    (band.eight (fun i lo hi ↦ (calls i lo hi).cap motion index) (by omega) rate phase)
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.noTopSide
+#print axioms Speedrun.Warps.Skid.noTopBand
