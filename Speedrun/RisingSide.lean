@@ -52,8 +52,7 @@ theorem SidePass.left {raw finish : Int} (wall : ImpedeBlock rom) (side : Side.C
 
 /-- The horizontal and vertical bounds refer to the same jump entry.
 Classify forward corrections only up to the first possible descent. -/
-structure RisePath (rom : ROM) (x raw : Nat → Int) (j a b : Nat)
-    (cpu : CPU) (side : Nat → CPU) : Prop where
+structure RiseStart (rom : ROM) (x raw : Nat → Int) (j a b : Nat) (cpu : CPU) : Prop where
   impact : ImpactRun rom x j a (cpu.ram 0x700)
   low : (cpu.ram 0x700).toNat < 25
   cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256
@@ -61,27 +60,30 @@ structure RisePath (rom : ROM) (x raw : Nat → Int) (j a b : Nat)
   dry : cpu.ram 0x704 = 0
   free : cpu.ram 0x1d ≠ 3
   pressed : Selector.launch cpu.ram = true
-  paths : ∃ (out : RAM) (v : Nat → Int),
+
+structure RisePath (rom : ROM) (x raw : Nat → Int) (j a b : Nat)
+    (cpu : CPU) (side : Nat → CPU) : Prop extends RiseStart rom x raw j a b cpu where
+  paths : ∀ i < riseCount (cpu.ram 0x700) j a b, raw i < x (a+1+i+1) →
+    ∃ (out : RAM) (v : Nat → Int),
     (∀ post, Selector.run rom (.before 0xb51c) post 80 0xb450 cpu = post out) ∧
     v 0 = verticalSpeed out ∧
-    (∀ k < min 11 (b-j), v (k+1) ≤ v k + (if k = 0 then out 0x709 else out 0x70a).toNat) ∧
-    ∀ i < riseCount (cpu.ram 0x700) j a b, raw i < x (a+1+i+1) →
-      FootPass rom (v (a+1+i-j)) ∨ SidePass rom (raw i) (x (a+1+i+1)) (side i)
+    (∀ k < a+1+i-j, v (k+1) ≤ v k + (if k = 0 then out 0x709 else out 0x70a).toNat) ∧
+    (FootPass rom (v (a+1+i-j)) ∨ SidePass rom (raw i) (x (a+1+i+1)) (side i))
 
 theorem RisePath.left (tree : JumpTree rom) (gate : FootGate rom)
     (wall : ImpedeBlock rom) (loop : Side.Code rom)
     (path : RisePath rom x raw j a b cpu side)
     (h : i < riseCount (cpu.ram 0x700) j a b) (gain : raw i < x (a+1+i+1)) :
     x (a+1+i+1) = raw i + 256 ∧ leftPass rom (side i) (fun m ↦ m 0 == 1) = false := by
-  obtain ⟨out,v,entry,init,steps,paths⟩ := path.paths
-  rcases paths i h gain with foot | collision
+  obtain ⟨out,v,entry,init,steps,paths⟩ := path.paths i h gain
+  rcases paths with foot | collision
   · have down := foot.down gate
     have time := path.impact.time
     unfold riseCount at h
     have ages : ((cpu.ram 0x700).toNat < 16 → a+1+i-j < 10) ∧
         a+1+i-j < 12 ∧ a+1+i-j ≤ b-j := by split at h <;> omega
     have up := launchRising (age := a+1+i-j) tree cpu out path.dry path.free path.pressed
-      entry path.low v init (fun k hk ↦ steps k (by omega)) ages.1 (fun _ ↦ ages.2.1)
+      entry path.low v init steps ages.1 (fun _ ↦ ages.2.1)
     omega
   exact collision.left wall loop gain
 
