@@ -1,26 +1,76 @@
 import WorldCode
-import Speedrun.ContactClock
+import ContactImage
+import Speedrun.ContactTie
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
 
-/-- Specialise world stores to the checked cartridge. The collision
-contracts concern the independently supplied movement projection. -/
-theorem contactOptimal (rom : Selector.ROM)
-    (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
-    (brick : LowerHeadCode rom) (clear : TopGeometry rom)
-    (gate : FootGate rom) (loop : Side.Code rom) (column : ColumnCode rom)
-    (gravity : PlayerGravity rom) (coin : CoinGate rom) :
-    MotionRun rom storeStep target [2816,768] 17865 ∧
-    ∀ ws es axe, MotionRun rom storeStep ws es axe → 17865 ≤ axe ∧
+private theorem checked : Speedrun.Warps.WorldStore.ContactCode Cartridge.read :=
+  MovementCode.sameImage ▸ MovementCode.contracts
+
+private theorem feet : ClearFeet Cartridge.read :=
+  MovementCode.sameImage ▸ MovementCode.clearFeet
+
+/-- Both the world stores and the contact classification read the
+same program. The projection of play into MotionRun remains a premise. -/
+theorem contactOptimal :
+    MotionRun Cartridge.read storeStep target [2816,768] 17865 ∧
+    ∀ ws es axe, MotionRun Cartridge.read storeStep ws es axe → 17865 ≤ axe ∧
       (axe = 17865 → ws = target ∧ ∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) := by
-  exact ⟨editedMotion rom firstStore fourthStore,
-    fun _ _ _ ↦ motionMinimum storeSound code side floor brick clear gate loop column gravity coin⟩
+  have c := checked
+  exact ⟨editedMotion Cartridge.read firstStore fourthStore,
+    fun _ _ _ ↦ motionMinimum storeSound c.pair c.side c.floor c.brick c.clear
+      c.gate c.loop c.column c.gravity c.coin⟩
+
+/-- This version requires the direct route to supply its room clocks. -/
+theorem timedRooms :
+    type_of% (timedOptimal storeSound firstStore fourthStore checked) :=
+  timedOptimal storeSound firstStore fourthStore checked
+
+/-- Retain the weaker search to identify exactly what any earlier
+cartridge projection would have to evade. -/
+theorem uncovered {ws es axe} (run : SearchRun storeStep ws es axe) (fast : axe < 17865) :
+    type_of% (globalContact storeSound run fast checked.pair checked.side checked.floor
+      checked.brick checked.clear feet checked.gate checked.loop checked.column
+      checked.gravity checked.coin) :=
+  globalContact storeSound run fast checked.pair checked.side checked.floor
+      checked.brick checked.clear feet checked.gate checked.loop checked.column
+      checked.gravity checked.coin
+
+/-- With the scroll trace and recovery calls, the main room can save
+at most 15 updates over the replay. At high slip, it must use all 576
+updates and leave exactly 475 updates for the warp room. -/
+theorem earlierRooms {ws es axe} (run : SearchRun storeStep ws es axe) (fast : axe < 17865) :
+    ∃ (d : Direct axe), ∃ x a b n, FastClocks d ∧
+      FourTwo.Search d.runFour 1 x ∧ FreezeSearch.Room x n 1 ∧
+      FourTwo.Contender x a b ∧ n+475 ≤ d.runFour ∧ d.runFour ≤ 1051 ∧
+      ∀ q, PipeScroll.Trace Cartridge.read Cartridge.read x a b n q →
+        PipeScroll.RecoveryWindow Cartridge.read x b →
+        573 ≤ n ∧ 1048 ≤ d.runFour ∧
+        (896 ≤ slip x a b → n = 576 ∧ x n / 256 = 1348 ∧ d.runFour = 1051 ∧
+          (b = a+12 ∨ b = a+13)) ∧
+        (Approach Cartridge.read x a → DriftEvidence Cartridge.read x a b →
+          PipeScroll.ApproachLimits x a b n) := by
+  obtain ⟨_,_,_,d,x,_,a,b,n,_,_,_,clock,_,hi,search,_,_,_,time,room,_,candidate,
+    _,_,_,bounds,_⟩ := uncovered run fast
+  refine ⟨d,x,a,b,n,clock,search,room,candidate,time,hi,?_⟩
+  intro q path window
+  obtain ⟨low,limits,approach⟩ := bounds _ _ q PipeProof.scrollCode PipeProof.motionCode
+    pipeCrosses path window
+  have := room.pipe
+  unfold PipeScroll.Limits at limits
+  dsimp only at limits
+  refine ⟨by omega,low,?_,approach checked.pair.wall feet⟩
+  intro high
+  obtain ⟨_,_,_⟩ := limits.2.2.2.2.2 high
+  omega
+
+theorem rejectsSynthetic :
+    ¬ RoomCoverage Cartridge.read OpenFourExample.pos 574 1 :=
+  syntheticUncovered checked
 
 #print axioms contactOptimal
-
-/-- Force split times with the room-local hypothesis and no interval witness. -/
-theorem timedRooms (rom : Selector.ROM) (code : WorldStore.ContactCode rom) :
-    type_of% (timedOptimal storeSound firstStore fourthStore code) :=
-  timedOptimal storeSound firstStore fourthStore code
 #print axioms timedRooms
+#print axioms uncovered
+#print axioms earlierRooms
+#print axioms rejectsSynthetic

@@ -12,6 +12,7 @@ import tempfile
 import check_castle_path
 import check_warp
 import check_world_three
+import prove_accel
 from replay import read_rom
 
 
@@ -71,8 +72,10 @@ def check(directory, name, text, required, *, export=True):
     print(result.stdout, end="", flush=True)
     result.check_returncode()
     for theorem in required:
-        expected = f"'{theorem}' depends on axioms: [propext, Classical.choice, Quot.sound]"
-        if expected not in result.stdout.splitlines():
+        prefix = f"'{theorem}' depends on axioms: "
+        expected = {prefix + "[propext, Classical.choice, Quot.sound]",
+                    prefix + "[propext, Quot.sound]"}
+        if expected.isdisjoint(result.stdout.splitlines()):
             raise ValueError(f"missing proof or unexpected axioms for {theorem}")
 
 
@@ -85,14 +88,73 @@ def continuation(prg):
         objects=list(prg[0x2e47:0x2ec0]), enemies=list(prg[0x2171:0x219b]))
 
 
+def check_cartridge(prg, directory):
+    if len(prg) != 32768:
+        raise ValueError("expected 32 KiB PRG")
+
+    def pages(start, size):
+        if size == 256:
+            return str(int.from_bytes(prg[start:start+size], "little"))
+        half = size // 2
+        return (f"if pc < {0x8000+start+half} then ({pages(start, half)}) "
+                f"else ({pages(start+half, half)})")
+
+    tests = "\n".join(f"example : read {0x8000+i} = {prg[i]} := by decide +kernel"
+                      for i in (0, 255, 256, 0x3fff, 0x4000, 0x7fff))
+    template = Path(__file__).with_name("cartridge.lean.in").read_text()
+    source = template.replace("__PAGES__", pages(0, len(prg))).replace("__TESTS__", tests)
+    check(directory, "Cartridge", source, [])
+    test = directory / "Compare.lean"
+    test.write_text("import Cartridge\ndef main : IO Unit := do\n"
+                    "  let out ← IO.getStdout\n  out.write Cartridge.bytes\n")
+    env = os.environ.copy()
+    env["LEAN_PATH"] = os.pathsep.join(filter(None, [str(directory), env.get("LEAN_PATH")]))
+    result = subprocess.run(["nice", "ionice", "-c", "3", "lake", "env", "lean",
+                             "--run", str(test)], env=env, stdout=subprocess.PIPE, check=True)
+    if result.stdout != prg:
+        raise ValueError("Lean cartridge lookup disagrees with the supplied PRG")
+    print("All 32768 program bytes match", flush=True)
+
+
+def shared_image(text, names):
+    """Replace only the ROM declarations in the standalone proof templates."""
+    for name in names:
+        marker = f"\ndef {name} "
+        if text.count(marker) != 1:
+            raise ValueError(f"expected a single {name} declaration")
+        left = text.index(marker)
+        right = text.index("\n\n", left)
+        text = text[:left] + f"\nabbrev {name} := Cartridge.read" + text[right:]
+    return "import Cartridge\n" + text
+
+
+def check_movement(prg, directory):
+    template = Path(__file__).with_name("contact-contracts.lean.in").read_text()
+    source = "import Speedrun.ContactClock\n" + prove_accel.source(prg, skid=True) + template
+    # Keep the movement table fast paths for symbolic execution. The kernel
+    # checks their agreement with the full cartridge below.
+    source = ("import Cartridge\n" + source[:source.index("-- An omitted byte")]
+              + source[source.index("def rom :"):].replace("unextracted pc", "Cartridge.read pc"))
+    check(directory, "MovementCode", scoped(source, "MovementCode"),
+          ["MovementCode.coinExit", "MovementCode.contracts"])
+
+
+def check_image(directory):
+    text = Path(__file__).with_name("contact-image.lean.in").read_text()
+    check(directory, "ContactImage", text, ["MovementCode.sameImage"])
+
+
 def check_contact(directory):
     text = Path(__file__).with_name("global-contact.lean.in").read_text()
     check(directory, "ContactCode", scoped(text, "ContactCode"),
-          ["ContactCode.contactOptimal", "ContactCode.timedRooms"], export=False)
+          ["ContactCode.contactOptimal", "ContactCode.timedRooms",
+           "ContactCode.uncovered", "ContactCode.earlierRooms", "ContactCode.rejectsSynthetic"], export=False)
 
 
-def prove(prg, directory, *, contact_only=False):
-    check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
+def check_world(prg, directory):
+    source = shared_image(check_warp.generate(prg), ["prg", "loopRom", "parserRom", "scrollRom",
+                                                    "initRom", "spawnRom", "headerRom", "loadRom"])
+    check(directory, "WorldCode", scoped(source, "WorldCode"),
           ["WorldCode.recordScan", "WorldCode.stallControl", "WorldCode.exitCode",
            "WorldCode.pipeCrosses", "WorldCode.pipeWaits", "WorldCode.pipeBuild",
            "WorldCode.PipeProof.pipePrice",
@@ -102,9 +164,19 @@ def prove(prg, directory, *, contact_only=False):
            "WorldCode.groupCode", "WorldCode.memberCode", "WorldCode.beforeFlag",
            "WorldCode.ordinarySafe", "WorldCode.ordinaryStep", "WorldCode.storeOptimal", "WorldCode.storeSound",
            "WorldCode.storeSearch", "WorldCode.storeClocks", "WorldCode.storePrices"])
+
+
+def prove(prg, directory, *, contact_only=False):
+    check_cartridge(prg, directory)
+    check_world(prg, directory)
+    check_movement(prg, directory)
+    check_image(directory)
     check_contact(directory)
-    if contact_only:
-        return
+    if not contact_only:
+        check_remaining(prg, directory)
+
+
+def check_remaining(prg, directory):
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
           ["ResumeCode.checkpoints", "ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
     check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"),

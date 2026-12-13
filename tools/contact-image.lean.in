@@ -1,0 +1,42 @@
+import MovementCode
+
+namespace MovementCode
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 80000000
+
+private theorem literal (pc addr byte other : Nat) (ok : byte = Cartridge.read addr)
+    (tail : other = Cartridge.read pc) :
+    (if pc = addr then byte else other) = Cartridge.read pc := by
+  split
+  · subst pc
+    exact ok
+  exact tail
+
+private theorem window (pc lo hi : Nat) (data : Array Nat) (other : Nat)
+    (ok : data = ((List.range (hi-lo)).map (fun i => Cartridge.read (lo+i))).toArray)
+    (tail : other = Cartridge.read pc) :
+    (if lo ≤ pc ∧ pc < hi then data[pc-lo]! else other) = Cartridge.read pc := by
+  split
+  · have h : pc-lo < data.size := by rw [ok]; simp; omega
+    rw [getElem!_pos data (pc-lo) h]
+    subst data
+    simp [show lo + (pc-lo) = pc by omega]
+  exact tail
+
+/-- Check every shortcut, including overlapping windows. The final
+fallback already reads the full image, including outside PRG space. -/
+theorem sameImage : rom = Cartridge.read := by
+  funext pc
+  unfold rom
+  repeat
+    apply literal
+    · rfl
+  repeat
+    apply window
+    · rfl
+  rfl
+
+#print axioms sameImage
+
+end MovementCode

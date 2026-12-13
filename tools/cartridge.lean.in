@@ -1,0 +1,29 @@
+import Speedrun.Selector
+
+namespace Cartridge
+
+-- The generator inserts a balanced tree over 128 little-endian pages.
+private def page (pc : Nat) : Nat :=
+  __PAGES__
+
+def read (pc : Nat) : Nat :=
+  if 0x8000 ≤ pc ∧ pc < 0x10000 then
+    (page pc >>> (8 * (pc % 256))) % 256
+  else 256
+
+theorem bounded (pc : Nat) (lo : 0x8000 ≤ pc) (hi : pc < 0x10000) :
+    read pc < 256 := by
+  rw [read,ite_eq_left ⟨lo,hi⟩]
+  exact Nat.mod_lt _ (by decide)
+
+example : read 0x7fff = 256 ∧ read 0x10000 = 256 := by decide +kernel
+__TESTS__
+
+-- Exercise the executable lookup independently of the kernel proofs.
+def bytes : ByteArray := Id.run do
+  let mut result := ByteArray.empty
+  for pc in [0x8000:0x10000] do
+    result := result.push (read pc).toUInt8
+  return result
+
+end Cartridge

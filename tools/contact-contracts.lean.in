@@ -1,0 +1,6 @@
+
+/-- All movement and collision contracts use the same ROM projection. -/
+theorem contracts : Speedrun.Warps.WorldStore.ContactCode rom :=
+  ⟨pairCode, topCode, bandCode, lowerHeadCode, topGeometry, footGate,
+    sideLoop, columnCode, playerGravity, coinGate⟩
+#print axioms contracts
