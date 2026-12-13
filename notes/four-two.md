@@ -1618,25 +1618,45 @@ in all 44 cases per control. These are isolated calls.
 
 ### Two consecutive fast airborne moves
 
-[AirPair.lean](../Speedrun/AirPair.lean) gives a necessary condition
-for a contender in a room lasting at most 576 ticks. Use the opening,
-a nonnegative release speed, ten movement calls and the 24-move
-recovery trace ending before the last six ticks. Number moves from
-one. Some pair i, i+1 among the first ten must both use air movement
-and finish facing away from Right. Their packed speeds must exceed
-295 + 228i and 483 + 228(i+1) respectively.
+[AirPair.lean](../Speedrun/AirPair.lean) and
+[PairDeadline.lean](../Speedrun/PairDeadline.lean) force a pair
+among the first ten recovery moves. Both movements use the air
+routine and finish facing away from Right. Numbering from one,
+their packed speeds exceed 295 + 228i and 483 + 228(i+1) for
+moves i and i+1. Assume nonnegative release speed, ten movement
+calls and the opening and recovery bounds.
 
 Without such a pair, the first fifteen moves gain at most 2,368
-subpixels and the first 24 cost at least 9,072. The camera needs
-at least 21 pixels less the possible starting fraction. This leaves
-5,376 − 255 − 2,368 = 2,753 subpixels for drift, requiring at least
-eleven ticks. Impact, drift and recovery together cost at least
-256 + 11 × 384 + 9,072 = 13,552. That exceeds the budget by 112.
+subpixels. Even with a starting fraction of 255 the camera requires
+5,376 − 255 − 2,368 = 2,753 subpixels of drift. Eleven ticks are
+necessary. The following costs include the opening, impact and
+eleven full drift moves, through the stated recovery horizon.
 
-For impact at pixel 466–468, assume at least half a pixel of lost
-drift or the additional movement calls in `TailCalls`. Release must
-then be before X = 483.5. Through the first qualifying pair, travel
-from release is at most 4.5 pixels and X stays in pixels 474–487.
+| Recovery moves | Recovery loss | Total minimum loss |
+| ---: | ---: | ---: |
+| 21 | 8,720 | 21,376 |
+| 23 | 8,976 | 21,632 |
+| 24 | 9,072 | 21,728 |
+
+The budget is 21,616, so 23 moves suffice without any further
+observations. With only 21, a twelfth drift move already costs
+too much. Eleven moves require an impact fraction of at least
+192 plus the drift shortfall. The opening and impact cost at
+least 8,432. At equality the impact position is 640 times the
+elapsed ticks minus 8,432, giving fraction 16 or 144. Up to
+16 extra units of loss cannot reach 192. Thus the total is at
+least **21,393**. A stationary pipe pixel allows only 21,376.
+Alternatively, the drift shortfall is at most 63, so the ten
+rapid advances proof suffices when its contact evidence is available.
+
+For an impact in pixels 466–468, travel through move nine of
+the first qualifying pair's prefix is at most 976 subpixels.
+If the pair ends on move ten, the prefix gains at most 1,152
+and the next eleven recovery steps cost at least 2,256. Combining
+those bounds with the release clock keeps X in pixels 474–487
+through the pair. There is no need for a minimum drift shortfall
+or the five later selector calls. Only the first pair needs
+contact evidence in `PairTrace`.
 
 [AirLanding.lean](../Speedrun/AirLanding.lean) excludes two ordinary
 landings in such a pair. The NTSC code at $DD37 accepts offsets
@@ -1648,6 +1668,73 @@ including no spring displacement. A covered foot correction on
 either move also forces the speed byte to zero. `pairRooms` needs
 this classification only for the qualifying pairs inside the wall.
 It permits earlier landings and relaunches.
+
+### Descending into the first wall
+
+[WallDescent.lean](../Speedrun/WallDescent.lean) supplies one
+alternative in the global theorem. Assume an impact in pixels
+466–468 and a descending release in the foot offsets 5–15 at
+Y 117–175. The lower and upper rows use different evidence.
+
+* At Y 133–175, [LowerPassage](../Speedrun/LowerPassage.lean)
+  allows an initial fall without a previous landing. Trace ten
+  vertical updates, allowing ground waits and fresh launches.
+  A downward move adds at most five pixels. It cannot skip a
+  landing band. A jump from 144, 160 or 176 hits the brick above.
+  On the first qualifying pair, the first move must either meet
+  the foot correction or land. The second cannot land immediately
+  after a landing. The foot correction clears positive speed.
+* At Y 117–127, only the next two moves are needed if release
+  is before X 477. A first landing snaps to 128. Waiting there
+  or jumping to 123 or 124 leaves the second side probe in range.
+  Otherwise the second fall still meets the foot or landing check.
+  Both conflict with the required positive second speed byte.
+
+[TopSpan](../Speedrun/TopSpan.lean) can establish the release
+limit from the last crossing of X 469. Assume at most a pixel
+of progress per remaining update on average. Reaching 477 needs
+nine updates. In a single free jump starting at Y ≤ 185, if the
+crossing probe is descending at Y ≥ 117 and the final probe is
+below 128 numerically, the intervening heights would give nine
+consecutive probes in one advancing band. The jump proof excludes
+that. A later landing in the lower region stays there under the
+lower update model. A new free jump from 128 has at most thirteen
+updates, too few to descend back into the band. The proof assumes
+these histories cover the interval when the span argument is used.
+
+### Coin pickup on a recovery move
+
+[CoinPassage](../Speedrun/CoinPassage.lean) permits a skipped
+foot or landing check below X 477 on a moving entry that stays
+in the lower region. Such skips must be separated by an ordinary
+update. A skip cannot be the second move of the pair after a
+landing. If it is the first move, the second advances at most
+176 subpixels, keeping X below 478. In the landing case trace
+the side check through the wall return. The left probes pass,
+the direction stays Right and the collision clears positive speed.
+The intervening tile and RAM links remain trace assumptions.
+
+Run the local collision check with the World ROM, the stock
+QuickNES core and Maru movie described above.
+
+```sh
+nice ionice -c 3 uv run tools/check_wall_descent.py "$core" "$rom" "$maru" > /tmp/wall-descent.txt
+```
+
+The map comes from frame 6783. The 16,296 initial py65 calls
+vary X 474–487, Y 117–180, horizontal speed bytes 1, 11 and 40,
+vertical speeds 0, 1 and 4 and coin presence. Two relaunch
+cases at Y 123 and 124 use speeds −5 and −4. All 120 relaunches
+at X 478–487 retained speed, providing an out-of-range control.
+
+With the coin still present, 297 foot corrections and 135 snaps
+were skipped at X 474–476 and Y 160–175. The coin disappeared.
+For each of the 432 cases, keep the resulting map and supply X
+increments 0 and 1 and Y increments 0 through 5. All **5,184**
+follow-up calls cleared horizontal speed, with 3,564 foot and
+1,620 side corrections. These synthetic calls vary several inputs
+independently of physics. They test local branches and do not
+establish controller reachability or complete trace coverage.
 
 ### Which side of X = 478?
 
