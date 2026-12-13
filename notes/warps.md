@@ -747,6 +747,29 @@ and LDX at $A414. The next opcode at $A417 is undocumented $33.
 This argument says nothing about runs that execute undocumented
 instructions or resume elsewhere after an interrupt.
 
+[IndirectPath](../Speedrun/IndirectPath.lean) checks both documented
+indirect STA modes at every PRG byte, including overlapping decodes.
+Of 130 candidates, 82 fail the continuation check and 39 more lack
+an incoming path. The remaining nine all use STA (zp),Y. These
+include the five literal edits and one restore below, the renderer
+at $94F7, the title copy at $871C and the reset loop at $90DC.
+
+The cartridge checker supplies `IndirectCode.backward` and
+`IndirectCode.audit` to `IndirectPath.sites`. Entry assumes normal
+returns and interrupt resumption, the modelled RAM jump paths
+and documented instructions. The dispatcher allows every input.
+Continuation requires up to 16 documented instructions, stopping at
+a control transfer and requiring a JSR to target PRG. Either branch
+direction is allowed. A corrupted return address or execution in
+RAM could violate these hypotheses.
+
+`IndirectPath.highPage` singles out $90DC for writes to $0700–$07FF
+or their RAM mirrors, assuming $01 is at most 4 at the title store
+and $07 is 5 at the seven block buffer stores. These pointer bounds
+and the execution hypotheses still need a proof for arbitrary play.
+This narrows the cases for the world-number proof. It does not
+exclude writes to the lower pages containing the floor buffer.
+
 For indirect writes, the key property is that the floor byte $54
 contains the bit pattern 10101. Logical shifts cannot introduce
 that pattern. [FloorIndirect](../Speedrun/FloorIndirect.lean)
@@ -770,6 +793,7 @@ other indirect writes. In particular a restore from stale or
 corrupted slot data is outside the linked save proof.
 
 ```sh
+nice ionice -c 3 uv run tools/check_indirect_path.py "$rom" > indirect.tsv
 nice ionice -c 3 uv run tools/check_floor_flow.py "$rom" > flow.tsv
 nice ionice -c 3 uv run tools/check_jump_engine.py "$rom" --verbose > jumps.txt
 ```
