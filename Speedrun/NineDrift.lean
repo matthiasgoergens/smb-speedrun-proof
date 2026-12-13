@@ -4,10 +4,15 @@ import Speedrun.RapidWindow
 namespace Speedrun.Warps.Skid
 open Selector NES
 
-theorem LinkedJump.initial (tree : JumpTree rom) (gravity : PlayerGravity rom)
-    (jump : LinkedJump rom x s y u) : u 203 ≤ 1295 := by
-  obtain ⟨j,cpu,out,v,dry,free,pressed,entry,initial,final,steps,_⟩ := jump
-  have history (k : Nat) (h : k ≤ 204-j) : DryHistory rom (v k) (out 0x70a).toNat := by
+theorem LaunchSteps.history {v : Nat → Int} (cpu : CPU) (out : RAM)
+    (dry : cpu.ram 0x704 = 0) (free : cpu.ram 0x1d ≠ 3)
+    (pressed : Selector.launch cpu.ram = true)
+    (entry : ∀ test : LaunchTest, run rom (.before 0xb51c) (Selector.vertical test)
+      80 0xb450 cpu = Selector.vertical test out)
+    (initial : v 0 = verticalSpeed out)
+    (steps : LaunchSteps rom v length (out 0x709).toNat (out 0x70a).toNat) :
+    ∀ k ≤ length, DryHistory rom (v k) (out 0x70a).toNat := by
+  have history (k : Nat) (h : k ≤ length) : DryHistory rom (v k) (out 0x70a).toNat := by
     induction k with
     | zero =>
       rw [initial]
@@ -19,6 +24,12 @@ theorem LinkedJump.initial (tree : JumpTree rom) (gravity : PlayerGravity rom)
     | succ t ih =>
       obtain ⟨_,_,_,call,_,link⟩ := steps t h
       exact (ih (by omega)).update call link
+  exact history
+
+theorem LinkedJump.initial (tree : JumpTree rom) (gravity : PlayerGravity rom)
+    (jump : LinkedJump rom x s y u) : u 203 ≤ 1295 := by
+  obtain ⟨j,cpu,out,v,dry,free,pressed,entry,initial,final,steps,_⟩ := jump
+  have history := steps.history cpu out dry free pressed entry initial
   have := (history _ (Nat.le_refl _)).tight tree gravity
   omega
 
