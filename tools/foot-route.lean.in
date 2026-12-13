@@ -1,3 +1,8 @@
+theorem releaseMode : ModeCode rom := by
+  intro s test
+  branch_refl
+#print axioms releaseMode
+
 private def routePCs : List Nat :=
   [0xdd44,0xdd5a,0xdd5e,0xde05,0xde0e,0xdf4b] ++
     bgPCs.filter (fun p ↦ 0xdd0a ≤ p && p ≤ 0xdd41 &&
