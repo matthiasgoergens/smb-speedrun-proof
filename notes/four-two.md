@@ -367,6 +367,66 @@ pixel fraction give at most 2,816 + 2,288 + 255 = 5,359 subpixels
 towards the required 5,376. Twelve ticks give a total cost of
 256 + 4,608 + 8,624 = 13,488, over budget by 48.
 
+### Right-wall contacts on the first two recovery moves
+
+[SecondReset.lean](../Speedrun/SecondReset.lean) applies anywhere in
+the underground room with 26 moves left before braking. It uses the
+opening, the single-contact candidate for the earlier frame rule, a
+room of at most 576 ticks and a 27-call recovery sequence. In
+`openingRooms` the time condition follows if release is by tick 523
+or the position after the next two moves is at most 1,273 pixels.
+Positions and losses below use 256 subpixels per pixel.
+
+If the first recovery move ends at packed speed at most 255,
+the remaining fourteen moves can advance at most 2,896 subpixels.
+The camera gives a lower bound on drift length and the subsequent
+recovery cost gives an upper bound. The middle column includes any
+backward correction on move one. The last column charges at least
+224 subpixels for hitting the right wall on that move, since Mario
+could advance at most 32 before the one-pixel correction.
+
+| Drift ticks | Maximum drift loss plus first-move setback | Maximum drift loss with first wall correction |
+| ---: | ---: | ---: |
+| 9 | 79 | impossible |
+| 10 | 335 | 111 |
+| 11 | 591 | 367 |
+| 12 | 416 | 192 |
+| 13 | 32 | impossible |
+
+After that correction the second move must end at speed byte one or
+higher. The first-wall column assumes non-negative speed on entry to
+$DF4B. A negative speed skips the correction.
+
+**A right-wall call on move two is impossible.** Suppose the second
+move ends at packed speed at most 255. Even allowing 32 subpixels on
+move one and 2,528 on the thirteen moves left before the camera test,
+ten drift ticks miss by a single subpixel at best. Twelve drift ticks
+cost too much to reach the pipe. With eleven, drift loss is at most
+192 and the first two moves together can lose at most 160. Move three
+must reach at least 512 facing away from Right. Moves four through
+seven must be airborne.
+
+This already excludes negative speed at the second wall, which
+would leave too little speed for move three. At non-negative speed,
+the motion calls give at most 711 packed units on move one and
+1,167 before the second wall. Even speed byte four gives only
+32 + 64 − 256 = −160 subpixels across both moves. Breaking even on
+that bound requires a retained force of at least 248 for the next
+acceleration. Byte four with that force needs at least 1,272 packed
+units. The contradiction uses the ordinary braking budget.
+
+The wall hypotheses link a pre-correction movement call to a $DF4B
+observation by position and velocity. They do not prove which tiles
+the game will touch. A separate ROM check exercises two $BF09 calls
+and $DF4B with supplied speed bytes. It covers all 256 fractions at
+five positions and four force bytes. Speed bytes zero through four
+give 25,600 cases at or below −160. Byte five gives 5,120 controls
+at −144. These fixtures test the arithmetic only.
+
+```sh
+nice ionice -c 3 uv run tools/check_second_reset.py 'Super Mario Bros. (World).zip' > /tmp/second-reset.txt
+```
+
 ### Five airborne moves
 
 [Skid.flightFive](../Speedrun/SkidFlight.lean) applies when the
