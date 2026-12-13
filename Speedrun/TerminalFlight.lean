@@ -1,0 +1,121 @@
+import Speedrun.TerminalFall
+import Speedrun.JumpFlight
+
+namespace Speedrun.Warps.Skid
+open World11.Descent World11.Jump
+
+private theorem medium (origin : Int) (hold n : Nat) :
+    let s := flight .medium origin hold n
+    ∃ holding, MediumFlight origin holding s.y s.v ∧
+      (s.v < 0 → 0 < s.hold → holding = true) := by
+  induction n with
+  | zero =>
+    simp only [flight,init,launch,Int.mul_comm origin]
+    exact ⟨true,.launch,by simp⟩
+  | succ n ih =>
+    obtain ⟨holding,prev,active⟩ := ih
+    rw [flight]
+    let s := flight .medium origin hold n
+    by_cases up : s.v < 0 ∧ 0 < s.hold
+    · have := active up.1 up.2
+      subst holding
+      refine ⟨true,?_,by simp⟩
+      change MediumFlight origin true (step .medium s).y (step .medium s).v
+      simp [step,up,gravity,show ¬ 1024 ≤ s.v+30 by omega]
+      exact .held prev
+    · refine ⟨false,?_,?_⟩
+      · apply MediumFlight.fall prev
+        change (step .medium s).v = s.v+96 ∨ 1024 ≤ (step .medium s).v
+        simp only [step,up,↓reduceIte,gravity]
+        split <;> omega
+      · change (step .medium s).v < 0 → 0 < (step .medium s).hold → false = true
+        simp only [step,up,↓reduceIte,gravity]
+        split <;> omega
+
+private theorem fast (origin : Int) (hold n : Nat) (hi : hold ≤ 32) :
+    let s := (World11.Bonus.launch hold).after n
+    flight .fast origin hold n = ⟨origin*256+s.y,s.v,s.hold⟩ := by
+  induction n with
+  | zero => simp [flight,init,launch,World11.Bonus.Flight.after,World11.Bonus.launch]
+  | succ n ih =>
+    have exp := fastExpired hi n
+    dsimp only at ih exp ⊢
+    rw [flight,ih,World11.Bonus.Flight.after_add]
+    simp only [World11.Bonus.Flight.after,World11.Bonus.Flight.step,step,gravity,Int.add_assoc]
+    split <;> split <;> simp_all <;> omega
+
+/-- Even the fast jump's overshoot cannot skip all five landing
+pixels. For slower classes the clamp catches the speed below 1152. -/
+theorem flightPixel (c : Class) (origin : Int) (hold n : Nat)
+    (lo : 1 ≤ hold) (hi : hold ≤ 32) :
+    let s := flight c origin hold n
+    (s.y+s.v)/256 ≤ s.y/256+5 := by
+  by_cases quick : c = .fast
+  · subst c
+    rw [fast origin hold n hi]
+    have := fastFlightCap lo hi n
+    dsimp only [HeightSpeed] at this ⊢
+    omega
+  have cap : (flight c origin hold n).v < 1152 := by
+    induction n with
+    | zero => cases c <;> simp [flight,init,launch]
+    | succ n ih =>
+      rw [flight]
+      cases c <;> try contradiction
+      all_goals simp only [step,gravity] <;> repeat' split <;> omega
+  dsimp only
+  omega
+
+/-- Instantiate the last descent from any jump class and any
+elapsed time since launch. The horizontal calls and the observed
+collision paths are still separate evidence. -/
+theorem TerminalFall.ofJump (c : Class) (origin : Int) (hold delay : Nat)
+    (height : origin ≤ 185) (lo : 1 ≤ hold) (hi : hold ≤ 32)
+    (cap : ∀ t, i ≤ t → t < b → x (t+1) - x t ≤ (256 : Int)) :
+    let q := fun t ↦ flight c origin hold (delay + (t-i))
+    (∀ t, i ≤ t → t < b → x t < x (t+1) →
+      117*256 ≤ (q t).y ∧ (q t).y < 176*256 ∧ 1280 ≤ (q t).y%4096 ∧ 0 ≤ (q t).v) →
+    (∀ j, i+8 ≤ j → j < b → x j < x (j+1) → ∀ t, i < t → t < j →
+      x (t+1) ≤ x t → (q t).y%4096 < 1280 →
+      LandingTrace rom (x (t+1)) (q t).y (q t).v) →
+    i < b → x i < x (i+1) →
+    TerminalFall rom x (fun t ↦ (q t).y) (fun t ↦ (q t).v) i b (minimum c) := by
+  intro q advance land time first
+  refine ⟨by cases c <;> decide,cap,advance,?_,land,?_⟩
+  · intro j gap finish gain t start before
+    have next (u : Nat) (l : i ≤ u) : q (u+1) = World11.Descent.step c (q u) := by
+      unfold q
+      rw [show delay+(u+1-i) = delay+(u-i)+1 by omega,flight]
+    rw [next t start]
+    have fall : 0 ≤ (q t).v := by
+      clear before
+      induction start with
+      | refl => exact (advance i (by omega) time first).2.2.2
+      | @step u l ih =>
+        have lower := (update c (q u) 1 (by omega)).2.2 ih
+        have rate : 96 ≤ minimum c := by cases c <;> decide
+        rw [Nat.succ_eq_add_one,next u l]
+        omega
+    exact ⟨Int.le_refl _,(update c (q t) 1 (by omega)).2.2 fall,
+      flightPixel c origin hold _ lo hi⟩
+  intro rate down slow
+  have cls : c = .medium := by cases c <;> simp [minimum] at *
+  subst c
+  have firstY := (advance i (by omega) time first).1
+  obtain ⟨holding,proof,_⟩ := medium origin hold (delay+(i-i))
+  exact ⟨origin,holding,safeOrigin (.inl ⟨height,by omega⟩),proof⟩
+
+/-- The origin restriction matters in the vertical model alone.
+These nine phases all lie in the first advancing band. -/
+theorem ninthExamples :
+    (List.range 9).all (fun k ↦
+      let a := flight .medium 186 28 (30+k)
+      let b := flight .medium 187 31 (32+k)
+      decide (117*256 ≤ a.y ∧ a.y < 128*256 ∧ 0 ≤ a.v ∧
+              117*256 ≤ b.y ∧ b.y < 128*256 ∧ 0 ≤ b.v)) = true := by
+  decide +kernel
+
+end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.flightPixel
+#print axioms Speedrun.Warps.Skid.TerminalFall.ofJump
+#print axioms Speedrun.Warps.Skid.ninthExamples
