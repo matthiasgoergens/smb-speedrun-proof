@@ -13,13 +13,36 @@ def FallingSpan (i j : Nat) (z : Int) :=
     (z < 478*256 → 135 ≤ g ∨ 115 ≤ u i) ∧
     (478*256 ≤ z → z < 479*256 → 101 ≤ g ∨ 16 ≤ u i)
 
+/-- Only a slow first probe needs the earlier jump history. A release
+at 478 or deeper needs no restriction on launch fraction or phase. -/
+def FloorSpan (i j : Nat) (z : Int) :=
+  ∃ (y u : Nat → Int) (row : Int), 0 ≤ u i ∧
+    4096*row + 1280 ≤ y i ∧ y j < 4096*row + 4096 ∧
+    (∀ t, i ≤ t → t < j →
+      y t + u t ≤ y (t+1) ∧ min 1024 (u t + 96) ≤ u (t+1)) ∧
+    (u i ≤ 114 → ∃ floorRow frac holding, 0 ≤ frac ∧ frac < 256 ∧
+      MediumFlight (16*floorRow) holding (y i-frac) (u i) ∧
+      (z < 478*256 → ¬ EightPhase (floorRow-row) (u i) frac))
+
+theorem FloorSpan.short (path : FloorSpan i j z) (gap : i+7 ≤ j)
+    (deep : 478*256 ≤ z → i+8 ≤ j) : False := by
+  obtain ⟨y,u,row,down,low,high,step,phase⟩ := path
+  obtain ⟨dist,_,_,slow,late⟩ :=
+    bandDistance i j gap (by decide : (96 : Int) ≤ 96) down (by omega) step
+  obtain ⟨floorRow,frac,holding,lo,hi,flight,avoid⟩ := phase slow
+  have hit := flight.eight lo hi down slow low (by omega)
+  have far : 478*256 ≤ z := Int.le_of_not_gt (fun early ↦ avoid early hit)
+  have := (late (deep far)).2.1
+  unfold EightPhase at hit
+  omega
+
 /-- Near 477 the fall must already be fast. One pixel deeper a
 medium-flight phase check suffices. At 479 no phase is needed. -/
 def ResetSpan (x v : Nat → Int) (a b : Nat) :=
   ∀ i j, a+1 ≤ i → j < b → LargeReset x v i → LargeReset x v j →
     477*256 ≤ x b → i+7 ≤ j →
     (478*256 ≤ x b → i+8 ≤ j) → (479*256 ≤ x b → i+9 ≤ j) →
-    FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j)
+    FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j) ∨ FloorSpan i j (x b)
 
 theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
     (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
@@ -35,7 +58,7 @@ theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
     1 ≤ resetCount x v (a+1) (b-a-1))
   have := candidate.1.2.2.1
   rcases check i j lo (by omega) first last far (by omega) (by omega) (by omega) with
-    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩
+    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | floor
   · obtain ⟨len,gravity,speed,late⟩ := bandSpan i j (by omega) rate down dist moves
     by_cases deep : 478*256 ≤ x b
     · have := late (by omega)
@@ -43,8 +66,9 @@ theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
       omega
     have := quick (by omega)
     omega
-  have := pair.close
-  omega
+  · have := pair.close
+    omega
+  exact floor.short (by omega) (by omega)
 
 /-- No first-push index or bound on the number of pushes is supplied.
 The vertical checks concern only large resets, and the recovery
@@ -102,3 +126,5 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ResetCoverage.excluded
+
+#print axioms Speedrun.Warps.Skid.FloorSpan.short
