@@ -282,11 +282,15 @@ def FootRun (rom : ROM) (x v : Int) (t : CPU) :=
 def FeetContact (rom : ROM) (x v : Int) :=
   ∃ t : CPU, FootLayout rom t ∧ FootRun rom x v t
 
-theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
+def FeetAt (rom : ROM) (pixel : Nat) :=
+  ∀ s y test, FootBand y →
+    feet rom (footSetup s pixel y) test = choose (s.ram 0x9f).msb false (test 1)
+
+theorem FeetContact.slowAt (direction : DirectionBlock rom) (code : FeetAt rom (x/256).toNat)
     (stores : Background.ProbeCode rom) (scroll : Scroll.Code rom)
     (blocks : Background.HeadCode rom) (bump : Background.BumpCode rom)
     (impede : ImpedeBlock rom) (air : FeetContact rom x v)
-    (lo : 474*256 ≤ x) (hi : x < 488*256) : v ≤ 255 := by
+    (lo : 256*256 ≤ x) (hi : x < 512*256) : v ≤ 255 := by
   apply Int.le_of_not_gt
   intro fast
   obtain ⟨t,layout,s,u,m,n,update,between,head,path,writes,exit⟩ := air
@@ -300,7 +304,7 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
     obtain ⟨dir,speed⟩ := head.keep stores blocks
     rw [← dir,← speed]
     exact Scroll.stable scroll between) (by rw [vel,atV]; omega)
-  have bounds : 474*256 ≤ coord t.ram ∧ coord t.ram < 488*256 := by omega
+  have bounds : 256*256 ≤ coord t.ram ∧ coord t.ram < 512*256 := by omega
   simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at bounds
   have page : t.ram 0x6d = 1 := by
     rw [← BitVec.toNat_inj]
@@ -317,8 +321,12 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
     simp only [footSetup,sameStore t _ _ page,sameStore t _ _ pixel,
       sameStore t _ _ layout.saved,sameStore t _ _ y,sameStore t _ _ right,
       empty,sameStore t _ _ layout.floor,sameStore t _ _ layout.next,sameStore t _ _ layout.spring]
-  have side := code t p _ (fun a ↦ decide (a = 1)) (by unfold p; omega)
-    (by unfold p; omega) layout.band
+  have pixelEq : (x/256).toNat = p := by
+    simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at same atX
+    unfold p
+    omega
+  rw [pixelEq] at code
+  have side := code t _ (fun a ↦ decide (a = 1)) layout.band
   have down : (t.ram 0x9f).msb = false := by
     rcases layout.down with down | hit
     · exact down
@@ -334,6 +342,14 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
   erw [sameStore u _ _ side,exit (fun _ w ↦ decide (w = v))] at result
   dsimp only at result
   split at result <;> simp at result <;> omega
+
+theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
+    (stores : Background.ProbeCode rom) (scroll : Scroll.Code rom)
+    (blocks : Background.HeadCode rom) (bump : Background.BumpCode rom)
+    (impede : ImpedeBlock rom) (air : FeetContact rom x v)
+    (lo : 474*256 ≤ x) (hi : x < 488*256) : v ≤ 255 := by
+  exact air.slowAt direction (fun s y test ↦ code s _ y test (by omega) (by omega))
+    stores scroll blocks bump impede (by omega) (by omega)
 
 open Offsets
 
