@@ -363,6 +363,60 @@ pixel fraction give at most 2,816 + 2,288 + 255 = 5,359 subpixels
 towards the required 5,376. Twelve ticks give a total cost of
 256 + 4,608 + 8,624 = 13,488, over budget by 48.
 
+### Five airborne moves
+
+[Skid.flightFive](../Speedrun/SkidFlight.lean) applies when the
+camera requires more than twelve pixels of travel in fifteen moves,
+or when the loss at release exceeds 14,176. Either condition makes
+a recovery limited to 3,072 travel and costing at least 7,440
+incompatible with the camera or the 21,616 deadline. With the
+exact opening, a four-pixel shortfall implies at least one of
+these conditions. The proof uses seven movement calls, nonnegative
+initial velocity and the 21-move trace. No replay positions or
+wall geometry enter this argument.
+
+Suppose the sixth packed velocity is at most 2,415, or at most
+2,643 while facing right. In both cases move seven is capped at
+2,871. In the second case the extra byte of travel on move six
+is offset by move nine. Turning away resets speed and keeping
+Right limits the next gain to 228. In either case `sixthPrice`
+proves at most 3,072 travel and at least 7,520 loss. Consequently
+the sixth velocity must exceed 2,643 or exceed 2,415 while
+facing away. Working backwards, a turn from Right at these low
+speeds would reset speed, and a ground call ending away from
+Right cannot increase it enough. The first five calls must all
+be airborne, facing away from Right.
+
+| Recovery move | Minimum packed speed | Maximum packed speed |
+|---:|---:|---:|
+| 1 | 512 | 711 |
+| 2 | 752 | 1,127 |
+| 3 | 1,168 | 1,543 |
+| 4 | 1,584 | 1,959 |
+| 5 | 2,000 | 2,375 |
+
+[FlightFive.path](../Speedrun/FlightSpeed.lean) gives the exact
+update at each of these calls. Facing stays constant. Each speed
+increase requires filtered Right. The first call can add 304,
+416 or 456 to an incoming force of at least 56. Moves two through
+five can only add 304 or 416. At least one must add 416 since
+711 + 4 × 304 = 1,927. A first speed of at most 671 requires two
+or more such gains since 671 + 416 + 3 × 304 = 1,999. Positions
+advance by 16 times the new speed byte with 24-bit wrap.
+`openingRooms` now accepts a collision certificate on **any one**
+of these five moves under the stated timing conditions.
+
+[Witness.groundSixth](../Speedrun/FlightWitness.lean) rules out
+extending this argument to six calls under the same assumptions.
+It uses the exact opening, impact on tick 201, release at 213,
+four pixels of shortfall and the 21-move recovery trace. Eight
+local movement calls admit facing 3, five air moves, a ground
+Right+B move reaching 2,831, then ground Left+Right at speed
+byte 11. The prefix after tick 50 has only displacement constraints.
+The first table can be stale and the running flag can be restored
+between calls. This says nothing about the reachability of that
+state sequence from power-on.
+
 ### Matching direction at selector entry
 
 [Matched.slow](../Speedrun/MatchedRelease.lean) checks the land
@@ -805,6 +859,17 @@ largest outgoing speed was 480. Among 1,976 mismatches, 136 exceeded
 matching directions. In particular Maru had facing 2 and movement
 direction 1 at both releases. These boundary observations test a
 proxy for the selector entry and include ground calls.
+
+The `flight` rows check every eligible trace against the five-move
+predictions. They record release, seed, gain, loss, whether the
+bounds are required and whether they hold, followed by seven
+speeds, seven facings, seven player states and the five adders.
+Both unedited Maru traces gained more than 3,072 and satisfied
+the predictions with five successive 416 gains. The other 513
+eligible traces crossed neither threshold. Of those, 134 still
+satisfied the five-move predictions, illustrating that the
+conditions are only necessary. State bytes at frame boundaries
+can hide a landing and are recorded separately.
 
 The `fast-pattern` rows retain the speed and facing tests of
 `FastAir` and report the player state on either side of the call.

@@ -168,6 +168,15 @@ example (s : CPU) (test : Byte → Bool) :
 example (s : CPU) (test : Byte → Bool) :
     bumpStore rom s 175 0x57 test = test 254 := by branch_refl
 
+theorem fiveMoves {x b v f air a}
+    (r : Speedrun.Warps.Recovery.Trace x b 21 v f)
+    (calls : Calls rom x b v f air 7) (start : 0 ≤ v 0)
+    (candidate : Speedrun.Warps.FourTwo.Contender x a b) (urgent : Urgent x a b) :
+    FlightFive v f air ∧ FlightPath x b v f := by
+  have flight := flightFive motionCode r calls start candidate urgent
+  exact ⟨flight,flight.path motionCode r (fun j hj ↦ calls j (by omega)) start⟩
+#print axioms fiveMoves
+
 theorem matchedRelease {w} (h : Matched rom w) : w ≤ 483 :=
   h.slow motionCode selector
 #print axioms matchedRelease

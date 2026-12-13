@@ -220,6 +220,33 @@ def selector_check(movie, trial, seed, j, rows):
         raise ValueError(("matched release", j, seed, rows[j:j+2]))
 
 
+def flight_check(movie, seed, rows, b, gain, loss):
+    """Project the five-move theorem onto eligible recovery traces.
+
+    The actual gain and loss imply the same speed bounds as the camera
+    and time requirements. Player state is logged separately because
+    landings can hide an air call at a frame boundary.
+    """
+    required = gain > 3072 or loss < 7440
+    first = rows[b:b+7]
+    speeds = [r[1] for r in first]
+    faces = [r[4] for r in first]
+    deltas = [speeds[i+1]-speeds[i] for i in range(5)]
+    high = deltas[1:].count(416)
+    fits = (56 <= speeds[0] <= 255 and speeds[1] >= 512 and
+            (speeds[6] > 2643 or (speeds[6] > 2415 and faces[6] != 1)) and
+            faces[0] != 1 and all(f == faces[0] for f in faces[1:6]) and
+            all(416*i+336 <= speeds[i+1] <= 416*i+711 for i in range(5)) and
+            all(first[i+1][0] == (first[i][0]+16*(speeds[i+1]//256)) % 16777216
+                for i in range(5)) and
+            deltas[0] in (304, 416, 456) and all(d in (304, 416) for d in deltas[1:]) and
+            high >= (2 if speeds[1] <= 671 else 1))
+    print(movie.name, "flight", b, seed, gain, loss, int(required), int(fits),
+          *speeds, *faces, *(r[5] for r in first), *(r[13] for r in first[1:6]))
+    if required and not fits:
+        raise ValueError(("flight", movie.name, b, seed, first))
+
+
 def recovery_sweep(movie, restore, pads, rows, expected, fork):
     """Hold the approach fixed and vary each post-contact update."""
     for first in range(fork+1, 500):
@@ -263,6 +290,8 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
                         raise ValueError(("turn reset", b, seed, j, rows[j:j+2]))
             result = recovery(rows, b)
             if result[0] == "ok":
+                if rows[b][1] >= 0:
+                    flight_check(movie, seed, rows, b, *result[1:])
                 print(movie.name, "first-speed", b, seed, rows[b+1][1], rows[b+1][4], *result[1:])
             if result[0] == "ok" and rows[b][1] >= 0 and not matches:
                 for i, bound in enumerate((711, 939, 1167, 1395), 1):
