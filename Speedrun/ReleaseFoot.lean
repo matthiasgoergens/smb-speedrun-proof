@@ -1,4 +1,4 @@
-import Speedrun.ReleaseMode
+import Speedrun.ModePath
 import Speedrun.TopSpan
 import Speedrun.CoinPassage
 
@@ -28,6 +28,7 @@ theorem correctedExit (wall : ImpedeBlock rom) (s : CPU) (out : RAM)
 
 structure ReleaseCode (rom : ROM) : Prop where
   mode : ModeCode rom
+  modePath : ModePath.Code rom
   entry : FootRoute.EntryCode rom
   route : FootRoute.Code rom
   suffix : FootRoute.Suffix rom
@@ -42,7 +43,7 @@ def ReleaseFoot (rom : ROM) (x v : Int) (state : LowerState) :=
     FootRoute.Pair rom s t saved ∧
     (∀ test : RAM → Bool,
       execute rom (.rtsX 0) (fun a ↦ test a.ram) 8 0xe421 t 0 [saved] = test m) ∧
-    modeEntry rom start (fun d ↦ d == m 0x1d) = true ∧
+    ModePath.Entry rom start s m ∧
     FootRoute.Path rom 0xdd0a m 0xdf4b u.ram ∧
     (∀ test, check rom test 36 0xdf4b u = test out) ∧
     coord out = x ∧ (velocity out).units = v ∧ coord u.ram < x ∧
@@ -63,7 +64,7 @@ theorem ReleaseFoot.result (code : PairCode rom) (checks : ReleaseCode rom)
   obtain ⟨s,t,u,start,saved,m,out,pair,ret,mode,route,exit,rfl,rfl,advance,
     height,vy,kind,⟨before,speed,frac,lo,hi,support,bound,move⟩,probes,range,seen,empty⟩ := path
   have returned := correctedExit code.wall u out exit (by omega)
-  have moving := modeEntry.moving checks.mode mode
+  have moving := mode.moving checks.mode checks.modePath
   obtain ⟨pcs,entry,ok⟩ := checks.route
   have kept := (route.keep ok entry
     ⟨fun h ↦ absurd h (by decide),fun h ↦ absurd h (by decide)⟩).1 0x1d (by decide)

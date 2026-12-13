@@ -261,6 +261,20 @@ theorem offsetCode : OffsetCode rom := by
     branch_refl
 #print axioms offsetCode
 
+private def modePCs := [0xdd1a,0xdd5e] ++
+  bgPCs.filter (fun p ↦ 0xdc86 ≤ p && p ≤ 0xdd0a)
+
+private def modeSubs := helperPCs ++ blockPCs
+
+theorem modePathCode : ModePath.Code rom :=
+  ⟨bgPCs,helperPCs,blockPCs,modePCs,modeSubs,indexCode,by decide +kernel,
+    by decide +kernel,by decide +kernel,by decide +kernel⟩
+#print axioms modePathCode
+
+-- Redirect the vertical speed store to movement mode.
+example : ModePath.valid (fun p ↦ if p = 0xdcf5 then 0x1d else rom p)
+    modePCs modeSubs 0xdcf4 = false := by decide +kernel
+
 theorem releaseChecks : ReleaseCode rom :=
-  ⟨releaseMode,footEntryCode,routeCode,probeSuffix,offsetCode⟩
+  ⟨releaseMode,modePathCode,footEntryCode,routeCode,probeSuffix,offsetCode⟩
 #print axioms releaseChecks

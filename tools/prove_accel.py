@@ -58,7 +58,7 @@ def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=
     foot_proofs += "\n" + page_proofs
     rising_proofs = foot_proofs + "\n" + ("" if foot_route else rising_proofs)
     if rising or foot_route:
-        prefix = movement[:movement.index("private theorem helperChecked")]
+        prefix = movement[:movement.index("private theorem setupCode")]
         return (prefix + "open Speedrun.Warps.Skid\n" + rising_proofs).replace(
             "__ROM__", "\n  ".join(lookup))
     if walls:
@@ -100,7 +100,7 @@ def main():
         print(result.stdout, end="")
         result.check_returncode()
         page_checks = ("pageCode", "noPageWrap", "uncappedHeight", "playerGravity")
-        foot_checks = page_checks + ("releaseMode", "offsetCode", "releaseChecks", "footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
+        foot_checks = page_checks + ("releaseMode", "modePathCode", "offsetCode", "releaseChecks", "footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
                        "airCode", "historyBounds", "historyCap", "airHistory", "toFeet", "pageToGate", "dispatchAir", "airPad", "fromPad")
         rise_checks = foot_checks + ("forceCode", "coinExit", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
                        "pushEntry", "wallEntry", "shortPush", "entryFeet", "stripCode",

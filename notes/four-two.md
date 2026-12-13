@@ -1714,8 +1714,18 @@ speed. The correction clears the horizontal speed byte, leaving
 
 The World ROM check with `--foot-route` verifies the entry mode
 update, both probes, the path to the correction and the offset
-code. The proof **assumes** the mode at $DC86 reaches $DD0A
-unchanged. It also needs the previous vertical move and support
+code. [ModePath](../Speedrun/ModePath.lean) proves that $1D
+survives the path from $DC86 through $DCF6 to $DD0A. The two
+segments meet at the actual RAM supplied to the foot probes.
+Calls have matched returns and omit stack traffic. Both branch
+directions are allowed. A block bump at $BCED requires a valid
+block slot and a register trace. The index analysis propagates
+the load of 5 at $BDDF to the store at $B920. Even an index up
+to 5 keeps the destination below $1D. Older results taking raw
+`BlockWrites.Trace` evidence directly now require that tighter
+index bound at this one store.
+
+The proof still needs the previous vertical move and support
 bounds, the map and trace links, and the separate ROM contracts
 for the wall, gravity, probes, sign and empty geometry. It does
 not establish that every final push comes from the feet.
@@ -1728,7 +1738,12 @@ from −1 to 1, vertical speed over −4, 0, 1 and 4, mode over 0–3
 and coin presence, facing left. All 25,312 forward foot pushes
 met the bounds. The 6,880 forward side pushes started at X ≥ 478
 in this grid. The other 69,568 cases made no forward push.
-These tests share one map and do not imply reachability.
+Of these cases, 98,688 reached all three mode checkpoints and
+all preserved $1D. These tests share one map and do not imply
+reachability. None visited $B920. A separate five-instruction
+test from $BDDF wrote $2F to $1B for all 256 incoming X values.
+Changing the immediate to 7 wrote $2F to $1D in every case.
+The Lean index check rejects that change as well.
 
 ### Coin pickup on a recovery move
 
