@@ -151,6 +151,11 @@ theorem starts (s : CPU) (e : Int) (lo : 4640 ≤ e) (hi : e ≤ 4643)
   rw [show equal (z.ram 0x78f) 0 = false by unfold equal; exact beq_eq_false_iff_ne.mpr running]
   simp [choose,inv]
 
+/-- Refuse to skip contact on a close approach. Under the same
+camera lead, Mario's integer X is the right edge minus 143. -/
+def distant (r : Int) (h y : Byte) :=
+  decide (r - 143 + 73 ≤ 256 * (h.toNat : Int) + y.toNat)
+
 /-- Every update may change difficulty, freeze, fraction and scratch
 RAM. Assume the skipped calls leave the projected fields intact. -/
 def updates (edge : Nat → Int) (states : Nat → CPU) (test : Byte → Bool) :
@@ -160,7 +165,7 @@ def updates (edge : Nat → Int) (states : Nat → CPU) (test : Byte → Bool) :
     let s := states (i+1)
     let r := edge (i+1)
     move s f h x fun a b y =>
-      guardSlot s (BitVec.ofInt 8 (r-255)) (BitVec.ofInt 8 r) a b y
+      distant r b y && guardSlot s (BitVec.ofInt 8 (r-255)) (BitVec.ofInt 8 r) a b y
         (updates edge states test (i+1) n)
 
 theorem survives (edge : Nat → Int) (states : Nat → CPU) (test : Byte → Bool)
@@ -175,7 +180,10 @@ theorem survives (edge : Nat → Int) (states : Nat → CPU) (test : Byte → Bo
     apply advance _ _ _ (by omega)
     intro y less more
     have := camera (i+1) (by omega) (by omega)
-    rw [limits,inside _ _ _ (by simp [BitVec.toNat_ofInt]; omega)
+    have far : distant (edge (i+1)) 18 y = true := by
+      simp [distant]
+      omega
+    rw [far,Bool.true_and,limits,inside _ _ _ (by simp [BitVec.toNat_ofInt]; omega)
       (by simp [BitVec.toNat_ofInt]; omega) (by simp [BitVec.toNat_ofInt]; omega) (by omega)]
     exact ih _ _ (fun j a b => camera j (by omega) (by omega)) (by omega) (by omega)
 
@@ -195,3 +203,19 @@ theorem retained (edge : Nat → Int) (states : Nat → CPU) (i n : Nat)
 #print axioms advance
 #print axioms limits
 #print axioms retained
+
+/-- At screen origin 4385 and enemy state zero, check each side of
+both cutoffs including the actual call target when erasing. -/
+def control (s : CPU) (x : Nat) (exit : Exit) :=
+  let z := position s 1 (BitVec.ofNat 8 (x/256)) (BitVec.ofNat 8 x)
+  let w := ((((z.store 0x71a 17).store 0x71c 33).store 0x71b 18).store 0x71d 32).store 0x1e 0
+  execute code exit (fun t => t.ram 0x0f == 1) 50 0xd67a w 0 []
+
+theorem boundaries (s : CPU) :
+    control s (4385-73) (.call 0xd6d2 0xc998) = true ∧
+    control s (4385-72) .rts = true ∧
+    control s (4385+327) .rts = true ∧
+    control s (4385+328) (.call 0xd6d2 0xc998) = true := by
+  refine ⟨?_,?_,?_,?_⟩ <;> flame_refl
+
+#print axioms boundaries

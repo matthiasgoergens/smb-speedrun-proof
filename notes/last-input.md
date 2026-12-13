@@ -90,11 +90,37 @@ call at $C20E. It checks ID 21 at (4688, 176) and ID 45 at
 The proof assumes ascending visits, the stated cursor, page and
 latch at each crossing, no loop or queued enemy, and an eligible
 task at each required free visit. Slot 0 must be free at the first
-crossing and slot 1 at the second. If the parser sets a live flag
-for ID 21, the flag must persist until the second visit up to
-13 ticks later. This includes the effects of initialisation.
-The dispatcher then skips slot 0 and selects slot 1. Each slot has
-a separate snapshot so intervening AI calls can change RAM.
+crossing and slot 1 at the second. Each slot has a separate snapshot
+so intervening AI calls can change RAM.
+
+[FlameCode.retained](../tools/flame.lean.in) proves that the flame
+keeps slot 0 for up to 32 updates while the right edge stays in
+4624–4678. The timer at $078F matters. A nonzero timer retains
+X = 4688. With a clear timer and no earlier Bowser the position
+setup places the flame at X = 4672–4675. Each update can freeze
+or move the flame left by at most two integer pixels. The proof
+allows arbitrary difficulty, freeze and fractional X bytes at each
+update. It checks the flame is at least 73 pixels ahead of Mario
+after each horizontal update and executes the offscreen test at
+$D67A through the branch to the return instruction.
+
+`FrontCode.tracked` derives the camera bounds from the dash and
+axe deadline. The crossings are 12 or 13 ticks apart. Slot 0 is
+inspected before updating it, leaving 11 or 12 intervening updates.
+The dispatcher therefore skips slot 0 and selects slot 1.
+This assumes the projected trace describes the slot visits.
+The proof skips sound, random Y setup, vertical movement, graphics
+and collision calls. It assumes these and other slots preserve
+the relevant flag, ID and horizontal position. It does not derive
+the absence of a previous Bowser or verify the full call sequence.
+
+The [py65 test](../tools/check_flame.py) runs the parser and 13
+isolated slot updates for 384 combinations of initial camera
+position, random byte, difficulty, timer, freeze and camera speed.
+All retained the flame. Lean holds camera origin 4385 fixed and
+py65 holds flame X = 4672 fixed. Both check the removal call at
+relative X = −73 and 328 and retention at −72 and 327. The test excludes player contact, other slots and
+timer service.
 
 `GlobalRun.allocatedInputOptimal` joins this to the route bound.
 `FrontCode.equivalent` checks that hiding the snapshots gives
@@ -102,14 +128,15 @@ exactly the previous scene predicate. The witness uses synthetic
 slot states. The later collision still assumes a live slot 1 and
 the clock and uninterrupted hop conditions still apply.
 
-Run the separate allocation sweep with
+Run both isolated tests with
 
 ```sh
+nice ionice -c 3 uv run tools/check_flame.py "$rom"
 nice ionice -c 3 uv run tools/check_front_spawn.py "$rom"
 ```
 
-With fixed occupied slots it checks 9,792 isolated parser calls and
-4,096 six-slot passes. In 140 synthetic passes Bowser took the
+With fixed occupied slots the second test checks 9,792 isolated
+parser calls and 4,096 six-slot passes. In 140 synthetic passes Bowser took the
 only free slot and the rear search continued to index 6, where the
 fixture leaves $15 zero. No pass with two or more free slots did
 this. The test leaves reachability of the overflow open.

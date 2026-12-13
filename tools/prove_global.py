@@ -138,7 +138,8 @@ def prove(prg, directory):
            "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
     check(directory, "FlameCode", flame_source(prg),
-          ["FlameCode.starts", "FlameCode.advance", "FlameCode.limits", "FlameCode.retained"])
+          ["FlameCode.starts", "FlameCode.advance", "FlameCode.limits",
+           "FlameCode.retained", "FlameCode.boundaries"])
     front = Path(__file__).with_name("front-spawn.lean.in").read_text()
     check(directory, "FrontCode", scoped(front, "FrontCode"),
           ["FrontCode.flame", "FrontCode.bowser", "FrontCode.tracked", "FrontCode.allocation",
