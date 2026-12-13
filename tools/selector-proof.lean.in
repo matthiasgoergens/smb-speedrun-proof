@@ -297,9 +297,6 @@ private theorem indexCode : Index.Code rom bgPCs helperPCs blockPCs :=
 private theorem setupCode : Setup.Code rom := by
   constructor <;> intro fuel s test <;> branch_refl
 
-theorem padBlock : PadBlock rom := by intro s post; branch_refl
-#print axioms padBlock
-
 -- Reduce concrete instructions, preserving symbolic RAM reads and tests.
 -- The resulting proof term must typecheck against the original check
 -- expression by definitional equality in the kernel.
@@ -324,6 +321,18 @@ elab "execute_rom" : tactic => withMainContext do
   goal.assign next
   replaceMainGoal [next.mvarId!]
 
+theorem selector : Selector rom := by
+  unfold Selector
+  intros
+  execute_rom
+  simp only [choose,equal,ge,inv,mask,both]
+  grind
+
+#print axioms selector
+
+theorem padBlock : PadBlock rom := by intro s post; branch_refl
+#print axioms padBlock
+
 theorem crouchBlock : CrouchBlock rom := by intro s post; branch_refl
 #print axioms crouchBlock
 
@@ -343,15 +352,6 @@ theorem animation : Animation rom := by
   grind
 
 #print axioms animation
-
-theorem selector : Selector rom := by
-  unfold Selector
-  intros
-  execute_rom
-  simp only [choose,equal,ge,inv,mask,both]
-  grind
-
-#print axioms selector
 
 open Speedrun.Warps.Intro in
 theorem automaticPipe (states : Nat → CPU) (n : Nat) :

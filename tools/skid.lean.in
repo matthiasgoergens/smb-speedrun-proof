@@ -168,6 +168,10 @@ example (s : CPU) (test : Byte → Bool) :
 example (s : CPU) (test : Byte → Bool) :
     bumpStore rom s 175 0x57 test = test 254 := by branch_refl
 
+theorem matchedRelease {w} (h : Matched rom w) : w ≤ 483 :=
+  h.slow motionCode selector
+#print axioms matchedRelease
+
 theorem driftBound {x y} (call : DriftCall rom x y) : y - x ≤ 256 :=
   call.cap motionCode indexCode
 #print axioms driftBound
@@ -180,8 +184,8 @@ theorem excludeHappy212 (x : Nat → Int) (b : Nat) :
 theorem dropRooms (x : Nat → Int) (ticks count : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (openingRooms (x := x) (ticks := ticks) (count := count) (s := s)
-      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode indexCode) :=
-  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode indexCode
+      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode indexCode selector) :=
+  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode indexCode selector
 #print axioms dropRooms
 #print axioms skidSplit
 #print axioms jumpCode

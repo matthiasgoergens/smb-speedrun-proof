@@ -303,15 +303,18 @@ two gives at most 3,072 travel in fifteen moves and at least 7,440
 loss in 21. The camera then requires at least thirteen drift ticks,
 costing at least 256 + 13 × 384 + 1,024 + 7,440 = 13,712 in total.
 `Skid.necessaryAir` passes this restriction to the specific contact
-branch of `Skid.openingRooms`.
+branch of `Skid.openingRooms`. Given the opening, budget and camera
+requirements, `Skid.fastRelease` needs only the recovery trace to
+prove the 512 threshold. If the first speed is smaller, the turn
+restriction in the slow recovery proof is unnecessary.
 
-Eight ground skid restrictions suffice. The ninth speed is at
-most 2,535. Grant airborne turns thereafter and full acceleration
-after move 19. The first 15 moves add at most 2,288 subpixels,
-requiring twelve drift ticks. The first 21 recovery moves cost
-at least 8,736. Together with impact and drift this costs 13,600,
-exceeding the budget by 160. No further recovery space before
-braking is needed.
+Eight movement calls suffice for the following test. If the first
+nine speeds stay within `prefixLimit`, the ninth is at most 2,535. Grant airborne turns thereafter and full acceleration
+after move 19. Allow packed speeds of 711 and 939 on moves one
+and two. The first 15 moves add at most 2,304 subpixels, requiring
+twelve drift ticks. The first 21 recovery moves cost at least 8,720.
+Together with impact and drift this costs 13,584, exceeding the
+budget by 144. No further recovery space before braking is needed.
 
 `Skid.openingRooms` uses these bounds directly in `FourTwo.Rooms`.
 It needs movement call evidence for eight updates and a 21-move
@@ -320,8 +323,8 @@ recovery trace. There are now two ways to establish coverage.
 * [Skid.rightPrefix](../Speedrun/SkidJump.lean) needs no wall
   location or ceiling data. Suppose Mario faces right at some
   move j from two through eight, with packed velocity at least
-  256 and speeds through j bounded by `Skid.low`. For example,
-  at move two the upper bounds are 456 and 912. At these speeds
+  256 and speeds through j bounded by `Skid.prefixLimit`. For example,
+  at move two the upper bounds are 711 and 939. At these speeds
   an airborne call preserves facing. Turning away on the ground
   resets velocity before friction. Since facing and movement
   agreed on entry, the undoubled gain is at most 228. A later
@@ -331,32 +334,66 @@ recovery trace. There are now two ways to establish coverage.
   below the skid threshold and giving the same ninth speed bound.
 * With nonnegative initial packed velocity,
   [Skid.fastAir](../Speedrun/SkidJump.lean) requires an air call
-  on move one ending above 456, or an air call on moves two to
-  four going from 256–711 to above 711 while facing away from
-  Right at both ends. Only these calls require the impact range
-  466–468 and collision geometry below. Alternatively, supply that
-  geometry on airborne moves one and two and the first airborne
-  move among three and four.
+  on move one ending above 483 facing away from Right, or an air
+  call on moves two to four going from 256–711 to above 711 while
+  facing away from Right at both ends. Only these calls require
+  the impact range 466–468 and collision geometry below, and a
+  selector check can discharge the first call independently.
+  Alternatively, supply that geometry on airborne moves one
+  and two and the first airborne move among three and four.
 
-To see the four-move deadline, exclude those air calls. Ground
-movement after the push gives at most 456 on move one. At speeds
-below 2,816, a ground call ending away from Right can only restart
-or coast. Starting at 255 or less, even the full 456 gain gives
-at most 711. Turning away from Right at positive speed gives at
-most 255. Thus through move four all speeds satisfy `Skid.low`
-and those facing away are at most 711. Facing right on move four
-already fails by `rightPrefix`, since move four must be positive.
+To see the four-move deadline, exclude those air calls. If Mario
+ends the first move facing right he can have speed 711, but the
+next gain at positive speed is at most 228. Facing away permits
+a gain of 456 from at most 483. Both give 939 on move two. On
+later moves, ground calls below 2,816 ending away from Right can
+only restart or coast. Without an airborne escape, facing away
+bounds the speed by 711, so move three reaches at most 1,167.
+Facing right on move four already fails by `rightPrefix`.
 
 [Skid.fourPrice](../Speedrun/SkidReset.lean) handles the other
-case. Keep the first three moves at their most generous bounds
-of 456, 912 and 1,167. For the remaining moves use a fresh relaxed
-trace with a fictitious starting speed of 255. Its first move
-can reach any speed up to 711, so it covers the real fourth move.
-The resulting deficits through moves 15 and 21 are 7,296 and
-8,608. Eleven drift ticks and the most favourable pixel fraction
-give at most 2,816 + 2,304 + 255 = 5,375 subpixels towards the
-required 5,376. Twelve ticks cost at least 4,608, giving a total
-of 256 + 4,608 + 8,608 = 13,472, over budget by 32.
+case. Moves three and four must have positive speed bytes. Turning
+away from Right between them would clear the byte. Thus if move
+four ends facing away, so does move three. Allow speeds of 711,
+939 and 711 on the first three moves. Restart the relaxed trace
+at a fictitious speed of 255 so its first move covers any fourth
+speed up to 711. The resulting deficits through moves 15 and 21
+are 7,312 and 8,624. Eleven drift ticks and the most favourable
+pixel fraction give at most 2,816 + 2,288 + 255 = 5,359 subpixels
+towards the required 5,376. Twelve ticks give a total cost of
+256 + 4,608 + 8,624 = 13,488, over budget by 48.
+
+### Matching direction at selector entry
+
+[Matched.slow](../Speedrun/MatchedRelease.lean) checks the land
+selector at $B51C. When $33 and $45 agree, the adder is at most
+228 regardless of the saved speed at $0700 and running flag at
+$0703. Carry the four physics table bytes into air movement with
+a zero horizontal speed byte. Even with force 255 and any filtered
+direction, the packed result is at most 483. This rules out the
+first escape without any head or foot geometry. With at least four
+pixels of drift loss it suffices to rule out the entire recovery.
+
+This argument needs matching directions at the selector and its
+table at motion entry. A wall push alone cannot establish either
+condition. At zero speed the direction update can retain a previous
+value. Simultaneous Left and Right can also set facing to 3.
+
+The following independent CPU check exercises 24,576 cases. It
+pairs movement Left and Right with facing Left, crossing every
+force byte, direction command and collision mask with saved
+magnitudes 0, 24 and 25 and respective running flags 0, 1 and 0.
+
+```sh
+nice ionice -c 3 uv run tools/check_matched_release.py ROM
+```
+
+Each row records force, command, mask, saved magnitude, running
+flag, movement direction, adder, packed result, final facing and
+stack pointer. With saved magnitude 25 and force 255, unmasked
+Right reached 483 when matched and 711 when mismatched. This
+attains both local bounds. Whether these inputs and stale fields
+can occur together on an eligible release remains open.
 
 ### A jump under the used block
 
@@ -756,6 +793,18 @@ with fresh pushes. The three releases yielded 119, 17 and 13 such
 updates respectively. The largest outgoing packed speed was 208.
 These checks exercise the local turn bound independently of whether
 the release qualifies for the earlier bus.
+
+The `selector` rows record facing, movement direction, incoming
+packed velocity, the next adder, outgoing speed and facing, and
+both player states. The `seven` input pair is encoded as 512 times
+the first mask plus the second. On the 512 two-block variations,
+2,476 moves started with a zero speed byte and matching directions.
+The adders were 152 (160 moves), 208 (1,432) and 228 (884). The
+largest outgoing speed was 480. Among 1,976 mismatches, 136 exceeded
+483. None of the three fixed releases in the recovery sweep had
+matching directions. In particular Maru had facing 2 and movement
+direction 1 at both releases. These boundary observations test a
+proxy for the selector entry and include ground calls.
 
 The `fast-pattern` rows retain the speed and facing tests of
 `FastAir` and report the player state on either side of the call.
