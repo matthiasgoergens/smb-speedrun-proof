@@ -23,7 +23,7 @@ from prove_accel import PRG_DIGEST
 from replay import read_rom
 
 
-def observe(cpu, ram, preserve_coin, x, y, speed, vy, *, direction=1, mode=None):
+def observe(cpu, ram, preserve_coin, x, y, speed, vy, *, direction=1, mode=None, trace=None):
     m = cpu.memory
     m[:2048] = ram
     if not preserve_coin:
@@ -35,6 +35,11 @@ def observe(cpu, ram, preserve_coin, x, y, speed, vy, *, direction=1, mode=None)
     cpu.stPushWord(0x7fff)
     origin = "none"
     for _ in range(1500):
+        if trace is not None:
+            if cpu.pc in (0xdc86, 0xdcf6, 0xdd0a):
+                trace[cpu.pc] = m[0x1d]
+            elif cpu.pc == 0xb920:
+                trace[cpu.pc] = cpu.x
         if cpu.pc == 0xdd41:
             origin = "foot"
         if cpu.pc == 0xddff:
