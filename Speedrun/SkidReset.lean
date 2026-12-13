@@ -47,8 +47,8 @@ a positive speed byte by the third recovery move. -/
 theorem shortlist (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s) :
     b-a-1 ≤ 15 ∧ 640*((b-a-1 : Nat) : Int) ≤ x b - x (a+1) + 6080 ∧
       ∀ v f, Recovery.Trace x b 21 v f → ∀ i, 3 ≤ i → i ≤ 9 → 256 ≤ v i := by
-  obtain ⟨target,cost⟩ := candidate
-  have budget := cost s opening
+  have target := candidate.1
+  have budget := candidate.budget opening
   have positive := fun v f (r : Recovery.Trace x b 21 v f) i lo hi ↦
     noResetFrom target r (j := i) lo hi (fun _ ↦ budget)
   obtain ⟨hit,pushes,duration,_,_,_,_,_,v,f,r,_⟩ := target

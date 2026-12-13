@@ -568,7 +568,7 @@ theorem fastAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
           omega
         | true =>
           exact none ⟨i,time,e,.inr ⟨by omega,pos,away back,back,next,high⟩⟩
-  have budget := candidate.2 s opening
+  have budget := candidate.budget opening
   by_cases face : f 4 = 1
   · have positive := (shortlist candidate opening).2.2 v f trace
     have := eightPrice trace candidate.1 (rightPrefix code trace calls positive
@@ -601,7 +601,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
   obtain ⟨duration,drift,fast⟩ := shortlist candidate opening
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
     cover one a b start finish candidate.1 duration drift
-  have budget := candidate.2 s opening
+  have budget := candidate.budget opening
   rcases covering with ⟨j,start,_,bounds,moving,face⟩ | ⟨nonneg,checks⟩
   · have := eightPrice trace candidate.1
       (rightPrefix code trace calls (fast v f trace) start bounds moving face)
