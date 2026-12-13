@@ -345,21 +345,23 @@ applies without `Approach`. Consider the first ten updates.
   Each probe must be at offset 5–15 in its row.
 
 [TenProbes](../Speedrun/TenProbes.lean) rules out ten such foot
-probes. A six-pixel step could skip offsets 0–4. That requires
-speed above 1,280 and a starting position close to the row end.
-If the skip occurs after three prior steps in the row, the speed
-needed on those steps already uses more than the eleven available
-pixels. An earlier skip must be followed by a speed clamp to
-1,024 on the first or second update counting the skip itself.
-Three more steps after the skip put the probe in offsets 0–4.
+probes. A six- or seven-pixel step could skip offsets 0–4. That
+requires speed above 1,280 and a starting position close to the
+row end. If the skip occurs after three prior steps in the row,
+the speed needed on those steps already uses more than the eleven
+available pixels. For an earlier skip, the skip and the next three
+moves together travel at least 4,096 but less than 5,376 subpixels.
+The final probe therefore lands in offsets 0–4 of the following row.
 
 The proof uses linked gravity calls between adjacent probes,
-foot Y below 207 pixels, gravity 96–144 and incoming speed at most
-1,407. With a fixed gravity only the initial speed needs checking.
-For gravity above 128, `FallRange` then requires at most 1,151 or
-1,280–1,391. `SelectedFall.rate` can recover the gravity range
-from the dry launch and force selector given continuity of the
-fall byte. There is no launch height, age or hold-length condition.
+foot Y below 207 pixels and gravity 96–144. Incoming speed may be
+at most 1,407 or in 1,536–1,551. With a fixed gravity, `FallRange`
+only needs checking at the first contact. The upper interval is
+then allowed for gravity above 128. The speed clamp tests the
+fractional byte, which can wrap before the clamp takes effect.
+`DryHistory.bounds` derives both speed and gravity from the jump
+history described below. There is no launch height, age or
+hold-length condition.
 The proof does require the stated collision paths and state links.
 An intervening store that breaks a gravity link remains open.
 
@@ -381,11 +383,65 @@ proof to 1,407 covers all original trials. Two runs at starting
 speeds 1,281–1,407 reproduced identical rows. Of 24,384 trials,
 22,472 met the new bound and all reached landing offsets within
 three further updates. The other 1,912 started at 1,392–1,407
-with gravity 144 and reached 1,536–1,551 immediately. These fall
-outside the fixed-rate invariant. All 1,912 reached offset 3 on
-the fourth update in py65, an observation beyond the proof's
-speed bound. All trials check the arithmetic of four gravity
-calls, independently of in-game reachability.
+with gravity 144 and reached 1,536–1,551 immediately. All reached
+offset 3 on the fourth update. The extended invariant now covers
+all 24,384 cases.
+
+The extended test adds initial speeds 1,536–1,551 at Y = 126 and
+127 with gravity 129 or 144 and all fractions that reach pixel 133
+or beyond. All 7,952 additional six-pixel skips and 480 seven-pixel
+skips passed the speed and displacement checks. All trials check
+the arithmetic of four gravity calls independently of reachability.
+
+### From launch to the first contact
+
+`DryHistory` follows velocity and the fall byte from the dry launch
+at `$B450` through any number of player gravity calls. Each call
+must use the launch fall rate if its incoming velocity is
+non-negative. During ascent any byte is permitted. Height can
+change between calls. `Integrate.rebase` proves that changing the
+height byte does not affect the returned velocity. This lets the
+speed proof use a height safely away from wraparound.
+
+[AirFeed](../Speedrun/AirFeed.lean) follows the dry path from
+`$B376` through force selection, friction, horizontal movement
+and the spring check. For non-negative velocity the selector
+copies the fall byte. Horizontal motion preserves the four
+vertical bytes and selected force for arbitrary input and speed
+limits. Mode 11 overrides the force with 40. An active spring
+with zero timer bypasses integration. `Air.Step` excludes mode
+11 and requires execution to reach gravity. The model passes
+only position, velocity and force to the player gravity routine,
+which starts with X zero. `airborneWindow` can use these steps
+for all nine updates between contacts.
+
+The history still requires velocity continuity and an unchanged
+fall rate across descending updates. The caller must link wall
+return to the next airborne entry and gravity return to the next
+foot probe. Interrupts, other writes and alternative routes through
+the frame are outside this argument.
+
+```sh
+nice ionice -c 3 uv run tools/check_air_feed.py "$rom" > /tmp/air.txt
+nice ionice -c 3 uv run tools/check_dry_history.py "$rom" > /tmp/dry.txt
+```
+
+Both py65 tests passed with their default seeds and seed 20261213
+(`--seed 20261213`). Repeating the default seeds reproduced the
+same rows. The first crosses all 256 horizontal input bytes with
+four speeds, three rates, two modes and both timer and spring
+settings. Of 24,576 calls per seed, 18,432 reached gravity and
+6,144 took the spring exit. The first harness stopped at a shared
+RTS during horizontal movement. The corrected harness checks the
+branch into that RTS. Clearing py65's decimal flag explicitly left
+the recorded rows unchanged.
+
+The second runs 768 jumps per seed, crossing all 256 saved
+magnitudes with held, released and random button patterns. Each
+jump runs for 64 updates, randomising height and horizontal input
+before every update. All 49,152 updates per seed matched the
+position and velocity arithmetic, preserved the fall byte and
+met the speed invariant.
 
 ### From both foot probes to the wall return
 
