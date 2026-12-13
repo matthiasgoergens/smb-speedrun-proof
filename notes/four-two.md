@@ -290,7 +290,8 @@ For k ≤ 12 the camera needs d ≥ 1,841 even with a favourable pixel
 fraction. So the shortfall from one pixel per tick is at most
 **1,231 subpixels**. If the impact pixel is 466–468 and the shortfall
 is at least four pixels, only these possibilities remain. Position
-ranges are inclusive in subpixels.
+ranges are inclusive in subpixels. The longer recovery and braking
+proof below eliminates all three under additional motion evidence.
 
 | a | b | X after impact | X at release |
 |---:|---:|---:|---:|
@@ -531,7 +532,7 @@ including the remaining tick-213 row. Thus it needs a second
 grounded turn on moves 16–20, starting facing Right and ending
 away while keeping speed at least 6,400 on both sides.
 
-### Isolated horizontal calls meeting the remaining tick-213 bounds
+### Isolated horizontal calls meeting the 21-move tick-213 bounds
 
 Run the local NTSC routines with the following command.
 
@@ -559,6 +560,68 @@ The script supplies the initial RAM, movement directions, collision
 masks, wall choices and movement routines. It does not simulate the
 vertical path, camera, input filtering or intervening game logic.
 Whether these calls can occur in one playable run remains open.
+Their continuation misses the deadline as shown below.
+
+### Eliminating all three four-pixel schedules
+
+[tailPrice](../Speedrun/RecoveryTail.lean) extends the recovery trace
+from 21 to 24 updates and needs movement calls only on moves 15–19.
+When turning away from Right at high speed, the walk table either
+limits speed to 6,399 or costs at least 152. Move 16 therefore ends
+at most at 6,423 facing away, or 6,855 facing Right. In the latter
+case moves 17–19 are capped at 7,083, 7,311 and 7,615, including
+the possibility of another turn. Grant 456 per update thereafter.
+Together with the 3,280 travel bound through move 15, recovery
+costs at least **7,520**, or 7,552 if facing Right on move 16.
+
+The eight force values meeting the old deadline in each of the two
+direction configurations all cost exactly 7,520 through move 24.
+For force 255, the next three speeds after move 21 are 9,159,
+9,615 and 10,071. The final three moves lose 80, 48 and 16
+subpixels respectively. Total loss at tick 237 is 21,744.
+
+[pipeBrake](../Speedrun/PipeBrake.lean) keeps the six-move stop
+window and checks motion on its final five moves. Losing less
+than 1,952 would require reaching speed byte 23 on move two.
+Dropping from at least 5,888 to at most 4,095 requires 1,793
+units in four updates. Even three drops of 456 and one of 416
+sum to only 1,784. A larger drop on move three needs a ground
+turn to Right, cutting the next maximum to 228. The proof also
+allows cancelled movement with a speed reset, which loses too
+much distance to meet this braking budget.
+
+[excludeFour](../Speedrun/DriftDeadline.lean) combines the bounds.
+Release by tick 216 leaves space for all 24 updates before braking,
+since the pipe is at least 1,348 pixels from the level origin.
+At 576 ticks the budget is 23,552, leaving 14,080 at release.
+Even the cheapest table row needs 14,081. Without the extra brake
+evidence the deadline is 14,096, enough to exclude both tick-213
+rows. The global route certificate accepts either direct braking
+loss or the five calls. A candidate with impact pixels 466–468
+must now lose **less than four pixels** during drift under these
+assumptions. Other impact positions and smaller losses still need
+coverage. The proof requires no extra pushes during the extended
+recovery, and ordinary table selection at positive speed.
+
+The QuickNES sweep retains the original first 21 updates and adds
+three more, extending each random input stream with the same RNG.
+All 515 eligible traces passed with minimum recovery loss 7,760.
+All 29 successful main-room pipe entries passed. The ten HappyLee
+variants lost 1,968 each and the Maru variants lost 2,192 (16)
+or 2,208 (three). The `tail` and `pipe-brake` rows retain each
+observation. These are related variations of two replay prefixes.
+
+The following independent CPU check varies all 256 force bytes
+and three choices on the last ground call. With a prescribed
+collision mask that blocks Right, forces 160–167 achieve the
+1,952 bound. Unmasked Right and neutral never achieve it. In
+these eight cases the last move turns to Right and leaves speed
+4,088–4,095, as required by `brakeTurn`. The test omits pipe
+geometry and does not establish simultaneous Down input.
+
+```sh
+nice ionice -c 3 uv run tools/check_pipe_brake.py ROM
+```
 
 ### Matching direction at selector entry
 
