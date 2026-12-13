@@ -87,10 +87,11 @@ theorem leftPush : type_of% (left_push impedeBlock) := left_push impedeBlock
 #print axioms impedePosition
 #print axioms correctedCap
 
-theorem padBlock : PadBlock rom := by intro s post; branch_refl
 theorem directionBlock : DirectionBlock rom := by intro s post; branch_refl
-#print axioms padBlock
 #print axioms directionBlock
+
+theorem padBlock : PadBlock rom := by intro s post; branch_refl
+#print axioms padBlock
 
 -- Reduce concrete instructions, preserving symbolic RAM reads and tests.
 -- The resulting proof term must typecheck against the original check

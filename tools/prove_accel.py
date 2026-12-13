@@ -60,11 +60,11 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        required = ("motionRecovery", "leftPush", "jumpCode", "skidJump", "skidSplit")
+        required = ("motionRecovery", "leftPush", "directionBlock", "jumpCode", "skidJump", "skidSplit")
         if not args.skid:
             required += (
                 "animation", "selector", "automaticPipe", "animationModel", "selectorModel",
-                "padBlock", "directionBlock", "jumpGate", "crouchBlock",
+                "padBlock", "jumpGate", "crouchBlock",
                 "selectorChain", "directionModel", "jumpTree", "launchModel", "landing",
                 "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
                 "moveModel", "motionCalls", "motionCap", "motionOpening",

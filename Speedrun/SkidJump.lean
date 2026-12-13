@@ -1,5 +1,6 @@
 import Speedrun.SkidCPU
 import Speedrun.SkidReset
+import Speedrun.ImpedeKeep
 
 namespace Speedrun.Warps.Skid
 open Selector
@@ -92,9 +93,11 @@ def afterFeet (s : CPU) (pixel : Nat) (phase : Phase) :=
   let t := afterRight s pixel phase
   { ((t.store 0 82).store 1 (afterLeft s pixel phase).a).store 0 1 with a := 1, y := height phase &&& 15, carry := true }
 
+def contact (rom : ROM) (s : CPU) (test : CPU → Bool) :=
+  hitHead rom s fun h ↦ leftFoot rom h fun l ↦ rightFoot rom l fun r ↦ finish rom r l.a test
+
 def bounce (rom : ROM) (s : CPU) (test : Int → Bool) :=
-  hitHead rom s fun h ↦ leftFoot rom h fun l ↦ rightFoot rom l fun r ↦ finish rom r l.a
-    (fun u => check rom (fun m => test (velocity m).units) 36 0xdf4b u)
+  contact rom s (fun u => check rom (fun m => test (velocity m).units) 36 0xdf4b u)
 
 def JumpCode (rom : ROM) :=
   ∀ s pixel phase test, 474 ≤ pixel → pixel ≤ 487 →
@@ -127,6 +130,102 @@ theorem noEscape (code : JumpCode rom) (impede : ImpedeBlock rom)
     right_wall impede s (fun _ v _ ↦ decide (v = w))] at out
   dsimp only at out
   split at out <;> rw [decide_eq_true_eq] at out <;> omega
+
+open NES
+
+/-- The small-player probe and tile assumptions. Horizontal position,
+velocity, facing and movement direction are all unconstrained. -/
+structure Layout (t : CPU) (phase : Phase) : Prop where
+  index : t.y = 14
+  saved : t.ram 0xeb = 14
+  y : t.ram 0xce = height phase
+  vy : t.ram 0x9f = vertical phase
+  head : t.ram 0x66e = 0x23
+  empty : t.ram 0x67d = 0
+  floor : t.ram 0x67e = 0x52
+  next : t.ram 0x67f = 0x52
+  spring : t.ram 0x70e = 0
+
+/-- Between the direction update and probe entry retain only the
+movement direction and allow scrolling to clear the speed byte.
+The probe sequence must reach
+the wall handler with horizontal position and velocity intact.
+No particular wall side or change in position is specified. -/
+def AirContact (rom : ROM) (x v : Int) :=
+  ∃ (s t u : CPU) (phase : Phase), Layout t phase ∧
+    run rom (.call 0xb14c 0xaf93) (fun m ↦ decide
+      (m 0x45 = t.ram 0x45 ∧ (m 0x57 = t.ram 0x57 ∨ t.ram 0x57 = 0))) 7 0xb141 s = true ∧
+    (∀ test, contact rom t test = test u) ∧
+    coord t.ram = coord u.ram ∧ velocity t.ram = velocity u.ram ∧
+    ∀ test : Int → Int → Bool,
+      check rom (fun m ↦ test (coord m) (velocity m).units) 36 0xdf4b u = test x v
+
+theorem positiveDirection (direction : DirectionBlock rom) (s t : CPU)
+    (update : run rom (.call 0xb14c 0xaf93) (fun m ↦ decide
+      (m 0x45 = t.ram 0x45 ∧ (m 0x57 = t.ram 0x57 ∨ t.ram 0x57 = 0))) 7 0xb141 s = true)
+    (positive : 256 ≤ (velocity t.ram).units) : t.ram 0x45 = 1 := by
+  have speed : 0 < (t.ram 0x57).toNat ∧ (t.ram 0x57).toNat < 128 := by
+    simp only [velocity,Velocity.units,signedByte,BitVec.val_toFin] at positive
+    by_cases h : (t.ram 0x57).toNat < 128 <;> simp only [h,↓reduceIte] at positive <;> omega
+  rw [direction] at update
+  have sign (b : Byte) : inv b.msb = true ↔ b.toNat < 128 := by
+    revert b
+    decide +kernel
+  have zero (b : Byte) : equal b 0 = true ↔ b.toNat = 0 := by
+    revert b
+    decide +kernel
+  simp only [write,choose,zero,sign,
+    show 0x57 ≠ (0x45 : Nat) by decide, ↓reduceIte] at update
+  repeat' split at update
+  all_goals rw [decide_eq_true_eq] at update
+  all_goals obtain ⟨dir,eq|cleared⟩ := update
+  all_goals try rw [cleared] at speed; contradiction
+  all_goals first | exact dir.symm | rw [← eq] at speed; omega
+
+private theorem sameStore (s : CPU) (addr : Nat) (b : Byte) (eq : s.ram addr = b) :
+    s.store addr b = s := by
+  subst b
+  have id : (fun i ↦ if i = addr then s.ram addr else s.ram i) = s.ram := by
+    funext i
+    split <;> simp_all
+  unfold CPU.store
+  rw [id]
+
+theorem Layout.matchProbe (layout : Layout t phase) (right : t.ram 0x45 = 1)
+    (lo : 474*256 ≤ coord t.ram) (hi : coord t.ram < 488*256) :
+    ∃ pixel, 474 ≤ pixel ∧ pixel ≤ 487 ∧ embedded t pixel phase = t := by
+  simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at lo hi
+  have page : t.ram 0x6d = 1 := by
+    rw [← BitVec.toNat_inj]
+    change _ = 1
+    omega
+  refine ⟨256 + (t.ram 0x86).toNat,by omega,by omega,?_⟩
+  have pixel : t.ram 0x86 = BitVec.ofNat 8 (256 + (t.ram 0x86).toNat - 256) := by
+    simp
+  simp only [embedded,sameStore t _ _ page,sameStore t _ _ pixel,
+    sameStore t _ _ layout.saved,sameStore t _ _ layout.y,sameStore t _ _ layout.vy,
+    sameStore t _ _ right,sameStore t _ _ layout.head,sameStore t _ _ layout.floor,
+    sameStore t _ _ layout.next,sameStore t _ _ layout.empty,sameStore t _ _ layout.spring]
+  rw [← layout.index]
+
+theorem AirContact.slow (direction : DirectionBlock rom) (jump : JumpCode rom)
+    (impede : ImpedeBlock rom) (air : AirContact rom x v)
+    (lo : 474*256 ≤ x) (hi : x < 488*256) : v ≤ 255 := by
+  apply Int.le_of_not_gt
+  intro fast
+  obtain ⟨s,t,u,phase,layout,update,path,same,vel,exit⟩ := air
+  have out := exit (fun p w ↦ decide (p = x ∧ w = v))
+  obtain ⟨atX,atV⟩ := retained impede u (x := x) (v := v) (by omega)
+    (out.trans (decide_eq_true ⟨rfl,rfl⟩))
+  have right := positiveDirection direction s t update (by rw [vel,atV]; omega)
+  obtain ⟨pixel,low,high,eq⟩ := layout.matchProbe right (by omega) (by omega)
+  have hit : bounce rom (embedded t pixel phase) (fun w ↦ decide (w = v)) = true := by
+    rw [eq]
+    unfold bounce
+    rw [path,exit (fun _ w ↦ decide (w = v))]
+    simp
+  have := noEscape jump impede t phase low high hit
+  omega
 
 open Offsets
 
@@ -215,15 +314,11 @@ From move four onwards even a single reset violates the budget, so
 for moves five through nine only fresh launches need checking. -/
 def Ceiling (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat → Bool) :=
   ∀ i < 9, (∀ k < i, 3 ≤ k → air k = false) → air i = true →
-    ∃ (s : CPU) (pixel : Nat) (phase : Phase),
-      (256 ≤ v (i+1) → (pixel : Int) = x (b+i+1)/256) ∧
-      bounce rom (embedded s pixel phase)
-        (fun u ↦ decide (u = v (i+1))) = true
+    AirContact rom (x (b+i+1)) (v (i+1))
 
-/-- A surviving positive speed links the probe to the movement
-position. No probe position bound or release position is assumed. -/
+/-- Direction and pixel are derived from the call trace and budget. -/
 theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
-    (jump : JumpCode rom) (seq : Sequence rom x b v f air)
+    (direction : DirectionBlock rom) (jump : JumpCode rom) (seq : Sequence rom x b v f air)
     (target : FreezeSearch.Target x a b)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (ceiling : Ceiling rom x b v air) :
@@ -245,8 +340,7 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
               ⟨trace.start,fun j hj ↦ trace.step j (by omega),fun j hj ↦ trace.move j (by omega)⟩
             have fast := noReset target short (j := k+1) (by omega) (by omega)
             exact (ih k earlier (by omega)).resolve_right (by omega)
-          obtain ⟨s,p,phase,link,out⟩ := ceiling i hi prior e
-          have eq := link pos
+          have airCall := ceiling i hi prior e
           have bounds := column trace target left right (j := i+1) (by omega) (by
             intro late j hj
             have data := fun k hk ↦ (Call.bounds code (seq.calls k hk)).2.2
@@ -256,7 +350,7 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
               (fun k hk ↦ (data k (by omega)).2 (ih k (by omega) (by omega)))
               (by decide) hj).1)
           rw [← Nat.add_assoc] at bounds
-          exact noEscape jump impede s phase (by omega) (by omega) out
+          exact airCall.slow direction jump impede bounds.1 bounds.2
         · omega
   · obtain ⟨_,pushes,_,duration,_⟩ := target
     omega
@@ -265,7 +359,7 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
 that meets the earlier frame rule's numerical requirements needs
 a movement sequence and a ceiling certificate. -/
 theorem ceilingSplit (code : MotionCode rom) (impede : ImpedeBlock rom)
-    (jump : JumpCode rom) (path : FourTwo.Search ticks count x)
+    (direction : DirectionBlock rom) (jump : JumpCode rom) (path : FourTwo.Search ticks count x)
     (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b →
@@ -276,9 +370,10 @@ theorem ceilingSplit (code : MotionCode rom) (impede : ImpedeBlock rom)
   refine FourTwo.split (.inr (.inl ⟨count,x,path,?_⟩)) card
   intro one a b start finish target
   obtain ⟨left,right,v,f,air,seq,ceiling⟩ := cover one a b start finish target
-  exact underCeiling code impede jump seq target left right ceiling
+  exact underCeiling code impede direction jump seq target left right ceiling
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ceilingSplit
 #print axioms Speedrun.Warps.Skid.underCeiling
+#print axioms Speedrun.Warps.Skid.AirContact.slow
 #print axioms Speedrun.Warps.Skid.reset

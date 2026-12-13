@@ -173,6 +173,45 @@ def ceiling(cpu):
     print("4-2 ceiling: 28350 corrections checked, 15876 open controls reached the side probes")
 
 
+def direction_collision(cpu):
+    """Run the actual calls from the direction update to the return from $DC64."""
+    ram = cpu.memory
+    phases = [(172, -4), *product(range(172, 176), range(3))]
+    count = 0
+    for pixel, speed, old, (y, vy) in product(
+            range(474, 488), range(-40, 41), (1, 2), phases):
+        ram[:2048] = [0] * 2048
+        ram[PAGE], ram[PIXEL] = divmod(pixel, 256)
+        ram[0x71A], ram[0x71C] = divmod(pixel - 112, 256)
+        ram[0x71B], ram[0x71D] = divmod(pixel - 112 + 255, 256)
+        ram[0x755], ram[TIMER] = 112, 12
+        ram[0xE], ram[0x1D], ram[0xB5] = 8, 1, 1
+        ram[0x754], ram[0x499], ram[0x74E] = 1, 1, 2
+        ram[0xCE], ram[0x9F], ram[0x45] = y, vy % 256, old
+        ram[0x66E], ram[0x67E], ram[0x67F] = 0x23, 0x52, 0x52
+        force = (pixel + speed) % 256
+        ram[SPEED], ram[FORCE] = speed % 256, force
+        cpu.pc, cpu.x, cpu.y, cpu.sp, cpu.p = 0xB141, 0, 0, 0xFD, cpu.UNUSED
+        ram.writes.clear()
+        side = 1 if speed > 0 else 2 if speed < 0 else old
+        probe = wall = None
+        for _ in range(1200):
+            if cpu.pc == 0xDCC1:
+                probe = (ram[0x45], cpu.y, ram[0xEB], ram[0xCE], ram[0x9F])
+            if cpu.pc == ENTRY:
+                wall = (ram[0], ram[SPEED], ram[FORCE], ram[PAGE] * 256 + ram[PIXEL])
+            if cpu.pc == 0xB15D:
+                break
+            cpu.step()
+        actual = cpu.pc, probe, wall, ram[SPEED], ram[FORCE], cpu.sp
+        goal = (0xB15D, (side, 14, 14, y, vy % 256),
+                (side, speed % 256, force, pixel), 0, force, 0xFD)
+        if actual != goal:
+            raise ValueError((pixel, speed, old, y, vy, actual, goal))
+        count += 1
+    print(f"4-2 direction through collision: {count} paths checked")
+
+
 def check(rom):
     prg = read_rom(rom)[16:16 + 32768]
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
@@ -186,6 +225,7 @@ def check(rom):
         count += 1
     detected = controls(cpu)
     ceiling(cpu)
+    direction_collision(cpu)
     print(f"{rom}: {count} ImpedePlayerMove cases matched; {detected} mutations detected")
 
 
