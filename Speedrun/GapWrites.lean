@@ -32,6 +32,7 @@ abbrev Audit (ps : List Nat) := auditPages review 0x8000 ps = true
 /-- Byte offsets for non-player object arrays. Allow small slots
 in arrays sharing player slot zero, but exclude that slot. -/
 def object (b k : Nat) : Prop :=
+  ((b = 0xf ∨ b = 0x16) ∧ k ≤ 6) ∨
   (0x1e ≤ b ∧ b ≤ 0x88 ∨ 0x9f ≤ b ∧ b ≤ 0xb6 ∨ 0xce ≤ b ∧ b ≤ 0xe9) ∧
   k ≤ 21 ∧ (b = 0x9f ∨ b = 0xce → 0 < k)
 
