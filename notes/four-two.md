@@ -340,8 +340,8 @@ applies without `Approach`. Consider the first ten updates.
 * For a foot correction, the sign check at `$DD20` requires a
   non-negative vertical velocity. [RapidGate](../Speedrun/RapidGate.lean)
   checks the foot probe suffix at `$E421` with saved selector zero,
-  checks the branch at `$DD37` and assumes the offset byte survives
-  between the two.
+  checks the branch at `$DD37` and requires the offset byte to
+  survive between the two. The direct path below proves this link.
   Each probe must be at offset 5–15 in its row.
 
 [TenProbes](../Speedrun/TenProbes.lean) rules out ten such foot
@@ -354,7 +354,7 @@ pixels. An earlier skip must be followed by a speed clamp to
 Three more steps after the skip put the probe in offsets 0–4.
 
 The proof uses linked gravity calls between adjacent probes,
-Y below 184 pixels, gravity 96–144 and incoming speed at most
+foot Y below 207 pixels, gravity 96–144 and incoming speed at most
 1,407. With a fixed gravity only the initial speed needs checking.
 For gravity above 128, `FallRange` then requires at most 1,151 or
 1,280–1,391. `SelectedFall.rate` can recover the gravity range
@@ -386,6 +386,46 @@ outside the fixed-rate invariant. All 1,912 reached offset 3 on
 the fourth update in py65, an observation beyond the proof's
 speed bound. All trials check the arithmetic of four gravity
 calls, independently of in-game reachability.
+
+### From both foot probes to the wall return
+
+[FootEntry](../Speedrun/FootEntry.lean) starts at `$DCF6`. The branch
+at `$DCFC` forces Y below 207. Both probes save zero on the stack,
+so the suffix selects the low four bits of Y. The model carries
+vertical position and speed across the two reads. It forgets the
+tile, flags and general registers at some boundaries.
+
+[FootRoute](../Speedrun/FootRoute.lean) follows the decoded control
+flow from `$DD0A` to the direct wall call at `$DF4B`. Both outcomes
+of ordinary branches are allowed and stores can write any byte.
+The certificate checks that every path to the call passes both
+gates and that no intervening store can change the offset or the
+four vertical bytes. Helpers must return normally. Changing a
+helper to store to `$04` or redirecting a jump around either gate
+makes the certificate fail in three separate Lean controls.
+
+`LinkedSeries.project` uses the vertical state at wall return for
+the next gravity call. It still requires coverage of the movement
+and collision paths and continuity between calls. It does not show
+that a whole game takes those paths or rule out intervening changes
+elsewhere in the frame.
+
+```sh
+nice ionice -c 3 uv run tools/prove_accel.py --foot-route "$rom"
+nice ionice -c 3 uv run tools/check_foot_route.py "$rom" > /tmp/foot-trials.txt
+```
+
+Two py65 runs gave identical rows for all 48,960 synthetic cases.
+At pixel 469, vary either tile through all 256 values with the
+other fixed at zero or `$52`. Cross the 1,020 distinct pairs with
+Y = 116, 117, 127, 128, speed high byte −1, 0, 4, two spring
+states and both directions. All six exits occurred. All 4,216
+direct calls preserved the vertical bytes through return and
+moved one pixel in the expected direction. X at the wall routine
+was 0, 1, 2 or 3 in 840, 3,064, 240 and 72 cases respectively.
+`signIndex` and `depthIndex` check the two gate decisions for every
+X register value. These fixtures check local behaviour independently
+of any movie or reachability claim.
 
 ### Can ordinary rising motion replace a foot push?
 

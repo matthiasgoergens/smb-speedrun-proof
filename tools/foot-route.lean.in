@@ -46,3 +46,17 @@ theorem directFoot (y v z w : Int) (path : FootRoute.Passage rom y v z w) :
     FootPass rom v ∧ OffsetPass rom y ∧ z = y ∧ w = v :=
   path.result footEntryCode routeCode probeSuffix impedeBlock
 #print axioms directFoot
+
+-- Both gates can use a fixed X even when tile classification
+-- leaves different values in X on the way to the wall routine.
+theorem signIndex (s : CPU) (x : Byte) :
+    execute rom (.before 0xdd26) (fun _ ↦ true) 4 0xdd20 s x [] =
+    choose s.carry false (choose (s.ram 0x9f).msb false true) := by
+  branch_refl
+#print axioms signIndex
+
+theorem depthIndex (s : CPU) (x : Byte) :
+    execute rom (.before 0xdd3d) (fun _ ↦ true) 4 0xdd37 s x [] =
+    choose (inv (ge (s.ram 4) 5)) false true := by
+  branch_refl
+#print axioms depthIndex
