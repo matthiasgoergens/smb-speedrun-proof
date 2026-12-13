@@ -141,7 +141,7 @@ def prove(prg, directory):
           ["FlameCode.starts", "FlameCode.advance", "FlameCode.limits", "FlameCode.retained"])
     front = Path(__file__).with_name("front-spawn.lean.in").read_text()
     check(directory, "FrontCode", scoped(front, "FrontCode"),
-          ["FrontCode.flame", "FrontCode.bowser", "FrontCode.allocation",
+          ["FrontCode.flame", "FrontCode.bowser", "FrontCode.tracked", "FrontCode.allocation",
            "FrontCode.selected", "FrontCode.project", "FrontCode.checked",
            "FrontCode.attainable", "FrontCode.equivalent"])
     global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
