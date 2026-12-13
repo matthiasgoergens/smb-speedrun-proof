@@ -6,7 +6,6 @@ import Speedrun.RetreatForce
 import Speedrun.FirstWallRun
 import Speedrun.RecoveryBoundary
 import Speedrun.ReplayRun
-import Speedrun.WallSites
 import Speedrun.TransitWitness
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
@@ -293,8 +292,8 @@ theorem footEdge : PadMotion.FootTransfer Cartridge.read 468 ∧
 #print axioms footEdge
 
 theorem replay :
-    type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet pads transitCode) :=
-  replayOptimal storeSound firstStore fourthStore drift feet emptyFeet pads transitCode
+    type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites pads transitCode) :=
+  replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites pads transitCode
 
 theorem segment {x a b k frames} (seg : PadMotion.Segment Cartridge.read x a b k frames)
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256) :
@@ -302,13 +301,14 @@ theorem segment {x a b k frames} (seg : PadMotion.Segment Cartridge.read x a b k
     PadMotion.Replay Cartridge.read x b k (PadMotion.shiftFrames frames b) :=
   seg.project pads transitCode drift.pair bounds
 
-theorem replayApproach {x a b k frames n} (seg : PadMotion.Segment Cartridge.read x a b k frames)
+theorem replayApproach {x a b k frames n}
+    (seg : PadMotion.Segment Cartridge.read x a b k frames (PadMotion.Sites.record Cartridge.read x a))
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256)
     (near : 466*256 ≤ x (a+1)) (candidate : FourTwo.Contender x a b)
-    (budget : PipeBudget x a b n) (pipe : 1348*256 ≤ x n) (early : n ≤ 576)
-    (geo : PadMotion.PushGeometry Cartridge.read x a frames) :
+    (budget : PipeBudget x a b n) (pipe : 1348*256 ≤ x n) (early : n ≤ 576) :
     Approach Cartridge.read x a :=
-  seg.approach pads transitCode drift feet emptyFeet bounds near candidate budget pipe early geo
+  seg.approach pads transitCode drift feet emptyFeet bounds near candidate budget pipe early
+    (PadMotion.Sites.recorded.geometry sites drift.pair)
 
 theorem wallPass {m n} (call : PadMotion.WallExit Cartridge.read m n)
     (noPush : ¬ PadMotion.PushMark n) (noImpact : ¬ (n 0 = 255 ∧ n 0x57 = 0)) :

@@ -209,4 +209,29 @@ theorem Checked.classify (sites : Code rom) (pair : PairCode rom)
     exact trace
 
 #print axioms Checked.classify
+
+/-- A competitive replay needs local evidence only if the observed
+drift tick reached a marked handler in the relevant window. -/
+def Coverage (rom : ROM) (x : Nat → Int) (a : Nat) (guard : DriftGuard) :=
+  ∀ i < 6, let j := a+1+i
+    x j < 468*256 → x j < x (j+1) → 463*256 ≤ x (j+1) → x (j+1) < 479*256 →
+    ∀ m n es, guard j m es n → ReachesWall es → PushMark n → Checked rom (inspect rom) m es n
+
+/-- One direct way to record the relevant paths with the segment. -/
+def record (rom : ROM) (x : Nat → Int) (a : Nat) : DriftGuard :=
+  fun j m es n ↦ j ≤ a+6 → x j < 468*256 → x j < x (j+1) →
+    ReachesWall es → PushMark n → Checked rom (inspect rom) m es n
+
+theorem recorded : Coverage rom x a (record rom x a) := by
+  intro i hi j before advance _ _ _ _ _ obs
+  exact obs (by omega) before advance
+
+theorem Coverage.geometry {guard : DriftGuard} (sites : Code rom) (pair : PairCode rom)
+    (coverage : Coverage rom x a guard) : PushGeometry rom x a guard := by
+  intro i hi j before advance lo up m n es collision obs hit mark range exit
+  have path := coverage i hi before advance lo up m n es obs hit mark
+  rw [← exit] at lo up ⊢
+  exact path.classify sites pair collision.slot range mark lo up
+
+#print axioms Coverage.geometry
 end Speedrun.Warps.Skid.PadMotion.Sites
