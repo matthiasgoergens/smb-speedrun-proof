@@ -1,4 +1,4 @@
-import Speedrun.RetreatFall
+import Speedrun.RetreatBump
 import Speedrun.Restart
 import Speedrun.ResetRetreat
 import Speedrun.FastTrace
@@ -73,7 +73,7 @@ def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
       Restart rom x v i j ∨ ResetLaunch rom x a i (ResetSign rom x i)
 
 def SpanChoice (rom : ROM) (x v : Nat → Int) (a c : Nat) :=
-  RetreatPass x v (a+1) c ∨ ResetSpan rom x v a c
+  (EarlyBump x v (a+1) c ∨ RetreatPass x v (a+1) c) ∨ ResetSpan rom x v a c
 
 /-- Either account for two backwards wall corrections, or check the
 reset span through release or just up to the first exit from the strip. -/
@@ -134,6 +134,8 @@ theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Sid
     have budget := retreatBudget candidate opening right far deadline
     unfold lost at pre deadline
     unfold slip at budget
+    rcases pass with bump | pass
+    · exact bump.excluded prefixSteps start (by omega) prefixQuiet (by unfold slip; omega)
     apply pass.excluded prefixSteps start (by omega) prefixQuiet (by omega) right cost farC
       (by unfold slip; omega)
     rcases reach with eq | deep
