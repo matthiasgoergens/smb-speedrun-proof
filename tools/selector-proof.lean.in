@@ -15,6 +15,7 @@ import Speedrun.HeadDispatch
 import Speedrun.Helper
 import Speedrun.Impede
 import Speedrun.SkidJump
+import Speedrun.CoastSide
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Lean
