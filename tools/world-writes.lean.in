@@ -13,6 +13,22 @@ theorem audit : TimerWrites.auditPages review 0x8000 TimerCode.image = true := b
 
 theorem loop : RoomClear.loop (imageCode TimerCode.image) = true := by decide +kernel
 
+set_option exponentiation.threshold 2048 in
+unseal choose ge in
+theorem cold : Cold TimerCode.image := by
+  intro s test
+  rfl
+
+theorem started : boot TimerCode.image dest b ↔ tracked dest = true ∧ b = 0 :=
+  boot_iff loop cold
+
+-- Valid score digits and the warm-boot signature preserve $07FC and $07FD.
+def warm : CPU := ⟨fun i => if i = 0x7ff then 0xa5 else 0,0,0,false,false,false⟩
+example : execute (imageCode TimerCode.image) (.call 0x802b 0x90cc)
+    (fun s => s.y == 214) 40 0x8014 warm 0 [] = true := by decide +kernel
+
+#print axioms started
+
 theorem allowed (h : Store TimerCode.image pc dest) :
     advanceSite pc = true ∨ copySite pc = true ∨ pc = 0x8493 :=
   writers audit h
@@ -63,9 +79,11 @@ private theorem follow {a : Account} (log : WorldStore.Log storeStep w ws es)
 
 theorem routes (ws es : List Nat) : finish ws es ↔ WorldStore.Log storeStep 1 ws es := by
   constructor
-  · exact WorldWrites.project audit loop ResumeCode.verified storeSound
+  · exact WorldWrites.project audit loop cold ResumeCode.verified storeSound
   intro log
-  exact follow log (a := fresh) .clear rfl
+  have initial : path 0x75f fresh :=
+    .clear (b := 0) (started.mpr ⟨by decide,rfl⟩)
+  exact follow log initial rfl
 
 #print axioms audit
 #print axioms loop

@@ -41,6 +41,33 @@ def equal(label, actual, expected):
         raise ValueError(f"{label}: got {actual!r}, expected {expected!r}")
 
 
+def clear_pages(cpu):
+    memory = cpu.memory
+    for y in range(256):
+        memory[0x700:0x800] = [0x5A] * 256
+        cpu.pc, cpu.y, cpu.p = 0x90CC, y, cpu.UNUSED
+        for steps in range(13000):
+            if cpu.pc == 0x90E6:
+                break
+            cpu.step()
+        equal(f"clear Y={y}", (cpu.pc, steps, memory[0x700:0x800]),
+              (0x90E6, 11131 + 6*(y+1), [0]*(y+1) + [0x5A]*(255-y)))
+    print("clear: all 256 starting Y values and page-seven bytes")
+    for digit, signature, y in ((255, 165, 254), (9, 165, 214), (10, 165, 254), (9, 0, 254)):
+        memory[0x700:0x800] = [0x5A] * 256
+        memory[0x7D7:0x7DD] = [0]*5 + [digit]
+        memory[0x7FF] = signature
+        before = memory[0x700:0x800]
+        cpu.pc, cpu.p, cpu.sp = 0x8014, cpu.UNUSED, 0xFD
+        for _ in range(13000):
+            if cpu.pc == 0x802E:
+                break
+            cpu.step()
+        equal(f"boot digit={digit} signature={signature}",
+              (cpu.pc, memory[0x700:0x800]), (0x802E, [0]*(y+1) + before[y+1:]))
+        print(f"boot digit={digit} signature={signature} cleared through ${0x700+y:04X}")
+
+
 def progression(cpu, world, timer):
     memory = cpu.memory
     memory[WORLD], memory[TIMER] = world, timer
@@ -100,6 +127,7 @@ def main():
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         parser.error("expected the World NTSC PRG")
     cpu = MPU(memory=[0] * 0x8000 + list(prg))
+    clear_pages(cpu)
     for world in range(256):
         for timer in range(256):
             progression(cpu, world, timer)

@@ -57,6 +57,8 @@ def compare(args, path, rom, pads, expected_events):
     reference = []
     for _ in replay(args.stock, path, rom, pads, after_frame=lambda _, r: reference.append(bytes(r))):
         pass
+    if reference[0][0x7DC] != 255:
+        raise ValueError(("unexpected cold-start score byte", reference[0][0x7DC]))
     count.value = 0
     frames = indirect = absolute = 0
     maxima = {}

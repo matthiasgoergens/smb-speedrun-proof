@@ -153,13 +153,46 @@ theorem clearing (loop : RoomClear.loop (imageCode ps) = true)
   unfold cleared
   split <;> split at eq <;> first | contradiction | subst b; simp [fresh]
 
+/-- Cold power-on after the two PPU waits. Fix only the first
+score digit read by the start-up check. -/
+def entry (ps : List Nat) (s : CPU) (test : Byte → Bool) :=
+  execute (imageCode ps) (.call 0x802b 0x90cc) (fun t => test t.y)
+    40 0x8014 (s.store 0x7dc 255) 0 []
+
+def Cold (ps : List Nat) := ∀ s test, entry ps s test = test 254
+
+def boot (ps : List Nat) (dest : Nat) (b : Byte) :=
+  tracked dest = true ∧ ∃ (s u : CPU) (x : Byte), entry ps s (fun y => y == u.y) = true ∧
+    ∀ test : Byte → Bool, execute (imageCode ps) (.rtsX 255)
+      (fun t => test (t.ram dest)) (RoomClear.count u.y) 0x90cc u x [] = test b
+
+theorem boot_iff (loop : RoomClear.loop (imageCode ps) = true) (cold : Cold ps) :
+    boot ps dest b ↔ tracked dest = true ∧ b = 0 := by
+  have result (hit : tracked dest = true) (u : CPU) (x : Byte) (y : u.y = 254)
+      (test : Byte → Bool) : execute (imageCode ps) (.rtsX 255)
+      (fun t => test (t.ram dest)) (RoomClear.count u.y) 0x90cc u x [] = test 0 := by
+    simp only [tracked,Bool.or_eq_true,beq_iff_eq] at hit
+    have high : 0x700 ≤ dest := by omega
+    have below : dest ≤ 0x700+u.y.toNat := by rw [y]; change dest ≤ 2046; omega
+    rw [RoomClear.arbitraryY loop]
+    simp only [RoomClear.pageSeven _ _ _ high,below,↓reduceIte]
+  constructor
+  · rintro ⟨hit,s,u,x,init,done⟩
+    rw [cold] at init
+    have eq := done (fun v => v == b)
+    rw [result hit u x (eq_of_beq init).symm (fun v => v == b)] at eq
+    exact ⟨hit,(eq_of_beq (eq.trans (beq_self_eq_true b))).symm⟩
+  rintro ⟨hit,rfl⟩
+  let s : CPU := ⟨fun _ => 0,0,254,false,false,false⟩
+  exact ⟨hit,s,s,5,(cold s _).trans rfl,result hit s 5 rfl⟩
+
 /-- A backwards slice of the writes to a single byte. Keep one
 predecessor, possibly from before a swap or a reset. Each dependency
 must have its own finite derivation. No chronological order between
 the two players' visits is needed. -/
 inductive Origin (ps : List Nat) (rom prg : ROM) (source : Nat → Nat → Nat → Prop) :
     Nat → Account → Prop where
-  | clear : Origin ps rom prg source dest fresh
+  | clear (started : boot ps dest b) : Origin ps rom prg source dest {fresh with id := b}
   | indirect (prior : Origin ps rom prg source dest a) (high : 0x700 ≤ dest)
       (cpu : reset ps dest a s x b) : Origin ps rom prg source dest (cleared dest a s.y b)
   | absolute (prior : Origin ps rom prg source src a) (store : Store ps pc dest)
@@ -169,10 +202,12 @@ inductive Origin (ps : List Nat) (rom prg : ROM) (source : Nat → Nat → Nat �
       Origin ps rom prg source dest any
 
 theorem valid (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
-    (code : Code rom)
+    (cold : Cold ps) (code : Code rom)
     (sound : Sound (Change prg source)) (h : Origin ps rom prg source src a) : Valid (Change prg source) a ∧ (src = 0x7fc → a = fresh) := by
   induction h with
-  | clear => exact ⟨start,fun _ => rfl⟩
+  | clear started =>
+    rw [((boot_iff loop cold).mp started).2]
+    exact ⟨start,fun _ => rfl⟩
   | indirect _ high cpu ih =>
     rcases clearing loop high cpu with zero|same
     · rw [zero]; exact ⟨start,fun _ => rfl⟩
@@ -198,11 +233,11 @@ def Finish (ps : List Nat) (rom prg : ROM) (source : Nat → Nat → Nat → Pro
   ∃ a, Origin ps rom prg source 0x75f a ∧ a.world = 8 ∧ ws = a.worlds ++ [8] ∧ es = a.scroll
 
 theorem project (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
-    (code : Code rom)
+    (cold : Cold ps) (code : Code rom)
     (sound : Sound (Change prg source)) (h : Finish ps rom prg source ws es) : Log (Change prg source) 1 ws es := by
   obtain ⟨a,p,last,rfl,rfl⟩ := h
   have suffix : Log (Change prg source) a.world [8] [] := last.symm ▸ Log.axe
-  simpa using (valid ok loop code sound p).1.2 _ _ suffix
+  simpa using (valid ok loop cold code sound p).1.2 _ _ suffix
 
 -- $8F75 uses STA $07D7,Y. The first excluded value aliases the gate.
 example : cap 0x7d7 = 37 ∧ physical 0x7d7 36 = 0x7fb ∧
