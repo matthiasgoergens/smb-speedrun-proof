@@ -1,33 +1,9 @@
-import Speedrun.PipeReset
+import Speedrun.SecondClock
 import Speedrun.RapidWindow
 import Speedrun.StaleRelease
 
 namespace Speedrun.Warps.Skid
 open Selector Offsets NES
-
-/-- No extra recovery moves or detailed selector calls. -/
-theorem reset21 (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (trace : Recovery.Trace x b 21 v f) (slow : v 2 ≤ 255) :
-    a+12 ≤ b ∧ b ≤ a+13 ∧ lost x b ≤ 13392 ∧
-    lost x b + 8224 ≤ lost x (b+21) ∧ x (b+15) - x b ≤ 2544 ∧
-    x (b+15) - x (b+2) ≤ 2512 ∧ x (b+2) ≤ x (b+1) := by
-  have shifted : Recovery.Trace x (b+2) 19 (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) := by
-    refine ⟨slow,fun i hi ↦ trace.step (2+i) (by omega),?_⟩
-    intro i hi
-    rw [Nat.add_assoc b 2 i]
-    exact trace.move (2+i) (by omega)
-  obtain ⟨gain,loss⟩ := pairedNineteen shifted
-  rw [show b+2+13 = b+15 by omega] at gain
-  rw [show b+2+19 = b+21 by omega] at loss
-  have init := trace.start
-  have accel : v 1 ≤ max (v 0) 0 + 456 := (trace.step 0 (by decide)).gain
-  have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := trace.move 0 (by decide)
-  have second : x (b+2) - x (b+1) ≤ max 0 (16*(v 2/256)) := trace.move 1 (by decide)
-  have pre := candidate.2.2.1 s opening
-  have budget := candidate.2.1
-  obtain ⟨impact,cap,_,_,_,_,camera,_⟩ := candidate.1
-  unfold lost at pre budget loss ⊢
-  omega
 
 /-- A gap of at most fifteen subpixels at the camera check.
 All remainders are in 1/256 pixel units. -/
