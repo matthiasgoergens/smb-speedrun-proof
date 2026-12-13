@@ -354,6 +354,20 @@ theorem excludeHappy212 (x : Nat → Int) (b : Nat) :
   exclude212 motionCode indexCode
 #print axioms excludeHappy212
 
+theorem boundFirstWall (x : Nat → Int) (n count a b : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
+    type_of% (firstWall (x := x) (n := n) (count := count) (a := a) (b := b)
+      (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock) :=
+  firstWall motionCode impedeBlock
+#print axioms boundFirstWall
+
+theorem excludeSecondWall (x : Nat → Int) (n count a b : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
+    type_of% (noSecondWall (x := x) (n := n) (count := count) (a := a) (b := b)
+      (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock) :=
+  noSecondWall motionCode impedeBlock
+#print axioms excludeSecondWall
+
 theorem dropRooms (x : Nat → Int) (ticks count : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (openingRooms (x := x) (ticks := ticks) (count := count) (s := s)

@@ -101,6 +101,19 @@ theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
   unfold slip
   omega
 
+/-- The room starts near the origin and its duration is bounded,
+so a wrapped subtraction cannot explain a wall observation. -/
+private theorem correction (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (time : j ≤ n) (t : CPU) (seen : (coord t.ram - 256) % 16777216 = x j) :
+    x j = coord t.ram - 256 := by
+  have range : 0 ≤ coord t.ram ∧ coord t.ram < 16777216 := by
+    simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
+    omega
+  have cap := mono room.cap (Nat.zero_le j) time
+  have := room.start
+  unfold lost at cap
+  omega
+
 /-- Observe move two immediately before and after the right-wall
 routine. The first call here is the pre-correction observation of
 move two. Its speed bound follows from the motion code. -/
@@ -137,12 +150,7 @@ theorem noSecondWall (code : MotionCode rom) (wall : ImpedeBlock rom)
   have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := r.move 0 (by decide)
   have second := (call.bounds code).1.gain
   have travel := (call.bounds code).2.1
-  have range : 0 ≤ coord t.ram ∧ coord t.ram < 16777216 := by
-    simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
-    omega
-  have cap := mono room.cap (Nat.zero_le (b+2)) (by omega)
-  have := room.start
-  unfold lost at cap
+  have := correction room short (j := b+2) (by omega) t seen.1
   omega
 
 /-- Drift loss plus any backward correction on the first recovery move. -/
@@ -195,7 +203,36 @@ theorem firstReset (code : MotionCode rom) (wall : ImpedeBlock rom)
   unfold slip at again
   omega
 
+/-- Non-negative incoming speed selects the correcting branch.
+A negative incoming speed passes through without a push. -/
+def FirstWall (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
+    (f : Nat → Nat) (air : Nat → Bool) :=
+  ∃ t : CPU, 0 ≤ (velocity t.ram).units ∧
+    Call rom 0 (x b) (coord t.ram) (v 0) (velocity t.ram).units (f 0) (f 1) (air 0) ∧
+    check rom (fun m ↦ decide (coord m = x (b+1) ∧ (velocity m).units = v 1))
+      36 0xdf4b (t.store 0 1) = true
+
+theorem firstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576) (endpt : b+26 ≤ n-6)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (seq : Sequence rom x b v f air) (hit : FirstWall rom x b v f air) :
+    256 ≤ v 2 ∧ ((b = a+11 ∧ slip x a b ≤ 111) ∨
+      (b = a+12 ∧ slip x a b ≤ 367) ∨ (b = a+13 ∧ slip x a b ≤ 192)) := by
+  obtain ⟨t,forward,call,seen⟩ := hit
+  rw [right_wall wall t (fun p u _ ↦ decide (p = x (b+1) ∧ u = v 1))] at seen
+  simp only [ite_eq_right (Int.not_lt.mpr forward),decide_eq_true_eq] at seen
+  have := correction room short (j := b+1) (by omega) t seen.1
+  have start := seq.start wall
+  have gain := (call.bounds code).1.gain
+  have travel := (call.bounds code).2.1
+  have back : x (b+1) - x b ≤ -224 := by omega
+  obtain ⟨rows,bounds⟩ := firstReset code wall room short endpt candidate opening seq (by omega)
+  have h := bounds back
+  unfold firstLoss at rows
+  exact ⟨h.2.2.2,by omega⟩
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.secondReset
 #print axioms Speedrun.Warps.Skid.noSecondWall
 #print axioms Speedrun.Warps.Skid.firstReset
+#print axioms Speedrun.Warps.Skid.firstWall

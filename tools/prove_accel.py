@@ -65,7 +65,8 @@ def main():
         required = ("pickupCode", "height200", "ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
-                    "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit", "dropRooms")
+                    "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
+                    "boundFirstWall", "excludeSecondWall", "dropRooms")
         if not args.skid:
             required += (
                 "animation", "selector", "automaticPipe", "animationModel", "selectorModel",

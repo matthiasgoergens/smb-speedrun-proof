@@ -639,6 +639,9 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       Schedule x a b →
       ∀ n, n ≤ 576 → FreezeSearch.Room x n count →
         (∀ v f air, (b ≤ 523 ∨ x (b+2) ≤ 1273*256) → Sequence rom x b v f air →
+          (FirstWall rom x b v f air → 256 ≤ v 2 ∧
+            ((b = a+11 ∧ slip x a b ≤ 111) ∨ (b = a+12 ∧ slip x a b ≤ 367) ∨
+             (b = a+13 ∧ slip x a b ≤ 192))) ∧
           ¬ SecondWall rom x b v f air ∧
           (v 2 ≤ 255 → b = a+12 ∧ slip x a b ≤ 192 ∧ 512 ≤ v 3 ∧ f 3 ≠ 1 ∧
             AfterReset v f air)) →
@@ -698,7 +701,8 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       (fun _ _ _ early seq ↦ by
         have endpt : b+26 ≤ n-6 :=
           roomForTail room opening (b := b+2) (by omega) (by omega)
-        refine ⟨noSecondWall code impede room short endpt candidate opening seq,?_⟩
+        refine ⟨firstWall code impede room short endpt candidate opening seq,
+          noSecondWall code impede room short endpt candidate opening seq,?_⟩
         intro reset
         obtain ⟨clock,loss,_,_,_,fast⟩ :=
           secondReset code impede room short endpt candidate opening seq reset
