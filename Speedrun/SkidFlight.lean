@@ -123,22 +123,20 @@ def FlightFive (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :=
   ∀ i < 5, air i = true ∧ f (i+1) ≠ 1 ∧
     416*(i : Int)+336 ≤ v (i+1) ∧ v (i+1) ≤ 416*(i : Int)+711
 
-/-- An urgent release forces five consecutive airborne calls,
-even when all subsequent moves have the relaxed acceleration bounds. -/
-theorem flightFive (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
-    (calls : Calls rom x b v f air 7) (start : 0 ≤ v 0)
-    (candidate : FourTwo.Contender x a b) (urgent : Urgent x a b) : FlightFive v f air := by
-  have sixth : 2643 < v 6 ∨ (2415 < v 6 ∧ f 6 ≠ 1) := by
-    apply Classical.byContradiction
-    intro bad
-    obtain ⟨gain,loss⟩ := sixthPrice r (Call.details code (calls 6 (by decide))).1 (by omega)
-    exact urgent.excludes candidate gain (by omega)
+/-- Only calls after the initial acceleration are needed here.
+The call index may start partway through another recovery. -/
+theorem flightCore {k : Nat} {air : Nat → Bool} (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
+    (calls : ∀ i, 1 ≤ i → i < 7 →
+      Call rom (k+i) (x (b+i)) (x (b+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i))
+    (sixth : 2643 < v 6 ∨ (2415 < v 6 ∧ f 6 ≠ 1)) :
+    ∀ i < 5, (1 ≤ i → air i = true) ∧ f (i+1) ≠ 1 ∧
+      416*(i : Int)+336 ≤ v (i+1) ∧ v (i+1) ≤ 416*(i : Int)+711 := by
   have five : 2000 ≤ v 5 ∧ f 5 ≠ 1 := by
     have := (r.early (i := 5) (by decide) (by decide)).1
     have := (r.step 5 (by decide)).gain
     have := (r.step 5 (by decide)).turn
     have := (r.step 5 (by decide)).right
-    have := (Call.details code (calls 5 (by decide))).1
+    have := (Call.details code (calls 5 (by omega) (by decide))).1
     simp only [Nat.reduceAdd] at *
     omega
   have back (i : Nat) (lo : 1 ≤ i) (hi : i ≤ 5) :
@@ -157,31 +155,51 @@ theorem flightFive (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
       have := (r.early (i := j) (by omega) (by omega)).1
       have := (r.step j (by omega)).gain
       have := (r.step j (by omega)).turn
-      have := (Call.details code (calls j (by omega))).1
+      have := (Call.details code (calls j (by omega) (by omega))).1
       omega
-  have cap := r.start
+  intro i time
+  have next := back (i+1) (by omega) (by omega)
+  have upper := r.early (i := i+1) (by omega) (by omega)
+  refine ⟨?_,next.2,by omega,by omega⟩
+  intro positive
+  cases e : air i with
+  | true => rfl
+  | false =>
+    have data := (Call.bounds code (calls i (by omega) (by omega))).2.2
+    have := back i (by omega) (by omega)
+    have := r.early (i := i) (by omega) (by omega)
+    have := data.2 (.inl e) (by omega) (by omega) next.2
+    omega
+
+/-- An urgent release forces five consecutive airborne calls,
+even when all subsequent moves have the relaxed acceleration bounds. -/
+theorem flightFive (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
+    (calls : Calls rom x b v f air 7) (start : 0 ≤ v 0)
+    (candidate : FourTwo.Contender x a b) (urgent : Urgent x a b) : FlightFive v f air := by
+  have sixth : 2643 < v 6 ∨ (2415 < v 6 ∧ f 6 ≠ 1) := by
+    apply Classical.byContradiction
+    intro bad
+    obtain ⟨gain,loss⟩ := sixthPrice r (Call.details code (calls 6 (by decide))).1 (by omega)
+    exact urgent.excludes candidate gain (by omega)
   have first : 512 ≤ v 1 := by
     apply Int.le_of_not_gt
     intro slow
     obtain ⟨gain,loss⟩ := slowRelease r (by omega) (by omega)
     exact urgent.excludes candidate gain loss
+  have core := flightCore (k := 0) (air := air) code r
+    (fun i _ hi ↦ by rw [Nat.zero_add]; exact calls i hi) sixth
   refine ⟨sixth,first,?_⟩
-  intro i time
-  have next := back (i+1) (by omega) (by omega)
-  have upper := r.early (i := i+1) (by omega) (by omega)
-  refine ⟨?_,next.2,by omega,by omega⟩
-  cases e : air i with
-  | true => rfl
-  | false =>
-    have data := (Call.bounds code (calls i (by omega))).2.2
-    by_cases zero : i = 0
-    · subst i
-      have : v 1 ≤ 456 := data.1 (.inl e) rfl start cap
+  intro i hi
+  obtain ⟨fly,rest⟩ := core i hi
+  refine ⟨?_,rest⟩
+  by_cases zero : i = 0
+  · subst i
+    cases e : air 0 with
+    | true => rfl
+    | false =>
+      have : v 1 ≤ 456 := (Call.bounds code (calls 0 (by decide))).2.2.1 (.inl e) rfl start r.start
       omega
-    have := back i (by omega) (by omega)
-    have := r.early (i := i) (by omega) (by omega)
-    have := data.2 (.inl e) (by omega) (by omega) next.2
-    omega
+  exact fly (by omega)
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.flightFive
