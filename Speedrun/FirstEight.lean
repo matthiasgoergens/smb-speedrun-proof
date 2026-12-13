@@ -1,4 +1,5 @@
 import Speedrun.RecordedRun
+import Speedrun.NextDrift
 
 namespace Speedrun.Warps.WorldStore
 open Skid FreezeSearch Offsets
@@ -74,7 +75,7 @@ theorem nextEightWindow (code : DriftCode rom) (room : Room x n count)
     (entry : PipeScroll.Entry x a b n) (recovery : PipeScroll.RecoveryWindow rom x b)
     (probes : slip x a b ≤ 223 → ProbeSeries rom x a (a+1))
     (early : n ≤ 576) (clock : (n:Int) = 574 + (x n/256 - 1348)) :
-    224 ≤ slip x a b ∧
+    MissLimits x a b ∧ 224 ≤ slip x a b ∧
       (((b:Int)-a-1 = 9+(x n/256-1348) ∧ slip x a b ≤ 463) ∨
        ((b:Int)-a-1 = 10+(x n/256-1348) ∧ slip x a b ≤ 448)) := by
   have budget := pipeBudget room early finish candidate opening camera
@@ -90,8 +91,7 @@ theorem nextEightWindow (code : DriftCode rom) (room : Room x n count)
   have := (pairedRecovery trace).1
   unfold PipeBudget at budget
   unfold PipeScroll.Limits at limits
-  unfold slip at *
-  omega
+  refine ⟨missLimits candidate opening motion ?_,?_⟩ <;> unfold slip at * <;> omega
 
 end Speedrun.Warps.WorldStore
 #print axioms Speedrun.Warps.WorldStore.firstEightLower
