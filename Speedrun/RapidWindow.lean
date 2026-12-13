@@ -238,7 +238,7 @@ theorem ToFeet.Step.integrate (code : ToFeet.Code rom) (air : Air.Code rom)
   obtain ⟨m,n,call,path,rfl,rfl⟩ := step
   have update := call.integrate air motion down
   obtain ⟨_,_,_,hi,rebased⟩ := update.rebase gravity
-  have bound : v < 2048 := by omega
+  have bound : v < 4096 := by omega
   have speed := (rebased.descendAtFoot gravity hi down bound).2
   have kept := path.preserve code (by omega)
   obtain ⟨pos,vel⟩ := Prod.mk.inj kept
