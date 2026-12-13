@@ -177,6 +177,24 @@ theorem fiveMoves {x b v f air a}
   exact ⟨flight,flight.path motionCode r (fun j hj ↦ calls j (by omega)) start⟩
 #print axioms fiveMoves
 
+theorem sevenMoves {x b v f air a hot}
+    (r : Speedrun.Warps.Recovery.Trace x b 21 v f)
+    (calls : Calls rom x b v f air 7) (start : 0 ≤ v 0)
+    (candidate : Speedrun.Warps.FourTwo.Contender x a b) (urgent : Urgent x a b)
+    (linked : LinkedCalls rom v f hot) :
+    FlightSeven v f air ∧ hot 5 = true ∧ hot 6 = true :=
+  flightSeven motionCode r calls start candidate urgent
+    (linked.trace motionCode selector animation)
+#print axioms sevenMoves
+
+theorem hotMoves {x b v f air a hot}
+    (r : Speedrun.Warps.Recovery.Trace x b 21 v f)
+    (calls : Calls rom x b v f air 7) (start : 0 ≤ v 0)
+    (candidate : Speedrun.Warps.FourTwo.Contender x a b) (urgent : Urgent x a b)
+    (linked : HotCalls rom v f hot) : FlightSeven v f air ∧ HotFlight v hot :=
+  hotFlight motionCode selector animation r calls start candidate urgent linked
+#print axioms hotMoves
+
 theorem matchedRelease {w} (h : Matched rom w) : w ≤ 483 :=
   h.slow motionCode selector
 #print axioms matchedRelease
@@ -193,8 +211,8 @@ theorem excludeHappy212 (x : Nat → Int) (b : Nat) :
 theorem dropRooms (x : Nat → Int) (ticks count : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (openingRooms (x := x) (ticks := ticks) (count := count) (s := s)
-      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode indexCode selector) :=
-  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode indexCode selector
+      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode indexCode selector animation) :=
+  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode indexCode selector animation
 #print axioms dropRooms
 #print axioms skidSplit
 #print axioms jumpCode

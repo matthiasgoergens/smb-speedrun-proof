@@ -1,5 +1,4 @@
-import Speedrun.FlightSpeed
-import Speedrun.FlightHeat
+import Speedrun.HotFlight
 import Speedrun.DriftCap
 import Speedrun.MatchedRelease
 import Speedrun.ImpedeKeep
@@ -648,6 +647,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
             (Urgent x a b → FlightFive v f air ∧ FlightPath x b v f) →
             (∀ hot, Urgent x a b → LinkedCalls rom v f hot →
               FlightSeven v f air ∧ hot 5 = true ∧ hot 6 = true) →
+            (∀ hot, Urgent x a b → HotCalls rom v f hot → HotFlight v hot) →
             (i = 0 ∧ Matched rom (v 1)) ∨
             466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
             (∃ j < 8, (j = i ∨ 2 ≤ j ∨ Urgent x a b) ∧
@@ -684,7 +684,10 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     have seven (hot) (urgent : Urgent x a b) (linked : LinkedCalls rom v f hot) :=
       flightSeven code trace (air := air) (fun j hj ↦ calls j (by omega))
         nonneg candidate urgent (linked.trace code select animation)
-    rcases specific i hi escape late evidence seven with ⟨rfl,matched⟩ | ⟨left,right,j,hj,choice,contact⟩
+    have full (hot) (urgent : Urgent x a b) (linked : HotCalls rom v f hot) :=
+      (hotFlight code select animation trace (air := air) (fun j hj ↦ calls j (by omega))
+        nonneg candidate urgent linked).2
+    rcases specific i hi escape late evidence seven full with ⟨rfl,matched⟩ | ⟨left,right,j,hj,choice,contact⟩
     · have := matched.slow code select
       rcases escape.2 with first | later <;> omega
     have pos : 255 < v (j+1) := by

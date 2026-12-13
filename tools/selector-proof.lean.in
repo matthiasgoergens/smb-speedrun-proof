@@ -330,6 +330,15 @@ theorem selector : Selector rom := by
 
 #print axioms selector
 
+theorem animation : Animation rom := by
+  unfold Animation
+  intros
+  execute_rom
+  simp only [choose,equal,ge,inv,mask,both]
+  grind
+
+#print axioms animation
+
 theorem padBlock : PadBlock rom := by intro s post; branch_refl
 #print axioms padBlock
 
@@ -343,15 +352,6 @@ theorem landing {n : Nat} (flight : Flight rom n) : 21 ≤ n :=
   Flight.landing jumpTree flight
 #print axioms landing
 #print axioms jumpGate
-
-theorem animation : Animation rom := by
-  unfold Animation
-  intros
-  execute_rom
-  simp only [choose,equal,ge,inv,mask,both]
-  grind
-
-#print axioms animation
 
 open Speedrun.Warps.Intro in
 theorem automaticPipe (states : Nat → CPU) (n : Nat) :
