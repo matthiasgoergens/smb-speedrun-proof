@@ -1,0 +1,84 @@
+# /// script
+# dependencies = ["py65==1.2.0"]
+# ///
+"""Sweep isolated NTSC background collisions in the first 4-2 wall.
+
+Take the map from Maru's frame 6783 in QuickNES and remove the coin.
+Vary position, movement direction and vertical speed with horizontal
+speed byte zero. A second map adds a solid tile as a positive control.
+The prescribed states need not be reachable by controller inputs.
+"""
+
+import argparse
+import hashlib
+from itertools import product
+from pathlib import Path
+import tempfile
+
+from py65.devices.mpu6502 import MPU
+
+from prove_accel import PRG_DIGEST
+from replay import read_movie, read_rom, replay
+
+
+def snapshot(core, rom, maru):
+    pads = read_movie(maru, rom)[2:6783+2]
+    ram = None
+
+    def record(frame, view):
+        nonlocal ram
+        if frame == 6783:
+            ram = bytes(view)
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "game.nes"
+        path.write_bytes(rom)
+        for _ in replay(core, path, rom, pads, after_frame=record):
+            pass
+    if (ram is None or 256*ram[0x6d]+ram[0x86] != 466 or ram[0xce] != 126
+            or ram[0x67d] != 0xc2 or any(ram[0x61d:0x67d:16])):
+        raise ValueError("unexpected frame 6783")
+    return ram
+
+
+def collision(cpu, ram, solid, x, direction, vy, y):
+    m = cpu.memory
+    m[:2048] = ram
+    m[0x67d] = 0
+    if solid:
+        m[0x65d] = 0x52
+    m[0x86], m[0x45], m[0x9f], m[0xce], m[0x57] = x-256, direction, vy, y, 0
+    cpu.pc, cpu.sp, cpu.x, cpu.p = 0xdc64, 0xfd, 0, cpu.UNUSED
+    cpu.stPushWord(0x7fff)
+    for _ in range(1500):
+        if cpu.pc == 0x8000 and cpu.sp == 0xfd:
+            return 256*m[0x6d]+m[0x86]-x
+        cpu.step()
+    raise ValueError(("background collision", hex(cpu.pc), cpu.sp))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("core", "rom", "maru"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    rom = read_rom(args.rom)
+    prg = rom[16:32784]
+    if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
+        parser.error("unexpected NTSC PRG")
+    ram = snapshot(args.core, rom, args.maru)
+    cpu = MPU()
+    cpu.memory[0x8000:] = prg
+    for case in product((0, 1), range(469, 477), (1, 2), (0, 255), range(256)):
+        solid, x, direction, vy, y = case
+        dx = collision(cpu, ram, *case)
+        print(*case, dx)
+        if not solid and direction == 1 and 72 <= y <= 183 and dx > 0:
+            raise ValueError(("rightward push", case, dx))
+        if (solid and direction == 1 and y == 144 or
+                not solid and direction == 2 and vy == 0 and y == 126) and dx != 1:
+            raise ValueError(("missing positive control", case, dx))
+
+
+if __name__ == "__main__":
+    main()
