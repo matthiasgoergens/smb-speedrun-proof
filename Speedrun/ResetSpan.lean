@@ -90,7 +90,7 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
       have := deadline (extra one two hi)
       omega
     have cost := deadline tail
-    have quiet := entry.quiet code.movement code.wall loop column gate steps start stop candidate opening right far cost
+    have quiet := entry.quiet code.movement code.wall loop column gate code.snap steps start stop candidate opening right far cost
     exact check.near steps start candidate opening right (by intros; omega) quiet
   obtain ⟨low,high,fast⟩ := secondByTrace candidate left recovery near
   rcases contact near with top | foot

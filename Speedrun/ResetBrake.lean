@@ -1,3 +1,4 @@
+import Speedrun.GroundLink
 import Speedrun.DriftCount
 import Speedrun.RapidWindow
 
@@ -36,17 +37,18 @@ def BurstClock (x : Nat → Int) (l b : Nat) :=
     (b = 213 ∧ 122224 ≤ x b ∧ x b ≤ 122415))
 
 /-- On a grounded horizontal update the subsequent probe is
-aligned with the floor or still rising. Airborne updates have
-no restriction on probe height or vertical velocity. -/
+aligned with the floor or still rising. Alternatively trace
+the prior background checks and the intervening writes.
+Airborne updates have no restriction on height or speed. -/
 def SkidProbe (rom : ROM) (x y v z : Int) :=
   StripCode rom ∧ OffsetCode rom ∧ ∃ height vy face next,
     RapidStep rom x y height vy ∧
     BurstCall rom x y v z face next False
-      (fun _ pad ↦ pad.air = false → height % 4096 < 1280 ∨ vy < 0)
+      (fun _ pad ↦ pad.air = false → height % 4096 < 1280 ∨ vy < 0 ∨ GroundSnap.Link rom height)
 
 theorem SkidProbe.entry (code : MotionCode rom) (wall : ImpedeBlock rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
-    (probe : SkidProbe rom x y v z)
+    (snap : SnapCode rom) (probe : SkidProbe rom x y v z)
     (left : 463*256 ≤ y) (right : y < 479*256)
     (large : x+64 < y) (low : z ≤ 255) (lo : 1280 ≤ v) (hi : v < 2816) :
     PushEntry rom v := by
@@ -59,7 +61,12 @@ theorem SkidProbe.entry (code : MotionCode rom) (wall : ImpedeBlock rom)
     pos,margin,land,table,observed,exit,release,?_⟩
   have air : pad.air = true := by
     cases eq : pad.air with
-    | false => have := ground eq; omega
+    | false =>
+      rcases ground eq with aligned | rising | link
+      · omega
+      · omega
+      have := link.aligned snap wall
+      omega
     | true => rfl
   simp [Frame.base,Frame.skid,air]
 
@@ -76,7 +83,7 @@ def BrakeAtReset (rom : ROM) (x v : Nat → Int) (l b : Nat) :=
 
 theorem BrakeAtReset.quiet (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
-    (entry : BrakeAtReset rom x v (a+1) b)
+    (snap : SnapCode rom) (entry : BrakeAtReset rom x v (a+1) b)
     (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255) (stop : v b ≤ 255)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
@@ -176,7 +183,7 @@ theorem BrakeAtReset.quiet (motion : MotionCode rom) (wall : ImpedeBlock rom)
     have push : PushEntry rom (v j) := by
       rcases proof with direct | probe | ⟨_,_,call⟩
       · exact direct
-      · exact probe.entry motion wall loop column gate left right high reset speed (by omega)
+      · exact probe.entry motion wall loop column gate snap left right high reset speed (by omega)
       exact noSkidEntry motion wall call high reset speed (by omega)
     have := push.slow motion
     omega
