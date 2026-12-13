@@ -136,14 +136,17 @@ theorem recorded :
     type_of% (recordedOptimal storeSound firstStore fourthStore drift) :=
   recordedOptimal storeSound firstStore fourthStore drift
 
+private theorem transfer : FootDirection Cartridge.read :=
+  MovementCode.sameImage ▸ MovementCode.sideCode.2.2
+
 theorem windows :
-    type_of% (windowOptimal storeSound firstStore fourthStore drift feet) :=
-  windowOptimal storeSound firstStore fourthStore drift feet
+    type_of% (windowOptimal storeSound firstStore fourthStore drift feet transfer) :=
+  windowOptimal storeSound firstStore fourthStore drift feet transfer
 
 theorem rejectsWindow :
     ¬ WindowRoom Cartridge.read OpenFourExample.pos 574 := by
   intro room
-  have := (room.recorded drift feet).lower drift
+  have := (room.recorded drift feet transfer).lower drift
   omega
 
 theorem rejectsRecorded :

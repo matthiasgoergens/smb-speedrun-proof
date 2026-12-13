@@ -1,10 +1,10 @@
-import Speedrun.ShallowRelease
+import Speedrun.ReleaseWindow
 
 namespace Speedrun.Warps.WorldStore
 open AnyPercent Skid FreezeSearch
 
 /-- For a first-wall impact, check the recovery and the local probes.
-Only the shallow windows need a further collision explanation. Other
+Only the final window needs a further collision explanation. Other
 impact locations can still use the original recorded checks. -/
 def LateCheck (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.Frame)
     (n count a b : Nat) :=
@@ -15,7 +15,9 @@ def LateCheck (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.
     (466*256 ≤ x (a+1) ∧ x (a+1)<469*256 ∧
       (x (a+1)<468*256 → Approach rom x a) ∧ PipeScroll.FullTail rom x a b n ∧
       EightOnly rom x n a b ∧ PairCheck rom x a b ∧
-      (Shallow x n a b → BumpEvidence rom x s n a b))
+      (Shallow x n a b → SmallLoss rom x a b ∧
+        (464 ≤ slip x a b → SecondCheck rom x b) ∧
+        (FinalWindow x n a b → BumpEvidence rom x s n a b)))
 
 def WindowRoom (rom : Selector.ROM) (x : Nat → Int) (n : Nat) :=
   ∃ count s, Drop.Opening x s ∧ RoomWith x
@@ -23,7 +25,7 @@ def WindowRoom (rom : Selector.ROM) (x : Nat → Int) (n : Nat) :=
       LateCheck rom x s n count a b) n count
 
 theorem WindowRoom.recorded (code : DriftCode rom) (feet : ClearFeet rom)
-    (path : WindowRoom rom x n) : RecordedRoom rom x n := by
+    (transfer : FootDirection rom) (path : WindowRoom rom x n) : RecordedRoom rom x n := by
   obtain ⟨count,s,opening,room⟩ := path
   have initial := room.mapDrift (q := fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b)
     (fun _ _ h ↦ ⟨h.1,h.2.1⟩)
@@ -36,8 +38,15 @@ theorem WindowRoom.recorded (code : DriftCode rom) (feet : ClearFeet rom)
     old | ⟨left,right,approach,tail,probes,pair,shallow⟩
   · exact old
   have base := (initial.mapDrift (q := MotionPrefix x) (fun _ _ h ↦ h.1)).projectMotion opening short
-  exact shallow (shallowRelease code feet base opening candidate motion camera budget
-    short late left right approach tail probes pair)
+  have window := shallowRelease code feet base opening candidate motion camera budget
+    short late left right approach tail probes pair
+  obtain ⟨small,second,final⟩ := shallow window
+  have len := window.2.1
+  have pipe := base.pipe
+  have cost := small.bound code feet transfer base.start opening candidate motion left right
+    approach (by omega)
+  exact final (finalWindow code feet base opening candidate motion camera budget short left
+    right approach tail window cost (second cost))
 
 theorem RecordedRoom.windows (code : DriftCode rom) (path : RecordedRoom rom x n) :
     WindowRoom rom x n := by
@@ -49,7 +58,7 @@ theorem RecordedRoom.windows (code : DriftCode rom) (path : RecordedRoom rom x n
 abbrev WindowRun (rom : Selector.ROM) := RunWithRoom (WindowRoom rom)
 
 theorem windowOptimal (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 768)
-    (code : DriftCode rom) (feet : ClearFeet rom) :
+    (code : DriftCode rom) (feet : ClearFeet rom) (transfer : FootDirection rom) :
     WindowRun rom step target [2816,768] 17865 ∧
     ∀ ws es axe, WindowRun rom step ws es axe → 17865 ≤ axe ∧
       (axe = 17865 → ws = target ∧ (∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) ∧
@@ -59,7 +68,7 @@ theorem windowOptimal (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 7
   obtain ⟨reference,optimal⟩ := recordedOptimal ok one four code
   refine ⟨reference.map (fun _ _ r ↦ r.windows code),?_⟩
   intro ws es axe run
-  obtain ⟨lower,tie⟩ := optimal ws es axe (run.map (fun _ _ r ↦ r.recorded code feet))
+  obtain ⟨lower,tie⟩ := optimal ws es axe (run.map (fun _ _ r ↦ r.recorded code feet transfer))
   refine ⟨lower,fun equal ↦ ?_⟩
   obtain ⟨route,edges,d,x,main,roof,record,rest⟩ := tie equal
   exact ⟨route,edges,d,x,main,roof,record.windows code,rest⟩
