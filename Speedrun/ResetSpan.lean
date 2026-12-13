@@ -184,16 +184,16 @@ theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Sid
 
 /-- With a retreat, the contender budget alone rules out a burst.
 Only a drift without such an event needs a separate check. -/
-def Retreat (rom : ROM) (x v : Nat → Int) (l b : Nat) :=
+def DriftRetreat (rom : ROM) (x v : Nat → Int) (l b : Nat) :=
   ∃ d, l ≤ d ∧ d < b ∧ (SideRetreat rom x v d ∨ BackMove x v d ∨
     (v (d+1) ≤ 255 ∧ x (d+1)-x d ≤ -160))
 
-theorem Retreat.quiet (code : PairCode rom) (loop : Side.Code rom) (column : ColumnCode rom)
+theorem DriftRetreat.quiet (code : PairCode rom) (loop : Side.Code rom) (column : ColumnCode rom)
     (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
     (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112)
-    (retreat : Retreat rom x v (a+1) b) : ¬ FastFour x v (a+1) b := by
+    (retreat : DriftRetreat rom x v (a+1) b) : ¬ FastFour x v (a+1) b := by
   obtain ⟨d,lo,hi,hit⟩ := retreat
   have time := (shortlist candidate opening).1
   have budget := retreatBudget candidate opening right far deadline
@@ -260,7 +260,7 @@ def ResetCoverage (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
       (RetreatSplit rom x u a b n ∨ (ResetCheck rom x u a b ∧
       let tail := (∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air) ∨
         (PipeScroll.Entry x a b n ∧ PipeScroll.RecoveryWindow rom x b)
-      ((¬ FastFour x u (a+1) b ∨ Retreat rom x u (a+1) b) ∧ (a = 200 → b = 213 → x b < 478*256 → tail)) ∨
+      ((¬ FastFour x u (a+1) b ∨ DriftRetreat rom x u (a+1) b) ∧ (a = 200 → b = 213 → x b < 478*256 → tail)) ∨
       (u b ≤ 255 ∧ BrakeAtReset rom x u (a+1) b ∧ tail))))
 
 theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
@@ -295,7 +295,7 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom) (floor
         have := deadline (extra one two hi)
         omega
       apply check.near code floor loop column gate room.start steps start candidate opening left right limit
-      exact quiet.elim id (Retreat.quiet code loop column steps start candidate opening right far limit)
+      exact quiet.elim id (DriftRetreat.quiet code loop column steps start candidate opening right far limit)
     have cost := deadline tail
     have quiet := entry.quiet code.movement code.wall loop column gate code.snap steps start stop candidate opening right far cost
     exact check.near code floor loop column gate room.start steps start candidate opening left right (by intros; omega) quiet
