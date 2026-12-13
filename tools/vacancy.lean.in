@@ -127,7 +127,7 @@ structure Context where
   /-- Permit arbitrary intervening stores and at most one timer
   service per tick. The return value is the observed timer. -/
   observed : Nat → Nat → Nat
-  history : ∀ v n, ∃ k, k ≤ n ∧ TimerWrites.Trace TimerCode.image false k v (observed v n)
+  history : ∀ v n, ∃ k, k ≤ n ∧ TimerWrites.Trace TimerCode.image (fun _ => False) false k v (observed v n)
 
 def before (c : Context) (x : Nat → Int) (u : Nat) (i : Slot) (test : Byte → Bool) :=
   clear (c.ram 116) i (c.plant i) (Front.right x 116) fun f =>
@@ -170,7 +170,7 @@ theorem afterFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
   · rfl
   apply cooling
   obtain ⟨k,small,writes⟩ := c.history timer.toNat (j-u)
-  rw [TimerCode.elapsed writes (by simp)]
+  rw [TimerCode.elapsed (fun _ h => h) writes (by simp)]
   have := timer.isLt
   simp [← BitVec.toNat_inj]
   omega
@@ -227,7 +227,7 @@ theorem newFlame (c : Context) (u : Nat) (test : Byte → Bool) :
 Zero follows from the permitted store sites and index bounds. -/
 def Early (c : Context) (u : Nat) :=
   ∃ v : Byte, (∀ test, reset (c.ram 0) test = test v) ∧
-    ∃ k, TimerWrites.Trace TimerCode.image true k v.toNat ((c.ram u).ram 0x78f).toNat
+    ∃ k, TimerWrites.Trace TimerCode.image (fun _ => False) true k v.toNat ((c.ram u).ram 0x78f).toNat
 
 theorem noReload (start : Early c u) : (c.ram u).ram 0x78f = 0 := by
   obtain ⟨v,eq,k,writes⟩ := start
@@ -235,7 +235,7 @@ theorem noReload (start : Early c u) : (c.ram u).ram 0x78f = 0 := by
   rw [fresh] at zero
   have init : v = 0 := eq_of_beq zero.symm
   subst v
-  exact BitVec.eq_of_toNat_eq ((TimerCode.elapsed writes (fun _ => rfl)).trans (Nat.zero_sub k))
+  exact BitVec.eq_of_toNat_eq ((TimerCode.elapsed (fun _ h => h) writes (fun _ => rfl)).trans (Nat.zero_sub k))
 
 #print axioms noReload
 def second (c : Context) (x : Nat → Int) (u t : Nat) (test : Byte → Bool) :=

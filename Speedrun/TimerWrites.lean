@@ -125,11 +125,11 @@ def Bounded (base k : Nat) :=
 
 /-- Between setup and the first flame, allow clears. From the first
 flame to Bowser, exclude another reset and slot-five erasure.
-Both phases exclude the five frenzy reload sites and other uses of
-slot five at the shared timer stores. -/
-structure Phase (early : Bool) (pc k old value : Nat) : Prop where
-  reload : direct pc = false
-  slot : indexed pc = true → k = 5 → pc = 0xc9ac ∧ early = true ∧ value = 0
+Other shared stores and frenzy reloads need a separate justification
+that their handlers can run. -/
+structure Phase (access : Nat → Prop) (early : Bool) (pc k old value : Nat) : Prop where
+  reload : direct pc = true → access pc
+  slot : indexed pc = true → k = 5 → (pc = 0xc9ac ∧ early = true ∧ value = 0) ∨ access pc
   setup : pc = 0x8fed → early = true ∧ value = 0
   dec : pc = 0x8113 → k = 15 → old ≠ 0 ∧ value = old-1
 
@@ -139,20 +139,20 @@ def cost (pc base k : Nat) : Nat :=
 /-- Trace all absolute writes in the interval. Zero-page and stack
 writes are disjoint. For indirect writes use physical addresses and
 require the destination below page seven or outside internal RAM. -/
-inductive Trace (ps : List Nat) (early : Bool) : Nat → Nat → Nat → Prop
-  | start (v) : Trace ps early 0 v v
-  | indirect {n v b} (prior : Trace ps early n v b) (addr value : Nat)
+inductive Trace (ps : List Nat) (access : Nat → Prop) (early : Bool) : Nat → Nat → Nat → Prop
+  | start (v) : Trace ps access early 0 v v
+  | indirect {n v b} (prior : Trace ps access early n v b) (addr value : Nat)
       (region : addr < 0x700 ∨ 0x2000 ≤ addr) :
-      Trace ps early n v (if addr = 0x78f then value else b)
-  | store {n v b i w hi k value} (prior : Trace ps early n v b)
+      Trace ps access early n v (if addr = 0x78f then value else b)
+  | store {n v b i w hi k value} (prior : Trace ps access early n v b)
       (read : fetch ps i = some w) (complete : i+2 < 32768)
       (mode : width (w%256) = some hi) (index : k ≤ hi)
-      (bounds : Bounded (w/256) k) (rule : Phase early (0x8000+i) k b value) :
-      Trace ps early (n + cost (0x8000+i) (w/256) k) v
+      (bounds : Bounded (w/256) k) (rule : Phase access early (0x8000+i) k b value) :
+      Trace ps access early (n + cost (0x8000+i) (w/256) k) v
         (if hits (w/256) k then value else b)
 
-theorem countdown (ok : verify 0x8000 ps = true) (trace : Trace ps early n v y)
-    (initial : early = true → v = 0) : y = v-n := by
+theorem countdown (ok : verify 0x8000 ps = true) (trace : Trace ps access early n v y)
+    (excluded : ∀ pc, ¬access pc) (initial : early = true → v = 0) : y = v-n := by
   induction trace with
   | start => simp
   | indirect prior addr value region ih =>
@@ -171,11 +171,12 @@ theorem countdown (ok : verify 0x8000 ps = true) (trace : Trace ps early n v y)
       obtain ⟨lt,eq⟩ := index_eq hit (by omega) (by omega)
       have tight := bounds lt (by unfold aliasIndex at eq; omega) (by unfold aliasIndex at eq; omega)
       have site := cls.resolve_left (by omega)
-      simp only [known,Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq,rule.reload,
+      have blocked : direct (0x8000+i) = false := Bool.eq_false_iff.mpr fun h => excluded _ (rule.reload h)
+      simp only [known,Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq,blocked,
         Bool.false_eq_true,false_and,false_or] at site
       rcases site with ((⟨slot,word⟩|⟨pc,word⟩)|⟨pc,word⟩)
       · rw [word] at eq
-        obtain ⟨_,first,zero⟩ := rule.slot slot eq
+        obtain ⟨_,first,zero⟩ := (rule.slot slot eq).resolve_right (excluded _)
         rw [zero,initial first]
         simp
       · rw [word] at eq
