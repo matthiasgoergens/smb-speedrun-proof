@@ -146,9 +146,10 @@ def controls(cpu):
 def ceiling(cpu):
     """SkidJump.embedded inputs. Stop the open control at the side probes."""
     ram = cpu.memory
-    for pixel, speed, block in product(range(477, 488), range(-40, 41), (0x23, 0)):
+    for pixel, speed, block in product(range(474, 488), range(-40, 41), (0x23, 0)):
         ram[PAGE], ram[PIXEL] = divmod(pixel, 256)
         ram[0xEB], ram[0xCE], ram[0x9F], ram[0x45] = 14, 172, 252, 1
+        ram[0x67D] = 0
         ram[0x66E], ram[0x67E], ram[0x67F], ram[0x70E] = block, 0x52, 0x52, 0
         force = (pixel + speed) % 256
         ram[SPEED], ram[FORCE], ram[COLLISION] = speed % 256, force, 255
@@ -167,7 +168,7 @@ def ceiling(cpu):
             0xDD5E, False, speed % 256, force, 0xFB)
         if actual != goal:
             raise ValueError((pixel, speed, block, actual, goal))
-    print("4-2 ceiling: 891 corrections checked, 891 open controls reached the side probes")
+    print("4-2 ceiling: 1134 corrections checked, 1134 open controls reached the side probes")
 
 
 def check(rom):
