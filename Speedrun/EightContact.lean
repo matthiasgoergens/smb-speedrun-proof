@@ -15,6 +15,39 @@ structure EightContact (rom : ROM) (x : Nat → Int) (i : Nat)
       Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) rate) ∧
     (4 ≤ k → ∃ g, 96 ≤ g ∧ g ≤ 144 ∧ Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) g)
 
+/-- A descent through eight foot offsets cannot remain in the open
+part of the row. The last three gravity calls can use any dry rate. -/
+theorem eightOffsets {y v : Nat → Int}
+    (foot : ∀ k < 8, 0 ≤ v k ∧ 1280 ≤ y k%4096)
+    (initial : 0 ≤ v 0 → v 0 ≤ 1407)
+    (move : ∀ k < 7, v k ≤ 1807 →
+      y (k+1) = y k + v k ∧ FallUpdate (v k) (v (k+1)) ∧
+      (k < 4 → min 1024 (v k + 144) ≤ v (k+1))) : False := by
+  have down := (foot 0 (by decide)).1
+  have small := initial down
+  have stay := probeRow (n := 7) (y := y) (v := v) (by decide)
+    (fun i h ↦ (foot i (by omega)).2) (fun i h ↦ (foot i (by omega)).1)
+    (by omega) (by omega) (fun i h cap ↦ (move i h cap).imp_right And.left)
+  have low := stay 0 (by decide)
+  have high := stay 7 (by decide)
+  have first (k : Nat) (h : k < 4) :
+      y (k+1) = y k + v k ∧ min 1024 (v k + 144) ≤ v (k+1) := by
+    obtain ⟨pos,_,speed⟩ := move k (by omega) (by have := stay k (by omega); omega)
+    exact ⟨pos,speed h⟩
+  have a := first 0 (by decide)
+  have b := first 1 (by decide)
+  have c := first 2 (by decide)
+  have d := first 3 (by decide)
+  simp only [Nat.reduceAdd] at a b c d
+  have distance : y 4 + fallTravel 3 576 ≤ y 7 := by
+    apply fallTravel.bound (u := v) (by decide) (by decide) (by omega)
+    intro t l h
+    obtain ⟨pos,step,_⟩ := move t h (by have := stay t (by omega); omega)
+    unfold FallUpdate at step
+    omega
+  rw [show fallTravel 3 576 = 2016 by decide] at distance
+  omega
+
 theorem EightContact.blocked (code : WorldStore.ContactCode rom) (air : Air.Code rom)
     (strip : StripCode rom) (offset : OffsetCode rom)
     (path : EightContact rom x i y v 144)
@@ -37,30 +70,7 @@ theorem EightContact.blocked (code : WorldStore.ContactCode rom) (air : Air.Code
     obtain ⟨g,lo,hi,call⟩ := later (by omega)
     obtain ⟨pos,speed⟩ := call.descendAtFoot code.gravity height down (by omega)
     exact ⟨pos,by unfold FallUpdate; omega,by omega⟩
-  have down := (foot 0 (by decide)).2.1
-  have small := initial down
-  have stay := probeRow (n := 7) (y := y) (v := v) (by decide)
-    (fun i h ↦ (foot i (by omega)).2.2) (fun i h ↦ (foot i (by omega)).2.1)
-    (by omega) (by omega) (fun i h cap ↦ (move i h cap).imp_right And.left)
-  have low := stay 0 (by decide)
-  have high := stay 7 (by decide)
-  have first (k : Nat) (h : k < 4) :
-      y (k+1) = y k + v k ∧ min 1024 (v k + 144) ≤ v (k+1) := by
-    obtain ⟨pos,_,speed⟩ := move k (by omega) (by have := stay k (by omega); omega)
-    exact ⟨pos,speed h⟩
-  have a := first 0 (by decide)
-  have b := first 1 (by decide)
-  have c := first 2 (by decide)
-  have d := first 3 (by decide)
-  simp only [Nat.reduceAdd] at a b c d
-  have distance : y 4 + fallTravel 3 576 ≤ y 7 := by
-    apply fallTravel.bound (u := v) (by decide) (by decide) (by omega)
-    intro t l h
-    obtain ⟨pos,step,_⟩ := move t h (by have := stay t (by omega); omega)
-    unfold FallUpdate at step
-    omega
-  rw [show fallTravel 3 576 = 2016 by decide] at distance
-  omega
+  exact eightOffsets (y := y) (v := v) (fun k h ↦ (foot k h).2) initial move
 
 /-- Eight moves must gain 1841 subpixels for the camera, leaving
 only 207 to spare. Longer drifts can use the same argument when
