@@ -51,6 +51,19 @@ inductive Exit where
   | before (pc : Nat)
   deriving DecidableEq
 
+/-- Discharge the page check even when Y is symbolic. -/
+def indexedROM (addr : Nat) (y : Byte) :=
+  if 0x8000 ≤ addr ∧ addr ≤ 0xff00 then true else decide ((addr+y.toNat)%65536 ≥ 0x8000)
+
+theorem indexedROM_exact (addr : Nat) (y : Byte) :
+    indexedROM addr y = true ↔ (addr+y.toNat)%65536 ≥ 0x8000 := by
+  unfold indexedROM
+  split
+  · rw [Nat.mod_eq_of_lt (by omega)]
+    simp only [true_iff]
+    omega
+  simp
+
 /-- Stop at a specific PC, RTS or call site. For JSR also require the
 expected destination. Unknown opcodes and exhaustion fail. -/
 def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
@@ -84,7 +97,7 @@ def execute (rom : ROM) (exit : Exit) (post : CPU → Bool) :
       else false
     | 0x79 | 0xf9 =>
       let effective := (addr + s.y.toNat) % 65536
-      if effective ≥ 0x8000 then
+      if indexedROM addr s.y then
         next (pc+3) (s.calculate (BitVec.ofNat 8 (rom effective)) (rom pc == 0x79))
       else false
     | 0xe9 => next (pc+2) (s.calculate imm false)
