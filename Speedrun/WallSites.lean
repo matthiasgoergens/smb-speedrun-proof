@@ -1,6 +1,6 @@
 import Speedrun.FloorCalls
 import Speedrun.ReplayApproach
-import Speedrun.WallCells
+import Speedrun.FloorStop
 
 namespace Speedrun.Warps.Skid.PadMotion.Sites
 open Selector Selector.Background
@@ -291,15 +291,65 @@ def Flank (rom : ROM) (t u : RAM) :=
     (leftPass rom s (fun m ↦ m 0 == 1) = false ∨
       ∃ m, (∀ test, leftPass rom s test = test m) ∧ Side.Route rom 0xdd66 m u)
 
+structure Surface (rom : ROM) : Prop extends Tiles rom where
+  stop : FloorStopCode rom
+  gap : GapCode rom
+
+/-- Only request the previous foot call for a descent which
+already starts on the floor line. No tile value is required. -/
+def ApproachHeight (rom : ROM) (start t : RAM) :=
+  Height rom start t ∨
+    (Descent rom start t ∧
+      ((start 0xce).toNat < 176 → Phase rom start ∨ Nonempty (FloorCalls rom start)) ∧
+      ((start 0xce).toNat = 176 →
+        DryHistory rom (verticalSpeed start) (start 0x70a).toNat ∧ Prior rom start t))
+
+/-- If the current foot branch reached the handler below the
+landing window, the current tile cannot be empty. The same floor
+then stopped the prior descent, contradicting the required speed. -/
+theorem ApproachHeight.bounds (code : DriftCode rom) (tiles : Surface rom)
+    (hist : Draw.HistoryTo rom 11 s.ram)
+    (page : s.ram 0x6d = 1) (pixel : s.ram 0x86 = BitVec.ofNat 8 (p-256))
+    (lo : 462 ≤ p) (hi : p < 468) (size : s.ram 0xeb = 14)
+    (height : ApproachHeight rom start s.ram)
+    (call : feet rom s (fun _ ↦ true) = true) :
+    112 ≤ (s.ram 0xce).toNat ∧ (s.ram 0xce).toNat ≤ 180 := by
+  rcases height with seen|⟨motion,above,edge⟩
+  · exact seen.bounds code
+  have top := motion.2.1
+  by_cases high : (start 0xce).toNat < 176
+  · rcases above high with phase|calls
+    · exact Height.bounds code (.inr ⟨motion,phase,by omega⟩)
+    obtain ⟨flight⟩ := calls
+    exact (motion.fromCalls code flight (by omega)).bounds code
+  obtain ⟨jump,prior⟩ := edge (by omega)
+  have cap := jump.tight code.pair.jump code.gravity
+  have eq := motion.advance code
+  have down := motion.2.2.1
+  unfold packedY at eq
+  refine ⟨by omega,Nat.le_of_not_gt fun deep ↦ ?_⟩
+  rcases hist.cell tiles.layout (i := 11) (v := 84) (by decide) (by decide) rfl with empty|solid
+  · change s.ram 0x68d = 0 at empty
+    have fail := tiles.gap s p (s.ram 0xce).toNat lo hi deep (by omega)
+    have y : s.ram 0xce = BitVec.ofNat 8 (s.ram 0xce).toNat := by simp
+    unfold atProbe at fail
+    simp only [sameStore _ _ _ page,sameStore _ _ _ pixel,sameStore _ _ _ size,
+      sameStore _ _ _ y,sameStore _ _ _ empty,call] at fail
+    contradiction
+  have := prior.stops tiles.stop solid
+  omega
+
+#print axioms ApproachHeight.bounds
+
 def inspect (rom : ROM) (start : RAM) (side : Bool) (t u : RAM) :=
-  Buffer rom t ∧ (if side then Flank rom t u else Height rom start t ∧ Foot rom t u)
+  Buffer rom t ∧ (if side then Flank rom t u else ApproachHeight rom start t ∧ Foot rom t u)
 
 private theorem column (t : RAM) (lo : 256*256 ≤ coord t) (hi : coord t < 512*256) :
     t 0x6d = 1 ∧ t 0x86 = BitVec.ofNat 8 ((coord t / 256).toNat - 256) := by
   simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at *
   constructor <;> rw [← BitVec.toNat_inj] <;> simp <;> omega
 
-theorem Checked.classify (sites : Code rom) (tiles : Tiles rom) (code : DriftCode rom)
+theorem Checked.classify (sites : Code rom) (tiles : Surface rom) (code : DriftCode rom)
     (path : Checked rom (inspect rom start) m es n) (slot : Index.Slot m)
     (range : -40 ≤ signedByte (velocity m).speed) (mark : PushMark n)
     (lo : 463*256 ≤ coord n) (hi : coord n < 469*256) :
@@ -328,9 +378,11 @@ theorem Checked.classify (sites : Code rom) (tiles : Tiles rom) (code : DriftCod
   have upper : (coord t / 256).toNat < 468 := by omega
   cases side with
   | false =>
-    change Height rom start t ∧ Foot rom t u.ram at view
-    have height := view.1.bounds code
-    obtain ⟨s,l,r,rfl,size,first,second,done⟩ := view.2
+    change ApproachHeight rom start t ∧ Foot rom t u.ram at view
+    obtain ⟨height,s,l,r,rfl,size,first,second,done⟩ := view
+    have height := height.bounds code tiles hist page pixel lower upper size (by
+      rw [feet,first,second]
+      exact done (fun _ ↦ true))
     obtain ⟨band,clear⟩ := tiles.band hist page pixel lower upper size height first second
       (done (fun _ ↦ true))
     left
@@ -362,7 +414,7 @@ theorem recorded : Coverage rom x a frames (record rom x a frames) := by
   intro i hi j before advance _ _ _ _ _ obs
   exact obs (by omega) before advance
 
-theorem Coverage.geometry {guard : DriftGuard} (sites : Code rom) (tiles : Tiles rom)
+theorem Coverage.geometry {guard : DriftGuard} (sites : Code rom) (tiles : Surface rom)
     (code : DriftCode rom) (coverage : Coverage rom x a frames guard) : PushGeometry rom x a guard := by
   intro i hi j before advance lo up m n es collision obs hit mark range exit
   have path := coverage i hi before advance lo up m n es obs hit mark

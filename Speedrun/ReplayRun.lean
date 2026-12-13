@@ -29,7 +29,7 @@ inductive ReplaySeries (x : Nat → Int) (event : Nat → Nat → Prop) : Nat �
 
 theorem ReplaySeries.project (pads : PadMotion.Code rom) (transit : PadMotion.Transit.Code rom)
     (code : DriftCode rom) (feet : ClearFeet rom) (empty : PadMotion.EmptyFeet rom)
-    (sites : PadMotion.Sites.Code rom) (tiles : PadMotion.Sites.Tiles rom) (start : x 0 ≤ (40*256 : Int))
+    (sites : PadMotion.Sites.Code rom) (tiles : PadMotion.Sites.Surface rom) (start : x 0 ≤ (40*256 : Int))
     (cap : ∀ i < n, x (i+1) ≤ x i + 640) (pipe : 1348*256 ≤ x n) (early : n ≤ 576)
     (series : ReplaySeries x (ReplayEvent rom x s n count) t lead c) :
     SeriesWith x (fun a b ↦ MotionPrefix x a b ∧ FirstWallCheck rom x s n count a b) t lead c := by
@@ -79,7 +79,7 @@ theorem FirstWallRoom.replay (r : FirstWallRoom rom x n) : ReplayRoom rom x n :=
 
 theorem ReplayRoom.firstWall (pads : PadMotion.Code rom) (transit : PadMotion.Transit.Code rom)
     (code : DriftCode rom) (feet : ClearFeet rom) (empty : PadMotion.EmptyFeet rom)
-    (sites : PadMotion.Sites.Code rom) (tiles : PadMotion.Sites.Tiles rom) (r : ReplayRoom rom x n) : FirstWallRoom rom x n := by
+    (sites : PadMotion.Sites.Code rom) (tiles : PadMotion.Sites.Surface rom) (r : ReplayRoom rom x n) : FirstWallRoom rom x n := by
   unfold ReplayRoom at r
   split at r
   · rename_i early
@@ -92,7 +92,7 @@ abbrev ReplayRun (rom : Selector.ROM) := RunWithRoom (ReplayRoom rom)
 
 theorem replayOptimal (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 768)
     (code : DriftCode rom) (feet : ClearFeet rom) (empty : PadMotion.EmptyFeet rom)
-    (sites : PadMotion.Sites.Code rom) (tiles : PadMotion.Sites.Tiles rom)
+    (sites : PadMotion.Sites.Code rom) (tiles : PadMotion.Sites.Surface rom)
     (pads : PadMotion.Code rom) (transit : PadMotion.Transit.Code rom) :
     ReplayRun rom step target [2816,768] 17865 ∧
     ∀ ws es axe, ReplayRun rom step ws es axe → 17865 ≤ axe ∧

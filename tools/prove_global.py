@@ -158,7 +158,7 @@ def check_coins(directory):
 
 def check_floor(directory):
     source = Path(__file__).with_name("floor-stop.lean.in").read_text()
-    check(directory, "FloorCode", scoped(source, "FloorCode"), ["FloorCode.floor", "FloorCode.gap"])
+    check(directory, "StopCode", scoped(source, "StopCode"), ["StopCode.floor", "StopCode.gap"])
 
 
 def check_contact(directory):
@@ -178,7 +178,7 @@ def check_contact(directory):
            "ContactCode.firstWall", "ContactCode.rejectsFirstWall",
            "ContactCode.padDispatch", "ContactCode.padRecovery", "ContactCode.rawRecovery",
            "ContactCode.padTrace", "ContactCode.padRelease", "ContactCode.padFirstWall",
-           "ContactCode.replay", "ContactCode.segment", "ContactCode.replayApproach",
+           "ContactCode.surface", "ContactCode.replay", "ContactCode.segment", "ContactCode.replayApproach",
            "ContactCode.sites", "ContactCode.emptyFeet", "ContactCode.footEdge",
            "ContactCode.fallEdge", "ContactCode.floorOvershoot", "ContactCode.deepFloor",
            "ContactCode.settleCode", "ContactCode.landingHeight",

@@ -1,6 +1,7 @@
 import WorldCode
 import ContactImage
 import CoinCode
+import StopCode
 import Speedrun.ContactTie
 import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
@@ -402,9 +403,14 @@ theorem landingHeight {start t : RAM}
 
 #print axioms landingHeight
 
+theorem surface : PadMotion.Sites.Surface Cartridge.read :=
+  ⟨CoinCode.tiles,StopCode.floor,StopCode.gap⟩
+
+#print axioms surface
+
 theorem replay :
-    type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode) :=
-  replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode
+    type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites surface pads transitCode) :=
+  replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites surface pads transitCode
 
 theorem segment {x a b k frames} (seg : PadMotion.Segment Cartridge.read x a b k frames)
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256) :
@@ -419,7 +425,7 @@ theorem replayApproach {x a b k frames n}
     (budget : PipeBudget x a b n) (pipe : 1348*256 ≤ x n) (early : n ≤ 576) :
     Approach Cartridge.read x a :=
   seg.approach pads transitCode drift feet emptyFeet bounds near candidate budget pipe early
-    (PadMotion.Sites.recorded.geometry sites CoinCode.tiles drift)
+    (PadMotion.Sites.recorded.geometry sites surface drift)
 
 theorem wallPass {m n} (call : PadMotion.WallExit Cartridge.read m n)
     (noPush : ¬ PadMotion.PushMark n) (noImpact : ¬ (n 0 = 255 ∧ n 0x57 = 0)) :
