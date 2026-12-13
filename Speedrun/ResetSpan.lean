@@ -1,3 +1,4 @@
+import Speedrun.FastSpan
 import Speedrun.ImpactJump
 import Speedrun.DriftAverage
 import Speedrun.ResetBrake
@@ -58,13 +59,16 @@ def ResetSign (rom : ROM) (x : Nat → Int) (i : Nat) (w : Int) :=
 /-- Near 477 the fall must already be fast. One pixel deeper a
 medium-flight phase check suffices. At 479 no phase is needed. -/
 def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
-  ∀ i j, a+1 ≤ i → j < b → LargeReset x v i → LargeReset x v j →
+  ∀ i m j, a+1 ≤ i → i ≤ m → m+4 ≤ j → j < b →
+    LargeReset x v i → LargeReset x v m → LargeReset x v j →
+    (∀ t, m < t → t ≤ b → 469*256 ≤ x t) →
     477*256 ≤ x b → i+7 ≤ j →
     (478*256 ≤ x b → i+8 ≤ j) → (479*256 ≤ x b → i+9 ≤ j) →
     FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j) ∨
-      FloorSpan i j (x b) ∨ ResetLaunch rom x a i (ResetSign rom x i)
+      FloorSpan i j (x b) ∨ (∃ y u, FastPath rom x y u i m j) ∨
+      ResetLaunch rom x a i (ResetSign rom x i)
 
-theorem ResetSpan.near (code : PairCode rom) (loop : Side.Code rom)
+theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom) (init : x 0 ≤ 40*256)
     (steps : BurstSteps x v f (a+1) b)
     (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
@@ -75,12 +79,15 @@ theorem ResetSpan.near (code : PairCode rom) (loop : Side.Code rom)
   apply Int.lt_of_not_ge
   intro far
   obtain ⟨eight,nine,ten⟩ := steps.deep start candidate opening right deadline quiet
-  have many := eight far
-  obtain ⟨i,j,lo,gap,hi,first,last⟩ := resetCount.span (by omega :
-    1 ≤ resetCount x v (a+1) (b-a-1))
-  have := candidate.1.2.2.1
-  rcases check i j lo (by omega) first last far (by omega) (by omega) (by omega) with
-    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | floor | launch
+  have time := (shortlist candidate opening).1
+  have many : 8 ≤ resetCount x v (a+1) (b-(a+1)) := by
+    rw [show b-(a+1)=b-a-1 by omega]
+    exact eight far
+  obtain ⟨i,m,j,lo,order,room,hi,spread,first,mid,last,after⟩ :=
+    steps.threeResets start (by omega) quiet right far many
+  rw [show b-(a+1)=b-a-1 by omega] at spread many
+  rcases check i m j lo order room hi first mid last after far (by omega) (by omega) (by omega) with
+    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | phase | ⟨y,u,path⟩ | launch
   · obtain ⟨len,gravity,speed,late⟩ := bandSpan i j (by omega) rate down dist moves
     by_cases deep : 478*256 ≤ x b
     · have := late (by omega)
@@ -90,8 +97,12 @@ theorem ResetSpan.near (code : PairCode rom) (loop : Side.Code rom)
     omega
   · have := pair.close
     omega
-  · exact floor.short (by omega) (by omega)
-  have time := (shortlist candidate opening).1
+  · exact phase.short (by omega) (by omega)
+  · apply path.blocked floor order (by omega) room
+    intro t l h
+    have pre := steps.average start (by omega : a+1+(t-a) ≤ b) (by omega)
+    rw [show a+1+(t-a)=t+1 by omega] at pre
+    exact ⟨after _ (by omega) (by omega),by omega⟩
   have avg := steps.average start (by omega : a+1+(b-a-1) ≤ b) (by omega)
   rw [show a+1+(b-a-1) = b by omega] at avg
   obtain ⟨left,upper⟩ := steps.resetWindow start time right far lo (by omega) first
@@ -118,7 +129,7 @@ def ResetCoverage (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
       (¬ FastFour x u (a+1) b ∧ (a = 200 → b = 213 → x b < 478*256 → tail)) ∨
       (u b ≤ 255 ∧ BrakeAtReset rom x u (a+1) b ∧ tail))
 
-theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
+theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
@@ -143,13 +154,13 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
     obtain ⟨u,g,start,steps,check,options⟩ := deep far
     apply Int.not_lt.mpr far
     rcases options with ⟨quiet,extra⟩ | ⟨stop,entry,tail⟩
-    · apply check.near code loop column gate room.start steps start candidate opening right _ quiet
+    · apply check.near code floor loop column gate room.start steps start candidate opening right _ quiet
       intro one two _ hi
       have := deadline (extra one two hi)
       omega
     have cost := deadline tail
     have quiet := entry.quiet code.movement code.wall loop column gate code.snap steps start stop candidate opening right far cost
-    exact check.near code loop column gate room.start steps start candidate opening right (by intros; omega) quiet
+    exact check.near code floor loop column gate room.start steps start candidate opening right (by intros; omega) quiet
   obtain ⟨low,high,fast⟩ := secondByTrace candidate left recovery near
   rcases contact near with top | foot
   · have := top.slow side code.wall low high

@@ -88,7 +88,7 @@ theorem classifiedMinimum (ok : Sound step)
   · exact rise.excluded code.movement room.start o candidate
   · exact jump.excluded code.movement floor room.start o candidate
   · have := (earlierCard d c t j p o fast).2.2.1
-    exact spans.excluded code side loop column gate room (by omega) candidate o finish budget camera
+    exact spans.excluded code side floor loop column gate room (by omega) candidate o finish budget camera
   · have := (earlierCard d c t j p o fast).2.2.1
     exact pushes.excluded code side room (by omega) candidate o
   · exact cross.excluded code side floor candidate o
