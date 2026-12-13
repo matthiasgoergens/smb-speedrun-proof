@@ -105,6 +105,78 @@ theorem saved (code : Motion rom) (s : CPU) (reg : Byte) (air : Bool)
   unfold signedByte at val
   split at val <;> omega
 
+/-- One uninterrupted final horizontal move, then eight vertical pipe
+calls. The observed camera bytes and saved step are linked across
+calls. The screen byte represents the stationary player's relative X.
+Only a first overrun needs a parser check on the relevant record. -/
+structure Trace (rom parser : ROM) (x : Nat → Int) (a b n : Nat)
+    (q : Nat → CPU) : Prop where
+  entry : x n / 256 ≤ (origin (q 0) : Int) + 111 + x (b+15)/256 - x (a+1)/256
+  finalMove : ∃ s reg air, coord s.ram = x (n-1) ∧
+    motion rom air s reg (fun z d ↦ decide (z = x n ∧ d = (q 0).ram 0x6ff)) = true
+  ready : ∀ i < 8, (q i).ram 0x723 = 0 ∧ (q i).ram 0x785 = 0 ∧
+    (q i).ram 0x3a1 = 0 ∧ x n / 256 ≤ (origin (q i) : Int) + ((q i).ram 0x755).toNat
+  link : ∀ i < 8, ∃ reg, ∀ post, run rom (q i) reg post = true →
+    post (origin (q (i+1))) ((q (i+1)).ram 0x6ff) = true
+  initial : PipeWindow.Retained parser (origin (q 0))
+  check : ∀ i < 8, origin (q i) ≤ 1216 → 1216 < origin (q (i+1)) →
+    ∃ s slot, slot < 6 ∧ PipeWindow.changed parser s (origin (q (i+1))) slot = false
+
+/-- As long as the warp is retained the screen byte cannot be below
+132. A crossing therefore forces the next increment, even through
+a page carry. The parser only needs to run at the first overrun. -/
+theorem steps (code : Code rom) (move : Motion rom) (gate : PipeWindow.Crosses parser)
+    (room : FreezeSearch.Room x n count) (path : Trace rom parser x a b n q)
+    (cross : x (n-1)/256 < x n/256) (i : Nat) (length : i ≤ 8) :
+    PipeWindow.Retained parser (origin (q i)) ∧
+    (q i).ram 0x6ff = 1 ∧ origin (q i) = origin (q 0) + i := by
+  have pipe := room.pipe
+  induction i with
+  | zero =>
+    obtain ⟨s,reg,air,start,read⟩ := path.finalMove
+    have last := room.brake 5 (by decide)
+    have len := room.room
+    rw [show n-6+5+1 = n by omega,show n-6+5 = n-1 by omega] at last
+    have cap : x n - x (n-1) ≤ 240 := last
+    exact ⟨path.initial,saved move s reg air start cross cap (by omega) read,rfl⟩
+  | succ i ih =>
+    obtain ⟨kept,dx,dist⟩ := ih (by omega)
+    have bound := PipeWindow.bound gate kept
+    obtain ⟨lock,timer,platform,screen⟩ := path.ready i length
+    obtain ⟨reg,link⟩ := path.link i length
+    have obs := link (fun e d ↦ decide (e = origin (q i) + 1 ∧ d = 1)) (by
+      rw [one code _ _ _ dx platform lock timer (by omega) (by omega)]
+      simp)
+    simp only [decide_eq_true_eq] at obs
+    exact ⟨.step kept (by omega) (path.check i length),obs.2,by omega⟩
+
+theorem stationary (code : Code rom) (move : Motion rom) (gate : PipeWindow.Crosses parser)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (budget : PipeBudget x a b n)
+    (path : Trace rom parser x a b n q) : x n / 256 ≤ x (n-1) / 256 := by
+  apply Int.le_of_not_gt
+  intro cross
+  have first := carryLimit candidate budget short room.pipe path.entry
+  obtain ⟨kept,_,dist⟩ := steps code move gate room path cross 8 (by decide)
+  have := PipeWindow.bound gate kept
+  omega
+
+def Deadline (x : Nat → Int) (a b n : Nat) :=
+  ∀ rom parser q, Code rom → Motion rom → PipeWindow.Crosses parser →
+    Trace rom parser x a b n q →
+    x n / 256 ≤ x (n-1) / 256 ∧
+    384*((b : Int)-a-1) + slip x a b + 640*(576 - (n : Int)) +
+      256*(x n / 256 - 1348) ≤ 5808
+
+theorem deadline (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (finish : b+21 ≤ n-6) (candidate : FourTwo.Contender x a b)
+    (opening : Drop.Opening x s) (budget : PipeBudget x a b n) : Deadline x a b n := by
+  intro rom parser q code move gate path
+  have still := stationary code move gate room short candidate budget path
+  have price := carryBudget room finish candidate opening
+  exact ⟨still,by omega⟩
+
 end Speedrun.Warps.Skid.PipeScroll
 #print axioms Speedrun.Warps.Skid.PipeScroll.one
 #print axioms Speedrun.Warps.Skid.PipeScroll.saved
+#print axioms Speedrun.Warps.Skid.PipeScroll.deadline

@@ -1,4 +1,4 @@
-import Speedrun.PipeWindow
+import Speedrun.PipeScroll
 import Speedrun.ClearCPU
 import Lean
 import Speedrun.RoutePrices
@@ -640,6 +640,8 @@ theorem pipeBuild (path : Retained parserRom edge)
 
 #print axioms pipeBuild
 end
+
+{pipeScrollProof}
 
 /-- Suffixes after the page store, the group loop, the transfer
 join, and ordinary enemy initialisation. The caller supplies the

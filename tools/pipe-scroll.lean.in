@@ -30,4 +30,12 @@ theorem motionCode : Motion scrollRom := by
 
 #print axioms scrollCode
 #print axioms motionCode
+theorem pipePrice (price : Deadline x a b n)
+    (trace : Trace scrollRom parserRom x a b n q) :
+    x n / 256 ≤ x (n-1) / 256 ∧
+    384*((b : Int)-a-1) + Speedrun.Warps.Skid.slip x a b + 640*(576 - (n : Int)) +
+      256*(x n / 256 - 1348) ≤ 5808 :=
+  price _ _ _ scrollCode motionCode pipeCrosses trace
+
+#print axioms pipePrice
 end PipeProof

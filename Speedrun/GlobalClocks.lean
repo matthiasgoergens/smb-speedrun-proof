@@ -1,4 +1,4 @@
-import Speedrun.PipeCarry
+import Speedrun.PipeScroll
 import Speedrun.RapidWindow
 import Speedrun.WallTravel
 import Speedrun.SearchRun
@@ -124,7 +124,7 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
       50 ≤ a ∧ b+21 ≤ n-6 ∧ n+475 ≤ d.runFour ∧ FreezeSearch.Room x n 1 ∧
       x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
       FourTwo.Contender x a b ∧ PipeBudget x a b n ∧
-      PipeDeadline rom x a b n ∧ Outstanding rom x a b n := by
+      PipeDeadline rom x a b n ∧ PipeScroll.Deadline x a b n ∧ Outstanding rom x a b n := by
   obtain ⟨route,edges,low,d,x,s,c,t,j,p,o,clock,lo,hi,_⟩ := globalClocks ok run fast
   obtain ⟨_,_,a,b,n,start,finish,time,room,camera,candidate,budget,i,u,v,f⟩ :=
     fasterUncovered code side floor brick clear d c t j p o fast
@@ -132,6 +132,7 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     h.excluded code.movement code.jump gate code.wall loop column room.start o candidate
   refine ⟨route,edges,low,d,x,s,a,b,n,c,t,j,clock,lo,hi,p,o,start,finish,time,room,camera,
     candidate,budget,pipeDeadline rom room (by omega) finish candidate o budget,
+    PipeScroll.deadline room (by omega) finish candidate o budget,
     fun arc ↦ blocked (arc.clear code.jump gravity gate coin),blocked,
     fun rise ↦ rise.excluded code.movement room.start o candidate,
     fun jump ↦ jump.excluded code.movement floor room.start o candidate,

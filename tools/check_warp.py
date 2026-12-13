@@ -102,7 +102,11 @@ def generate(prg):
     earlier[-3] -= 32  # Move the last command two columns left.
     template = Path(__file__).with_name("warp-gate.lean.in").read_text()
     template = template.replace("{headerProof}", Path(__file__).with_name("warp-load.lean.in").read_text())
+    template = template.replace("{pipeScrollProof}", Path(__file__).with_name("pipe-scroll.lean.in").read_text())
     return template.format(
+        scrollBytes=list(prg[0x2f93:0x2fe2]), pipeBytes=list(prg[0x31e5:0x3206]),
+        travelBytes=list(prg[0x3f09:0x3f4d]), groundBytes=list(prg[0x3366:0x336c]),
+        airBytes=list(prg[0x33b3:0x33b9]),
         loadCode=list(prg[0xfe4:0x1061]), clearCode=list(prg[0x10cc:0x10e7]),
         pageCode=list(prg[0x3038:0x304a]),
         headerCode=list(prg[0x1c09:0x1d70]),
@@ -147,7 +151,7 @@ def prove(rom, directory):
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
                  "noFirstLoop", "loopSafe", "recordScan", "exitCode", "stallControl", "oneActivation", "rewindControl", "cursorHop",
-                 "pipeCrosses", "pipeWaits", "pipeBuild",
+                 "pipeCrosses", "pipeWaits", "pipeBuild", "PipeProof.pipePrice",
                  "headAt", "headTrigger", "cpuHead", "headerPair",
                  "startClear", "shortClear", "preparePair", "loadedPair", "finishPair", "loadedHead",
                  "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",

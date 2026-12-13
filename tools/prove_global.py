@@ -89,6 +89,7 @@ def prove(prg, directory):
     check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
           ["WorldCode.recordScan", "WorldCode.stallControl", "WorldCode.exitCode",
            "WorldCode.pipeCrosses", "WorldCode.pipeWaits", "WorldCode.pipeBuild",
+           "WorldCode.PipeProof.pipePrice",
            "WorldCode.headAt", "WorldCode.headTrigger", "WorldCode.cpuHead", "WorldCode.headerPair",
            "WorldCode.startClear", "WorldCode.shortClear", "WorldCode.preparePair",
            "WorldCode.loadedPair", "WorldCode.finishPair", "WorldCode.loadedHead",
