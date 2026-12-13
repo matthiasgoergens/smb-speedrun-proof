@@ -1,3 +1,4 @@
+import Speedrun.RisingSide
 import Speedrun.CoastColumns
 import Speedrun.CoastSide
 import Speedrun.CoastGravity

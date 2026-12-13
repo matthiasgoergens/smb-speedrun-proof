@@ -162,6 +162,42 @@ theorem JumpCoverage.excluded (code : MotionCode rom) (floor : BandCode rom)
   have := (earlyGain floor candidate.1 cap right lo hi flight).1
   omega
 
+/-- Through the last guaranteed rising update, use the actual
+selector bytes with only an upper bound on gravity increments. -/
+theorem launchRising {age : Nat} (tree : JumpTree rom)
+    (cpu : CPU) (out : RAM) (dry : cpu.ram 0x704 = 0) (free : cpu.ram 0x1d ≠ 3)
+    (pressed : Selector.launch cpu.ram = true)
+    (entry : ∀ post, Selector.run rom (.before 0xb51c) post 80 0xb450 cpu = post out)
+    (low : (cpu.ram 0x700).toNat < 25)
+    (v : Nat → Int)
+    (init : v 0 = 256 * NES.signedByte (out 0x9f).toFin + (out 0x433).toNat)
+    (steps : ∀ k < age, v (k+1) ≤ v k +
+      (if k = 0 then out 0x709 else out 0x70a).toNat)
+    (slow : (cpu.ram 0x700).toNat < 16 → age < 10)
+    (medium : (cpu.ram 0x700).toNat < 25 → age < 12) : v age < 0 := by
+  apply Int.lt_of_not_ge
+  intro fall
+  let c := launchClass (cpu.ram 0x700)
+  let test : LaunchTest := fun _ high frac first later =>
+    decide (256 * NES.signedByte high.toFin + (frac.toNat : Int) = World11.Jump.launch c ∧
+      (first.toNat : Int) = gravity c 0 ∧ (later.toNat : Int) = gravity c 1)
+  have ok : initBytes test c = true := by unfold test; cases c <;> decide
+  have got := launch_model tree cpu dry free pressed test
+  rw [entry,ok] at got
+  obtain ⟨speedEq,first,later⟩ := of_decide_eq_true got
+  have fast : c = .fast := by
+    apply fastOfApex _ v age slow medium (init.trans speedEq) _ fall
+    intro k h
+    have step := steps k (by omega)
+    cases k with
+    | zero => simpa only [↓reduceIte,first] using step
+    | succ k =>
+      simp only [Nat.succ_ne_zero,↓reduceIte,later] at step
+      exact step
+  have lt : cpu.ram 0x700 < 25 := low
+  simp only [c,launchClass,lt,↓reduceIte] at fast
+  split at fast <;> contradiction
+
 /-- Use the same cached speed for the horizontal bound and the CPU
 jump selector. Only link vertical motion through update eleven.
 A slower launch must gain X while still rising. -/
@@ -181,27 +217,8 @@ theorem ImpactRun.rising (code : MotionCode rom) (tree : JumpTree rom)
       i-j < 12 ∧ v (i-j) < 0 := by
   obtain ⟨i,lo,hi,pos,adv,slow,medium⟩ := run.early code start opening candidate cap
   have age := medium low
-  refine ⟨i,lo,hi,pos,adv,age,Int.lt_of_not_ge fun fall ↦ ?_⟩
-  let c := launchClass (cpu.ram 0x700)
-  let test : LaunchTest := fun _ high frac first later =>
-    decide (256 * NES.signedByte high.toFin + (frac.toNat : Int) = World11.Jump.launch c ∧
-      (first.toNat : Int) = gravity c 0 ∧ (later.toNat : Int) = gravity c 1)
-  have ok : initBytes test c = true := by unfold test; cases c <;> decide
-  have got := launch_model tree cpu dry free pressed test
-  rw [entry,ok] at got
-  obtain ⟨speedEq,first,later⟩ := of_decide_eq_true got
-  have fast : c = .fast := by
-    apply fastOfApex _ v (i-j) slow medium (init.trans speedEq) _ fall
-    intro k h
-    have step := steps k (by omega)
-    cases k with
-    | zero => simpa only [↓reduceIte,first] using step
-    | succ k =>
-      simp only [Nat.succ_ne_zero,↓reduceIte,later] at step
-      exact step
-  have lt : cpu.ram 0x700 < 25 := low
-  simp only [c,launchClass,lt,↓reduceIte] at fast
-  split at fast <;> contradiction
+  exact ⟨i,lo,hi,pos,adv,age,launchRising tree cpu out dry free pressed entry low v init
+    (fun k h ↦ steps k (by omega)) slow medium⟩
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ImpactRun.early
