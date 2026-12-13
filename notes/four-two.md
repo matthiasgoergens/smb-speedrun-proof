@@ -375,6 +375,58 @@ Applying it to a run still requires justifying the parser setup,
 the projection between calls and the absence of later nonzero
 stores to those cells. A subsequent redraw can reuse the buffer.
 
+### When is column 29 still in the buffer?
+
+`Draw.Field` follows forward scrolling from column 24, counting
+unspent credit and lost scroll separately. `Field.gate` projects
+the gate and task dispatch from `AreaWrites.Run`. A draw updates
+only its own column. At 29 it must copy the concrete renderer
+output. Clears and unrelated edits may occur at any time, and
+restores can use a value from the same cell of another valid
+post-draw history.
+
+Each eight-task batch prepays 32 pixels and draws two columns.
+The third batch pays at 96 pixels. If scroll exceeds 96 plus
+unspent and lost credit, its second draw must already have
+happened. The next alias is column 61 in batch 19, which costs
+608 pixels. With at most 255 combined credits, the guaranteed
+window starts at 352. `boundaries` checks a stalled task at
+351 and an aliasing draw at 608 in the relaxed clock. The
+`Field.impact` argument reaches 352 using a contact-free lead
+at most 112 and pre-impact pixel at least 464. It requires the
+lead and the camera history to describe the same approach.
+
+```sh
+nice ionice -c 3 uv run tools/check_wall_clock.py "$core" "$rom" "$maru" > /tmp/wall-clock.csv
+```
+
+QuickNES starts each branch from Maru's frame 6582. The comparison
+covers the initial state and 240 updates, including cursor and
+13-row comparisons against py65 at draws 24 through 29 when reached.
+The table counts branches. A visit means a frame at X 462–473
+and Y 72–176 on vertical page one. This does not imply a collision.
+
+| Controls after room entry | Branches | Drew 29 | Visited |
+| --- | ---: | ---: | ---: |
+| Movie control | 1 | 1 | 1 |
+| Randomised run | 16 | 5 | 0 |
+| Late changes to the movie | 16 | 16 | 16 |
+| Single jump | 32 | 0 | 0 |
+| Earlier jump and second jump at update 145 | 32 | 30 | 0 |
+| Three jumps with earlier second jump | 32 | 32 | 24 |
+
+The last two groups were exploratory follow-ups. X alone counted
+16 spurious visits in the two-jump group while Mario fell below
+the room. All 31,089 observations agreed with the checked clock
+and tile conditions. Maximum remainder was 33. Both coin states
+occurred in the visit window. Two processes produced CSV SHA-256
+`11c2f74ee542921f93d4b23f8acb1a355c79be458d20af2a0d711fa95c43eb23`
+with the QuickNES core above and movie SHA-256
+`270f0c3ddcbedd110fb1eb76b23eccfa80a5e4f07183eb35efdeed250599c2cd`.
+These branches share a save state. Frame snapshots cannot exclude
+transient writes between samples or establish the credit cap for
+arbitrary play.
+
 ### Ruling out the seven-push witness
 
 [Recovery](../Speedrun/Recovery.lean) starts with packed velocity at
