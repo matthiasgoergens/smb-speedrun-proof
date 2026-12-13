@@ -623,6 +623,62 @@ geometry and does not establish simultaneous Down input.
 nice ionice -c 3 uv run tools/check_pipe_brake.py ROM
 ```
 
+### Four-pixel losses elsewhere in the room
+
+[wallSchedule](../Speedrun/WallSchedule.lean) removes the first-wall
+position assumption. It uses the exact opening, a 24-move recovery
+trace, ordinary motion calls on moves 15–19 and the stronger brake
+evidence. There must be 24 updates between release and the start
+of braking. This follows for a potential earlier split if release
+occurs by tick 525 or at X ≤ 1,273. The global route certificate
+passes these deductions to the coverage proof.
+
+Drift lasts at most 14 updates and loses at most 1,040 subpixels
+relative to a pixel per update. Losing at least 1,024 requires
+exactly twelve updates. For eleven or fewer the gain is at most
+1,792, short of the camera requirement. For thirteen or more the
+release loss is at least 8,176 + 256 + 13 × 384 + 1,024 = 14,448,
+above the 14,080 deadline.
+
+The impact position must then lie between 640a − 7,808 and
+640a − 7,792 in subpixels. Odd a would leave a fractional part
+of at most 16. Even 2,048 drift and 3,280 recovery would then
+fall short of the required 21 whole pixels. Hence **a is even**,
+the impact pixel is **5(a/2) − 31**, and its fractional part is
+128–144. The pixel must be one less than a multiple of five.
+
+[fastForce](../Speedrun/FastTail.lean) uses the resulting recovery
+budget of 7,536. Facing Right on move 16 costs at least 7,552.
+Ending move 16 below speed byte 25 also costs too much, since
+move 18 then reaches at most 7,083. The ground turn away from
+Right therefore needs speed at least 6,552 after move 15. Working
+backwards forces facing away on moves 1–14. A first packed speed
+below 704 loses a speed byte on both moves three and eleven, when
+only one is affordable. Thus the force at release is **248–255**.
+Moves 15 and 16 must both be grounded, turning to Right and then
+away again.
+
+With the airborne release selector and twelve linked drift calls,
+the force must already be present immediately after impact. All
+twelve calls are airborne with zero raw direction. With the
+additional position projections in
+[coastColumns](../Speedrun/CoastColumns.lean), horizontal movement
+then preserves the position and each wall correction is a whole
+pixel. The interval 2,032–2,048 collapses to exactly 2,048. Each
+of the eight pixels from the impact pixel through seven pixels
+beyond it must admit a rightward push. This argument permits
+backtracking and idle calls. It does not yet derive which wall
+contacts the vertical path and level tiles actually allow.
+
+The `phase-result` rows of `tools/check_drift_force.py` prescribe
+impact at pixel 469 with a = 200. Cross fractions 112, 128, 144
+and 160 with all 256 force values. Sixteen of those 1,024 cases
+pass the opening, camera and 24-move numerical checks. They use
+fractions 128 or 144 and forces 248–255. The two fractions give
+losses 21,600 and 21,584 respectively. The test supplies the
+initial position, force, wall calls and landing times. It checks
+the opening budget without constructing the approach.
+
 ### Matching direction at selector entry
 
 [Matched.slow](../Speedrun/MatchedRelease.lean) checks the land
