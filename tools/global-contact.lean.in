@@ -387,6 +387,21 @@ theorem flightHeight {start t : RAM}
 
 #print axioms flightHeight
 
+set_option maxRecDepth 16384 in
+theorem settleCode : PadMotion.Sites.SettleCode Cartridge.read := by
+  intro s x test
+  rfl
+
+#print axioms settleCode
+
+open Selector in
+theorem landingHeight {start t : RAM}
+    (motion : PadMotion.Sites.Descent Cartridge.read start t) :
+    type_of% (motion.landing drift settleCode) :=
+  motion.landing drift settleCode
+
+#print axioms landingHeight
+
 theorem replay :
     type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode) :=
   replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode

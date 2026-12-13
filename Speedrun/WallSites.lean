@@ -203,6 +203,32 @@ theorem Descent.fromCalls (code : DriftCode rom) (motion : Descent rom start t)
   unfold packedY at eq cap
   exact .inl ⟨by omega,by omega⟩
 
+/-- The landing tail may interrupt a free flight. Only the vertical
+speed needs to survive from the side entry to the next pad frame. -/
+def Settled (rom : ROM) (start : RAM) :=
+  ∃ (s : CPU) (x : Byte), execute rom (.before 0xdd5e)
+    (fun t ↦ decide (verticalSpeed t.ram = verticalSpeed start)) 8 0xdd50 s x [] = true
+
+def SettleCode (rom : ROM) :=
+  ∀ (s : CPU) (x : Byte) (test : Int → Bool), execute rom (.before 0xdd5e)
+    (fun t ↦ test (verticalSpeed t.ram)) 8 0xdd50 s x [] = test 0
+
+theorem Descent.landing (code : DriftCode rom) (tail : SettleCode rom)
+    (motion : Descent rom start t)
+    (history : Settled rom start ∨
+      ∃ f : FloorCalls rom start, (start 0xce).toNat < 176 ∨
+        (launchClass (f.cpu.ram 0x700) = .fast ∧ (f.out 0xce).toNat ≤ 191)) :
+    Height rom start t := by
+  rcases history with ⟨s,x,done⟩|⟨f,edge⟩
+  · rw [tail s x (fun v ↦ decide (v = verticalSpeed start)),decide_eq_true_eq] at done
+    have eq := motion.advance code
+    have low := motion.1
+    have high := motion.2.1
+    unfold packedY at eq
+    exact .inl ⟨by omega,by omega⟩
+  exact motion.fromCalls code f fun h ↦ .inr (edge.resolve_left (by omega))
+
+#print axioms Descent.landing
 #print axioms Descent.fromCalls
 
 theorem Height.bounds (code : DriftCode rom) (h : Height rom start t) :
