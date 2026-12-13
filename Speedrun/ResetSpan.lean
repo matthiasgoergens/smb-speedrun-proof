@@ -1,3 +1,4 @@
+import Speedrun.RetreatWindow
 import Speedrun.QuietRetreat
 import Speedrun.SideRetreat
 import Speedrun.Restart
@@ -205,6 +206,49 @@ theorem Retreat.quiet (code : PairCode rom) (loop : Side.Code rom) (column : Col
   · exact charge back
   exact steps.retreatQuiet start (by omega) budget lo hi stop drop
 
+/-- Only an uninterrupted sequence of large resets on both sides
+of the correction needs a span check. If even one reset is missing,
+check either of the first two recovery moves at the surviving clock. -/
+def RetreatSplit (rom : ROM) (x v : Nat → Int) (a b n : Nat) :=
+  PipeScroll.FullTail rom x a b n ∧
+  ∃ d, a+1 ≤ d ∧ d < b ∧ (SideRetreat rom x v d ∨ BackMove x v d) ∧
+    ((∀ t, a+1 ≤ t → t < b → t ≠ d → LargeReset x v t) → ResetCheck rom x v a b) ∧
+    (∀ i, Miss x v (a+1) b d i → MissWindow x v a b n d i → RecoveryContact rom x b)
+
+theorem RetreatSplit.excluded (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s) (budget : PipeBudget x a b n)
+    (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
+    (check : RetreatSplit rom x v a b n) : False := by
+  obtain ⟨tail,d,lo,hi,hit,dense,sparse⟩ := check
+  have back := hit.elim (SideRetreat.back code loop column) id
+  have allLarge (t : Nat) (l : a+1 ≤ t) (h : t < b) (ne : t ≠ d) : LargeReset x v t := by
+    apply Classical.byContradiction
+    intro no
+    have miss : Miss x v (a+1) b d t := ⟨l,h,ne,no⟩
+    have win := back.window code.movement room short candidate budget opening left right camera
+      far tail steps start lo hi miss
+    exact win.clear code side candidate (sparse t miss win)
+  have quiet : ¬ FastFour x v (a+1) b := by
+    rintro ⟨t,l,h,_,speed⟩
+    have := speed (t+1) (by omega) (by omega)
+    by_cases eq : t = d
+    · subst t; have := back.1; omega
+    have := (allLarge t (by omega) h eq).1
+    omega
+  apply Int.not_lt.mpr far
+  apply (dense allLarge).near code floor loop column gate room.start steps start candidate opening
+    left right _ quiet
+  intro _ _ _ _
+  have travel := mono room.cap (Nat.zero_le n) (Nat.le_refl _)
+  have origin := room.start
+  have pipe := room.pipe
+  have price := tail.price code.movement room short candidate budget (by unfold lost at travel; omega)
+  omega
+
 /-- No first-push index or bound on the number of pushes is supplied.
 The vertical checks concern only large resets, and the recovery
 probe is needed only when the release is short. -/
@@ -213,11 +257,11 @@ def ResetCoverage (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   ∃ v f, Recovery.Trace x b 21 v f ∧
     (x b < 477*256 → TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2)) ∧
     (477*256 ≤ x b → ∃ u g, u (a+1) ≤ (255 : Int) ∧ BurstSteps x u g (a+1) b ∧
-      ResetCheck rom x u a b ∧
+      (RetreatSplit rom x u a b n ∨ (ResetCheck rom x u a b ∧
       let tail := (∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air) ∨
         (PipeScroll.Entry x a b n ∧ PipeScroll.RecoveryWindow rom x b)
       ((¬ FastFour x u (a+1) b ∨ Retreat rom x u (a+1) b) ∧ (a = 200 → b = 213 → x b < 478*256 → tail)) ∨
-      (u b ≤ 255 ∧ BrakeAtReset rom x u (a+1) b ∧ tail))
+      (u b ≤ 255 ∧ BrakeAtReset rom x u (a+1) b ∧ tail))))
 
 theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
@@ -241,7 +285,9 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom) (floor
   have near : x b < 477*256 := by
     apply Int.lt_of_not_ge
     intro far
-    obtain ⟨u,g,start,steps,check,options⟩ := deep far
+    obtain ⟨u,g,start,steps,splitCase | ⟨check,options⟩⟩ := deep far
+    · exact splitCase.excluded code side floor loop column gate room short candidate opening
+        budget camera left right far steps start
     apply Int.not_lt.mpr far
     rcases options with ⟨quiet,extra⟩ | ⟨stop,entry,tail⟩
     · have limit : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112 := by
