@@ -79,9 +79,41 @@ def replay(cpu, rows, rates, layers, name, limit, expected):
             raise ValueError(("miss", name, limit, i, y, v))
 
 
+def wrap_control(cpu, rows):
+    # All non-negative signed speeds. Treat a sign change as an invalid
+    # next probe. Compare plain addition with the wrapping height byte.
+    mask = sum(((1 << 2816)-1) << (4096*i+1280) for i in range(13))
+    mask &= (1 << (207*256))-1
+    for wrap in (False, True):
+        prev = [mask]*32768 + [0]*144
+        for _ in range(9):
+            curr = []
+            for v in range(32768):
+                allowed = prev[step(v, 96)] | prev[step(v, 112)] | prev[step(v, 144)]
+                if wrap:
+                    allowed |= allowed << 65536
+                curr.append(mask & (allowed >> v))
+            prev = curr + [0]*144
+        best = max((word.bit_length()-1, v) for v, word in enumerate(curr))
+        print("wrap", wrap, best, file=sys.stderr)
+        if best != ((52991, 15903) if wrap else (35348, 1515)):
+            raise ValueError(("wrap control", wrap, best))
+
+    y, v = best
+    prepare(cpu, bytes(2048), 0xbf59)
+    for i, rate in enumerate((96, 144, 112, 144, 112, 144, 112, 144, 96)):
+        if i:
+            cpu.pc = 0xbf59
+            cpu.stPushWord(0x7fff)
+        y, v = update(cpu, rows, "wrap", y, v, rate, wrap=True)
+        if not (mask >> y & 1) or v >= 32768:
+            raise ValueError(("wrap miss", i, y, v))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
+    parser.add_argument("--wrap", action="store_true")
     args = parser.parse_args()
     prg = read_rom(args.rom)[16:32784]
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
@@ -97,6 +129,8 @@ def main():
         replay(cpu, rows, rates, layers, name, 2047, high)
         if name == "dry":
             replay(cpu, rows, rates, layers, name, 4095, high)
+    if args.wrap:
+        wrap_control(cpu, rows)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,7 @@ from prove_accel import PRG_DIGEST
 from replay import read_rom
 
 
-def update(cpu, rows, case, y, v, rate):
+def update(cpu, rows, case, y, v, rate, *, wrap=False):
     m = cpu.memory
     m[0xce], m[0x416] = divmod(y, 256)
     m[0x9f], m[0x433] = divmod(v, 256)
@@ -34,7 +34,7 @@ def update(cpu, rows, case, y, v, rate):
     if expected >= 1024 and expected % 256 >= 128:
         expected = 1024
     rows.writerow((case, y, v, rate, z, w, z % 4096))
-    if (z, w) != (y+v, expected):
+    if (z, w) != ((y+v) % 65536 if wrap else y+v, expected):
         raise ValueError((case, y, v, rate, z, w, expected))
     return z, w
 

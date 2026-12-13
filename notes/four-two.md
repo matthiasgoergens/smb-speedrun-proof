@@ -433,7 +433,7 @@ all nine-step sequences of the indicated rates. Every probe
 must remain below 207 numerically and in offsets 5–15.
 
 ```sh
-nice ionice -c 3 uv run tools/check_probe_height.py "$rom" > /tmp/extrema.csv
+nice ionice -c 3 uv run tools/check_probe_height.py --wrap "$rom" > /tmp/extrema.csv
 ```
 
 | Rates | Speed cap | Maximum initial packed Y | Initial speed in replay |
@@ -453,6 +453,17 @@ rows remain exploratory. For the three dry rates, Lean checks
 the extremal path in `FallWitness.Boundary.attained`. Attainment
 concerns the vertical projection alone. It leaves the initial
 state, horizontal motion and actual tile contacts to justify.
+
+The optional `--wrap` control searches all 32,768 non-negative
+signed speeds at the three dry rates. Without wraparound the
+maximum starting Y remains 35,348. Allowing packed Y to wrap
+modulo 65,536 gives a counterexample starting at 52,991 with
+speed 15,903. py65 reproduced all nine gravity calls, wrapping
+three times. The first speed exceeds 62 pixels per update and
+is far outside the dry-jump invariant. This is an example of
+why omitting the speed cap outright would be unsound in the
+vertical projection. It supplies no way to obtain that speed
+or keep the full collision path across page changes.
 
 The proof does require the stated collision paths and state links.
 An intervening store that breaks a gravity link remains open.
