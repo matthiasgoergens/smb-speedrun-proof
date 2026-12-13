@@ -1,6 +1,6 @@
 import Speedrun.SecondContact
 import Speedrun.HotFlight
-import Speedrun.DriftCap
+import Speedrun.FallingBand
 import Speedrun.DriftForce
 import Speedrun.ImpedeKeep
 import Speedrun.SkidProbe
@@ -686,6 +686,10 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
       Schedule x a b →
+      (∀ y w row g, FallingBand x y w a b row g → 96 ≤ g →
+        (∀ i, a+1 ≤ i → i < b → DriftCall rom (x i) (x (i+1))) →
+        g < 135 ∧ x b - x (a+1) ≤ 2304 ∧ (101 ≤ g → x b - x (a+1) ≤ 2048) ∧
+        ∃ i, a+1 ≤ i ∧ i+7 < b ∧ x i < x (i+1) ∧ 0 ≤ w i ∧ w i ≤ 114) →
       ∀ n, n ≤ 576 → FreezeSearch.Room x n count →
         (∀ v f air, (b ≤ 523 ∨ x (b+2) ≤ 1273*256) → Sequence rom x b v f air →
           (FirstWall rom x b v f air → 256 ≤ v 2 ∧
@@ -749,7 +753,8 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     obtain ⟨_,length,loss,_⟩ := wallSchedule candidate opening (by omega)
     exact ⟨length,loss,fourSlipForce code impede select room short endpt candidate opening r calls brake⟩
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
-    cover one a b start finish candidate.1 duration (schedule candidate opening) n short room
+    cover one a b start finish candidate.1 duration (schedule candidate opening)
+      (fun _ _ _ _ ↦ fallingContender code index candidate) n short room
       (fun _ _ _ early seq ↦ by
         have endpt : b+26 ≤ n-6 :=
           roomForTail room opening (b := b+2) (by omega) (by omega)
