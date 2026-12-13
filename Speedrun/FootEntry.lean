@@ -105,6 +105,24 @@ theorem Passage.result (entry : EntryCode rom) (code : Code rom) (suffix : Suffi
   obtain ⟨rfl,pos,speed⟩ := pair.keep entry suffix
   exact Trace.result code suffix wall ⟨t,u,m,pos,speed,returned,route,exit⟩
 
+/-- The upper bound for non-wrapping integration follows from
+the branch at $DCFC. It need not be supplied by the caller. -/
+theorem Passage.height (code : EntryCode rom) (path : Passage rom y v z w) :
+    y < 207*256 := by
+  obtain ⟨s,_,_,_,_,rfl,_,⟨_,_,_,_,_,start,_⟩,_⟩ := path
+  rw [code.1] at start
+  have ok (u : Byte) : ge u 0xcf ≠ true → u.toNat < 207 := by
+    revert u
+    decide +kernel
+  unfold choose at start
+  split at start
+  · contradiction
+  rename_i pass
+  have := ok _ pass
+  unfold packedY
+  omega
+
+#print axioms Passage.height
 #print axioms Passage.result
 #print axioms Pair.keep
 end Speedrun.Warps.Skid.FootRoute

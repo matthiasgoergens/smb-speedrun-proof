@@ -74,8 +74,8 @@ theorem Integrate.rise (code : PlayerGravity rom) (step : Integrate rom y v z w 
 
 /-- On a non-wrapping descent the only alternative to adding the
 selected gravity is resetting the packed speed to exactly 1024. -/
-theorem Integrate.descend (code : PlayerGravity rom) (step : Integrate rom y v z w g)
-    (height : y < 184*256) (down : 0 ≤ v) (speed : v < 1536) :
+theorem Integrate.descendAtFoot (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 1536) :
     z = y+v ∧ ((w = v+g ∧ (w < 1024 ∨ w%256 < 128)) ∨ w = 1024 ∧ 1024 ≤ v+g) := by
   obtain ⟨s,rfl,rfl,rfl,seen⟩ := step
   have highByte (u : Byte) (c : Bool)
@@ -129,6 +129,13 @@ theorem Integrate.descend (code : PlayerGravity rom) (step : Integrate rom y v z
     omega
   simp only [decide_eq_true_eq] at seen
   omega
+
+/-- On a non-wrapping descent the only alternative to adding the
+selected gravity is resetting the packed speed to exactly 1024. -/
+theorem Integrate.descend (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (height : y < 184*256) (down : 0 ≤ v) (speed : v < 1536) :
+    z = y+v ∧ ((w = v+g ∧ (w < 1024 ∨ w%256 < 128)) ∨ w = 1024 ∧ 1024 ≤ v+g) := by
+  exact step.descendAtFoot code (by omega) down speed
 
 /-- A descending call may clamp the new speed, but cannot drop
 below four pixels per update when it does. The phase bound

@@ -33,14 +33,14 @@ theorem RapidChoice.required (motion : MotionCode rom) (wall : ImpedeBlock rom)
 correction, or the two branch observations for a foot correction.
 The side height may differ from the foot height after a landing. -/
 def RapidStep (rom : ROM) (start stop y v : Int) :=
-  RapidChoice rom start stop (y < 184*256 ∧ FootPass rom v ∧ OffsetPass rom y)
+  RapidChoice rom start stop (y < 207*256 ∧ FootPass rom v ∧ OffsetPass rom y)
 
 theorem RapidStep.foot (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
     (gate : FootGate rom) (offset : OffsetCode rom)
     (path : RapidStep rom start stop y v) (gain : 33 ≤ stop-start)
     (low : 463*256 ≤ stop) (high : stop < 479*256) :
-    y < 184*256 ∧ 0 ≤ v ∧ 1280 ≤ y%4096 := by
+    y < 207*256 ∧ 0 ≤ v ∧ 1280 ≤ y%4096 := by
   obtain ⟨bound,foot,pass⟩ := RapidChoice.required motion wall loop column strip path gain low high
   exact ⟨bound,foot.down gate,pass.band offset⟩
 
@@ -65,7 +65,7 @@ theorem RapidWindow.blocked (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (gain : ∀ i, a+1 ≤ i → i < b → 33 ≤ x (i+1)-x i)
     (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False := by
   obtain ⟨y,v,path,calls⟩ := path
-  have band (k : Nat) (h : k < 10) : y k < 184*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 := by
+  have band (k : Nat) (h : k < 10) : y k < 207*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 := by
     have adv := gain (a+1+k) (by omega) (by omega)
     exact (path k h (by omega) adv).foot motion wall loop column strip gate offset adv
       (pixels k h).1 (pixels k h).2
@@ -78,7 +78,7 @@ theorem RapidWindow.blocked (motion : MotionCode rom) (wall : ImpedeBlock rom)
     rcases source with bounds | ⟨tree,force,sel⟩
     · exact bounds
     exact sel.rate tree force down
-  obtain ⟨pos,speed⟩ := step.descend gravity hi down (by omega)
+  obtain ⟨pos,speed⟩ := step.descendAtFoot gravity hi down (by omega)
   exact ⟨down,cap,pos,by omega,by omega,by omega⟩
 
 /-- For a fixed rate it suffices to check the speed at the first
@@ -87,9 +87,9 @@ def FallRange (v : Int) (g : Nat) :=
   v ≤ 1407 ∧ (128 < g → v ≤ 1151 ∨ 1280 ≤ v ∧ v ≤ 1391)
 
 theorem FallRange.next (gravity : PlayerGravity rom) (range : FallRange v g)
-    (step : Integrate rom y v z w g) (hi : y < 184*256)
+    (step : Integrate rom y v z w g) (hi : y < 207*256)
     (down : 0 ≤ v) (rate : 96 ≤ g ∧ g ≤ 144) : FallRange w g := by
-  have := (step.descend gravity hi down (by have := range.1; omega)).2
+  have := (step.descendAtFoot gravity hi down (by have := range.1; omega)).2
   unfold FallRange at *
   omega
 
@@ -108,7 +108,7 @@ theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) :
     RapidWindow rom x a b := by
   obtain ⟨y,v,g,init,source,path,calls⟩ := path
-  have band (k : Nat) (h : k < 10) : y k < 184*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 :=
+  have band (k : Nat) (h : k < 10) : y k < 207*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 :=
     (path k h).foot motion wall loop column strip gate offset
       (gain (a+1+k) (by omega) (by omega)) (pixels k h).1 (pixels k h).2
   have rate : 96 ≤ g ∧ g ≤ 144 := by
@@ -129,7 +129,7 @@ theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
 /-- Vertical inputs are taken at foot entry, outputs at wall
 return. Ordinary and side alternatives need no vertical evidence. -/
 def LinkedStep (rom : ROM) (start stop y v z w : Int) :=
-  RapidChoice rom start stop (y < 184*256 ∧ FootRoute.Passage rom y v z w)
+  RapidChoice rom start stop (FootRoute.Passage rom y v z w)
 
 def FootSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
   ∃ y v z w : Nat → Int, ∃ g, FallRange (v 0) g ∧
@@ -151,10 +151,10 @@ theorem LinkedSeries.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
       RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) ∧ z k = y k ∧ w k = v k := by
     have advance := gain k h
     obtain ⟨low,high⟩ := pixels k h
-    obtain ⟨bound,foot⟩ := RapidChoice.required motion wall loop column strip
+    have foot := RapidChoice.required motion wall loop column strip
       (paths k h) advance low high
     obtain ⟨sign,depth,pos,speed⟩ := foot.result entry code suffix wall
-    exact ⟨.inr (.inr ⟨bound,sign,depth⟩),pos,speed⟩
+    exact ⟨.inr (.inr ⟨foot.height entry,sign,depth⟩),pos,speed⟩
   refine ⟨y,v,g,init,source,fun k h ↦ (fixed k h).1,?_⟩
   intro k h _ _
   obtain ⟨_,pos,speed⟩ := fixed k (by omega)
