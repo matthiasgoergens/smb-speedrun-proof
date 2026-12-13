@@ -62,7 +62,9 @@ theorem Opening.window (o : Opening x s) : Window x 0 50 drop := by
   unfold drop
   omega
 
-theorem Opening.cost (o : Opening x s) : lost x 0 + 18416 ≤ lost x 50 := by
+/-- The opening loss is already paid before the last three calls.
+A neutral airborne suffix cannot recover any of it. -/
+theorem Opening.cost47 (o : Opening x s) : lost x 0 + 18416 ≤ lost x 47 := by
   have a := charge o.fall.1
   rw [show deficit drop 34 = 16048 by decide +kernel,Nat.zero_add] at a
   obtain ⟨z,mem,h⟩ := o.bound (k := 13) (by decide)
@@ -71,6 +73,11 @@ theorem Opening.cost (o : Opening x s) : lost x 0 + 18416 ≤ lost x 50 := by
     rcases mem with rfl|rfl <;> decide
   have b : (s 47).x ≤ x 34 + z.gain := h.2.1
   rw [o.pos 47 (by decide)] at b
+  unfold lost at *
+  omega
+
+theorem Opening.cost (o : Opening x s) : lost x 0 + 18416 ≤ lost x 50 := by
+  have bound := o.cost47
   have : x 48 ≤ x 47 + 640 := o.cap 47 (by decide)
   have : x 49 ≤ x 48 + 640 := o.cap 48 (by decide)
   have : x 50 ≤ x 49 + 640 := o.cap 49 (by decide)
