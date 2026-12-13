@@ -514,6 +514,77 @@ direct wall returns and 7,654 landings. The second seed produced
 16,885 and 7,691 respectively. All wall returns preserved the
 predicted vertical bytes through `$B15D`.
 
+### From the wall return to the next saved pad
+
+[GapWrites](../Speedrun/GapWrites.lean) derives the vertical link
+from a history of internal RAM writes. The protected bytes hold
+position, velocity, fall rate, player state and the swimming flag.
+`Gap.Writes.keep` allows arbitrary values at the other addresses.
+`Gap.contacts` turns nine such links into the saved-pad paths
+used by `RapidCoverage.ofPad`. On the supplied NTSC cartridge,
+`gapWindow` rules out ten successive gains of at least 33 subpixels
+ending in pixels 463–478 under these contact and write hypotheses.
+
+The kernel checks the direct write audit over the PRG, including
+overlapping decodes, data and RAM mirrors. A direct write to any
+protected byte must start at one of 46 candidate addresses. The
+caller must exclude those instructions during each gap, supply
+the bounds in `Gap.object` and `Gap.indexed`, and place indirect
+RAM destinations in `$0500–$069F`. Stack writes stay in page one.
+The projection assumes documented instructions with a three-byte
+decode window inside the PRG for non-stack stores. It still needs
+a complete history, dry airborne state at return, a common fall
+rate and the stated collision paths. The audit does not establish
+which paths enemy processing or interrupts can take.
+
+For replay, use stock QuickNES as `$core` and a separate clean
+checkout of [QuickNES_Core](https://github.com/libretro/QuickNES_Core)
+at the same revision `26bb785c9deddb66a17717b21bb4e328f03ade32`
+as `$src`. Run from the proof repository with the NTSC ROM and
+Maru movie. The scripts print events to stdout and per-site
+histograms to stderr.
+
+```sh
+nice ionice -c 3 lake build Speedrun.GapWrites
+nice ionice -c 3 uv run tools/prove_accel.py --gap "$rom"
+nice ionice -c 3 uv run tools/prove_accel.py --rising "$rom"
+nice ionice -c 3 git -C "$src" apply --unidiff-zero "$PWD/tools/quicknes-gap.patch"
+nice ionice -c 3 make --directory="$src" --jobs=4
+traced="$src/quicknes_libretro.so"
+nice ionice -c 3 uv run tools/check_gap.py "$core" "$traced" "$rom" "$maru" > /tmp/gap.txt
+nice ionice -c 3 uv run tools/check_gap.py --fresh "$core" "$traced" "$rom" "$maru" > /tmp/fresh.txt
+nice ionice -c 3 uv run tools/check_gap.py --fresh --base 0xdcf60000 "$core" "$traced" "$rom" "$maru" > /tmp/hold.txt
+nice ionice -c 3 uv run tools/check_gap.py --reverse "$core" "$traced" "$rom" "$maru" > /tmp/reverse.txt
+```
+
+All streams share the same 4-2 opening save. Each fresh batch
+includes 64 generated approaches and 64 variations on Maru's
+approach, with random input bursts starting on ticks 175–200.
+The first fresh batch exposed missing bounds at `$C75D` and
+`$C77A`. The revised proof allows slots 0–6 at bases `$16` and
+`$0F`. Slot 7 at `$16` would reach player state. Lean checks each
+observed index or indirect address interval, including its interior.
+
+| Inputs | Streams | Completed gaps | Foot returns at X = 463–478 |
+|---|---:|---:|---:|
+| Wall clock including Maru | 129 | 30,831 | 7 |
+| Fresh | 128 | 30,592 | 33 |
+| Second fresh seed range | 128 | 30,592 | 25 |
+| Reversals | 128 | 30,592 | 380 |
+
+All 123,120 frame-end RAM images matched stock. No protected
+write appeared between `$B15D` and the next `$B0E9` in 122,607
+completed gaps. Of 445 target foot returns, 444 had rate 144.
+Fresh seed 68 at tick 208 had rate 96, still 96 at the next pad.
+
+The first three batches only produced backward foot corrections.
+For a positive control, the reversal batch switches wall-clock
+seed 16 to each of 16 constant inputs on ticks 195–202. It
+produced 60 forward corrections on tick 202 and 28 on tick 203.
+Those 28 streams gained a pixel from the foot routine twice in
+succession. These checks exercise the projection on specific
+paths and leave universal execution coverage open.
+
 ### From both foot probes to the wall return
 
 [FootEntry](../Speedrun/FootEntry.lean) starts at `$DCF6`. The branch
