@@ -1,4 +1,5 @@
 import Speedrun.ReplayApproach
+import Speedrun.WallCells
 
 namespace Speedrun.Warps.Skid.PadMotion.Sites
 open Selector Selector.Background
@@ -140,7 +141,7 @@ tile, and match the transfer to the actual handler RAM. No page,
 horizontal coordinate or non-empty read is assumed. -/
 def Foot (rom : ROM) (t u : RAM) :=
   ∃ s l r : CPU, s.ram = t ∧ FootBand (t 0xce).toNat ∧
-    t 0xeb = 14 ∧ t (leftCell (t 0xce).toNat) = 0 ∧
+    t 0xeb = 14 ∧
     (∀ test, leftFoot rom s test = test l) ∧ (∀ test, rightFoot rom l test = test r) ∧
     ∀ test : RAM → Bool, Skid.finish rom r l.a (fun w ↦ test w.ram) = test u
 
@@ -149,22 +150,22 @@ height before landing. Match the second iteration to the handler
 if the first one ran to completion with selector one. -/
 def Flank (rom : ROM) (t u : RAM) :=
   ∃ s : CPU, s.ram = t ∧ 72 ≤ (t 0xce).toNat ∧ (t 0xce).toNat < 184 ∧
-    t 0xeb = 14 ∧ t 0x61d = 0 ∧ t 0x62d = 0 ∧ t 0x63d = 0 ∧
-    t 0x64d = 0 ∧ t 0x65d = 0 ∧ t 0x66d = 0 ∧ (168 ≤ (t 0xce).toNat → t 0x67d = 0) ∧
+    t 0xeb = 14 ∧ sidePickup rom s = false ∧
     (leftPass rom s (fun m ↦ m 0 == 1) = false ∨
       ∃ m, (∀ test, leftPass rom s test = test m) ∧ Side.Route rom 0xdd66 m u)
 
-def inspect (rom : ROM) (side : Bool) := if side then Flank rom else Foot rom
+def inspect (rom : ROM) (side : Bool) (t u : RAM) :=
+  Buffer rom t ∧ (if side then Flank rom else Foot rom) t u
 
 private theorem column (t : RAM) (lo : 256*256 ≤ coord t) (hi : coord t < 512*256) :
     t 0x6d = 1 ∧ t 0x86 = BitVec.ofNat 8 ((coord t / 256).toNat - 256) := by
   simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at *
   constructor <;> rw [← BitVec.toNat_inj] <;> simp <;> omega
 
-theorem Checked.classify (sites : Code rom) (pair : PairCode rom)
+theorem Checked.classify (sites : Code rom) (tiles : Tiles rom) (pair : PairCode rom)
     (path : Checked rom (inspect rom) m es n) (slot : Index.Slot m)
     (range : -40 ≤ signedByte (velocity m).speed) (mark : PushMark n)
-    (lo : 463*256 ≤ coord n) (hi : coord n < 479*256) :
+    (lo : 463*256 ≤ coord n) (hi : coord n < 469*256) :
     FootTransfer rom (coord n / 256 - 1).toNat ∨ ForwardSide rom (coord n) := by
   obtain ⟨side,u,walk,out⟩ := path
   obtain ⟨same,t,eq,view⟩ := walk.locate sites pair slot
@@ -183,29 +184,24 @@ theorem Checked.classify (sites : Code rom) (pair : PairCode rom)
     omega
   have raw := eq.pos
   obtain ⟨page,pixel⟩ := column t (by omega) (by omega)
+  obtain ⟨buffer,view⟩ := view
+  have hist := buffer.history (by omega)
+  have lower : 462 ≤ (coord t / 256).toNat := by omega
+  have upper : (coord t / 256).toNat < 468 := by omega
   cases side with
   | false =>
     change Foot rom t u.ram at view
-    obtain ⟨s,l,r,rfl,band,size,clear,first,second,done⟩ := view
+    obtain ⟨s,l,r,rfl,band,size,first,second,done⟩ := view
+    have clear := tiles.underfoot hist page pixel lower upper size band first second
     left
     rw [show coord n / 256 - 1 = coord s.ram / 256 by omega]
     exact ⟨s,l,r,_,band,page,pixel,size,by simp,clear,first,second,done (fun _ ↦ true)⟩
   | true =>
     change Flank rom t u.ram at view
-    obtain ⟨s,rfl,low,high,size,a,b,c,d,e,f,g,trace⟩ := view
+    obtain ⟨s,rfl,low,high,size,continues,trace⟩ := view
     right
     refine ⟨coord s.ram,s,_,by omega,low,high,u,raw.symm,by omega,range,by simpa using seen,?_⟩
-    have layout : sideColumn s (coord s.ram / 256).toNat (s.ram 0xce).toNat = s := by
-      have height : s.ram 0xce = BitVec.ofNat 8 (s.ram 0xce).toNat := by simp
-      unfold sideColumn sideAt
-      simp only [sameStore _ _ _ page,sameStore _ _ _ pixel,
-        sameStore _ _ _ height,sameStore _ _ _ size,
-        sameStore _ _ _ a,sameStore _ _ _ b,sameStore _ _ _ c,sameStore _ _ _ d,
-        sameStore _ _ _ e,sameStore _ _ _ f]
-      split
-      · rfl
-      exact sameStore _ _ _ (g (by omega))
-    rw [layout]
+    rw [tiles.left hist page pixel lower upper size high continues]
     exact trace
 
 #print axioms Checked.classify
@@ -214,7 +210,7 @@ theorem Checked.classify (sites : Code rom) (pair : PairCode rom)
 drift tick reached a marked handler in the relevant window. -/
 def Coverage (rom : ROM) (x : Nat → Int) (a : Nat) (guard : DriftGuard) :=
   ∀ i < 6, let j := a+1+i
-    x j < 468*256 → x j < x (j+1) → 463*256 ≤ x (j+1) → x (j+1) < 479*256 →
+    x j < 468*256 → x j < x (j+1) → 463*256 ≤ x (j+1) → x (j+1) < 469*256 →
     ∀ m n es, guard j m es n → ReachesWall es → PushMark n → Checked rom (inspect rom) m es n
 
 /-- One direct way to record the relevant paths with the segment. -/
@@ -226,12 +222,12 @@ theorem recorded : Coverage rom x a (record rom x a) := by
   intro i hi j before advance _ _ _ _ _ obs
   exact obs (by omega) before advance
 
-theorem Coverage.geometry {guard : DriftGuard} (sites : Code rom) (pair : PairCode rom)
-    (coverage : Coverage rom x a guard) : PushGeometry rom x a guard := by
+theorem Coverage.geometry {guard : DriftGuard} (sites : Code rom) (tiles : Tiles rom)
+    (pair : PairCode rom) (coverage : Coverage rom x a guard) : PushGeometry rom x a guard := by
   intro i hi j before advance lo up m n es collision obs hit mark range exit
   have path := coverage i hi before advance lo up m n es obs hit mark
   rw [← exit] at lo up ⊢
-  exact path.classify sites pair collision.slot range mark lo up
+  exact path.classify sites tiles pair collision.slot range mark lo up
 
 #print axioms Coverage.geometry
 end Speedrun.Warps.Skid.PadMotion.Sites

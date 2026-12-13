@@ -86,7 +86,7 @@ theorem FootTransfer.tile (empty : EmptyFeet rom) (transfer : FootTransfer rom p
 precedes the one-pixel push, so use the column just left of the exit. -/
 def PushGeometry (rom : ROM) (x : Nat → Int) (a : Nat) (driftGuard : DriftGuard) :=
   ∀ i < 6, let j := a+1+i
-    x j < 468*256 → x j < x (j+1) → 463*256 ≤ x (j+1) → x (j+1) < 479*256 →
+    x j < 468*256 → x j < x (j+1) → 463*256 ≤ x (j+1) → x (j+1) < 469*256 →
     ∀ m n es, Collision rom m n es → driftGuard j m es n → ReachesWall es → PushMark n →
     -40 ≤ signedByte (velocity m).speed → coord n = x (j+1) →
     FootTransfer rom (x (j+1)/256-1).toNat ∨
@@ -122,10 +122,11 @@ theorem Segment.approach (code : Code rom) (transit : Transit.Code rom)
     (by rw [stop]; omega)
     (show speeds frames (a+1+i) ≤ 3895 by omega) reset (by rw [start,stop]; exact advance)
   obtain ⟨m,n,es,collision,guard,hit,push,range,exit⟩ := release
-  rcases geo i hi before advance left right m n es collision guard.2 hit push range
+  have cap := steps.early (Nat.le_refl _) slow lt (k := i) (by omega)
+  have upper : x (a+1+i+1) < 469*256 := by omega
+  rcases geo i hi before advance left upper m n es collision guard.2 hit push range
     (exit.trans stop) with transfer | side
   · obtain ⟨t,y,band,touch⟩ := transfer.tile empty
-    have cap := steps.early (Nat.le_refl _) slow lt (k := i) (by omega)
     have lower : 463*256 ≤ x (a+1+i+1) := left
     rw [feet t _ y (by omega) (by omega) band] at touch
     contradiction
