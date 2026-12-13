@@ -1,4 +1,4 @@
-import Speedrun.ShortPush
+import Speedrun.SecondFoot
 import Speedrun.WallTravel
 import Speedrun.SearchRun
 import Speedrun.NearCastle
@@ -86,7 +86,8 @@ def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
   let k := (b : Int)-a-1
   ¬ ArcCoverage rom x a b ∧ ¬ ClearRise rom x a b ∧ ¬ RiseCoverage rom x a b ∧
   ¬ JumpCoverage rom x a b ∧
-  ¬ ShortPush rom x a b ∧ ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
+  ¬ ShortPush rom x a b ∧ ¬ EntryCrossing rom x a b ∧ ¬ FootExclusion rom x a b ∧
+  ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
   ¬ PairCoverage rom x a b ∧ ¬ FreezeSearch.Protected x b ∧
   (Approach rom x a → (∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256) →
     (a ≤ 199 → 10+extra ≤ k ∧ 574+extra ≤ n) ∧
@@ -132,6 +133,8 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     fun rise ↦ rise.excluded code.movement room.start o candidate,
     fun jump ↦ jump.excluded code.movement floor room.start o candidate,
     fun pushes => pushes.excluded code side room (by omega) candidate o,
+    fun cross ↦ cross.excluded code side floor candidate o,
+    fun foot ↦ foot.excluded code room (by omega) candidate o,
     i,u,v,f,?_⟩
   intro entry drift
   exact ⟨entry.early code.movement code.wall feet drift room candidate o budget camera,
