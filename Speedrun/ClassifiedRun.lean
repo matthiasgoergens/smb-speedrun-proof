@@ -12,7 +12,7 @@ def Classified (rom : Selector.ROM) (d : Direct axe) (x : Nat → Int) (count : 
     FourTwo.Contender x a b → PipeBudget x a b n →
     ArcCoverage rom x a b ∨ ClearRise rom x a b ∨ RiseCoverage rom x a b ∨
       JumpCoverage rom x a b ∨ ShortPush rom x a b ∨
-      EntryCrossing rom x a b ∨ FootExclusion rom x a b ∨
+      EntryCrossing rom x a b ∨ FootExclusion rom x a b ∨ RapidCoverage rom x a b ∨
       Interrupted rom x a b ∨ SecondCoverage rom x a b ∨
       PairCoverage rom x a b ∨ FreezeSearch.Protected x b
 
@@ -55,7 +55,7 @@ theorem classifiedMinimum (ok : Sound step)
   have blocked : ¬ ClearRise rom x a b := fun air ↦
     air.excluded code.movement code.jump gate code.wall loop column room.start o candidate
   rcases h clock rfl a b n start finish time room camera candidate budget with
-    arc | air | rise | jump | pushes | cross | foot | hit | second | pair | protectedTrace
+    arc | air | rise | jump | pushes | cross | foot | rapid | hit | second | pair | protectedTrace
   · exact blocked (arc.clear code.jump gravity gate coin)
   · exact blocked air
   · exact rise.excluded code.movement room.start o candidate
@@ -65,6 +65,8 @@ theorem classifiedMinimum (ok : Sound step)
   · exact cross.excluded code side floor candidate o
   · have := (earlierCard d c t j p o fast).2.2.1
     exact foot.excluded code room (by omega) candidate o
+  · have := (earlierCard d c t j p o fast).2.2.1
+    exact rapid.excluded code loop column gate gravity room (by omega) candidate o
   · exact i hit
   · exact u second
   · exact v pair

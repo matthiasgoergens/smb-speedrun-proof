@@ -76,11 +76,16 @@ theorem Integrate.rise (code : PlayerGravity rom) (step : Integrate rom y v z w 
 selected gravity is resetting the packed speed to exactly 1024. -/
 theorem Integrate.descend (code : PlayerGravity rom) (step : Integrate rom y v z w g)
     (height : y < 184*256) (down : 0 ≤ v) (speed : v < 1536) :
-    z = y+v ∧ (w = v+g ∨ w = 1024 ∧ 1024 ≤ v+g) := by
+    z = y+v ∧ ((w = v+g ∧ (w < 1024 ∨ w%256 < 128)) ∨ w = 1024 ∧ 1024 ≤ v+g) := by
   obtain ⟨s,rfl,rfl,rfl,seen⟩ := step
   have highByte (u : Byte) (c : Bool)
       (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 5) :
       ((arithmetic u 0 true c).1 - 4).msb = false → 4 ≤ signedByte u.toFin + (c.toNat : Int) := by
+    revert u c
+    decide +kernel
+  have free (u : Byte) (c : Bool)
+      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 5) :
+      ((arithmetic u 0 true c).1 - 4).msb = true → signedByte u.toFin + (c.toNat : Int) < 4 := by
     revert u c
     decide +kernel
   have speedByte (u : Byte) (c : Bool)
@@ -90,6 +95,8 @@ theorem Integrate.descend (code : PlayerGravity rom) (step : Integrate rom y v z
     revert u c
     decide +kernel
   unfold verticalSpeed at down speed ⊢
+  have small := free (s.ram 0x9f)
+    (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega) (by omega)
   have clamp := highByte (s.ram 0x9f)
     (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega) (by omega)
   obtain ⟨sign,speed⟩ := speedByte (s.ram 0x9f)
@@ -106,11 +113,22 @@ theorem Integrate.descend (code : PlayerGravity rom) (step : Integrate rom y v z
     show (0 : Byte).toNat = 0 by decide] at seen
   unfold packedY at height ⊢
   split at seen
-  · simp only [decide_eq_true_eq] at seen
+  · rename_i low
+    specialize small low
+    simp only [decide_eq_true_eq] at seen
     omega
-  rename_i ge
-  specialize clamp (by simpa using ge)
-  split at seen <;> simp only [decide_eq_true_eq] at seen <;> omega
+  rename_i large
+  specialize clamp (by simpa using large)
+  split at seen
+  · rename_i keep
+    have bound (u : Byte) : inv (ge u 128) = true → u.toNat < 128 := by
+      revert u
+      decide +kernel
+    have := bound _ keep
+    simp only [decide_eq_true_eq] at seen
+    omega
+  simp only [decide_eq_true_eq] at seen
+  omega
 
 /-- A descending call may clamp the new speed, but cannot drop
 below four pixels per update when it does. The phase bound

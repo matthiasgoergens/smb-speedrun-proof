@@ -1,0 +1,155 @@
+import Speedrun.TenProbes
+import Speedrun.SecondFoot
+import Speedrun.RapidGate
+
+namespace Speedrun.Warps.Skid
+open Selector
+
+/-- Ordinary motion after a cleared speed byte, a forward side
+correction, or the two branch observations for a foot correction.
+The side height may differ from the foot height after a landing. -/
+def RapidStep (rom : ROM) (start stop y v : Int) :=
+  (∃ i u w face next air, u ≤ 255 ∧ Call rom i start stop u w face next air) ∨
+  (∃ raw s h, raw < stop ∧ 72 ≤ h ∧ h < 184 ∧
+    SidePass rom raw stop (sideColumn s (raw/256).toNat h)) ∨
+  (y < 184*256 ∧ FootPass rom v ∧ OffsetPass rom y)
+
+theorem RapidStep.foot (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
+    (gate : FootGate rom) (offset : OffsetCode rom)
+    (path : RapidStep rom start stop y v) (gain : 33 ≤ stop-start)
+    (low : 463*256 ≤ stop) (high : stop < 479*256) :
+    y < 184*256 ∧ 0 ≤ v ∧ 1280 ≤ y%4096 := by
+  rcases path with ⟨_,_,_,_,_,_,slow,call⟩ | ⟨raw,s,h,advance,lo,hi,side⟩ | ⟨bound,foot,pass⟩
+  · obtain ⟨step,move,_⟩ := call.bounds motion
+    have := step.gain
+    omega
+  · obtain ⟨eq,fail⟩ := side.left wall loop advance
+    by_cases early : (raw/256).toNat < 474
+    · rw [column s _ h (by omega) early lo hi] at fail
+      contradiction
+    rw [strip s _ h (by omega) (by omega) lo hi] at fail
+    contradiction
+  exact ⟨bound,foot.down gate,pass.band offset⟩
+
+/-- Only ten adjacent probe states matter. Supply the local
+gravity link on successive advances. The incoming jump, including
+its origin, class, button sequence and age, is unrestricted. -/
+def RapidWindow (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  ∃ y v : Nat → Int,
+    (∀ k < 10, let i := a+1+k
+      i < b → 33 ≤ x (i+1)-x i → RapidStep rom (x i) (x (i+1)) (y k) (v k)) ∧
+    (∀ k < 9, let i := a+1+k
+      i+1 < b → 33 ≤ x (i+1)-x i → 33 ≤ x (i+2)-x (i+1) →
+      0 ≤ v k → 1280 ≤ y k%4096 →
+      v k ≤ 1407 ∧ ∃ g,
+        ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom (v k) g)) ∧
+        Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) g)
+
+theorem RapidWindow.blocked (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
+    (gate : FootGate rom) (offset : OffsetCode rom) (gravity : PlayerGravity rom)
+    (path : RapidWindow rom x a b) (time : a+11 ≤ b)
+    (gain : ∀ i, a+1 ≤ i → i < b → 33 ≤ x (i+1)-x i)
+    (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False := by
+  obtain ⟨y,v,path,calls⟩ := path
+  have band (k : Nat) (h : k < 10) : y k < 184*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 := by
+    have adv := gain (a+1+k) (by omega) (by omega)
+    exact (path k h (by omega) adv).foot motion wall loop column strip gate offset adv
+      (pixels k h).1 (pixels k h).2
+  apply tenProbes (y := y) (v := v) (fun k h ↦ (band k (by omega)).2.2)
+  intro k h
+  obtain ⟨hi,down,inside⟩ := band k (by omega)
+  obtain ⟨cap,g,source,step⟩ := calls k h (by omega)
+    (gain _ (by omega) (by omega)) (gain (a+1+k+1) (by omega) (by omega)) down inside
+  have rate : 96 ≤ g ∧ g ≤ 144 := by
+    rcases source with bounds | ⟨tree,force,sel⟩
+    · exact bounds
+    exact sel.rate tree force down
+  obtain ⟨pos,speed⟩ := step.descend gravity hi down (by omega)
+  exact ⟨down,cap,pos,by omega,by omega,by omega⟩
+
+/-- For a fixed rate it suffices to check the speed at the first
+probe. Above 128, a five-pixel speed goes straight to the clamp. -/
+def FallRange (v : Int) (g : Nat) :=
+  v ≤ 1407 ∧ (128 < g → v ≤ 1151 ∨ 1280 ≤ v ∧ v ≤ 1391)
+
+theorem FallRange.next (gravity : PlayerGravity rom) (range : FallRange v g)
+    (step : Integrate rom y v z w g) (hi : y < 184*256)
+    (down : 0 ≤ v) (rate : 96 ≤ g ∧ g ≤ 144) : FallRange w g := by
+  have := (step.descend gravity hi down (by have := range.1; omega)).2
+  unfold FallRange at *
+  omega
+
+def RapidSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
+  ∃ y v : Nat → Int, ∃ g, FallRange (v 0) g ∧
+    ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom (v 0) g)) ∧
+    (∀ k < 10, RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k)) ∧
+    (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 →
+      Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) g)
+
+theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
+    (gate : FootGate rom) (offset : OffsetCode rom) (gravity : PlayerGravity rom)
+    (path : RapidSeries rom x a) (time : a+11 ≤ b)
+    (gain : ∀ i, a+1 ≤ i → i < b → 33 ≤ x (i+1)-x i)
+    (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) :
+    RapidWindow rom x a b := by
+  obtain ⟨y,v,g,init,source,path,calls⟩ := path
+  have band (k : Nat) (h : k < 10) : y k < 184*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 :=
+    (path k h).foot motion wall loop column strip gate offset
+      (gain (a+1+k) (by omega) (by omega)) (pixels k h).1 (pixels k h).2
+  have rate : 96 ≤ g ∧ g ≤ 144 := by
+    rcases source with bounds | ⟨tree,force,sel⟩
+    · exact bounds
+    exact sel.rate tree force (band 0 (by decide)).2.1
+  have range (k : Nat) (h : k ≤ 9) : FallRange (v k) g := by
+    induction k with
+    | zero => exact init
+    | succ k ih =>
+      obtain ⟨hi,down,inside⟩ := band k (by omega)
+      exact (ih (by omega)).next gravity (calls k h down inside) hi down rate
+  exact ⟨y,v,fun k h _ _ ↦ path k h,fun k h _ _ _ d e ↦
+    ⟨(range k (by omega)).1,g,.inl rate,calls k h d e⟩⟩
+
+#print axioms RapidSeries.window
+
+def RapidCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  SecondFoot rom x a b ∧ DriftCapAt x a b ∧
+    StripCode rom ∧ OffsetCode rom ∧ (RapidWindow rom x a b ∨ RapidSeries rom x a)
+
+theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
+    (column : ColumnCode rom) (gate : FootGate rom) (gravity : PlayerGravity rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (cover : RapidCoverage rom x a b) : False := by
+  obtain ⟨feet,cap,strip,offset,path⟩ := cover
+  obtain ⟨time,slack,_⟩ := feet.tight code room short candidate opening
+  have gain (i : Nat) (lo : a+1 ≤ i) (hi : i < b) : 33 ≤ x (i+1)-x i := by
+    have := slipAt cap lo hi
+    omega
+  suffices pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256 by
+    have window : RapidWindow rom x a b := path.elim id fun series ↦
+      series.window code.movement code.wall loop column strip gate offset gravity (by omega) gain pixels
+    exact window.blocked code.movement code.wall loop column strip gate offset gravity
+      (by omega) gain pixels
+  intro k time
+  have bounds (j : Nat) (limit : j ≤ 10) :
+      x (a+1) ≤ x (a+1+j) ∧ x (a+1+j) ≤ x (a+1) + 256*(j : Int) := by
+    induction j with
+    | zero => simp
+    | succ j ih =>
+      have := ih (by omega)
+      have := cap (a+1+j) (by omega) (by omega)
+      have := gain (a+1+j) (by omega) (by omega)
+      rw [← Nat.add_assoc]
+      omega
+  have h := bounds (k+1) (by omega)
+  rw [← Nat.add_assoc] at h
+  have := feet.1
+  have := feet.2.1
+  omega
+
+#print axioms RapidCoverage.excluded
+#print axioms RapidWindow.blocked
+end Speedrun.Warps.Skid
