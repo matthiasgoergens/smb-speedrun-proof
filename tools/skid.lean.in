@@ -101,8 +101,21 @@ theorem jumpCode : JumpCode rom := by
   rw [(stages _).1,(stages _).2.1,(stages _).2.2.1,(stages _).2.2.2]
   exact Speedrun.Warps.Skid.result impedeBlock s p phase test
 
+set_option maxHeartbeats 40000000 in
+theorem feetCode : FeetCode rom := by
+  intro s pixel y test lo hi bottom top
+  have h : pixel = 474 ∨ pixel = 475 ∨ pixel = 476 ∨
+      pixel = 477 ∨ pixel = 478 ∨ pixel = 479 ∨ pixel = 480 ∨ pixel = 481 ∨
+      pixel = 482 ∨ pixel = 483 ∨ pixel = 484 ∨ pixel = 485 ∨ pixel = 486 ∨
+      pixel = 487 := by omega
+  have k : y = 165 ∨ y = 166 ∨ y = 167 ∨ y = 168 ∨ y = 169 ∨ y = 170 ∨
+      y = 171 ∨ y = 172 ∨ y = 173 ∨ y = 174 ∨ y = 175 := by omega
+  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases k with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+
 private theorem probeCode : ProbeCode rom :=
-  ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,helperChecked⟩
+  ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,by decide +kernel,helperChecked⟩
 
 theorem skidJump (x v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) (a b : Nat) :
     type_of% (underCeiling (a := a) (x := x) (b := b) (v := v) (f := f) (air := air)
@@ -115,8 +128,8 @@ theorem skidSplit (x : Nat → Int) (ticks count elapsed : Nat) :
 theorem dropRooms (x : Nat → Int) (ticks count : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (openingRooms (x := x) (ticks := ticks) (count := count) (s := s)
-      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode) :=
-  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode
+      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode) :=
+  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode
 #print axioms dropRooms
 #print axioms skidSplit
 #print axioms jumpCode

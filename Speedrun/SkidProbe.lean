@@ -5,12 +5,12 @@ namespace Speedrun.Selector.Background
 /-- Trace from the head probe to the jump to ImpedePlayerMove.
 The used block path avoids the block-object subroutine. All calls
 in the prefix must return normally. -/
-def ProbeTrace (rom : ROM) (m n : RAM) :=
-  ∃ es, Path rom 0xdcc1 (es ++ [.transfer 0xdf4b]) ∧
+def ProbeTrace (rom : ROM) (m n : RAM) (pc : Nat := 0xdcc1) :=
+  ∃ es, Path rom pc (es ++ [.transfer 0xdf4b]) ∧
     Effects rom (withHead rom (fun _ _ ↦ False)) es m n
 
 def ProbeCode (rom : ROM) :=
-  ∃ pcs subs, certificate rom pcs = true ∧ 0xdcc1 ∈ pcs ∧ coverage rom subs = true
+  ∃ pcs subs, certificate rom pcs = true ∧ 0xdcc1 ∈ pcs ∧ 0xdcf6 ∈ pcs ∧ coverage rom subs = true
 
 private theorem prefixQuiet (ok : Safe (es ++ [.transfer 0xdf4b])) :
     ∀ e ∈ es, quiet e = true := by
@@ -28,9 +28,11 @@ private theorem prefixQuiet (ok : Safe (es ++ [.transfer 0xdf4b])) :
       · exact ih tail e inTail
     | _ => simp_all
 
-theorem ProbeTrace.keep (code : ProbeCode rom) (trace : ProbeTrace rom m n) :
+theorem ProbeTrace.keep (code : ProbeCode rom) (trace : ProbeTrace rom m n pc)
+    (entry : pc = 0xdcc1 ∨ pc = 0xdcf6) :
     coord m = coord n ∧ velocity m = velocity n := by
-  obtain ⟨pcs,subs,cert,start,calls⟩ := code
+  obtain ⟨pcs,subs,cert,head,feet,calls⟩ := code
+  have start : pc ∈ pcs := by rcases entry with rfl|rfl <;> assumption
   obtain ⟨es,path,effects⟩ := trace
   have ok := prefixQuiet (safeFrom cert start path)
   clear path

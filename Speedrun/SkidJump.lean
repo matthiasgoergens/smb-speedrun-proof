@@ -77,6 +77,20 @@ def finish (rom : ROM) (s : CPU) (saved : Byte) (post : CPU → Bool) :=
       (sub rom 0xdfa1 0 (go rom 0xdd18 0 0xdd1d 0xdf9a group)) 10 0xdd0a s 0 [saved]
   else execute rom (.call 0xdd1d 0xdf9a) group 10 0xdd0a s 0 [saved]
 
+/-- Start after head processing, including a possible block-object
+call. No head tile, incoming registers or speed bytes are fixed. -/
+def footSetup (s : CPU) (pixel y : Nat) : CPU :=
+  let a := ((s.store 0x6d 1).store 0x86 (BitVec.ofNat 8 (pixel-256))).store 0xeb 14
+  let b := ((a.store 0xce (BitVec.ofNat 8 y)).store 0x45 1).store 0x67d 0
+  ((b.store 0x67e 0x52).store 0x67f 0x52).store 0x70e 0
+
+def feet (rom : ROM) (t : CPU) (test : Byte → Bool) :=
+  leftFoot rom t fun l ↦ rightFoot rom l fun r ↦ finish rom r l.a (fun u ↦ test (u.ram 0))
+
+def FeetCode (rom : ROM) :=
+  ∀ s pixel y test, 474 ≤ pixel → pixel ≤ 487 → 165 ≤ y → y ≤ 175 →
+    feet rom (footSetup s pixel y) test = choose (s.ram 0x9f).msb false (test 1)
+
 def afterHead (s : CPU) (pixel : Nat) (phase : Phase) :=
   let t := probeResult (embedded s pixel phase) 14 8 222
     (if height phase < 174 then 144 else 160) (if height phase < 174 then 35 else 82)
@@ -215,7 +229,7 @@ theorem AirContact.slow (direction : DirectionBlock rom) (jump : JumpCode rom)
   apply Int.le_of_not_gt
   intro fast
   obtain ⟨s,t,u,phase,m,layout,update,between,path,writes,exit⟩ := air
-  obtain ⟨same,vel⟩ := writes.keep stores
+  obtain ⟨same,vel⟩ := writes.keep stores (.inl rfl)
   have out := exit (fun p w ↦ decide (p = x ∧ w = v))
   obtain ⟨atX,atV⟩ := retained impede u (x := x) (v := v) (by omega)
     (out.trans (decide_eq_true ⟨rfl,rfl⟩))
@@ -230,6 +244,70 @@ theorem AirContact.slow (direction : DirectionBlock rom) (jump : JumpCode rom)
     simp
   have := noEscape jump impede t phase low high hit
   omega
+
+/-- At $DCF6 only the saved small-player index, foot tiles,
+spring and vertical state matter. The head tile is unrestricted. -/
+structure FootLayout (t : CPU) : Prop where
+  saved : t.ram 0xeb = 14
+  low : 165 ≤ (t.ram 0xce).toNat
+  high : (t.ram 0xce).toNat ≤ 175
+  down : (t.ram 0x9f).msb = false
+  empty : t.ram 0x67d = 0
+  floor : t.ram 0x67e = 0x52
+  next : t.ram 0x67f = 0x52
+  spring : t.ram 0x70e = 0
+
+/-- The head routine may call the block-object handler. Across that
+interval require only preservation of direction and preservation
+or clearing of the horizontal speed byte. -/
+def FeetContact (rom : ROM) (x v : Int) :=
+  ∃ (s t u : CPU) (m n : RAM), FootLayout t ∧
+    (∀ test, run rom (.call 0xb14c 0xaf93) test 7 0xb141 s = test m) ∧
+    Scroll.Trace rom 0xb14c m n ∧ Scroll.Stable n t.ram ∧
+    (∀ test, feet rom t test = test (u.ram 0)) ∧
+    Background.ProbeTrace rom t.ram u.ram 0xdcf6 ∧
+    ∀ test : Int → Int → Bool,
+      check rom (fun m ↦ test (coord m) (velocity m).units) 36 0xdf4b u = test x v
+
+theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
+    (stores : Background.ProbeCode rom) (scroll : Scroll.Code rom)
+    (impede : ImpedeBlock rom) (air : FeetContact rom x v)
+    (lo : 474*256 ≤ x) (hi : x < 488*256) : v ≤ 255 := by
+  apply Int.le_of_not_gt
+  intro fast
+  obtain ⟨s,t,u,m,n,layout,update,between,head,path,writes,exit⟩ := air
+  obtain ⟨same,vel⟩ := writes.keep stores (.inr rfl)
+  have out := exit (fun p w ↦ decide (p = x ∧ w = v))
+  obtain ⟨atX,atV⟩ := retained impede u (x := x) (v := v) (by omega)
+    (out.trans (decide_eq_true ⟨rfl,rfl⟩))
+  have right := positiveDirection direction s t (by
+    rw [update]
+    apply decide_eq_true
+    have prev := Scroll.stable scroll between
+    unfold Scroll.Stable at prev head
+    grind) (by rw [vel,atV]; omega)
+  have bounds : 474*256 ≤ coord t.ram ∧ coord t.ram < 488*256 := by omega
+  simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at bounds
+  have page : t.ram 0x6d = 1 := by
+    rw [← BitVec.toNat_inj]
+    change _ = 1
+    omega
+  let p := 256 + (t.ram 0x86).toNat
+  have pixel : t.ram 0x86 = BitVec.ofNat 8 (p - 256) := by simp [p]
+  have y : t.ram 0xce = BitVec.ofNat 8 (t.ram 0xce).toNat := by simp
+  have setup : footSetup t p (t.ram 0xce).toNat = t := by
+    simp only [footSetup,sameStore t _ _ page,sameStore t _ _ pixel,
+      sameStore t _ _ layout.saved,sameStore t _ _ y,sameStore t _ _ right,
+      sameStore t _ _ layout.empty,sameStore t _ _ layout.floor,
+      sameStore t _ _ layout.next,sameStore t _ _ layout.spring]
+  have side := code t p _ (fun a ↦ decide (a = 1)) (by unfold p; omega)
+    (by unfold p; omega) layout.low layout.high
+  rw [setup,path,layout.down] at side
+  simp [choose] at side
+  have result := right_wall impede u (fun _ w _ ↦ decide (w = v))
+  erw [sameStore u _ _ side,exit (fun _ w ↦ decide (w = v))] at result
+  dsimp only at result
+  split at result <;> simp at result <;> omega
 
 open Offsets
 
@@ -496,7 +574,7 @@ recovery trace. No extra room between recovery and braking is needed.
 This is a direct certificate for the global route proof. -/
 theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
-    (scroll : Scroll.Code rom) (path : FourTwo.Search ticks count x)
+    (scroll : Scroll.Code rom) (foot : FeetCode rom) (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
@@ -505,7 +583,8 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
         ((∃ j, 2 ≤ j ∧ j ≤ 8 ∧ (∀ k ≤ j, v k ≤ low k) ∧ 256 ≤ v j ∧ f j = 1) ∨
          (0 ≤ v 0 ∧ ((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ Contacts rom x b v air 2 4) ∨
           (∀ i < 4, FastAir v f air i → 466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-            AirContact rom (x (b+i+1)) (v (i+1))))))) :
+            (AirContact rom (x (b+i+1)) (v (i+1)) ∨
+             FeetContact rom (x (b+i+1)) (v (i+1)))))))) :
     FourTwo.Rooms ticks := by
   refine .inr (.inl ⟨count,x,path,?_⟩)
   intro one a b start finish candidate
@@ -531,7 +610,9 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
   · obtain ⟨left,right,contact⟩ := specific i hi escape
     have bounds := column trace candidate.1 left right (j := i+1) (by omega) (by omega)
     rw [← Nat.add_assoc] at bounds
-    have := contact.slow direction jump stores scroll impede bounds.1 bounds.2
+    have : v (i+1) ≤ 255 := contact.elim
+      (fun h ↦ h.slow direction jump stores scroll impede bounds.1 bounds.2)
+      (fun h ↦ h.slow direction foot stores scroll impede bounds.1 bounds.2)
     omega
 
 /-- Sufficient local conditions for the 4-2 split. Only a contact
@@ -555,6 +636,7 @@ theorem ceilingSplit (code : MotionCode rom) (impede : ImpedeBlock rom)
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ceilingSplit
 #print axioms Speedrun.Warps.Skid.underCeiling
+#print axioms Speedrun.Warps.Skid.FeetContact.slow
 #print axioms Speedrun.Warps.Skid.AirContact.slow
 #print axioms Speedrun.Warps.Skid.reset
 #print axioms Speedrun.Warps.Skid.rightPrefix
