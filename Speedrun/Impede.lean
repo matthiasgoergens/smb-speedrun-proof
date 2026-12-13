@@ -68,6 +68,31 @@ theorem impede_position {rom : ROM} (code : ImpedeBlock rom)
   repeat' split
   all_goals first | contradiction | congr 1; omega
 
+/-- A fractional, non-negative exit speed cannot come from either
+pass-through branch. Recover both the correction and the force. -/
+theorem fractionalExit (code : ImpedeBlock rom) (s : CPU)
+    (range : -40 ≤ signedByte (velocity s.ram).speed) (lo : 0 ≤ w) (hi : w ≤ 255)
+    (seen : check rom (fun m ↦ decide (coord m = y ∧ (velocity m).units = w))
+      36 0xdf4b s = true) :
+    (velocity s.ram).units % 256 = w ∧
+    (y = (coord s.ram + 256) % 16777216 ∨ y = (coord s.ram - 256) % 16777216) := by
+  obtain ⟨neg,pos⟩ := compare (s.ram 0x57) range
+  have keep (n : RAM) (b : Byte) : velocity (blockSide n b) = velocity n := rfl
+  have same (n : RAM) (b : Byte) : coord (blockSide n b) = coord n := rfl
+  have reset (a b : Byte) :
+      (velocity (push s.ram a b)).units = (velocity s.ram).units % 256 := by
+    change (0 : Int) + (s.ram 0x705).toNat = _
+    simp only [velocity,Velocity.units,BitVec.val_toFin]
+    omega
+  rw [code] at seen
+  simp only [choose,keep,same,reset,push_units,neg,pos,show (0:Byte).toNat = 0 by rfl,
+    show (1:Byte).toNat = 1 by rfl,show (255:Byte).toNat = 255 by rfl] at seen
+  repeat' split at seen
+  all_goals
+    obtain ⟨atY,atW⟩ := of_decide_eq_true seen
+    simp only [velocity,Velocity.units,BitVec.val_toFin] at *
+    omega
+
 /-- Full horizontal projection when the caller selects the right wall.
 The collision clears Right even if the player is already moving away. -/
 theorem right_wall {rom : ROM} (code : ImpedeBlock rom) (s : CPU)
@@ -183,3 +208,4 @@ end Speedrun.Selector
 
 #print axioms Speedrun.Selector.impede_position
 #print axioms Speedrun.Selector.motion_impede_cap
+#print axioms Speedrun.Selector.fractionalExit

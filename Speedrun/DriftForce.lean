@@ -89,6 +89,15 @@ private theorem driftStep (code : MotionCode rom) (wall : ImpedeBlock rom)
   simp [fly] at entry
   omega
 
+/-- Two land calls from a cleared speed byte. The first may itself
+end in a correction. The second may stop before its correction. -/
+theorem twoMoves (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (start : 0 ≤ v ∧ v ≤ 255)
+    (first : DriftMotion rom v w a b air raw)
+    (second : DriftMotion rom w z c d fly pad) : -912 ≤ z ∧ z ≤ 1167 := by
+  have one := (driftStep code wall first (i := 0) (by decide) start).1
+  exact (driftStep code wall second (i := 1) (by decide) one).1
+
 /-- A wall impact leaves a zero speed byte. Even with maximally
 generous dry-land tables, thirteen updates cannot restore a saved
 magnitude of 25. A fast release therefore forces coasting throughout. -/
