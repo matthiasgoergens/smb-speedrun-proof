@@ -92,6 +92,7 @@ import Speedrun.WallRecovery
 import Speedrun.BackgroundRecovery
 import Speedrun.RecoveryScroll
 import Speedrun.LinkedRecovery
+import Speedrun.DriftReplay
 import Speedrun.SecondSpan
 import Speedrun.RoutePrices
 import Speedrun.SearchRetries

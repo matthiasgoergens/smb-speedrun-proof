@@ -10,13 +10,13 @@ def Directed (rom : ROM) (s : CPU) :=
     run rom (.call 0xb14c 0xaf93) (fun m ↦ decide
       (m 0x45 = s.ram 0x45 ∧ (m 0x57 = s.ram 0x57 ∨ s.ram 0x57 = 0))) 7 0xb141 dir = true
 
-private theorem EqualMotion.stable (eq : EqualMotion m n) : Scroll.Stable m n :=
+theorem EqualMotion.stable (eq : EqualMotion m n) : Scroll.Stable m n :=
   ⟨eq.moving,.inl (BitVec.eq_of_toFin_eq (congrArg NES.Velocity.speed eq.speed))⟩
 
 /-- Link the horizontal result to the direction routine and follow
 scrolling, player sprites and background through their actual RAM
 boundaries. The rest of the tick must preserve the tracked fields. -/
-def Active (rom : ROM) (s t : CPU) :=
+def Tick (rom : ROM) (s t : CPU) (guard : List Event → RAM → Prop) :=
   s.ram 14 ≠ 11 ∧ s.ram 14 ≠ 7 ∧ s.ram 0x74e ≠ 0 ∧
   s.ram 0x704 = 0 ∧ (s.ram 0x1d).toNat ≤ 2 ∧ s.ram 0x70e = 0 ∧
   ∃ (u r a h j dir : CPU) (reg : Byte) (before probe last : RAM) (es : List Event),
@@ -25,13 +25,16 @@ def Active (rom : ROM) (s t : CPU) :=
        m 0x33 = dir.ram 0x33 ∧ m 0x700 = dir.ram 0x700)) = true ∧
     (∀ test, run rom (.call 0xb14c 0xaf93) test 7 0xb141 dir = test before) ∧
     Transit.Trace rom 0xb14c before probe true ∧ Collision rom probe last es ∧
-    (ReachesWall es → ¬ PushMark last) ∧ EqualMotion last t.ram
+    guard es last ∧ EqualMotion last t.ram
+
+abbrev Active (rom : ROM) (s t : CPU) :=
+  Tick rom s t (fun es last ↦ ReachesWall es → ¬ PushMark last)
 
 def stepFields (rom : ROM) (s t : CPU) :=
   Linked rom (coord s.ram) (coord t.ram) (velocity s.ram).units (velocity t.ram).units
     (s.ram 0x33).toNat (t.ram 0x33).toNat (s.ram 0x700) (t.ram 0x700)
 
-private theorem directionKeeps (direction : DirectionBlock rom)
+theorem directionKeeps (direction : DirectionBlock rom)
     (s : CPU) (out : ∀ test, run rom (.call 0xb14c 0xaf93) test 7 0xb141 s = test n) :
     coord s.ram = coord n ∧ (velocity s.ram).units = (velocity n).units ∧
     s.ram 0x33 = n 0x33 ∧ s.ram 0x700 = n 0x700 := by
