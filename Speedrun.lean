@@ -89,6 +89,7 @@ import Speedrun.RecoveryBoundary
 import Speedrun.RawRecovery
 import Speedrun.PadTrace
 import Speedrun.WallRecovery
+import Speedrun.BackgroundRecovery
 import Speedrun.SecondSpan
 import Speedrun.RoutePrices
 import Speedrun.SearchRetries
