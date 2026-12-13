@@ -36,21 +36,66 @@ theorem firstEight (r : Recovery.Trace x b 21 v f) (time : j ≤ 8) :
   unfold lost at a
   omega
 
-/-- Pairing moves six and seven already helps at the camera check
-when the recovery clock starts two moves late. -/
-theorem pairedPrefix (r : Recovery.Trace x b n v f) (len : 15 ≤ n) :
-    x (b+13) - x b ≤ 2512 ∧ x (b+15) - x b ≤ 3280 := by
-  have a := charge (recovery_window r (k := 5) (by omega) (by decide))
+private theorem middleEight (r : Recovery.Trace x b n v f) (len : 15 ≤ n) :
+    x (b+13) - x (b+5) ≤ 2064 := by
   have mid : Window x (b+7) 6 (fun i ↦ Recovery.limit (7+i)) := by
     intro i hi
     rw [Nat.add_assoc b 7 i]
     exact recovery_window r (k := 13) (by omega) (by decide) (7+i) (by omega)
   have c := charge mid
   have first : x (b+7) - x (b+5) ≤ 352 := pair r len 6 (.inl rfl)
+  rw [show deficit (fun i ↦ Recovery.limit (7+i)) 6 = 2128 by decide, show b+7+6 = b+13 by omega] at c
+  unfold lost at c
+  omega
+
+/-- Pairing moves six and seven already helps at the camera check
+when the recovery clock starts two moves late. -/
+theorem pairedPrefix (r : Recovery.Trace x b n v f) (len : 15 ≤ n) :
+    x (b+13) - x b ≤ 2512 ∧ x (b+15) - x b ≤ 3280 := by
+  have a := charge (recovery_window r (k := 5) (by omega) (by decide))
+  have middle := middleEight r len
   have last : x (b+15) - x (b+13) ≤ 768 := pair r len 14 (.inr rfl)
   rw [show deficit Recovery.limit 5 = 2752 by decide] at a
-  rw [show deficit (fun i ↦ Recovery.limit (7+i)) 6 = 2128 by decide, show b+7+6 = b+13 by omega] at c
-  unfold lost at a c
+  unfold lost at a
+  omega
+
+/-- Within fifteen subpixels of the thirteen-move maximum, the
+third and fifth speed bytes must both attain their upper bounds.
+This forces the initial fractional speed into its top eight values. -/
+theorem nearPrefix (r : Recovery.Trace x b 19 v f) (gain : 2497 ≤ x (b+13) - x b) :
+    248 ≤ v 0 ∧ 704 ≤ v 1 ∧ f 1 ≠ 1 ∧ f 2 ≠ 1 ∧ f 3 ≠ 1 := by
+  have middle := middleEight r (by decide)
+  have fast : 433 ≤ x (b+5) - x b := by omega
+  have bytes : 1536 ≤ v 3 ∧ 2304 ≤ v 5 := by
+    have m1 := r.move 0 (by decide)
+    have m2 := r.move 1 (by decide)
+    have m3 := r.move 2 (by decide)
+    have m4 := r.move 3 (by decide)
+    have m5 := r.move 4 (by decide)
+    have s1 : v 1 ≤ 751 := (r.early (i := 1) (by decide) (by decide)).1
+    have s2 : v 2 ≤ 1167 := (r.early (i := 2) (by decide) (by decide)).1
+    have s3 : v 3 ≤ 1583 := (r.early (i := 3) (by decide) (by decide)).1
+    have s4 : v 4 ≤ 1999 := (r.early (i := 4) (by decide) (by decide)).1
+    have s5 : v 5 ≤ 2415 := (r.early (i := 5) (by decide) (by decide)).1
+    simp only [Nat.reduceAdd,Nat.add_zero,Nat.add_assoc] at m1 m2 m3 m4 m5
+    omega
+  have s1 : v 1 ≤ 711 := by
+    have := r.start
+    have : v 1 ≤ max (v 0) 0 + 456 := (r.step 0 (by decide)).gain
+    omega
+  have s2 : v 2 ≤ 1167 := (r.early (i := 2) (by decide) (by decide)).1
+  have s3 : v 3 ≤ 1583 := (r.early (i := 3) (by decide) (by decide)).1
+  have e1 := r.step 0 (by decide)
+  have e2 := r.step 1 (by decide)
+  have e3 := r.step 2 (by decide)
+  have e4 := r.step 3 (by decide)
+  have e5 := r.step 4 (by decide)
+  simp only [Nat.reduceAdd] at e1 e2 e3 e4 e5
+  obtain ⟨g1,_,_⟩ := e1
+  obtain ⟨g2,r2,t2⟩ := e2
+  obtain ⟨g3,r3,t3⟩ := e3
+  have := e4.right
+  have := e5.gain
   omega
 
 theorem pairedNineteen (r : Recovery.Trace x b 19 v f) :
