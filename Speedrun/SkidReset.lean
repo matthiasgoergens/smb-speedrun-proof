@@ -6,7 +6,7 @@ open Offsets
 /-- At move three the stronger opening budget suffices. For later
 moves even the original budget rules out a reset. -/
 theorem noResetFrom (target : FreezeSearch.Target x a b) (r : Recovery.Trace x b 21 v f)
-    (lo : 3 ≤ j) (hi : j ≤ 9)
+    (lo : 3 ≤ j) (hi : j ≤ 14)
     (third : j = 3 → lost x (b+21) ≤ lost x a + 13440) : 256 ≤ v j := by
   apply Int.le_of_not_gt
   intro slow
@@ -22,10 +22,12 @@ theorem noResetFrom (target : FreezeSearch.Target x a b) (r : Recovery.Trace x b
   have total := charge (recovery_window shifted (k := 21-j) (by omega) (by omega))
   rw [show b+j+(15-j) = b+15 by omega] at lead
   rw [show b+j+(21-j) = b+21 by omega] at total
-  have bounds : ∀ q : Fin 10, 3 ≤ q.val →
+  have bounds : ∀ q : Fin 15, 3 ≤ q.val →
       (q.val = 3 ∧
        7328 ≤ deficit Recovery.limit (q.val-1) + 640 + deficit Recovery.limit (15-q.val) ∧
        8640 ≤ deficit Recovery.limit (q.val-1) + 640 + deficit Recovery.limit (21-q.val)) ∨
+      (7040 ≤ deficit Recovery.limit (q.val-1) + 640 + deficit Recovery.limit (15-q.val) ∧
+       10096 ≤ deficit Recovery.limit (q.val-1) + 640 + deficit Recovery.limit (21-q.val)) ∨
       7552 ≤ deficit Recovery.limit (q.val-1) + 640 + deficit Recovery.limit (15-q.val) ∧
       9040 ≤ deficit Recovery.limit (q.val-1) + 640 + deficit Recovery.limit (21-q.val) :=
     by decide +kernel
@@ -35,11 +37,11 @@ theorem noResetFrom (target : FreezeSearch.Target x a b) (r : Recovery.Trace x b
   unfold lost at pre lead total budget third
   omega
 
-/-- A reset on moves four through nine costs at least 7,552 subpixels
-by move fifteen and 9,040 by move twenty-one. The first bound forces
-thirteen drift ticks, leaving too little budget for the second. -/
+/-- A reset through move twelve requires at least thirteen drift
+ticks. Even a reset on move thirteen or fourteen needs eleven
+drift ticks and costs at least 10,096 in recovery alone. -/
 theorem noReset (target : FreezeSearch.Target x a b) (r : Recovery.Trace x b 21 v f)
-    (lo : 4 ≤ j) (hi : j ≤ 9) : 256 ≤ v j := by
+    (lo : 4 ≤ j) (hi : j ≤ 14) : 256 ≤ v j := by
   exact noResetFrom target r (by omega) hi (by omega)
 
 /-- The full opening removes the two longest drifts and requires
@@ -49,8 +51,8 @@ theorem shortlist (candidate : FourTwo.Contender x a b) (opening : Drop.Opening 
       ∀ v f, Recovery.Trace x b 21 v f → ∀ i, 3 ≤ i → i ≤ 9 → 256 ≤ v i := by
   have target := candidate.1
   have budget := candidate.budget opening
-  have positive := fun v f (r : Recovery.Trace x b 21 v f) i lo hi ↦
-    noResetFrom target r (j := i) lo hi (fun _ ↦ budget)
+  have positive := fun v f (r : Recovery.Trace x b 21 v f) i lo (hi : i ≤ 9) ↦
+    noResetFrom target r (j := i) lo (by omega) (fun _ ↦ budget)
   obtain ⟨hit,pushes,duration,_,_,_,_,_,v,f,r,_⟩ := target
   have h := charge (recovery_window r (k := 21) (by decide) (by decide))
   rw [show deficit Recovery.limit 21 = 7104 by decide +kernel] at h
