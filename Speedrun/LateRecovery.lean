@@ -4,13 +4,12 @@ import Speedrun.RecoveryBand
 namespace Speedrun.Warps.Skid.PipeScroll
 open Offsets Selector
 
-/-- Only two calls are needed when the pipe overshoot pays for
+/-- Only one call is needed when the pipe overshoot pays for
 all but 80 subpixels of the missing recovery loss. -/
 def probes (endX : Int) : Nat := if 1348*256+544 ≤ endX then 16 else 19
 
 def CallsAt (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (f : Nat → Nat) (k : Nat) :=
-  ∃ air : Nat → Bool, ∀ j, 14 ≤ j → j < k →
-    Call rom j (x (b+j)) (x (b+j+1)) (v j) (v (j+1)) (f j) (f (j+1)) (air j)
+  ∃ air, SelectedCalls rom x b v f air k
 
 /-- Extra observations concern only the final room clock, small pipe
 overshoot and a fast recovery. A single slow move cancels the request. -/
@@ -43,7 +42,7 @@ theorem FullTail.lateRecovery (tail : FullTail rom x a b n) :
   obtain ⟨entry,v,f,air,r,calls⟩ := tail
   exact fun _ _ ↦ ⟨fun _ ↦ entry,v,f,
     ⟨r.start,fun i h ↦ r.step i (by omega),fun i h ↦ r.move i (by omega)⟩,
-    fun _ _ ↦ ⟨⟨air,fun j lo hi ↦ calls j lo (by unfold probes at hi; split at hi <;> omega)⟩,
+    fun _ _ ↦ ⟨⟨air,fun j hi take ↦ calls.selected j (by unfold probes at hi; split at hi <;> omega) take⟩,
       fun _ ↦ r⟩⟩
 
 theorem LateRecovery.price (code : MotionCode rom) (room : FreezeSearch.Room x n count)
@@ -81,14 +80,15 @@ theorem LateRecovery.price (code : MotionCode rom) (room : FreezeSearch.Room x n
     · obtain ⟨⟨air,calls⟩,long⟩ := fast high (PadMotion.band r cheap)
       unfold probes at calls
       split at calls
-      · have := walkPrice code r (air := air) calls
+      · have := sixteenPrice r (calls.sixteen code r (by decide) (by decide)).1
         omega
-      have full : TailCalls rom x b v f air := calls
-      have cost := tailPrice21 code r full
+      have cost := calls.price (k := 6) code r (by decide) (by decide)
+      rw [show lateCost 6 = 1056 by decide,show 15+6 = 21 by decide] at cost
       by_cases near : x n < 1348*256+384
       · have := roomCost near
         by_cases first : x n < 1349*256
-        · have := (tailPrice code (long first) full).1
+        · have := calls.price (k := 9) code (long first) (by decide) (by decide)
+          rw [show lateCost 9 = 1200 by decide,show 15+9 = 24 by decide] at this
           omega
         omega
       omega
