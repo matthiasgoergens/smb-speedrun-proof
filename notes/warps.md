@@ -642,10 +642,8 @@ suffices. A fast flight launched at Y ≤ 191 still cannot reach
 speed bytes. `ContactCode.landingHeight` supplies the replay's
 height condition given a linked final descent and either the
 free flight above or a landing whose cleared speed survives to
-the pad frame. We still need to show that the landing branch
-is taken when required, including the preceding tile and coin
-checks. Neither a missing floor nor a bypass has been shown
-reachable on a competitive approach.
+the pad frame. The following test motivates a separate argument
+for a missed landing.
 
 ```sh
 nice ionice -c 3 uv run tools/check_floor_flight.py "$rom" > floor.tsv
@@ -665,6 +663,63 @@ next probes pushed. Removing the first floor produced 73 pushes.
 Five started that extra move at exactly 176, with slow holds 15,
 21 and 22 and medium holds 10 and 31. These controls illustrate
 why free flight alone cannot justify the landing assumption.
+
+### Can the previous landing be skipped?
+
+The global replay proof now accepts a pair of linked foot probes
+through [ApproachHeight.bounds](../Speedrun/WallSites.lean). It
+does not require the floor to be present on either call.
+
+* Suppose the current descent starts at Y = 176 and transfers to
+  the wall handler at X = 462–467 below the landing window.
+  The dry speed bound limits the new Y to 181 or 182.
+* The renderer history allows either zero or $54 at $068D.
+  `StopCode.gap` rules out that transfer from zero. Thus the
+  current floor cell holds $54.
+* Assume the cell could be cleared but could not be refilled
+  between probes. Then the earlier cell also held $54.
+  [Prior.stops](../Speedrun/FloorStop.lean) follows both feet
+  from $DCF6 through tile classification, the spring and pipe
+  tests and the speed stores to $DD5E. The speed becomes zero,
+  so the proposed descent cannot reach Y = 181.
+
+This requires an earlier descending small-player probe at
+X = 461–467 and Y = 176–180 with the spring flag clear. If the
+landing path runs, its speed bytes must survive to the next pad
+frame. The proof allows arbitrary coin and button values. It
+still needs evidence that these preceding calls and links cover
+all competitive approaches.
+
+`NoRefill.impact` excludes a redraw by the level parser given
+the contact-free prefix, the camera bounds and at most 255
+combined units of unspent and lost scroll. For other writes,
+[FloorWrites](../Speedrun/FloorWrites.lean) checks every PRG
+offset for documented absolute stores, including indexed stores
+and RAM mirrors. Only $9D7B with X = 199 and $9D7F with X = 196
+could write the floor directly. These are possible decodes.
+We have not established that execution reaches either one.
+
+`StopCode.noRefill` excludes those two index combinations and
+allows at most five absolute read-modify-write hits on $068D.
+Even allowing arbitrary carry, five shifts, rotations, increments
+or decrements cannot turn zero into $54. Six can in the arithmetic
+model via 0 → 128 → 64 → 160 → 80 → 168 → 84. The proof requires
+valid renderer histories at both ends and separate evidence that
+other writes, including indirect stores, preserve or clear this
+cell. An arbitrary restore from saved RAM remains outside this
+argument.
+
+```sh
+nice ionice -c 3 uv run tools/check_floor_stop.py "$rom" > stops.tsv
+```
+
+The py65 check pairs floor, coin and Down settings with the same
+random RAM and registers at each X, Y and speed. Per seed, 980
+descending or stationary floor cases snapped to 176, grounded
+Mario and cleared both speed bytes. All 140 rising floor cases
+and 1,120 empty controls retained airborne state. Seeds 56656
+and 56566 passed, and the default seed reproduced identical rows.
+These calls begin at the feet, after head processing.
 
 ### Testing the background and sprite paths
 

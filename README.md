@@ -45,8 +45,11 @@ derives the local tiles from a renderer history and bounds
 [deep floor landings](notes/warps.md#can-the-floor-push-mario-before-pixel-468).
 The [dry launch proof](notes/warps.md#can-an-ordinary-jump-reach-the-deep-landing)
 rules out a six-pixel floor crossing on a linked free flight.
-The replay still assumes a renderer history, unclamped scrolling, probe evidence
-and links across omitted code.
+For a five-pixel crossing from floor height, the
+[preceding probe](notes/warps.md#can-the-previous-landing-be-skipped)
+rules out the push if the floor cannot reappear between calls.
+The replay still assumes a renderer history, unclamped scrolling,
+probe evidence and links across omitted code.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final
