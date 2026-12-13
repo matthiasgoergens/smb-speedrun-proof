@@ -65,8 +65,10 @@ def run(args, path, rom):
         if not size or not core.retro_serialize(save, size):
             raise ValueError("save failed")
         enable.value = 1
-        for case in product((144, 160), range(474, 488), range(5), (1, 3, 10),
+        for case in product((128, 144, 160, 176), range(474, 488), range(5), (1, 3, 10),
                             (0x52, 0x23), (0, 1), (0, 1)):
+            if case[0] == 128 and case[4] == 0x23:
+                continue
             base, x, dy, speed, head, jump, right = case
             if not core.retro_unserialize(save, size):
                 raise ValueError("restore failed")
@@ -75,7 +77,12 @@ def run(args, path, rom):
             ram[0x45], ram[0x33], ram[0x490] = 1, 2, 255
             ram[0xce], ram[0x416] = base+dy-1, 0
             ram[0x9f], ram[0x433], ram[0x1d] = 1, 128, 1
-            ram[0x67d], ram[0x784], ram[0x64e+base-144] = 0, 0, head
+            ram[0x67d], ram[0x784] = 0, 0
+            if base == 128:
+                head = ram[0x63e]
+                case = (*case[:4], head, jump, right)
+            else:
+                ram[0x64e+base-144] = head
             pending.extend(((PADS[2], 0), (PADS[2+jump+8*right], 0)))
             first, second = step(), step()
             print(*case, *first, *second)
@@ -83,11 +90,14 @@ def run(args, path, rom):
             if first != (1, 1, 2 if passed else 1, x-int(not passed), base,
                          speed if passed else 0, 255, 0, 2):
                 raise ValueError(("first landing", case, first))
-            if (second[:3] != (jump, 1-jump, 1 if jump or not passed else 2)
+            escape = passed and base == 128 and jump
+            expected_speed = (speed + 2*right if escape else
+                              speed+2 if passed and right and not jump else 0)
+            if (second[:3] != (jump, 1-jump, 2 if escape or (passed and not jump) else 1)
                     or second[4] != base-4*jump or second[7] != jump
-                    or second[5] != (speed+2 if passed and right and not jump else 0)):
+                    or second[5] != expected_speed):
                 raise ValueError(("jump or ground control", case, second))
-            counts[first[2], jump, second[0], second[1], second[2], second[5] > 0] += 1
+            counts[base, first[2], jump, second[0], second[1], second[2], second[5] > 0] += 1
         enable.value = 0
     print(sorted(counts.items()), file=sys.stderr)
 
