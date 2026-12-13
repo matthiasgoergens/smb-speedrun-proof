@@ -9,20 +9,17 @@ def LinkedMove (rom : Selector.ROM) (x : Nat → Int) (a b i : Nat) :=
   ∃ v f k u face next air, v (a+1) ≤ (255 : Int) ∧ BurstSteps x v f (a+1) b ∧
     Call rom k (x i) (x (i+1)) u (v (i+1)) face next air
 
-theorem LastPair.noOrdinary (window : FinalWindow x n a b)
-    (right : x (a+1) < 469*256) (code : DriftCode rom)
-    (pair : LastPair x b i j) (move : LinkedMove rom x a b i) : False := by
+theorem LastPair.noOrdinary (window : FirstWallRange x a b)
+    (code : DriftCode rom)
+    (pair : LastPair x a b i j) (move : LinkedMove rom x a b i) : False := by
   obtain ⟨v,f,k,u,face,next,air,slow,steps,call⟩ := move
-  obtain ⟨⟨lo,gap,hi,_⟩,_,_,cost,time,cap,_⟩ := pair.gate window right
+  obtain ⟨⟨lo,gap,hi,_⟩,_,_,cost,time,cap,_⟩ := pair.gate window
   obtain ⟨_,_,_,_,_,large,_⟩ := pair
   have travel := (call.bounds code.pair.movement).2.1
   rcases large with gain | ⟨rfl,gain⟩
   · have := slowAfterGain steps slow cost time cap lo (by omega) gain
     omega
-  have eq := window.2.2.1
-  subst a
-  change v 201 ≤ 255 at slow
-  obtain ⟨w,step,out,_,_⟩ := steps 201 (by decide) (by omega)
+  obtain ⟨w,step,out,_,_⟩ := steps (a+1) (by omega) (by omega)
   have := step.gain
   omega
 
@@ -49,23 +46,23 @@ def LastTrace (rom : Selector.ROM) (x : Nat → Int) (a b i j : Nat) :=
         (117*256 ≤ y k ∧ y k < 176*256 ∧ ∃ out, LandingTrace rom (x (i+k+1)) (y k) out ∧
           (out = 0 → AfterStop rom x a b i j)))
 
-theorem AfterStop.excluded (code : DriftCode rom) (window : FinalWindow x n a b)
-    (right : x (a+1) < 469*256) (gate : FinalGate x a b i j)
+theorem AfterStop.excluded (code : DriftCode rom) (window : FirstWallRange x a b)
+    (gate : FinalGate x a b i j)
     (stop : AfterStop rom x a b i j) : False := by
   rcases stop with restart | landing
   · exact restart.finalExcluded code gate
-  have := window.2.2.2.1
+  have := window.aligned
   obtain ⟨_,_,_,cost,_,cap,_⟩ := gate
-  exact landing.capped code (by omega) right cost cap
+  exact landing.capped code (by omega) window.right cost cap
 
-theorem LastTrace.excluded (code : DriftCode rom) (window : FinalWindow x n a b)
-    (right : x (a+1) < 469*256) (start : x 0 ≤ 40*256)
+theorem LastTrace.excluded (code : DriftCode rom) (window : FirstWallRange x a b)
+    (start : x 0 ≤ 40*256)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
-    (pair : LastPair x b i j) (path : LastTrace rom x a b i j) : False := by
-  have gate := pair.gate window right
+    (pair : LastPair x a b i j) (path : LastTrace rom x a b i j) : False := by
+  have gate := pair.gate window
   obtain ⟨lo,gap,hi,_,_,left,edge,inside⟩ := gate.1
   rcases path with move | side | ⟨y,v,g,entry,jump,calls,floor⟩
-  · exact pair.noOrdinary window right code move
+  · exact pair.noOrdinary window code move
   · exact side.excluded code left edge
   have clear (rate : g = 144) (k : Nat) (time : k ≤ 8) : StillFalling y v k := by
     induction k with
@@ -82,7 +79,7 @@ theorem LastTrace.excluded (code : DriftCode rom) (window : FinalWindow x n a b)
       rcases floor rate k l (by omega) prior down low with pass | ⟨top,bottom,out,obs,reply⟩
       · exact (Int.not_lt.mpr (pass.band code.offset)) low
       obtain ⟨a1,a2⟩ := inside (i+k) (by omega) (by omega)
-      exact (reply (obs.stop code.floor a1 a2 top bottom low)).excluded code window right gate
+      exact (reply (obs.stop code.floor a1 a2 top bottom low)).excluded code window gate
   have flight : SpanFlight rom x a i :=
     ⟨y,v,g,entry,jump,fun rate k h ↦ calls rate k h (clear rate k (by omega)),
       fun rate k l h down low ↦ False.elim
@@ -92,17 +89,17 @@ theorem LastTrace.excluded (code : DriftCode rom) (window : FinalWindow x n a b)
 /-- Given at least one qualifying pair, check a single such pair.
 A restart or landing may also be explained directly. -/
 def LastCheck (rom : Selector.ROM) (x : Nat → Int) (a b : Nat) :=
-  (∃ i j, LastPair x b i j) → ∃ i j, LastPair x b i j ∧
+  (∃ i j, LastPair x a b i j) → ∃ i j, LastPair x a b i j ∧
     (LastTrace rom x a b i j ∨ AfterStop rom x a b i j ∨ SpanFlight rom x a i)
 
-theorem LastCheck.excluded (code : DriftCode rom) (window : FinalWindow x n a b)
-    (right : x (a+1) < 469*256) (start : x 0 ≤ 40*256)
+theorem LastCheck.excluded (code : DriftCode rom) (window : FirstWallRange x a b)
+    (start : x 0 ≤ 40*256)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
     (check : LastCheck rom x a b) : False := by
-  obtain ⟨i,j,pair,obs | stop | flight⟩ := check (window.pair right)
-  · exact obs.excluded code window right start opening candidate pair
-  · exact stop.excluded code window right (pair.gate window right)
-  exact Spanned.excluded code start opening candidate ⟨i,j,(pair.gate window right).1,flight⟩
+  obtain ⟨i,j,pair,obs | stop | flight⟩ := check (window.pair)
+  · exact obs.excluded code window start opening candidate pair
+  · exact stop.excluded code window (pair.gate window)
+  exact Spanned.excluded code start opening candidate ⟨i,j,(pair.gate window).1,flight⟩
 
 #print axioms LastCheck.excluded
 end Speedrun.Warps.WorldStore

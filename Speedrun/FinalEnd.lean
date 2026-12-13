@@ -4,10 +4,10 @@ namespace Speedrun.Warps.WorldStore
 open Skid
 
 /-- Four or more successive positive speed bytes would lose at least 720
-subpixels in a drift of at most twelve moves. The first three ordinary
+subpixels in a drift of at most thirteen moves. The first three ordinary
 moves gain at most 32, 64 and 96 subpixels respectively. -/
 theorem slowAfterGain (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
-    (loss : slip x a b ≤ 671) (time : b-(a+1) ≤ 12) (cap : DriftCapAt x a b)
+    (loss : slip x a b ≤ 671) (time : b-(a+1) ≤ 13) (cap : DriftCapAt x a b)
     (lo : a+1 ≤ j) (hi : j < b) (gain : 97 ≤ x (j+1)-x j) : v (j+1) ≤ 255 := by
   apply Int.le_of_not_gt
   intro fast
@@ -26,7 +26,7 @@ theorem slowAfterGain (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 25
   have short : j+1-p ≤ 3 := by
     apply Nat.le_of_not_gt
     intro long
-    have table : ∀ k : Fin 13, 4 ≤ k.val →
+    have table : ∀ k : Fin 14, 4 ≤ k.val →
         BurstSteps.distance k.val + 720 ≤ 256*(k.val:Int) := by decide
     have := table ⟨j+1-p,by omega⟩ long
     dsimp only at this
@@ -39,12 +39,12 @@ theorem slowAfterGain (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 25
   unfold BurstSteps.ceiling at speed
   omega
 
-/-- At the last two release clocks an ordinary positive-speed move cannot
+/-- Within the first-wall window an ordinary positive-speed move cannot
 account for the second advance. It either follows a large advance, is
 itself large, or hands its speed to the recovery at release. -/
 def FinalGate (x : Nat → Int) (a b i j : Nat) :=
   GateSpan x a b i j ∧ j ≤ i+9 ∧ x (j+1)<479*256 ∧
-    slip x a b ≤ 671 ∧ b-(a+1) ≤ 12 ∧ DriftCapAt x a b ∧
+    slip x a b ≤ 671 ∧ b-(a+1) ≤ 13 ∧ DriftCapAt x a b ∧
     ((33 ≤ x (j+1)-x j ∧ 97 ≤ x j-x (j-1)) ∨ 97 ≤ x (j+1)-x j ∨ j+1=b)
 
 theorem EndLink.finalSlow (gate : FinalGate x a b i j) (link : EndLink x a b j v) :

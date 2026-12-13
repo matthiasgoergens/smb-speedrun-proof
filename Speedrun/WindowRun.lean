@@ -47,7 +47,9 @@ theorem WindowRoom.recorded (code : DriftCode rom) (feet : ClearFeet rom)
     approach (by omega)
   have remaining := finalWindow code feet base opening candidate motion camera budget short left
     right approach tail window cost (second cost)
-  exact False.elim ((final remaining).excluded code remaining right base.start opening candidate)
+  have range := firstWallRange code feet base opening candidate motion budget short left right
+    approach tail (second cost)
+  exact False.elim ((final remaining).excluded code range base.start opening candidate)
 
 theorem RecordedRoom.windows (code : DriftCode rom) (path : RecordedRoom rom x n) :
     WindowRoom rom x n := by
@@ -58,6 +60,24 @@ theorem RecordedRoom.windows (code : DriftCode rom) (path : RecordedRoom rom x n
 
 abbrev WindowRun (rom : Selector.ROM) := RunWithRoom (WindowRoom rom)
 
+theorem RunWithRoom.optimal {pred : (Nat → Int) → Nat → Prop}
+    (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 768)
+    (code : DriftCode rom) (lift : ∀ x n, RecordedRoom rom x n → pred x n)
+    (project : ∀ x n, pred x n → RecordedRoom rom x n) :
+    RunWithRoom pred step target [2816,768] 17865 ∧
+    ∀ ws es axe, RunWithRoom pred step ws es axe → 17865 ≤ axe ∧
+      (axe = 17865 → ws = target ∧ (∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) ∧
+        ∃ (d : Direct axe), ∃ x main roof,
+          pred x main ∧ CastlePath.Journey .start d.last (CastlePath.itinerary .start) ∧
+          ExactSplits d ∧ 577 ≤ main ∧ 475 ≤ roof ∧ main+roof ≤ d.runFour ∧ d.runFour ≤ 1072) := by
+  obtain ⟨reference,optimal⟩ := recordedOptimal ok one four code
+  refine ⟨reference.map lift,?_⟩
+  intro ws es axe run
+  obtain ⟨lower,tie⟩ := optimal ws es axe (run.map project)
+  refine ⟨lower,fun equal ↦ ?_⟩
+  obtain ⟨route,edges,d,x,main,roof,record,rest⟩ := tie equal
+  exact ⟨route,edges,d,x,main,roof,lift _ _ record,rest⟩
+
 theorem windowOptimal (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 768)
     (code : DriftCode rom) (feet : ClearFeet rom) (transfer : FootDirection rom) :
     WindowRun rom step target [2816,768] 17865 ∧
@@ -65,14 +85,9 @@ theorem windowOptimal (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 7
       (axe = 17865 → ws = target ∧ (∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) ∧
         ∃ (d : Direct axe), ∃ x main roof,
           WindowRoom rom x main ∧ CastlePath.Journey .start d.last (CastlePath.itinerary .start) ∧
-          ExactSplits d ∧ 577 ≤ main ∧ 475 ≤ roof ∧ main+roof ≤ d.runFour ∧ d.runFour ≤ 1072) := by
-  obtain ⟨reference,optimal⟩ := recordedOptimal ok one four code
-  refine ⟨reference.map (fun _ _ r ↦ r.windows code),?_⟩
-  intro ws es axe run
-  obtain ⟨lower,tie⟩ := optimal ws es axe (run.map (fun _ _ r ↦ r.recorded code feet transfer))
-  refine ⟨lower,fun equal ↦ ?_⟩
-  obtain ⟨route,edges,d,x,main,roof,record,rest⟩ := tie equal
-  exact ⟨route,edges,d,x,main,roof,record.windows code,rest⟩
+          ExactSplits d ∧ 577 ≤ main ∧ 475 ≤ roof ∧ main+roof ≤ d.runFour ∧ d.runFour ≤ 1072) :=
+  RunWithRoom.optimal ok one four code (fun _ _ r ↦ r.windows code)
+    (fun _ _ r ↦ r.recorded code feet transfer)
 
 #print axioms windowOptimal
 end Speedrun.Warps.WorldStore
