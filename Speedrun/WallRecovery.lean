@@ -218,4 +218,65 @@ theorem firstWall (len : 21 ≤ n) (obs : WallInputs rom x endpt a b n v) :
 
 end Walls
 #print axioms Walls.firstWall
+
+namespace Walls
+open Offsets
+variable (code : Code rom) (pair : PairCode rom) (c : Walls rom x b n v f cache)
+include code pair c
+
+/-- Restart the bound with actual RAM velocity, even when a correction
+on the preceding move needed a larger value for its displacement. -/
+theorem restart (slow : v j ≤ 255) (len : j+k ≤ n) :
+    Recovery.Trace x (b+j) k (fun i ↦ if i = 0 then v j else credited x b v (j+i))
+      (fun i ↦ f (j+i)) := by
+  have r := c.trace code pair (Nat.le_refl _)
+  refine ⟨slow,?_,?_⟩
+  · intro i hi
+    cases i with
+    | zero =>
+      have h := (c.calls j (by omega)).bounds code pair (c.left j (by omega)) (c.room j (by omega))
+        (c.consistent code pair (by omega)) (u := v j) (.inl rfl)
+      exact h.2.1
+    | succ i => exact r.step (j+i.succ) (by omega)
+  intro i hi
+  rw [Nat.add_assoc b j i]
+  exact r.move (j+i) (by omega)
+
+theorem resetCost (len : 21 ≤ n) (lo : 1 ≤ j) (hi : j ≤ 20) (slow : v j ≤ 255) :
+    lost x b + 7648 ≤ lost x (b+21) := by
+  have prices : ∀ i : Fin 21, 1 ≤ i.val →
+      7648 ≤ deficit Recovery.limit i.val + deficit Recovery.limit (21-i.val) := by decide +kernel
+  have price := prices ⟨j,by omega⟩ lo
+  change 7648 ≤ deficit Recovery.limit j + deficit Recovery.limit (21-j) at price
+  have pre := charge (recovery_window (c.trace code pair len) (k := j) (by omega) (by omega))
+  have post := charge (recovery_window (c.restart code pair slow (k := 21-j) (by omega))
+    (Nat.le_refl _) (by omega))
+  rw [show b+j+(21-j)=b+21 by omega] at post
+  omega
+
+theorem uninterrupted (len : 21 ≤ n) (cheap : lost x (b+21) < lost x b + 7648) :
+    Recovery.Trace x b 20 v f ∧ ∀ j, 1 ≤ j → j ≤ 20 → 256 ≤ v j := by
+  have pos (j : Nat) (lo : 1 ≤ j) (hi : j ≤ 20) : 256 ≤ v j := by
+    apply Int.le_of_not_gt
+    intro slow
+    have := c.resetCost code pair len lo hi (by omega)
+    omega
+  have same (j : Nat) (hi : j ≤ 20) : credited x b v j = v j := by
+    cases j with
+    | zero => rfl
+    | succ i =>
+      have := credited.coversAt x b v (i+1)
+      have := pos (i+1) (by omega) hi
+      omega
+  have r := c.trace code pair len
+  refine ⟨⟨r.start,?_,?_⟩,pos⟩
+  · intro i hi
+    rw [← same i (by omega),← same (i+1) hi]
+    exact r.step i (by omega)
+  intro i hi
+  rw [← same (i+1) hi]
+  exact r.move i (by omega)
+
+end Walls
+#print axioms Walls.uninterrupted
 end Speedrun.Warps.Skid.PadMotion
