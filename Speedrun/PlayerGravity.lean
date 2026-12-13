@@ -92,24 +92,23 @@ theorem Integrate.rise (code : PlayerGravity rom) (step : Integrate rom y v z w 
   unfold verticalSpeed
   omega
 
-/-- On a non-wrapping descent the only alternative to adding the
-selected gravity is resetting the packed speed to exactly 1024. -/
-theorem Integrate.descendAtFoot (code : PlayerGravity rom) (step : Integrate rom y v z w g)
-    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 2048) :
-    z = y+v ∧ ((w = v+g ∧ (w < 1024 ∨ w%256 < 128)) ∨ w = 1024 ∧ 1024 ≤ v+g) := by
+/-- The clamp tests both bytes of the velocity after adding gravity. -/
+theorem Integrate.descendExact (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 4096) :
+    z = y+v ∧ w = (if 1024 ≤ v+g ∧ 128 ≤ (v+g)%256 then 1024 else v+g) := by
   obtain ⟨s,rfl,rfl,rfl,seen⟩ := step
   have highByte (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 7) :
+      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 15) :
       ((arithmetic u 0 true c).1 - 4).msb = false → 4 ≤ signedByte u.toFin + (c.toNat : Int) := by
     revert u c
     decide +kernel
   have free (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 7) :
+      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 15) :
       ((arithmetic u 0 true c).1 - 4).msb = true → signedByte u.toFin + (c.toNat : Int) < 4 := by
     revert u c
     decide +kernel
   have speedByte (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 7) :
+      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 15) :
       (u.toNat : Int) = signedByte u.toFin ∧
       signedByte (arithmetic u 0 true c).1.toFin = signedByte u.toFin + (c.toNat : Int) := by
     revert u c
@@ -136,19 +135,22 @@ theorem Integrate.descendAtFoot (code : PlayerGravity rom) (step : Integrate rom
   · rename_i low
     specialize small low
     simp only [decide_eq_true_eq] at seen
-    omega
+    split <;> omega
   rename_i large
   specialize clamp (by simpa using large)
-  split at seen
-  · rename_i keep
-    have bound (u : Byte) : inv (ge u 128) = true → u.toNat < 128 := by
-      revert u
-      decide +kernel
-    have := bound _ keep
-    simp only [decide_eq_true_eq] at seen
-    omega
-  simp only [decide_eq_true_eq] at seen
-  omega
+  have bound (u : Byte) : inv (ge u 128) = true ↔ u.toNat < 128 := by
+    revert u
+    decide +kernel
+  simp only [bound] at seen
+  split at seen <;> simp only [decide_eq_true_eq] at seen <;> split <;> omega
+
+/-- On a non-wrapping descent the only alternative to adding the
+selected gravity is resetting the packed speed to exactly 1024. -/
+theorem Integrate.descendAtFoot (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 4096) :
+    z = y+v ∧ ((w = v+g ∧ (w < 1024 ∨ w%256 < 128)) ∨ w = 1024 ∧ 1024 ≤ v+g) := by
+  obtain ⟨pos,vel⟩ := step.descendExact code height down speed
+  split at vel <;> omega
 
 /-- On a non-wrapping descent the only alternative to adding the
 selected gravity is resetting the packed speed to exactly 1024. -/
@@ -166,6 +168,8 @@ theorem Integrate.fall (code : PlayerGravity rom) (step : Integrate rom y v z w 
   obtain ⟨pos,vel⟩ := step.descend code height down (by omega)
   omega
 
+#print axioms Integrate.descendExact
+#print axioms Integrate.descendAtFoot
 #print axioms Integrate.descend
 #print axioms Integrate.fall
 end Speedrun.Warps.Skid
