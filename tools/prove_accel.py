@@ -41,6 +41,8 @@ def source(prg, *, skid=False, walls=False):
     if not marker:
         raise ValueError("missing end of movement proofs")
     wall_proofs = Path(__file__).with_name("walls.lean.in").read_text()
+    pages = [int.from_bytes(prg[i:i+256], "little") for i in range(0, len(prg), 256)]
+    wall_proofs = wall_proofs.replace("__MASK_PAGES__", str(pages))
     if walls:
         template = movement[:movement.index("theorem impedePosition")] + wall_proofs
     else:
@@ -73,9 +75,9 @@ def main():
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
-                    "bandCode", "boundFirstWall", "excludeSecondWall", "secondSpeed", "dropRooms")
+                    "bandCode", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "dropRooms")
         if args.walls:
-            required = ("motionRecovery", "impedeBlock", "bandCode", "boundFirstWall", "excludeSecondWall", "secondSpeed")
+            required = ("motionRecovery", "impedeBlock", "bandCode", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed")
         elif not args.skid:
             required += (
                 "animation", "selector", "automaticPipe", "animationModel", "selectorModel",
@@ -88,6 +90,8 @@ def main():
                 "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
                 "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
                 "parserHelpers", "warpMeter", "queueInvariant", "queuePipe")
+        if "'maskAudit' does not depend on any axioms" not in result.stdout.splitlines():
+            raise ValueError("missing or unexpected axiom report for maskAudit")
         for name in required:
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():

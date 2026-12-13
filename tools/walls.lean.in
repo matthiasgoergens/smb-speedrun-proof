@@ -1,5 +1,11 @@
 section
-open Speedrun.Warps.Skid
+open Speedrun.Warps.Skid Speedrun.Warps.MaskSpan
+
+def maskPages : List Nat := __MASK_PAGES__
+
+set_option maxHeartbeats 16000000 in
+theorem maskAudit : Audit maskPages := by decide +kernel
+#print axioms maskAudit
 
 set_option maxHeartbeats 40000000 in
 theorem bandCode : BandCode rom := by
@@ -22,6 +28,13 @@ theorem boundFirstWall (x : Nat → Int) (n count a b : Nat)
       (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock) :=
   firstWall motionCode impedeBlock
 #print axioms boundFirstWall
+
+theorem excludeLinkedWall (x : Nat → Int) (n count a b : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
+    type_of% (noLinkedWall (x := x) (n := n) (count := count) (a := a) (b := b)
+      (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock maskAudit) :=
+  noLinkedWall motionCode impedeBlock maskAudit
+#print axioms excludeLinkedWall
 
 theorem excludeSecondWall (x : Nat → Int) (n count a b : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :

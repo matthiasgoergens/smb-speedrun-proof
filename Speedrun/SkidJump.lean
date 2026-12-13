@@ -1,4 +1,5 @@
 import Speedrun.SecondContact
+import Speedrun.WallMask
 import Speedrun.HotFlight
 import Speedrun.FallingBand
 import Speedrun.DriftForce
@@ -695,6 +696,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
           (FirstWall rom x b v f air → 256 ≤ v 2 ∧
             ((b = a+11 ∧ slip x a b ≤ 111) ∨ (b = a+12 ∧ slip x a b ≤ 367) ∨
              (b = a+13 ∧ slip x a b ≤ 192))) ∧
+          (∀ ps, MaskSpan.Audit ps → ¬ LinkedWall rom ps x b v f air) ∧
           ¬ SecondWall rom x b v f air ∧
           (∀ j, 2 ≤ j → j ≤ 14 → InWall x a b j →
             (j = 2 → FirstWall rom x b v f air ∨ SecondContact rom x b v) →
@@ -759,6 +761,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
         have endpt : b+26 ≤ n-6 :=
           roomForTail room opening (b := b+2) (by omega) (by omega)
         refine ⟨firstWall code impede room short endpt candidate opening seq,
+          fun _ audit ↦ noLinkedWall code impede audit room short endpt candidate opening seq,
           noSecondWall code impede room short endpt candidate opening seq,
           fun _ ↦ noWallContact code impede direction jump stores scroll foot blocks bump
             room short endpt candidate opening seq,?_⟩

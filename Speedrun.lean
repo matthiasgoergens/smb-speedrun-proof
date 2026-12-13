@@ -66,6 +66,7 @@ import Speedrun.Helper
 import Speedrun.Impede
 import Speedrun.SkidJump
 import Speedrun.BandLanding
+import Speedrun.DriftPause
 import Speedrun.FlightWitness
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain
