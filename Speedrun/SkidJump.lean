@@ -1,4 +1,4 @@
-import Speedrun.SkidFlight
+import Speedrun.FlightSpeed
 import Speedrun.DriftCap
 import Speedrun.MatchedRelease
 import Speedrun.ImpedeKeep
@@ -644,7 +644,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
          (0 ≤ v 0 ∧ ((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ Contacts rom x b v air 2 4) ∨
           (∀ i < 4, FastAir v f air i →
             (1024 ≤ slip x a b → i = 0 ∧ 512 ≤ v 1 ∧ f 1 ≠ 1) →
-            (Urgent x a b → FlightFive v f air) →
+            (Urgent x a b → FlightFive v f air ∧ FlightPath x b v f) →
             (i = 0 ∧ Matched rom (v 1)) ∨
             466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
             (∃ j < 5, (j = i ∨ Urgent x a b) ∧
@@ -676,7 +676,9 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     omega
   · have flight := flightFive code trace (air := air)
       (fun j hj ↦ calls j (by omega)) nonneg candidate
-    rcases specific i hi escape late flight with ⟨rfl,matched⟩ | ⟨left,right,j,hj,choice,contact⟩
+    have evidence (urgent : Urgent x a b) : FlightFive v f air ∧ FlightPath x b v f :=
+      ⟨flight urgent,(flight urgent).path code trace (fun j hj ↦ calls j (by omega)) nonneg⟩
+    rcases specific i hi escape late evidence with ⟨rfl,matched⟩ | ⟨left,right,j,hj,choice,contact⟩
     · have := matched.slow code select
       rcases escape.2 with first | later <;> omega
     have pos : 255 < v (j+1) := by
