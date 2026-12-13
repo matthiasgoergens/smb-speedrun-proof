@@ -152,6 +152,7 @@ def check_contact(directory):
            "ContactCode.mediumOnly", "ContactCode.rapidDrift", "ContactCode.recorded",
            "ContactCode.eightClock", "ContactCode.secondSpan", "ContactCode.nextWindow",
            "ContactCode.windows", "ContactCode.rejectsWindow",
+           "ContactCode.firstWall", "ContactCode.rejectsFirstWall",
            "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)
 
 

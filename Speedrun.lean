@@ -84,7 +84,7 @@ import Speedrun.RetreatForce
 import Speedrun.NineDrift
 import Speedrun.RecordedRun
 import Speedrun.FirstEight
-import Speedrun.WindowRun
+import Speedrun.FirstWallRun
 import Speedrun.SecondSpan
 import Speedrun.RoutePrices
 import Speedrun.SearchRetries
