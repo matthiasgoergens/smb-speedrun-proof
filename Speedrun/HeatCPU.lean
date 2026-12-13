@@ -28,7 +28,7 @@ def Linked (rom : ROM) (v w : Int) (face next : Nat) (hot warm : Bool) :=
     motion rom i.air s reg (fun r _ ↦ decide ((r 0x33).toNat = next ∧
       ((velocity r).units = w ∨ w ≤ 255))) = true
 
-private theorem selectedTable (select : Selector.Selector rom) (entry : CPU)
+theorem selectedTable (select : Selector.Selector rom) (entry : CPU)
     (e : SelectorEntry entry.ram f i) (land : entry.ram 0x74e ≠ 0)
     (normal : entry.ram 14 ≠ 7)
     (run : ∀ post, check rom post 48 0xb51c entry = post out) :
@@ -42,7 +42,7 @@ private theorem selectedTable (select : Selector.Selector rom) (entry : CPU)
   rw [left,right,lo,hi]
   cases f.mode i <;> cases f.fast <;> cases f.turn <;> rfl
 
-private theorem BeforeMotion.result (animation : Animation rom)
+theorem BeforeMotion.result (animation : Animation rom)
     (small : f.magnitude < 25) (size : f.running < 256) (h : BeforeMotion rom f i m) :
     velocity m = f.base i ∧ (m 0x703).toNat = f.nextRunning i := by
   unfold BeforeMotion at h

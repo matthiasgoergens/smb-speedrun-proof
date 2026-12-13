@@ -5,8 +5,8 @@ open Selector NES World11.Accel
 
 /-- Below the first wall's five-move speed bound, a positive
 increase can only come from filtered Right, with no clipping. -/
-private theorem friction (u : Velocity) (p : Pace) (h t : Bool) (buttons : Fin 4)
-    (land : p ≠ .swim) (lo : 0 ≤ u.units) (hi : u.units ≤ 1999)
+theorem increasingFriction (u : Velocity) (p : Pace) (h t : Bool) (buttons : Fin 4)
+    (land : p ≠ .swim) (lo : 0 ≤ u.units) (hi : u.units ≤ 2815)
     (gain : u.units < (u.friction (physics false p h false t) buttons).units) :
     (u.friction (physics false p h false t) buttons).units =
       u.units + (physics false p h false t).adder ∧ buttons.val % 2 = 1 := by
@@ -48,7 +48,7 @@ private theorem friction (u : Velocity) (p : Pace) (h t : Bool) (buttons : Fin 4
   omega
 
 theorem Call.airGain (code : MotionCode rom) (call : Call rom i x y v w face next air)
-    (flying : air = true) (away : next ≠ 1) (lo : 0 ≤ v) (hi : v ≤ 1999)
+    (flying : air = true) (away : next ≠ 1) (lo : 0 ≤ v) (hi : v ≤ 2815)
     (moving : 512 ≤ w) (gain : v < w) :
     next = face ∧ y = (x + 16*(w/256)) % 16777216 ∧
     (w = v + 304 ∨ w = v + 416 ∨ (v ≤ 255 ∧ w = v + 456)) := by
@@ -83,7 +83,7 @@ theorem Call.airGain (code : MotionCode rom) (call : Call rom i x y v w face nex
     · rw [base] at vel
       omega
     rw [base,eq] at vel
-    have added := (friction _ p h t buttons land lo hi (vel.symm ▸ gain)).1
+    have added := (increasingFriction _ p h t buttons land lo hi (vel.symm ▸ gain)).1
     rw [vel] at added
     by_cases low : 256 ≤ f.velocity.units
     · have mode : f.mode pad = .walk := by
