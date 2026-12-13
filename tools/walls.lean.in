@@ -100,6 +100,13 @@ theorem excludeTopBand (x y w : Nat → Int) (row g : Int) (a b : Nat)
   noTopBand motionCode impedeBlock topCode indexCode
 #print axioms excludeTopBand
 
+theorem excludeTopTerminal (x : Nat → Int) (a b : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
+    type_of% (noTopTerminal (x := x) (a := a) (b := b)
+      (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock topCode bandCode) :=
+  noTopTerminal motionCode impedeBlock topCode bandCode
+#print axioms excludeTopTerminal
+
 theorem secondSpeed (x : Nat → Int) (n count a b : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
     type_of% (secondContact (x := x) (n := n) (count := count) (a := a) (b := b)

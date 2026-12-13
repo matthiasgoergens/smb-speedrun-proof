@@ -1,4 +1,4 @@
-import Speedrun.MediumFlight
+import Speedrun.TerminalFall
 import Speedrun.AirLanding
 
 namespace Speedrun.Warps.Skid
@@ -115,18 +115,30 @@ theorem noTopBand (motion : MotionCode rom) (wall : ImpedeBlock rom) (side : Top
   exact noTopSide motion wall side candidate left right seq
     (band.eight (fun i lo hi ↦ (calls i lo hi).cap motion index) (by omega) rate phase)
 
+theorem noTopTerminal (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (side : TopCode rom) (floor : BandCode rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (seq : Sequence rom x b v f air) (cover : TerminalCoverage rom x a b) :
+    ¬ TopContact rom (x (b+2)) (v 2) := by
+  obtain ⟨lo,hi,fast⟩ := secondBefore477 motion wall candidate left seq
+    (cover.bound floor candidate opening right)
+  intro hit
+  have := hit.slow side wall lo hi
+  omega
+
 /-- An alternative to classifying the first fast pair. Only the second
-recovery contact is needed, at the cost of a single falling band. -/
+recovery contact is needed, with a single band or the final descent. -/
 def SecondCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-  (∃ y w row g, FallingBand x y w a b row g ∧ 96 ≤ g ∧
+  (TerminalCoverage rom x a b ∨ ∃ y w row g, FallingBand x y w a b row g ∧ 96 ≤ g ∧
     ∀ i, a+1 ≤ i → i < b → DriftCall rom (x i) (x (i+1)) ∧
       (g ≤ 100 → i+8 < b → x i < x (i+1) → 0 ≤ w i → w i ≤ 15 →
         ∃ origin holding, SafeOrigin row origin ∧ MediumFlight origin holding (y i) (w i))) ∧
   ∃ v f air, Sequence rom x b v f air ∧
     (TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2))
 
-theorem secondRooms (code : PairCode rom) (side : TopCode rom)
+theorem secondRooms (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
     (index : Index.Code rom bg hs pcs) (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
@@ -138,13 +150,17 @@ theorem secondRooms (code : PairCode rom) (side : TopCode rom)
   apply pairRooms code path opening
   intro one a b start endpt candidate
   rcases cover one a b start endpt candidate with
-    ⟨left,right,⟨y,w,row,g,band,rate,calls⟩,v,f,air,seq,contact⟩ | other
-  · have duration := candidate.1.2.2.1
-    have gain := band.eightOfMiss (fun i l h ↦ (calls i l h).1.cap code.movement index)
-      (by omega) rate (fun limit i l h advance down near ↦ by
-        obtain ⟨_,_,safe,flight⟩ := (calls i l (by omega)).2 limit h advance down near
-        exact flight.miss safe down near)
-    obtain ⟨lo,hi,fast⟩ := secondAtTop code.movement code.wall candidate left right seq gain
+    ⟨left,right,drift,v,f,air,seq,contact⟩ | other
+  · have release : x b < 477*256 := by
+      rcases drift with terminal | ⟨y,w,row,g,band,rate,calls⟩
+      · exact terminal.bound floor candidate opening right
+      have duration := candidate.1.2.2.1
+      have gain := band.eightOfMiss (fun i l h ↦ (calls i l h).1.cap code.movement index)
+        (by omega) rate (fun limit i l h advance down near ↦ by
+          obtain ⟨_,_,safe,flight⟩ := (calls i l (by omega)).2 limit h advance down near
+          exact flight.miss safe down near)
+      omega
+    obtain ⟨lo,hi,fast⟩ := secondBefore477 code.movement code.wall candidate left seq release
     exfalso
     rcases contact with top | foot
     · have := top.slow side code.wall lo hi
