@@ -29,22 +29,23 @@ theorem skipBlocked {b p v q u r w s : Int}
 
 /-- The fall rate may change after every update. Only the very
 first high-speed overshoot must be followed by a clamp. -/
-theorem varyingProbes {y v : Nat → Int}
-    (inside : ∀ k ≤ 9, 1280 ≤ y k%4096)
-    (down : ∀ k ≤ 9, 0 ≤ v k)
+theorem probeRow {n : Nat} (length : 6 ≤ n) {y v : Nat → Int}
+    (inside : ∀ k ≤ n, 1280 ≤ y k%4096)
+    (down : ∀ k ≤ n, 0 ≤ v k)
     (initial : v 0 ≤ 1551) (reset : 1407 < v 0 → v 1 = 1024)
-    (moves : ∀ k < 9, v k ≤ 1807 →
-      y (k+1) = y k + v k ∧ FallUpdate (v k) (v (k+1))) : False := by
+    (moves : ∀ k < n, v k ≤ 1807 →
+      y (k+1) = y k + v k ∧ FallUpdate (v k) (v (k+1))) :
+    ∀ j ≤ n, 4096*(y 0/4096)+1280 ≤ y j ∧ y j < 4096*(y 0/4096+1) ∧ v j ≤ 1551 := by
   let row := y 0/4096+1
   let edge := 4096*row
-  have stay (j : Nat) (h : j ≤ 9) :
+  have stay (j : Nat) (h : j ≤ n) :
       edge - 2816 ≤ y j ∧ y j < edge ∧ v j ≤ 1551 ∧
       (1407 < v j → j = 0 ∨ (1536 ≤ v j ∧ edge - 1424 ≤ y j)) := by
     induction j using Nat.strongRecOn with
     | ind j ih =>
       cases j with
       | zero =>
-        have := inside 0 (by decide)
+        have := inside 0 (by omega)
         unfold edge row
         omega
       | succ k =>
@@ -56,7 +57,7 @@ theorem varyingProbes {y v : Nat → Int}
           intro crossed
           have band := inside (k+1) h
           have jump : edge+1280 ≤ y (k+1) := by unfold edge at *; omega
-          by_cases early : k ≤ 5
+          by_cases early : k+4 ≤ n
           · have m1 := moves (k+1) (by omega) (by have := step.cap cap; omega)
             simp only [Nat.add_assoc,Nat.reduceAdd] at m1
             have m2 := moves (k+2) (by omega) (by
@@ -93,6 +94,18 @@ theorem varyingProbes {y v : Nat → Int}
             omega
           omega
         omega
+  intro j h
+  have := stay j h
+  unfold edge row at this
+  omega
+
+theorem varyingProbes {y v : Nat → Int}
+    (inside : ∀ k ≤ 9, 1280 ≤ y k%4096)
+    (down : ∀ k ≤ 9, 0 ≤ v k)
+    (initial : v 0 ≤ 1551) (reset : 1407 < v 0 → v 1 = 1024)
+    (moves : ∀ k < 9, v k ≤ 1807 →
+      y (k+1) = y k + v k ∧ FallUpdate (v k) (v (k+1))) : False := by
+  have stay := probeRow (by decide : 6 ≤ 9) inside down initial reset moves
   have := stay 9 (by decide)
   have := stay 0 (by decide)
   have := bandSpan (y := y) (v := v) (g := 96) 0 9 (by decide) (by decide)
