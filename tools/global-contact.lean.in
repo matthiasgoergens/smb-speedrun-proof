@@ -4,6 +4,7 @@ import Speedrun.ContactTie
 import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
 import Speedrun.FirstWallRun
+import Speedrun.RecoveryBoundary
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -153,6 +154,10 @@ theorem firstWall :
     type_of% (firstWallOptimal storeSound firstStore fourthStore drift feet) :=
   firstWallOptimal storeSound firstStore fourthStore drift feet
 
+theorem recoveryBoundary :
+    type_of% (RecoveryBoundary.boundary drift feet) :=
+  RecoveryBoundary.boundary drift feet
+
 theorem rejectsFirstWall :
     ¬ FirstWallRoom Cartridge.read OpenFourExample.pos 574 := by
   intro room
@@ -186,6 +191,7 @@ theorem rejectsSynthetic :
 #print axioms windows
 #print axioms rejectsWindow
 #print axioms firstWall
+#print axioms recoveryBoundary
 #print axioms rejectsFirstWall
 #print axioms rejectsRecorded
 #print axioms rapidDrift
