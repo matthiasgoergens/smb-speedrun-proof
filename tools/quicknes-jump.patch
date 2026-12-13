@@ -1,0 +1,36 @@
+diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
+index 2753167..4c4e141 100644
+--- a/nes_emu/Nes_Cpu.cpp
++++ b/nes_emu/Nes_Cpu.cpp
+@@ -11,0 +12,17 @@
++extern "C" {
++    __attribute__((visibility("default"))) unsigned retro_jump_count;
++    __attribute__((visibility("default"))) unsigned retro_jump_events[2048][5];
++}
++
++static void trace_jump(unsigned pc, unsigned sp, unsigned reg, unsigned ret, unsigned dest)
++{
++    unsigned i = retro_jump_count++;
++    if (i >= 2048) return;
++    unsigned *row = retro_jump_events[i];
++    row[0] = pc;
++    row[1] = sp;
++    row[2] = reg;
++    row[3] = ret;
++    row[4] = dest;
++}
++
+@@ -184,0 +202,2 @@ loop:
++    if (pc - 1 == 0x8e04)
++        trace_jump(pc - 1, GET_SP(), a, low_mem[sp] + 256 * low_mem[0x100 | ((sp + 1) & 255)], opcode);
+@@ -303,0 +323,2 @@ imm##op:                                \
++        if (pc == 0x8e04)
++            trace_jump(temp - 2, GET_SP(), a, temp, pc);
+@@ -845 +866,2 @@ imm##op:                                \
+-	case 0x6C: // JMP (ind)
++	case 0x6C: { // JMP (ind)
++        unsigned from = pc - 1;
+@@ -848,0 +871 @@ imm##op:                                \
++        trace_jump(from, GET_SP(), y, low_mem[4] + 256 * low_mem[5], pc);
+@@ -849,0 +873 @@ imm##op:                                \
++    }
