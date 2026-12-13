@@ -75,9 +75,9 @@ def main():
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
-                    "bandCode", "clearFeet", "footBoundary", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode", "pairedRooms", "dropRooms")
+                    "bandCode", "clearFeet", "footBoundary", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode", "clearCode", "pairedRooms", "dropRooms")
         if args.walls:
-            required = ("motionRecovery", "impedeBlock", "bandCode", "clearFeet", "footBoundary", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode")
+            required = ("motionRecovery", "impedeBlock", "bandCode", "clearFeet", "footBoundary", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode", "clearCode")
         elif not args.skid:
             required += (
                 "animation", "selector", "automaticPipe", "animationModel", "selectorModel",
