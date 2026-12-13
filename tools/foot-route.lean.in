@@ -252,3 +252,15 @@ theorem fromPad (s u : CPU) (slot : Bool) (path : Air.PadRun rom s u slot)
     (mode : s.ram 14 ≠ 11) (land : s.ram 0x74e ≠ 0) :
     type_of% (path.arrival airPad mode land) := path.arrival airPad mode land
 #print axioms fromPad
+
+theorem offsetCode : OffsetCode rom := by
+  constructor
+  · intro s test
+    branch_refl
+  · intro s
+    branch_refl
+#print axioms offsetCode
+
+theorem releaseChecks : ReleaseCode rom :=
+  ⟨releaseMode,footEntryCode,routeCode,probeSuffix,offsetCode⟩
+#print axioms releaseChecks

@@ -100,10 +100,10 @@ def main():
         print(result.stdout, end="")
         result.check_returncode()
         page_checks = ("pageCode", "noPageWrap", "uncappedHeight", "playerGravity")
-        foot_checks = page_checks + ("releaseMode", "footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
+        foot_checks = page_checks + ("releaseMode", "offsetCode", "releaseChecks", "footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
                        "airCode", "historyBounds", "historyCap", "airHistory", "toFeet", "pageToGate", "dispatchAir", "airPad", "fromPad")
         rise_checks = foot_checks + ("forceCode", "coinExit", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
-                       "pushEntry", "wallEntry", "shortPush", "entryFeet", "stripCode", "offsetCode",
+                       "pushEntry", "wallEntry", "shortPush", "entryFeet", "stripCode",
                        "rapidWindow", "selectedRate", "selectedDryRate", "heightWindow", "heightBoundary", "rapidSeries", "linkedFootWindow",
                        "airborneWindow", "postMovementWindow", "padWindow", "gapWindow")
         required = rise_checks + ("feetCode", "pickupCode", "height200", "ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",

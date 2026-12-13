@@ -1,4 +1,4 @@
-import Speedrun.ReleaseMode
+import Speedrun.ReleaseFoot
 import Speedrun.PageGate
 import Speedrun.FallWitness
 import Speedrun.GapWrites

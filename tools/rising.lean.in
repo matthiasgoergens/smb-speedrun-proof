@@ -84,14 +84,6 @@ theorem stripCode : StripCode rom :=
   fun s p y lo hi ↦ clearStrip s p y (by omega) hi
 #print axioms stripCode
 
-theorem offsetCode : OffsetCode rom := by
-  constructor
-  · intro s test
-    branch_refl
-  · intro s
-    branch_refl
-#print axioms offsetCode
-
 theorem noClearRise (x : Nat → Int) (a b : Nat) (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (ClearRise.excluded (x := x) (a := a) (b := b) (s := s)
       motionCode jumpTree footGate impedeBlock sideLoop columnCode) :=
