@@ -51,14 +51,16 @@ def check(rows):
 
 
 def main_project(r):
+    if r[0x3ee] > 1:
+        raise ValueError(("block slot", r[0x3ee], project(r)))
     parser = (r[0xe9]+256*r[0xea], r[0x739], r[0x73a], r[0x75f],
               256*r[0x71b]+r[0x71d])
-    return (*project(r), 256*r[0x71a]+r[0x71c], r[0x785], r[0x750], r[0x751], parser)
+    return (*project(r), 256*r[0x71a]+r[0x71c], r[0x785], r[0x750], r[0x751], parser, r[0x3ee])
 
 
 def camera(rows, n, window):
     """Find a Lead certificate using the side-collision timer to group hits."""
-    x, _, _, _, _, _, edge, timer, area, page, parser = zip(*rows)
+    x, _, _, _, _, _, edge, timer, area, page, parser, _ = zip(*rows)
 
     def lead(i):
         return x[i]//256 - edge[i]
@@ -329,6 +331,13 @@ def run(core_path, path, rom, movie, start, output):
             restore(suffix)
             if len(rows) != end+1 or (seed == -1 and rows != expected):
                 raise ValueError("replay divergence")
+            if not roof:
+                # The initial value and all changes reconstruct every frame.
+                changes = [(i, row[11]) for i, row in enumerate(rows)
+                           if not i or rows[i-1][11] != row[11]]
+                if seed == -1 and len(changes) < 2:
+                    raise ValueError(("missing slot change", movie.name, changes))
+                print(movie.name, "slots", seed, *changes)
             if seed == -2:
                 i = next(i for i in range(571, end+1) if rows[i][6] > 1216)
                 pair = [(r[6], *r[8:10], r[10]) for r in rows[i-1:i+1]]

@@ -412,12 +412,30 @@ call. It uses the store ranges in [BlockWrites](../Speedrun/BlockWrites.lean)
 and the checked item dispatch destinations. The horizontal argument
 then uses the same scroll and direction proofs as before.
 
-For a fresh bump, `BumpTrace.zero` can discharge the vertical speed
-condition. With X register 0 or 1, the instructions from $BDA2
-through $BDB0 clear $9F. A separate check of all reachable stores
-from $BDB1 and $BD7B protects that byte across item dispatch and
-the two returns. The jump at $DCE7 takes the result to $DCF6.
-This requires the bump path, ordinary block slot and matched
+For a fresh bump, `BumpTrace.stopped` proves that at least one
+speed byte is zero at $DCF6. In a putative escape the horizontal
+byte is positive, so this suffices for the foot check. The proof
+accepts two kinds of evidence at $BDA2.
+
+* [BumpEntry.slot](../Speedrun/IndexPipe.lean) derives X = 0 or 1.
+  The page clear at $9071 establishes the slot byte at $03EE.
+  `SlotHistory` carries its bound through any number of completed
+  background calls. The current call runs up to the JSR to $BCED.
+  [Prefix.fits](../Speedrun/IndexProof.lean) follows execution into
+  nested calls and checks completed subcalls, including the optional
+  coin collection. It bounds X at $BDA2 even with arbitrary X at
+  $BCED. This assumes the slot byte survives untraced intervals,
+  the [indexed store bounds](dash.md) and matched returns.
+* Alternatively, track both speed bytes across the bump. For any
+  X, the instructions at $BDA2–$BDB0 clear $9F unless the final
+  STA $A8,X wraps onto $9F. That requires X = 247. In this case
+  STA $60,X has already wrapped onto $57 and cleared horizontal
+  speed. This argument covers the local stores for arbitrary X.
+  The enclosing head trace still requires its own store bounds.
+
+The checked stores from $BDB1 and $BD7B protect both bytes across
+item dispatch and the two returns. The jump at $DCE7 takes the
+result to $DCF6. This still requires the bump path and matching
 execution traces. It does not establish which jumps hit a block
 or which vertical positions can occur there.
 
@@ -458,10 +476,20 @@ cases reset horizontal speed. The 616 controls with vertical speed
 −1 or −128 reach the side probes. Starting at $DCC1 with a fresh
 $52 block, both slots at all fourteen X pixels clear vertical
 speed before the feet and reset horizontal speed on return.
+
 Of all 256 index bytes tested at $BDA2, only 247 defeats the
-vertical reset. The kernel also checks this counterexample,
-where STA $A8,X wraps onto $9F and stores $FE. This index lies
-outside the two-slot model.
+vertical reset. Index 175 redirects the final store to $57 but
+still clears $9F. Lean checks both cases against the ROM.
+
+The fresh-block controls use both slots, all fourteen X pixels
+and both states of the coin above. In addition to 56 unmodified
+cases, py65 redirects each slot load separately to $03EF, seeded
+with 247. Without the coin the first load determines the index.
+With the coin the reload at $BE3A takes precedence. All 56
+effective mutations reached the side probes with $9F = $FE and
+$57 = 0. All 56 ineffective mutations and 56 ordinary cases took
+the wall correction. Lean rejects both modified slot loads.
+These tests use modified code only in the test CPU's memory.
 
 A separate py65 check starts at $B141 and runs through the return
 from $DC64, including scrolling, sprite bounds and the probe entry.
@@ -608,6 +636,13 @@ at k = 13 and 14. Each set of 64 inputs then gives 32 rightward
 pushes and 32 backward corrections, all with speed byte zero.
 Neither position satisfies the delayed release bound. At k = 18
 eight inputs avoid a fresh collision on HappyLee's path.
+
+The `slots` rows record the initial $03EE and every change through
+tick 700, including the overrun control and unsuccessful paths.
+All 132 schedules started with slot zero and exercised both slots.
+There were three to eight changes per HappyLee schedule and four
+to eight per Maru schedule. No frame boundary showed another value.
+These observations cannot exclude changes within a frame.
 
 The `recovery` rows check 21 moves from HappyLee tick 219 and
 Maru ticks 202 and 370. Seed −1 replays the movie. Seeds 0–127
