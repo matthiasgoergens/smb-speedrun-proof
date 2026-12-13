@@ -6,20 +6,22 @@ open Selector DrawClock
 
 /-- Split a direct course at an uninterrupted 4-2 search. The
 other intervals may lose lives. Count losses in 8-3 separately. -/
-def AroundFour (rom : ROM) (frames other hammer : Nat) :=
+def AroundWith (guard : Nat → Prop) (rom : ROM) (frames other hammer : Nat) :=
   ∃ a b c i j n cost x s count t wait deaths last,
     Schedule rom [.boot,.one,.tunnel,.four] a i ∧
     FourTwo.Search n count x ∧ Drop.Opening x s ∧
     Card 19 4 (542+n+48+27+48) cost ∧
     Schedule rom [.eight,.bullet] b j ∧ Schedule rom [.hammer] c hammer ∧
     Attempts rom 8 4 40 40 t wait deaths ∧ AnyPercent.CastleRoute last ∧
-    3+a+cost+b+c+t+wait+last ≤ frames ∧ other = i+j+deaths
+    3+a+cost+b+c+t+wait+last ≤ frames ∧ other = i+j+deaths ∧ guard c
 
-theorem aroundCost (safe : Code rom) (h : AroundFour rom frames other hammer) :
+abbrev AroundFour := AroundWith (fun _ ↦ True)
+
+theorem aroundCost {guard : Nat → Prop} (safe : Code rom) (h : AroundWith guard rom frames other hammer) :
     ∃ c, Schedule rom [.hammer] c hammer ∧ 2101 + 13*hammer ≤ c ∧
-      15743 + 21*other + c ≤ frames := by
+      15743 + 21*other + c ≤ frames ∧ guard c := by
   obtain ⟨a,b,c,i,j,n,cost,x,s,count,t,wait,deaths,last,
-    pre,path,opening,card,mid,endStage,attempts,⟨_,castle⟩,time,rfl⟩ := h
+    pre,path,opening,card,mid,endStage,attempts,⟨_,castle⟩,time,rfl,guarded⟩ := h
   have first : 6037 + 21*i ≤ a := withoutHammer safe pre (by decide)
   have middle : 5189 + 21*j ≤ b := withoutHammer safe mid (by decide)
   have lastStage : 2101 + 13*hammer ≤ c := bound safe endStage
@@ -33,11 +35,11 @@ theorem aroundCost (safe : Code rom) (h : AroundFour rom frames other hammer) :
     obtain ⟨_,grid,lo,hi⟩ := card
     have := (Skid.pipeBudget room (by omega) finish candidate opening camera).1
     omega
-  exact ⟨c,endStage,lastStage,by omega⟩
+  exact ⟨c,endStage,lastStage,by omega,guarded⟩
 
 theorem aroundBound (safe : Code rom) (h : AroundFour rom frames other hammer) :
     17844 + 21*other + 13*hammer ≤ frames := by
-  obtain ⟨_,_,_,_⟩ := aroundCost safe h
+  obtain ⟨_,_,_,_,_⟩ := aroundCost safe h
   omega
 
 /-- A loss that fits the saved frame rule must occur on camera
@@ -72,7 +74,7 @@ theorem aroundExample (safe : Code rom) (s : CPU) : AroundFour rom 17857 0 1 := 
   have last : Schedule rom [.hammer] 2114 1 := .retry (calibration safe s) .nil
   exact ⟨_,_,_,_,_,1049,1870,_,_,_,0,0,0,2644,pre,OpenFourExample.search,
     OpenFourExample.opening,OpenFourExample.direct.toEight,mid,last,.done (cruise (by decide)),
-    AnyPercent.castle_ref.route,by decide,rfl⟩
+    AnyPercent.castle_ref.route,by decide,rfl,trivial⟩
 
 end Speedrun.Warps.Retry
 #print axioms Speedrun.Warps.Retry.hammerWindow
@@ -119,7 +121,7 @@ theorem earlyLoss (ok : Sound step) (safe : Retry.Code rom)
     ∃ c, Retry.Schedule rom [.hammer] c 1 ∧ 2114 ≤ c ∧ c ≤ 2121 := by
   obtain ⟨_,_,price,noLoss | ⟨one,h⟩⟩ := retryFaster ok safe run fast
   · omega
-  obtain ⟨c,part,low,high⟩ := Retry.aroundCost safe h
+  obtain ⟨c,part,low,high,_⟩ := Retry.aroundCost safe h
   exact ⟨one,by omega,c,part,low,by omega⟩
 
 theorem retryTight (ok : Sound step) (safe : Retry.Code rom)
