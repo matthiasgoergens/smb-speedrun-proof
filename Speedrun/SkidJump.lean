@@ -640,7 +640,8 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       ∀ n, n ≤ 576 → FreezeSearch.Room x n count →
         (∀ v f air, (b ≤ 523 ∨ x (b+2) ≤ 1273*256) → Sequence rom x b v f air →
           ¬ SecondWall rom x b v f air ∧
-          (v 2 ≤ 255 → b = a+12 ∧ slip x a b ≤ 192 ∧ 512 ≤ v 3 ∧ f 3 ≠ 1)) →
+          (v 2 ≤ 255 → b = a+12 ∧ slip x a b ≤ 192 ∧ 512 ≤ v 3 ∧ f 3 ≠ 1 ∧
+            AfterReset v f air)) →
         (∀ v f air, (b ≤ 525 ∨ x b ≤ 1273*256) →
           Recovery.Trace x b 24 v f → TailCalls rom x b v f air → BrakeEvidence rom x n →
           b-a-1 ≤ 14 ∧ slip x a b ≤ 1040 ∧

@@ -1,4 +1,5 @@
 import Speedrun.WallSchedule
+import Speedrun.SkidFlight
 
 namespace Speedrun.Warps.Skid
 open Selector Offsets NES
@@ -10,6 +11,10 @@ private theorem lateCalls (seq : Sequence rom x b v f air) :
   obtain ⟨s,reg,g,pad,buttons,ready,speed,face,_,rest⟩ := seq.calls (2+i) (by omega)
   exact ⟨s,reg,g,pad,buttons,ready,speed,face,by omega,rest⟩
 
+/-- Calls are indexed from zero. These are recovery moves four to seven. -/
+def AfterReset (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :=
+  ∀ j, 3 ≤ j → j ≤ 6 → air j = true ∧ f (j+1) ≠ 1 ∧ 416*(j : Int)-496 ≤ v (j+1)
+
 /-- A second reset leaves thirteen moves before the camera test.
 Ten drift ticks would miss even with the best impact fraction.
 Twelve would use too much time on the way to the pipe. -/
@@ -20,7 +25,7 @@ theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
     b = a+12 ∧ slip x a b ≤ 192 ∧ slip x a b - 160 ≤ x (b+2) - x b ∧
       (x (b+2) - x b ≤ slip x a b - 144 → 248 ≤ v 2) ∧
       (BrakeEvidence rom x n → slip x a b ≤ 176 ∧ slip x a b - 144 ≤ x (b+2) - x b) ∧
-      512 ≤ v 3 ∧ f 3 ≠ 1 := by
+      512 ≤ v 3 ∧ f 3 ≠ 1 ∧ AfterReset v f air := by
   have r := seq.trace code wall
   have shifted : Recovery.Trace x (b+2) 24 (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) := by
     refine ⟨reset,fun i hi ↦ r.step (2+i) (by omega),?_⟩
@@ -47,6 +52,24 @@ theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
   have tight : lost x (b+2) + 7712 ≥ lost x (b+2+24) := by
     unfold lost at *
     omega
+  have small : Recovery.Trace x (b+2) 21 (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) :=
+    ⟨shifted.start,fun i hi ↦ shifted.step i (by omega),fun i hi ↦ shifted.move i (by omega)⟩
+  have tail := (tailLoss code shifted calls).1
+  have sixth : 2643 < v 8 ∨ (2415 < v 8 ∧ f 8 ≠ 1) := by
+    apply Classical.byContradiction
+    intro bad
+    have slow : v 8 ≤ 2415 ∨ (v 8 ≤ 2643 ∧ f 8 = 1) := by omega
+    have low := (sixthPrice small ((seq.calls 8 (by decide)).details code).1 slow).1
+    unfold lost at tight tail
+    omega
+  have flight : AfterReset v f air := by
+    have core := flightCore (k := 2) (air := fun i ↦ air (2+i)) code small
+      (fun i _ hi ↦ by rw [Nat.add_assoc b 2 i]; exact seq.calls (2+i) (by omega)) sixth
+    intro j lo hi
+    obtain ⟨fly,face,speed,_⟩ := core (j-2) (by omega)
+    rw [show 2+(j-2) = j by omega] at fly
+    rw [show 2+(j-2+1) = j+1 by omega] at face speed
+    exact ⟨fly (by omega),face,by omega⟩
   have fast : 512 ≤ v 3 ∧ f 3 ≠ 1 := by
     by_cases fail : 512 ≤ v 3 ∧ f 3 ≠ 1
     · exact fail
@@ -55,12 +78,9 @@ theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
     have maxSpeed : v 3 ≤ 711 := by
       have h : v 3 ≤ max (v 2) 0 + 456 := (r.step 2 (by decide)).gain
       omega
-    have small : Recovery.Trace x (b+2) 21 (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) :=
-      ⟨shifted.start,fun i hi ↦ shifted.step i (by omega),fun i hi ↦ shifted.move i (by omega)⟩
     have flip : 512 ≤ v 3 → f 3 = 1 → f 4 ≠ 1 → v 4 ≤ 255 :=
       fun h ↦ turn (by omega) (by omega)
     have low := (slowRelease small flip slow).1
-    have tail := (tailLoss code shifted calls).1
     unfold lost at tight tail
     omega
   have force : x (b+2) - x b ≤ slip x a b - 144 → 248 ≤ v 2 := by
@@ -69,7 +89,7 @@ theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
     unfold slip at back
     unfold lost at *
     omega
-  refine ⟨?_,?_,?_,force,?_,fast⟩
+  refine ⟨?_,?_,?_,force,?_,fast.1,fast.2,flight⟩
   all_goals unfold lost at *
   · omega
   · unfold slip
