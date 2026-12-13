@@ -137,12 +137,40 @@ def operand (ps : List Nat) (pc slot id : Nat) (test : Byte → Bool) :=
     execute (imageCode ps) (.before pc) (fun t => test t.a)
       10 (if pc = 0xc88f then 0xc882 else 0xc905) s (BitVec.ofNat 8 slot) []
 
-def Head (ps : List Nat) (pc : Nat) (a : Byte) :=
-  ∃ slot id : Nat, slot < 6 ∧ id < (if pc = 0xc88f then 79 else 63) ∧
-    ∀ test, operand ps pc slot id test = test a
+inductive Writer where
+  | erase
+  | stomp
+  | convert
+
+def writeID (ps : List Nat) (slot : Fin 6) (site : Writer) (s : CPU) (test : Byte → Bool) :=
+  let start := match site with
+    | .erase => 0xc998
+    | .stomp => 0xd9b7
+    | .convert => 0xe02b
+  let stop := match site with
+    | .erase => 0xc99e
+    | .stomp => 0xd9bb
+    | .convert => 0xe02f
+  execute (imageCode ps) (.before stop) (fun t => test (t.ram (0x16+slot.val)))
+    4 start s (BitVec.ofNat 8 slot.val) []
+
+def normal (ps : List Nat) (a : Byte) :=
+  JumpEngine.target (imageCode ps) 0xc88f (JumpEngine.inc (a <<< 1)) == 0xc8e0
+
+/-- Enter the ordinary enemy handler through the outer table. Track
+only the ID of that slot, allowing arbitrary other register state. -/
+inductive Nested (ps : List Nat) (slot : Fin 6) : Nat → Prop where
+  | enter (bound : kind < 79) (table : operand ps 0xc88f slot.val kind (normal ps) = true) :
+      Nested ps slot kind
+  | change (prior : Nested ps slot kind) (site : Writer) (s : CPU)
+      (out : Byte) (store : ∀ test, writeID ps slot site s test = test out) :
+      Nested ps slot out.toNat
 
 def Source (ps : List Nat) (pc : Nat) (a : Byte) :=
-  pc = 0xc88f ∨ pc = 0xc907 → Head ps pc a
+  pc = 0xc88f ∨ pc = 0xc907 →
+    ∃ (slot : Fin 6) (id : Nat),
+      (if pc = 0xc88f then id < 79 else Nested ps slot id) ∧
+      ∀ test, operand ps pc slot.val id test = test a
 
 def Dispatch (ps : List Nat) (i dest : Nat) :=
   ∃ s x tail, Source ps (0x8000+i) s.a ∧

@@ -185,7 +185,7 @@ def prove(prg, directory):
            "FrontCode.attainable", "FrontCode.equivalent"])
     entry = Path(__file__).with_name("dispatch-path.lean.in").read_text()
     check(directory, "EntryCode", scoped(entry, "EntryCode"),
-          ["EntryCode.heads", "EntryCode.last"])
+          ["EntryCode.nested", "EntryCode.heads", "EntryCode.last"])
     writes = Path(__file__).with_name("world-writes.lean.in").read_text()
     writes = writes.replace("#ENGINE", "#" + str(list(prg[0xe04:0xe19])))
     check(directory, "WorldBytes", scoped(writes, "WorldBytes"),

@@ -17,19 +17,50 @@ set_option maxHeartbeats 10000000 in
 theorem operands :
     (∀ i : Fin 6, ∀ j : Fin 79,
       operand TimerCode.image 0xc88f i.val j.val (fun a => operandOK 0xc88f a.toNat) = true) ∧
-    (∀ i : Fin 6, ∀ j : Fin 63,
+    (∀ i : Fin 6, ∀ j : Fin 21,
       operand TimerCode.image 0xc907 i.val j.val (fun a => operandOK 0xc907 a.toNat) = true) := by
   decide +kernel
+
+set_option maxHeartbeats 10000000 in
+theorem outer : ∀ i : Fin 6, ∀ j : Fin 79,
+    operand TimerCode.image 0xc88f i.val j.val (normal TimerCode.image) = decide (j.val < 21) := by
+  decide +kernel
+
+set_option exponentiation.threshold 2048 in
+set_option maxHeartbeats 1000000 in
+theorem writers (slot : Fin 6) (site : Writer) (s : CPU) (test : Byte → Bool) :
+    writeID TimerCode.image slot site s test =
+      test (match site with | .erase => 0 | _ => mask s.a 1) := by
+  cases site <;> match slot with
+    | 0 | 1 | 2 | 3 | 4 | 5 => rfl
+
+theorem nested (h : Nested TimerCode.image slot kind) : kind < 21 := by
+  cases h with
+  | @enter k bound table =>
+    have test := outer slot ⟨kind,bound⟩
+    rw [test] at table
+    exact of_decide_eq_true table
+  | change prior site s out store =>
+    have result := store (fun b => decide (b.toNat < 21))
+    rw [writers] at result
+    have low : ∀ a : Byte, (mask a 1).toNat < 21 := by decide +kernel
+    apply of_decide_eq_true
+    rw [← result]
+    cases site
+    · rfl
+    all_goals exact decide_eq_true (low s.a)
+
+#print axioms nested
 
 theorem heads (pc : Nat) (a : Byte) (source : Source TimerCode.image pc a) :
     operandOK pc a.toNat = true := by
   by_cases enemy : pc = 0xc88f ∨ pc = 0xc907
-  · obtain ⟨i,j,si,sj,run⟩ := source enemy
+  · obtain ⟨i,j,sj,run⟩ := source enemy
     have eq := run (fun b => operandOK pc b.toNat)
     rw [← eq]
     rcases enemy with rfl|rfl
-    · exact operands.1 ⟨i,si⟩ ⟨j,sj⟩
-    exact operands.2 ⟨i,si⟩ ⟨j,sj⟩
+    · exact operands.1 i ⟨j,sj⟩
+    exact operands.2 i ⟨j,nested sj⟩
   simp [operandOK,not_or.mp enemy]
 
 theorem neighbours : steps TimerCode.image = true := by decide +kernel
