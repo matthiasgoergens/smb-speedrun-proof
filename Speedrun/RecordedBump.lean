@@ -44,7 +44,7 @@ theorem RoomWith.recorded {p : Nat → Nat → Prop}
     (opening : Drop.Opening x s) (early : n ≤ 576) :
     count = 1 ∧ Room x n count ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ n-6 ∧
       x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
-      FourTwo.Contender x a b ∧ ¬ Protected x b ∧ p a b := by
+      FourTwo.Contender x a b ∧ ¬ Protected x b ∧ MotionPrefix x a b ∧ p a b := by
   have projected := (room.mapDrift (q := MotionPrefix x) (fun _ _ h ↦ h.1)).projectMotion opening early
   have one := (earlierCamera projected early).1
   obtain ⟨lead,path,scroll⟩ := room.series
@@ -67,7 +67,7 @@ theorem RoomWith.recorded {p : Nat → Nat → Prop}
   have avg := (motion.budget cap time hit first (by omega) trace).2
   unfold Average at avg
   have rise : 21 ≤ x (b+15)/256 - x (a+1)/256 := by omega
-  refine ⟨one,projected,a,b,start,finish,by omega,⟨?_,by omega,fun _ ↦ low,cap⟩,?_,check⟩
+  refine ⟨one,projected,a,b,start,finish,by omega,⟨?_,by omega,fun _ ↦ low,cap⟩,?_,motion,check⟩
   · have := thaw trace
     have h := charge (recovery_window trace (k := 21) (by decide) (by decide))
     rw [show deficit Recovery.limit 21 = 7104 by decide] at h

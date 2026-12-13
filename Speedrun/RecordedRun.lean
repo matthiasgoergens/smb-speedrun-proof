@@ -1,4 +1,5 @@
 import Speedrun.RecordedBump
+import Speedrun.DriftEndpoint
 
 namespace Speedrun.Warps.WorldStore
 open AnyPercent Skid FreezeSearch
@@ -8,12 +9,12 @@ structure DriftCode (rom : Selector.ROM) : Prop extends ContactCode rom where
   strip : StripCode rom
   offset : OffsetCode rom
 
-/-- Additional alternatives for the actual segment. In the rapid
-branches the one-pixel bound can itself come from a push chain. -/
+/-- Additional alternatives for the actual segment. The rapid
+branches use the same horizontal prefix as the room proof. -/
 def BumpEvidence (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.Frame)
     (n a b : Nat) :=
   ContactEvidence rom x a b n ∨ FallingRetreat rom x a b n ∨ LinkedRetreat rom x s a b n ∨
-  (a = 200 ∧ 120000 ≤ x 201 ∧ x 203 ≤ 120031 ∧ DriftEvidence rom x a b ∧
+  (a = 200 ∧ 120000 ≤ x 201 ∧ x 203 ≤ 120031 ∧
     ((211 ≤ b ∧ 476*256 ≤ x 211 ∧ ∃ y u, EightDrift rom x s y u) ∨
      (212 ≤ b ∧ 477*256 ≤ x 212 ∧ ∃ y u, NineDrift rom x s y u)))
 
@@ -21,19 +22,19 @@ theorem BumpEvidence.excluded (code : DriftCode rom)
     (room : Room x n count) (short : n ≤ 576) (o : Drop.Opening x s)
     (finish : b+21 ≤ n-6) (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256)
     (candidate : FourTwo.Contender x a b) (budget : PipeBudget x a b n)
-    (fail : ¬ Protected x b) (check : BumpEvidence rom x s n a b) : False := by
-  rcases check with old | fall | jump | ⟨rfl,edge,before,drift,rapid⟩
+    (fail : ¬ Protected x b) (motion : MotionPrefix x a b)
+    (check : BumpEvidence rom x s n a b) : False := by
+  rcases check with old | fall | jump | ⟨rfl,edge,before,rapid⟩
   · exact old.excluded code.pair code.side code.floor code.brick code.clear
       code.gate code.loop code.column code.gravity code.coin room short o finish camera
       candidate budget fail
   · exact fall.excluded code.toContactCode code.air room short candidate o budget camera
   · exact jump.excluded code.toContactCode code.air room short candidate o budget camera
-  have cap := drift.limit code.pair.movement code.pair.wall candidate o
   rcases rapid with ⟨time,far,y,u,path⟩ | ⟨time,far,y,u,path⟩
-  · exact (Int.not_lt.mpr far) (path.deadline (.inl rfl) code.toContactCode code.air
-      code.strip code.offset room.start o candidate edge (fun t l h ↦ cap t (by omega) (by omega)) before)
-  exact (Int.not_lt.mpr far) (path.deadline (.inr rfl) code.toContactCode code.air
-    code.strip code.offset room.start o candidate edge (fun t l h ↦ cap t (by omega) (by omega)) before)
+  · exact (Int.not_lt.mpr far) (path.fromPrefix (.inl rfl) code.toContactCode code.air
+      code.strip code.offset room.start o candidate edge motion time before)
+  exact (Int.not_lt.mpr far) (path.fromPrefix (.inr rfl) code.toContactCode code.air
+    code.strip code.offset room.start o candidate edge motion time before)
 
 /-- Ask only about a bump that occurs in the supplied series. The
 conditions are proved from the room and its own camera history. -/
@@ -52,10 +53,10 @@ theorem RecordedRoom.lower (code : DriftCode rom) (path : RecordedRoom rom x n) 
   intro short
   obtain ⟨count,s,op,room⟩ := path
   have early : n ≤ 576 := by omega
-  obtain ⟨one,r,a,b,start,finish,camera,candidate,fail,check⟩ := room.recorded op early
+  obtain ⟨one,r,a,b,start,finish,camera,candidate,fail,motion,check⟩ := room.recorded op early
   have budget := pipeBudget r early finish candidate op camera
   exact (check early one start finish camera candidate budget).excluded code r early op
-    finish camera candidate budget fail
+    finish camera candidate budget fail motion
 
 theorem RecordedRoom.ofCoverage
     (room : RoomWith x (MotionPrefix x) n count) (op : Drop.Opening x s)
