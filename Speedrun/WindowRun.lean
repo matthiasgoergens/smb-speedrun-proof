@@ -48,7 +48,7 @@ theorem WindowRoom.recorded (code : DriftCode rom) (feet : ClearFeet rom)
   have remaining := finalWindow code feet base opening candidate motion camera budget short left
     right approach tail window cost (second cost)
   have range := firstWallRange code feet base opening candidate motion budget short left right
-    approach (by unfold ReleaseCheck; split; exact second cost; exact tail)
+    approach (by unfold ReleaseCheck; split; exact second cost; exact tail.lateRecovery)
   exact False.elim ((final remaining).excluded code range base.start opening candidate)
 
 theorem RecordedRoom.windows (code : DriftCode rom) (path : RecordedRoom rom x n) :

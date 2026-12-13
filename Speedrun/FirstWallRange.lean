@@ -1,4 +1,5 @@
 import Speedrun.ReleaseWindow
+import Speedrun.LateRecovery
 
 namespace Speedrun.Warps.WorldStore
 open Skid FreezeSearch Offsets
@@ -6,7 +7,7 @@ open Skid FreezeSearch Offsets
 /-- Early releases need only the second recovery check. For later
 releases the time left to reach the pipe already forces the position. -/
 def ReleaseCheck (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
-  if b ≤ 212 then SecondCheck rom x b else PipeScroll.FullTail rom x a b n
+  if b ≤ 212 then SecondCheck rom x b else PipeScroll.LateRecovery rom x a b n
 
 /-- Common range independent of the room clock and pipe overshoot. -/
 structure FirstWallRange (x : Nat → Int) (a b : Nat) : Prop where
@@ -47,8 +48,7 @@ theorem firstWallRange (code : DriftCode rom) (feet : ClearFeet rom)
       · have := reach small (by omega)
         omega
       omega
-    have := check.price code.pair.movement room short candidate budget (by unfold lost at travel; omega)
-    omega
+    exact check.price code.pair.movement room short candidate budget (by unfold lost at travel; omega)
   unfold lost at price
   have bound : slip x a b ≤ 975 := by
     unfold slip
