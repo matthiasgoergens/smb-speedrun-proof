@@ -39,9 +39,10 @@ the first 20 moves of a sufficiently fast recovery.
 [The linked replay proof](notes/warps.md#from-a-controller-state-to-a-recorded-wall-event)
 now follows scrolling, sprite writes and background collision
 through the wall handler. It derives the first six moves after
-impact from the replay and local geometry for advancing pushes.
-It still assumes an unclamped path,
-geometry evidence and links across omitted code.
+impact from the replay. The background path identifies the foot
+or side probe and its column for advancing pushes. The proof
+still assumes an unclamped path, local tile and probe evidence
+and links across omitted code.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final

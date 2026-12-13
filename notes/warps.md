@@ -529,11 +529,33 @@ empty in the assumed layout. `ContactCode.footEdge` rules out
 the transfer at 467 and exhibits one at 468 with Y = 172. This
 is a local CPU witness. Its reachability from power-on is open.
 
-The replay still requires `PushGeometry` to classify such pushes
-by a foot transfer or a side path. This assumes the relevant probe
-layout, including small Mario, the height band and the cleared
-coin cell for the foot case. The separate probe witnesses match
-the column but are not yet derived from the background trace.
+[WallSites](../Speedrun/WallSites.lean) derives the choice of probe
+and its column from the background path. `Sites.follows` projects
+each matched collision that reaches the wall to a walk ending
+at the handler. `Sites.Walk.locate` proves that a transfer must
+have visited `$DCF6` and a call must have visited `$DD5E`. The coin
+exit at `$DD1A` can bypass the feet but cannot reach the wall.
+`ContactCode.sites` checks the edges at 192 caller addresses.
+Two negative controls redirect branches past the required entries.
+
+For an advancing push in the window above, `Sites.record` adds
+local observations to a walk with the tick's background entry RAM,
+event list and exit RAM. The probe position follows from preservation
+through the helpers and the one-pixel correction. At the foot entry
+we still need the small-player index, height band, cleared coin cell
+and CPU probes through the transfer to the handler. At the side
+entry we need the local tile layout, height, small-player index
+and the left probe result or continuation through the right probes.
+Landing can change Y between these entries. The abstract execution
+can have multiple walks for one event list. The proof needs one
+matching walk with the observations and does not prove the layout
+or the local branches for every reachable state.
+
+`ContactCode.footPush` checks a local path from the foot probes at
+X = 468, Y = 172 to a marked handler exit at X = 469. It starts
+with movement direction 2 and zero horizontal speed. This does
+not establish a reachable controller sequence for the push.
+
 The model still allows either branch at many tests and abstracts
 stores, stack traffic and some registers. It requires a bounded
 impact speed, dry ordinary movement, an unclamped scroll path,
@@ -545,6 +567,18 @@ as do the broader route and timing assumptions. Coverage of
 arbitrary play remains open.
 
 ### Testing the background and sprite paths
+
+Run `uv run tools/check_wall_sites.py "$rom" > sites.tsv` to
+check the two entry layouts independently of any movie. The grid
+pairs a solid column with an empty map at X = 462–468, Y = 72–183,
+both movement directions and zero horizontal and vertical speed.
+All 3,136 synthetic calls matched. There were 2,874 calls without
+a wall, 174 side calls and 88 foot transfers. All 44 rightward
+pushes came through the feet at 468. In 24 side calls the height
+at side entry differed from the initial height. Each trace lists
+the PC, horizontal subpixels, Y, saved probe index and occupancy
+flag for the checked cells at each entry. The test checks concrete
+RAM and exits in py65. It does not construct Lean walk witnesses.
 
 Run `uv run tools/check_background_fields.py "$rom" --from-direction`
 and repeat with `--seed 917381`. The default seed is 56420.
