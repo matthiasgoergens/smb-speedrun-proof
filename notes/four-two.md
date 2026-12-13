@@ -1964,6 +1964,52 @@ the deadline. The 32 bound can come from `Approach.first` under
 its movement, wall and clear-feet assumptions. The proof does
 not establish those assumptions for every cartridge execution.
 
+### Second resets with only 21 recovery moves
+
+`RapidReset.excluded` uses the original 21 moves. It needs the
+ten-step contact evidence described under “Ten rapid advances
+without a prescribed jump”, an impact in pixels 463–468 and the
+one-pixel drift cap. The reset may come from a speed observation
+or from the second foot contact in the narrower first-wall band.
+
+After a reset on move two, the first two moves gain at most 32
+subpixels together. The next thirteen gain at most 2,512, and the
+next nineteen starting at the same reset cost at least 6,976.
+So the camera needs at least eleven drift moves. The 21 moves
+cost at least 8,224, leaving at most twelve drift moves. The
+contact proof rules out ten consecutive advances of at least 33.
+This forces a drift loss of at least 224 relative to one pixel
+per update.
+
+* With twelve moves, the loss through recovery reaches at least
+  21,488. A stationary pipe pixel allows only 21,376. Alternatively,
+  the impact must be below pixel 467¼, where the approach proof
+  costs at least 704 of the 352 remaining drift subpixels.
+* With eleven moves, `rapidBoundary` puts the impact fraction
+  in 240–255 and the release fraction in 16–31. The camera check
+  then needs at least 2,529 subpixels after release. This excludes
+  a grounded start with the ordinary leftward movement direction.
+  In the remaining case the thirteen moves after the reset must
+  gain at least 2,497. Pairing moves six and seven of those
+  thirteen forces their third and fifth speed bytes to reach six
+  and nine. Working backwards puts the reset speed in 248–255
+  and the next packed speed at 704 or above, facing away from Right.
+
+For the airborne third call, `ResetSelection` links the saved
+magnitude at $0700 through two calls with raw speed magnitudes
+below 25. A third speed of 704 requires a saved magnitude of at
+least 25 at the airborne selector. The ROM can preserve that
+value through both calls only by coasting on neutral input, which
+cannot produce the first speed of at least 512 from at most 255.
+
+For the grounded third call, `ResetGround` links the output speed
+and facing to the motion routine. Acceleration requires filtered
+Right. Raw Right would set the facing to Right. If both direction
+bits are set, the certificate requires a cleared input velocity,
+so the gain of at most 456 is insufficient. This last condition
+is an explicit skid assumption. The proof does not establish that
+every run supplies the contact, motion or RAM links above.
+
 ### Pipe scroll checks
 
 To test scroll persistence, vary A, B, Left and Right independently
