@@ -1,0 +1,26 @@
+import Speedrun.GapWrites
+
+open Speedrun.Selector Speedrun.Warps.Skid Speedrun.Warps.TimerWrites
+
+def image : List Nat := __PAGES__
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 20000000
+
+theorem gapAudit : Gap.Audit image := by decide +kernel
+#print axioms gapAudit
+
+-- A mirrored store to the high velocity byte is detected.
+example : Gap.review 0x9000 0x089f8d = false := by decide +kernel
+
+theorem gapSites (read : fetch image i = some w) (destination : Gap.direct w = some a)
+    (ram : a < 8192) (hit : a%2048 ∈ Gap.cells) : 0x8000+i ∈ Gap.directSites := by
+  have h := verified gapAudit read
+  simpa [Gap.review,destination,show ¬ 8192 ≤ _ from Nat.not_le.mpr ram,hit] using h
+#print axioms gapSites
+
+theorem gapContacts (rom : ROM) (x : Nat → Int) (a : Nat)
+    (path : ContactSeries rom x a (Gap.Step image rom)) :
+    ContactSeries rom x a (Air.PadStep rom) :=
+  Gap.contacts gapAudit path
+#print axioms gapContacts

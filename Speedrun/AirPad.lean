@@ -53,9 +53,11 @@ def matchesState (m : RAM) : PadTest :=
 
 /-- The controller, crouch and jump paths must reach the horizontal
 selector, which returns to the dispatch site. -/
-def PadRun (rom : ROM) (s u : CPU) (slot : Bool) :=
-  ∃ t a b : CPU, toSelector rom (airborne s slot) a b (fields (matchesState t.ram)) = true ∧
+def RawPadRun (rom : ROM) (s u : CPU) :=
+  ∃ t a b : CPU, toSelector rom s a b (fields (matchesState t.ram)) = true ∧
     check rom (fields (matchesState u.ram)) 48 0xb51c t = true
+
+def PadRun (rom : ROM) (s u : CPU) (slot : Bool) := RawPadRun rom (airborne s slot) u
 
 theorem PadRun.state (code : PadCode rom) (path : PadRun rom s u slot)
     (mode : s.ram 14 ≠ 11) (land : s.ram 0x74e ≠ 0) :
@@ -92,10 +94,9 @@ theorem PadRun.arrival (code : PadCode rom) (path : PadRun rom s u slot)
 
 /-- Start with a dry airborne state at the saved pad and finish
 at the next foot entry. Project only the fields each link uses. -/
-def PadStep (rom : ROM) (y v z w : Int) (g : Nat) :=
-  ∃ (s u t b : CPU) (slot drop : Bool) (x : Byte) (m n : RAM),
-    packedY s.ram = y ∧ verticalSpeed s.ram = v ∧ (s.ram 0x70a).toNat = g ∧
-    s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ PadRun rom s u slot ∧
+def PadFrom (rom : ROM) (s : CPU) (z w : Int) :=
+  ∃ (u t b : CPU) (drop : Bool) (x : Byte) (m n : RAM),
+    s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ RawPadRun rom s u ∧
     dispatch rom u (fun target pair rate dry engine ↦
       decide (target = (if drop then 0xb36d else 0xb376) ∧
         pair = (packedY t.ram,verticalSpeed t.ram) ∧ rate = t.ram 0x70a ∧
@@ -106,9 +107,14 @@ def PadStep (rom : ROM) (y v z w : Int) (g : Nat) :=
       256*NES.signedByte a.toFin + (r.toNat : Int) = verticalSpeed m)) = true ∧
     ToFeet.Path rom 0xb12e m n ∧ packedY n = z ∧ verticalSpeed n = w
 
+def PadStep (rom : ROM) (y v z w : Int) (g : Nat) :=
+  ∃ (s : CPU) (slot : Bool), packedY s.ram = y ∧ verticalSpeed s.ram = v ∧
+    (s.ram 0x70a).toNat = g ∧ PadFrom rom (airborne s slot) z w
+
 theorem PadStep.project (code : PadCode rom) (path : PadStep rom y v z w g) :
     ToFeet.Step rom y v z w g := by
-  obtain ⟨s,u,t,b,slot,drop,x,m,n,rfl,rfl,rfl,mode,land,pad,jump,run,call,tail⟩ := path
+  obtain ⟨s,slot,rfl,rfl,rfl,u,t,b,drop,x,m,n,mode,land,pad,jump,run,call,tail⟩ := path
+  change PadRun rom s u slot at pad
   exact ⟨m,n,⟨t,b,x,drop,pad.arrival code mode land t drop jump,run,call⟩,tail⟩
 
 theorem padContacts (code : PadCode rom) (path : ContactSeries rom x a (PadStep rom)) :

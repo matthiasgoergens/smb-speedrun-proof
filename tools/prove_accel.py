@@ -12,9 +12,12 @@ from replay import read_rom
 PRG_DIGEST = "5374abb64cfb9b5d961856c60166cedc55859164cf2b8867730e144fa2bdd594"
 
 
-def source(prg, *, skid=False, walls=False, rising=False, foot_route=False):
+def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=False):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
+    if gap:
+        pages = [int.from_bytes(prg[i:i+256], "little") for i in range(0, len(prg), 256)]
+        return Path(__file__).with_name("gap.lean.in").read_text().replace("__PAGES__", str(pages))
     # Literal table entries avoid expensive array reduction on indexed reads.
     lookup = [
         f"if pc = {addr} then {prg[addr - 0x8000]} else"
@@ -44,6 +47,7 @@ def source(prg, *, skid=False, walls=False, rising=False, foot_route=False):
     pages = [int.from_bytes(prg[i:i+256], "little") for i in range(0, len(prg), 256)]
     wall_proofs = wall_proofs.replace("__MASK_PAGES__", str(pages))
     rising_proofs = Path(__file__).with_name("rising.lean.in").read_text()
+    rising_proofs = rising_proofs.replace("__GAP_PAGES__", str(pages))
     foot_proofs = Path(__file__).with_name("foot-route.lean.in").read_text()
     rising_proofs = foot_proofs + "\n" + ("" if foot_route else rising_proofs)
     if rising or foot_route:
@@ -64,6 +68,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
     scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--gap", action="store_true",
+                       help="audit direct writes between movement updates")
     scope.add_argument("--foot-route", action="store_true",
                        help="check direct foot paths through the wall return")
     scope.add_argument("--rising", action="store_true",
@@ -77,7 +83,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="smb-selector-") as directory:
         path = Path(directory) / "SelectorProof.lean"
         path.write_text(source(prg, skid=args.skid, walls=args.walls, rising=args.rising,
-                               foot_route=args.foot_route))
+                               foot_route=args.foot_route, gap=args.gap))
         result = subprocess.run(
             ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(path)],
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -89,13 +95,17 @@ def main():
         rise_checks = foot_checks + ("forceCode", "coinExit", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
                        "pushEntry", "wallEntry", "shortPush", "entryFeet", "stripCode", "offsetCode",
                        "rapidWindow", "selectedRate", "rapidSeries", "linkedFootWindow",
-                       "airborneWindow", "postMovementWindow", "padWindow")
+                       "airborneWindow", "postMovementWindow", "padWindow", "gapWindow")
         required = rise_checks + ("feetCode", "pickupCode", "height200", "ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
                     "bandCode", "clearFeet", "footBoundary", "rejectEightExample", "approachDeadlines", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode", "clearCode", "topGeometry", "lastProbeHeight", "excludeTopInterruption", "pairedRooms", "dropRooms")
-        if args.foot_route:
+        if args.gap:
+            if "'gapAudit' does not depend on any axioms" not in result.stdout.splitlines():
+                raise ValueError("unexpected gap audit axioms")
+            required = ("gapSites", "gapContacts")
+        elif args.foot_route:
             required = foot_checks + ("impedeBlock",)
         elif args.rising:
             required = rise_checks + ("jumpTree", "motionRecovery", "impedeBlock")
@@ -113,7 +123,7 @@ def main():
                 "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
                 "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
                 "parserHelpers", "warpMeter", "queueInvariant", "queuePipe")
-        if not (args.rising or args.foot_route) and "'maskAudit' does not depend on any axioms" not in result.stdout.splitlines():
+        if not (args.rising or args.foot_route or args.gap) and "'maskAudit' does not depend on any axioms" not in result.stdout.splitlines():
             raise ValueError("missing or unexpected axiom report for maskAudit")
         for name in required:
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"

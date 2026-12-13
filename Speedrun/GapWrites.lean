@@ -47,25 +47,28 @@ def indexed (b k : Nat) : Prop :=
   (b = 0x6fc ∧ k ≤ 1) ∨
   (0x70b ≤ b ∧ b ≤ 0x7d7 ∧ k < 64)
 
+/-- Require the full decode window inside the cartridge. -/
+def fetched (ps : List Nat) (i w : Nat) := i ≤ 0x7ffd ∧ fetch ps i = some w
+
 /-- Project internal RAM writes only. The caller supplies the
 effective indirect destination, and the actual byte index for
 each indexed instruction. Stack traffic stays in page one. -/
 inductive Store (ps : List Nat) : Nat → Prop where
-  | fixed : fetch ps i = some w → direct w = some a → a < 8192 →
+  | fixed : fetched ps i w → direct w = some a → a < 8192 →
       0x8000+i ∉ directSites → Store ps (a%2048)
-  | zp : fetch ps i = some w →
+  | zp : fetched ps i w →
       w%256 ∈ [0x94,0x95,0x96,0x16,0x36,0x56,0x76,0xd6,0xf6] →
       object (w/256%256) k → Store ps ((w/256%256+k)%256)
-  | array : fetch ps i = some w → width (w%256) = some 255 →
+  | array : fetched ps i w → width (w%256) = some 255 →
       indexed (w/256) k → Store ps ((w/256+k)%65536%2048)
-  | buffer : fetch ps i = some w → w%256 ∈ [0x81,0x91] →
+  | buffer : fetched ps i w → w%256 ∈ [0x81,0x91] →
       0x500 ≤ a → a < 0x6a0 → Store ps a
   | stack : 0x100 ≤ a → a < 0x200 → Store ps a
 
 theorem Store.away (code : Audit ps) (store : Store ps a) : a ∉ cells := by
   cases store with
   | fixed read dst ram outside =>
-    have h := verified code read
+    have h := verified code read.2
     simpa [review,dst,show ¬ 8192 ≤ _ from Nat.not_le.mpr ram,outside] using h
   | zp _ _ bounds =>
     simp [cells]
@@ -91,4 +94,37 @@ theorem Writes.keep (code : Audit ps) (trace : Writes ps m n) :
     simp [write,ne,ih j hj]
 
 #print axioms Writes.keep
+/-- The caller gives the wall-return state, every intervening
+internal RAM write and a pad path from the resulting RAM. -/
+def Step (ps : List Nat) (rom : ROM) (y v z w : Int) (g : Nat) :=
+  ∃ (m : RAM) (s : CPU) (slot : Bool), packedY m = y ∧ verticalSpeed m = v ∧
+    (m 0x70a).toNat = g ∧ m 0x704 = 0 ∧ m 0x1d = (if slot then 2 else 1) ∧
+    Writes ps m s.ram ∧ Air.PadFrom rom s z w
+
+theorem atPad {s : CPU} {slot : Bool} {m : RAM} (audit : Audit ps) (writes : Writes ps m s.ram)
+    (dry : m 0x704 = 0) (state : m 0x1d = (if slot then 2 else 1)) :
+    Air.airborne s slot = s := by
+  have eq := writes.keep audit
+  have land := (eq 0x704 (by decide)).symm.trans dry
+  have slotEq := (eq 0x1d (by decide)).symm.trans state
+  unfold Air.airborne CPU.store
+  congr 1
+  funext i
+  grind
+
+theorem Step.pad (audit : Audit ps) (path : Step ps rom y v z w g) :
+    Air.PadStep rom y v z w g := by
+  obtain ⟨m,s,slot,rfl,rfl,rfl,dry,state,writes,run⟩ := path
+  have eq := writes.keep audit
+  exact ⟨s,slot,by simp only [packedY,eq 0xce (by decide),eq 0x416 (by decide)],
+    by simp only [verticalSpeed,eq 0x9f (by decide),eq 0x433 (by decide)],
+    congrArg BitVec.toNat (eq 0x70a (by decide)).symm,by rwa [atPad audit writes dry state]⟩
+
+theorem contacts (audit : Audit ps) (path : ContactSeries rom x a (Step ps rom)) :
+    ContactSeries rom x a (Air.PadStep rom) := by
+  obtain ⟨y,v,z,w,g,source,paths,calls⟩ := path
+  exact ⟨y,v,z,w,g,source,paths,fun k h ↦ (calls k h).pad audit⟩
+
+#print axioms atPad
+#print axioms contacts
 end Speedrun.Warps.Skid.Gap

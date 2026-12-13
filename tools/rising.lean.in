@@ -190,3 +190,15 @@ theorem padWindow (x : Nat → Int) (a : Nat)
     (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False :=
   postMovementWindow x a (Air.padContacts airPad path) gain pixels
 #print axioms padWindow
+
+private def gapImage : List Nat := __GAP_PAGES__
+
+set_option maxHeartbeats 20000000 in
+private theorem gapVerified : Gap.Audit gapImage := by decide +kernel
+
+theorem gapWindow (x : Nat → Int) (a : Nat)
+    (path : ContactSeries rom x a (Gap.Step gapImage rom))
+    (gain : ∀ k < 10, 33 ≤ x (a+1+k+1) - x (a+1+k))
+    (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False :=
+  padWindow x a (Gap.contacts gapVerified path) gain pixels
+#print axioms gapWindow
