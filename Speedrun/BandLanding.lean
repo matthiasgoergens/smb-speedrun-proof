@@ -4,48 +4,53 @@ import Speedrun.FallLaunch
 namespace Speedrun.Warps.Skid
 open Selector NES World11.Bonus
 
-/-- The left foot sees a cleared tile in column 29, the right
-foot a solid brick in column 30. The last row needs the coin gone. -/
-def bandFloor (s : CPU) (pixel y : Nat) : CPU :=
+/-- Column 29 is clear and column 30 holds a brick or a used block.
+From pixel 477 both feet reach column 30. -/
+def bandFloor (s : CPU) (pixel y : Nat) (tile : Byte) : CPU :=
   let a := ((s.store 0x6d 1).store 0x86 (BitVec.ofNat 8 (pixel-256))).store 0xeb 14
   let b := (a.store 0xce (BitVec.ofNat 8 y)).store 0x70e 0
-  (b.store (leftCell y) 0).store (leftCell y + 1) 0x52
+  (b.store (leftCell y) 0).store (leftCell y + 1) tile
 
 /-- From the feet through the down-pipe test and the two speed
 stores, stopping at the start of the side probes. -/
-def bandStop (rom : ROM) (s : CPU) (test : Byte → Byte → Bool) :=
+def bandStop (rom : ROM) (tile : Byte) (s : CPU) (test : Byte → Byte → Bool) :=
+  let groupX : Byte := if tile = 0x23 then 0 else 1
   let done := fun u ↦ execute rom (.before 0xdd5e)
-    (fun t ↦ test (t.ram 0x9f) (t.ram 0x433)) 8 0xdd50 u 1 []
-  let snap := go rom 0xdd47 1 0xdd4d 0xdee8 (sub rom 0xdee8 1 done)
-  let spring := go rom 0xdec4 1 0xdec4 0xdedd (sub rom 0xdedd 1 (sub rom 0xdec7 1 snap))
-  let land := go rom 0xdd30 1 0xdd44 0xdec4 spring
-  let floor := go rom 0xdd20 1 0xdd2d 0xdebd (sub rom 0xdebd 1 land)
+    (fun t ↦ test (t.ram 0x9f) (t.ram 0x433)) 8 0xdd50 u groupX []
+  let snap := go rom 0xdd47 groupX 0xdd4d 0xdee8 (sub rom 0xdee8 groupX done)
+  let spring := go rom 0xdec4 groupX 0xdec4 0xdedd (sub rom 0xdedd groupX (sub rom 0xdec7 groupX snap))
+  let land := go rom 0xdd30 groupX 0xdd44 0xdec4 spring
+  let floor := go rom 0xdd20 groupX 0xdd2d 0xdebd (sub rom 0xdebd groupX land)
   let group := go rom 0xdf9a 0 0xdf9a 0xdfb0 (fun t ↦
-    execute rom (.rtsX 1) (sub rom 0xdf9d 1 floor) 10 0xdfb0 t 0 [])
+    execute rom (.rtsX groupX) (sub rom 0xdf9d groupX floor) 10 0xdfb0 t 0 [])
   leftFoot rom s fun l ↦ rightFoot rom l fun r ↦
-    execute rom (.call 0xdd15 0xdfa1)
-      (sub rom 0xdfa1 0 (go rom 0xdd18 0 0xdd1d 0xdf9a group)) 10 0xdd0a r 0 [l.a]
+    if l.a = 0 then
+      execute rom (.call 0xdd15 0xdfa1)
+        (sub rom 0xdfa1 0 (go rom 0xdd18 0 0xdd1d 0xdf9a group)) 10 0xdd0a r 0 [l.a]
+    else execute rom (.call 0xdd1d 0xdf9a) group 10 0xdd0a r 0 [l.a]
 
 def BandCode (rom : ROM) :=
-  ∀ s pixel y test, 468 ≤ pixel → pixel ≤ 476 → 128 ≤ y → y ≤ 164 → y%16 ≤ 4 →
-    bandStop rom (bandFloor s pixel y) test =
+  ∀ s pixel y tile test, tile = 0x52 ∨ tile = 0x23 →
+    468 ≤ pixel → pixel ≤ 483 → 128 ≤ y → y ≤ 164 → y%16 ≤ 4 →
+    bandStop rom tile (bandFloor s pixel y tile) test =
       choose (s.ram 0x9f).msb false
         (choose (equal (mask (s.ram 0x0b) 4) 0) (test 0 0) (test 0 0))
 
 /-- Allow the probe pixel to differ from the exit pixel by one
 in either direction, including a correction on either side. -/
 def LandingTrace (rom : ROM) (finish y v : Int) :=
-  ∃ (s : CPU) (pixel : Nat), finish-256 ≤ 256*(pixel : Int)+255 ∧
+  ∃ (s : CPU) (pixel : Nat) (tile : Byte), (tile = 0x52 ∨ tile = 0x23) ∧
+    finish-256 ≤ 256*(pixel : Int)+255 ∧
     256*(pixel : Int) ≤ finish+256 ∧ (s.ram 0x9f).msb = false ∧
-    (bandStop rom (bandFloor s pixel (y/256).toNat) (fun _ _ ↦ true) = false ∨
-     bandStop rom (bandFloor s pixel (y/256).toNat)
+    (bandStop rom tile (bandFloor s pixel (y/256).toNat tile) (fun _ _ ↦ true) = false ∨
+     bandStop rom tile (bandFloor s pixel (y/256).toNat tile)
        (fun b f ↦ decide (256*signedByte b.toFin + (f.toNat : Int) = v)) = true)
 
 theorem LandingTrace.stop {finish : Int} (code : BandCode rom) (obs : LandingTrace rom finish y v)
-    (left : 469*256 ≤ finish) (right : finish < 476*256)
+    (left : 469*256 ≤ finish) (right : finish < 483*256)
     (low : 117*256 ≤ y) (high : y < 176*256) (window : y%4096 < 1280) : v = 0 := by
-  obtain ⟨s,pixel,lo,hi,down,seen⟩ := obs
-  have eq := fun test ↦ code s pixel (y/256).toNat test
+  obtain ⟨s,pixel,tile,kind,lo,hi,down,seen⟩ := obs
+  have eq := fun test ↦ code s pixel (y/256).toNat tile test kind
     (by omega) (by omega) (by omega) (by omega) (by omega)
   simp [eq,down,choose,signedByte] at seen
   omega
