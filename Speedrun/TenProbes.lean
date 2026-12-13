@@ -7,9 +7,9 @@ does, it must occur early, and the following speed clamp forces
 a landing offset within three more steps. -/
 theorem tenProbes {y v : Nat → Int}
     (inside : ∀ k ≤ 9, 1280 ≤ y k%4096)
-    (moves : ∀ k < 9, 0 ≤ v k ∧ v k ≤ 1376 ∧ y (k+1) = y k + v k ∧
+    (moves : ∀ k < 9, 0 ≤ v k ∧ v k ≤ 1407 ∧ y (k+1) = y k + v k ∧
       min 1024 (v k + 96) ≤ v (k+1) ∧ v (k+1) ≤ v k + 144 ∧
-      (1280 < v k → v (k+1) ≤ 1376 → v (k+1) = 1024)) : False := by
+      (v (k+1) = 1024 ∨ v k + 96 ≤ v (k+1))) : False := by
   let edge := 4096*(y 0/4096+1)
   have first := inside 0 (by decide)
   have low (k : Nat) (h : k ≤ 9) : edge - 2816 ≤ y k := by
@@ -36,7 +36,7 @@ theorem tenProbes {y v : Nat → Int}
         have m2 := moves (k+2) (by omega)
         have m3 := moves (k+3) (by omega)
         simp only [Nat.add_assoc,Nat.reduceAdd] at m1 m2 m3
-        have := clamp jump.1 m1.2.1
+        have reset : v (k+1) = 1024 ∨ v (k+2) = 1024 := by omega
         have := inside (k+4) (by omega)
         unfold edge at *
         omega
