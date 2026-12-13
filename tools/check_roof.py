@@ -155,8 +155,14 @@ def recovery(rows, b):
             return "push" if rows[j+1][7] == 16 else "move", j
     gain = rows[b+15][0]-rows[b][0]
     loss = 640*21-(rows[b+21][0]-rows[b][0])
-    if gain > 3280 or loss < 7136:
+    if gain > 3280 or loss < 7216:
         raise ValueError(("recovery contradiction", b, gain, loss))
+    # A landing can hide the routine used. Check the speed and facing
+    # conclusions independently of player state at the frame boundary.
+    if loss < 7536 and not any(
+            5944 <= rows[b+i][1] < 6400 <= rows[b+i+1][1] and rows[b+i+1][4] == 1
+            for i in range(14, 17)):
+        raise ValueError(("missing crossing", b, gain, loss))
     v, face = rows[b+1][1], rows[b+1][4]
     w, new = rows[b+2][1], rows[b+2][4]
     turn = not (256 <= v and face == 1 and new != 1 and w > 255)
