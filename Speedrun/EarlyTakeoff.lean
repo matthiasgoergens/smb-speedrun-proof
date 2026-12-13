@@ -95,6 +95,26 @@ theorem lastCrossingLoss (candidate : FourTwo.Contender x a b) (opening : Drop.O
   unfold Offsets.lost at post loss
   omega
 
+theorem windowLoss (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (start : a+1 ≤ i) (before : x i < 469*256) (walk : i ≤ d) (order : d ≤ e)
+    (finish : e ≤ b) (cap : ∀ t, i ≤ t → t < b → x (t+1)-x t ≤ 256) :
+    256*((e : Int)-d) - (x e - x d) < 1024 := by
+  have travel (l j : Nat) (first : i ≤ l) (le : l ≤ j) (h : j ≤ b) :
+      x j - x l ≤ 256*((j : Int)-l) := by
+    induction le with
+    | refl => omega
+    | @step j le ih =>
+      change l ≤ j at le
+      have := ih (by omega)
+      have := cap j (by omega) h
+      rw [Nat.succ_eq_add_one]
+      omega
+  have := travel i d (by omega) walk (by omega)
+  have := travel e b (by omega) finish (by omega)
+  have := lastCrossingLoss candidate opening left right far start before
+  omega
+
 theorem EarlyTakeoff.excluded (code : PairCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
@@ -116,29 +136,7 @@ theorem EarlyTakeoff.excluded (code : PairCode rom) (loop : Side.Code rom)
     omega
   have loss := travel 8 (by omega)
   rw [show riseTravel 8 = 1024 by decide] at loss
-  have tail (j : Nat) (l : d+8 ≤ j) (h : j ≤ b) :
-      x j - x (d+8) ≤ 256*((j : Int)-d-8) := by
-    induction l with
-    | refl => omega
-    | @step j l ih =>
-      change d+8 ≤ j at l
-      have := ih (by omega)
-      have := cap j (by omega) h
-      rw [Nat.succ_eq_add_one]
-      omega
-  have := tail b enough (by omega)
-  have prior (j : Nat) (l : i ≤ j) (h : j ≤ d) :
-      x j - x i ≤ 256*((j : Int)-i) := by
-    induction l with
-    | refl => omega
-    | @step j l ih =>
-      change i ≤ j at l
-      have := ih (by omega)
-      have := cap j l (by omega)
-      rw [Nat.succ_eq_add_one]
-      omega
-  have := prior d walk (by omega)
-  have := lastCrossingLoss candidate opening left right far start before
+  have := windowLoss candidate opening left right far start before walk (by omega) enough cap
   omega
 
 end Speedrun.Warps.Skid

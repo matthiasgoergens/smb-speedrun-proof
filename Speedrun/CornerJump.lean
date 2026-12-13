@@ -104,5 +104,51 @@ theorem CornerStep.advance (code : PairCode rom) (brick : LowerHeadCode rom)
     have := (small baseEq).2 (by omega)
     omega
 
+
+/-- A fourth consecutive retreat would exceed the entire loss budget,
+even allowing one pickup. A shorter prefix cannot reach release. -/
+theorem CornerJump.returns (code : PairCode rom) (brick : LowerHeadCode rom)
+    (loop : Side.Code rom) (column : ColumnCode rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (start : a+1 ≤ i) (before : x i < 469*256) (walk : i ≤ d) (time : d < b)
+    (after : ∀ t, d ≤ t → t ≤ b → 469*256 ≤ x t)
+    (cap : ∀ t, i ≤ t → t < b → x (t+1)-x t ≤ 256)
+    (initial : (u d).belowTop) (jump : CornerJump rom x u d b) :
+    ∃ l, d < l ∧ l ≤ b ∧ l ≤ d+4 ∧ x l < 477*256 ∧ Resumed (u l) := by
+  obtain ⟨ground,near,strip,corner,v,pickup,slow,moves⟩ := jump
+  have row := (initial.resolve_right (fun air ↦ air.1 ground)).2
+  apply Classical.byContradiction
+  intro bad
+  have live (k : Nat) (count : k ≤ 4) (h : d+k ≤ b) :
+      (∀ j < k, (u (d+j+1)).vy.msb = true) ∧
+      Retreat (u d).y k pickup (x d) (x (d+k)) (v k) := by
+    induction k with
+    | zero =>
+      refine ⟨by intros; omega,by omega,fun _ ↦ slow,by simp,fun _ ↦ ⟨slow,by simp⟩⟩
+    | succ k ih =>
+      obtain ⟨prior,state⟩ := ih (by omega) (by omega)
+      have path := moves k count (by omega) prior
+      rcases path.advance code brick loop column strip corner row state count near
+          (after _ (by omega) (by omega)) with done | ⟨up,next⟩
+      · have bound := state.travel
+        have := cap (d+k) (by omega) (by omega)
+        exact (bad ⟨d+k+1,by omega,by omega,by omega,by split at bound <;> omega,done⟩).elim
+      refine ⟨?_,next⟩
+      intro j hj
+      by_cases eq : j = k
+      · subst j; exact up
+      exact prior j (by omega)
+  have enough : d+4 ≤ b := by
+    apply Nat.le_of_not_gt
+    intro short
+    have r := (live (b-d) (by omega) (by omega)).2.travel
+    rw [show d+(b-d) = b by omega] at r
+    split at r <;> omega
+  have loss := (live 4 (by omega) enough).2.travel
+  have := windowLoss candidate opening left right far start before walk (by omega) enough cap
+  split at loss <;> omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.CornerStep.advance
+#print axioms Speedrun.Warps.Skid.CornerJump.returns
