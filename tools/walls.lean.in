@@ -132,6 +132,16 @@ theorem footBoundary {last : Int} : ColumnPush rom last → 469*256 ≤ last :=
   ColumnPush.bound impedeBlock clearFeet
 #print axioms footBoundary
 
+theorem rejectEightExample : ¬ Approach rom Speedrun.Warps.OpenFourExample.pos 199 :=
+  Speedrun.Warps.OpenFourExample.failsFirst motionCode impedeBlock clearFeet
+#print axioms rejectEightExample
+
+theorem approachDeadlines (x : Nat → Int) (a b n count : Nat) :
+    type_of% (Approach.deadlines (x := x) (a := a) (b := b) (n := n) (count := count)
+      motionCode impedeBlock clearFeet) :=
+  Approach.deadlines motionCode impedeBlock clearFeet
+#print axioms approachDeadlines
+
 theorem flightRooms (x : Nat → Int) (ticks count : Nat) :
     type_of% (columnRooms (x := x) (ticks := ticks) (count := count)
       motionCode indexCode bandCode) :=

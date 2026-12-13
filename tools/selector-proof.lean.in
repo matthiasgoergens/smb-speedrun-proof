@@ -17,6 +17,7 @@ import Speedrun.Impede
 import Speedrun.DriftLanding
 import Speedrun.TopSide
 import Speedrun.TopRelaunch
+import Speedrun.OpenFourExample
 import Speedrun.WallMask
 import Speedrun.CoastSide
 import Speedrun.CoastGravity

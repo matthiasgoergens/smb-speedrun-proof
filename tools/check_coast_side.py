@@ -42,7 +42,7 @@ def snapshot(core, rom, maru):
     return ram
 
 
-def collision(cpu, ram, layout, x, direction, vy, y):
+def collision(cpu, ram, layout, x, direction, vy, y, *, trace=False):
     m = cpu.memory
     m[:2048] = ram
     if layout != 2:
@@ -52,9 +52,15 @@ def collision(cpu, ram, layout, x, direction, vy, y):
     m[0x86], m[0x45], m[0x9f], m[0xce], m[0x57] = x-256, direction, vy, y, 0
     cpu.pc, cpu.sp, cpu.x, cpu.p = 0xdc64, 0xfd, 0, cpu.UNUSED
     cpu.stPushWord(0x7fff)
+    origin = "none"
     for _ in range(1500):
+        if cpu.pc == 0xdd41:
+            origin = "foot"
+        elif cpu.pc == 0xddff:
+            origin = "side"
         if cpu.pc == 0x8000 and cpu.sp == 0xfd:
-            return 256*m[0x6d]+m[0x86]-x
+            dx = 256*m[0x6d]+m[0x86]-x
+            return (dx, origin) if trace else dx
         cpu.step()
     raise ValueError(("background collision", hex(cpu.pc), cpu.sp))
 
@@ -63,6 +69,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "rom", "maru"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--approach", action="store_true",
+                        help="check the first possible forward foot correction")
     args = parser.parse_args()
     rom = read_rom(args.rom)
     prg = rom[16:32784]
@@ -71,6 +79,21 @@ def main():
     ram = snapshot(args.core, rom, args.maru)
     cpu = MPU()
     cpu.memory[0x8000:] = prg
+    if args.approach:
+        heights = [y for y in range(117, 176) if y % 16 >= 5]
+        for case in product((0, 2), range(461, 469), (1, 2), (0, 1, 4), heights):
+            layout, x, direction, vy, y = case
+            dx, origin = collision(cpu, ram, *case, trace=True)
+            print(*case, dx, origin)
+            if x == 461 and y == 120 and (dx, origin) != (1, "side"):
+                raise ValueError(("missing side control", case, dx, origin))
+            if x == 466 and dx != 0:
+                raise ValueError(("unexpected example correction", case, dx))
+            if x < 468 and dx > 0 and (x != 461 or origin != "side"):
+                raise ValueError(("early push", case, dx))
+            if x == 468 and direction == 2 and y == 126 and (dx, origin) != (1, "foot"):
+                raise ValueError(("missing positive control", case, dx))
+        return
     for case in product((0, 1, 2), range(469, 477), (1, 2), (0, 255), range(256)):
         layout, x, direction, vy, y = case
         dx = collision(cpu, ram, *case)
