@@ -1,4 +1,5 @@
 import Speedrun.FasterFour
+import Speedrun.TopClear
 import Speedrun.JumpFlight
 
 namespace Speedrun.Warps.Skid
@@ -31,21 +32,21 @@ theorem TopStep.stays (side : TopCode rom) (wall : ImpedeBlock rom)
   · contradiction
 
 /-- From Y = 128, the first thirteen jump updates cannot reach
-the foot band while descending. Only the first two can remain
+Y = 112 while descending. Only the first two can remain
 at side-probe height. The last update may strike the ceiling. -/
 theorem topArc (c : Class) (hold n : Nat) (lo : 1 ≤ hold) (hi : hold ≤ 32)
     (age : n ≤ 13) :
     let r := flight c 128 hold n
-    (0 < n → r.y < 117*256 ∨ r.v < 0) ∧
+    (0 < n → r.y < 112*256 ∨ r.v < 0) ∧
     (120*256 ≤ r.y → n ≤ 2) ∧
     (∀ k ≤ n, r.y ≤ (flight c 128 hold k).y ∨ r.y < 120*256) ∧
-    r.y ≤ 128*256 := by
+    75*256 ≤ r.y ∧ r.y ≤ 128*256 := by
   have checked : ∀ h : Fin 32, ∀ j : Fin 14,
       let r := flight c 128 (h.val+1) j.val
-      (0 < j.val → r.y < 117*256 ∨ r.v < 0) ∧
+      (0 < j.val → r.y < 112*256 ∨ r.v < 0) ∧
       (120*256 ≤ r.y → j.val ≤ 2) ∧
       (∀ k : Fin 14, k.val ≤ j.val → r.y ≤ (flight c 128 (h.val+1) k.val).y ∨
-        r.y < 120*256) ∧ r.y ≤ 128*256 := by
+        r.y < 120*256) ∧ 75*256 ≤ r.y ∧ r.y ≤ 128*256 := by
     cases c <;> decide +kernel
   have ok := checked ⟨hold-1,by omega⟩ ⟨n,by omega⟩
   rw [show (⟨hold-1,by omega⟩ : Fin 32).val+1 = hold by simp; omega] at ok
@@ -53,8 +54,8 @@ theorem topArc (c : Class) (hold n : Nat) (lo : 1 ≤ hold) (hi : hold ≤ 32)
 
 /-- Land at the top, optionally wait, then take a single ordinary
 jump. Index l is before the landing update and d before takeoff.
-The last push must be supported by a side tile or a descending
-foot probe. This geometric condition is a separate hypothesis. -/
+For a distant release after takeoff, observe the final collision
+from foot entry through the wall correction. -/
 def TopInterruption (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   ∃ i l d y v g c hold,
     a+1 ≤ i ∧ i < l ∧ l < d ∧ d ≤ b ∧ x i < 469*256 ∧
@@ -66,11 +67,15 @@ def TopInterruption (rom : ROM) (x : Nat → Int) (a b : Nat) :=
       let z := (flight c 128 hold (t+1-d)).y
       120*256 ≤ z → TopStep rom (x t) (x (t+1)) (z/256).toNat) ∧
     (let last := flight c 128 hold (b-d)
-     120*256 ≤ last.y ∨ (117*256 ≤ last.y ∧ 0 ≤ last.v))
+     d < b → 477*256 ≤ x b → LastProbe rom (x b) last.y last.v)
 
-theorem TopInterruption.bound (side : TopCode rom) (wall : ImpedeBlock rom)
+theorem TopInterruption.bound (side : TopCode rom) (code : PairCode rom) (clear : ClearCode rom)
     (floor : BandCode rom) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (leftImpact : 466*256 ≤ x (a+1)) (rightImpact : x (a+1) < 469*256)
     (trace : TopInterruption rom x a b) : x b < 477*256 := by
+  apply Int.lt_of_not_ge
+  intro far
+  have bounds := (schedule candidate opening).2.2 leftImpact rightImpact
   obtain ⟨i,l,d,y,v,g,c,hold,start,gain,land,delay,left,after,fall,ground,lo,hi,air,last⟩ := trace
   have duration := (shortlist candidate opening).1
   have before := fall.release floor (by omega) (by omega) (by omega) left after
@@ -78,32 +83,32 @@ theorem TopInterruption.bound (side : TopCode rom) (wall : ImpedeBlock rom)
     induction low with
     | refl => exact before
     | @step u h ih =>
-      exact (ground u h high).stays side wall (ih (by omega)) (by decide) (by decide)
+      exact (ground u h high).stays side code.wall (ih (by omega)) (by decide) (by decide)
   have age : b-d ≤ 13 := by omega
-  obtain ⟨feet,_,above,_⟩ := topArc c hold (b-d) lo hi age
+  obtain ⟨feet,_,above,bottom,_⟩ := topArc c hold (b-d) lo hi age
   dsimp only at last
   have tile : 120*256 ≤ (flight c 128 hold (b-d)).y := by
     by_cases zero : b-d = 0
     · rw [zero]; change 120*(256 : Int) ≤ 128*256; decide
-    have := feet (by omega)
-    omega
+    exact (last (by omega) far).height clear code.wall code.probe far (by omega) bottom
+      (fun h ↦ (feet (by omega)).resolve_left (by omega))
   have jump (t : Nat) (low : d ≤ t) (high : t ≤ b) : x t < 477*256 := by
     induction low with
     | refl => exact wait d (by omega) (by omega)
     | @step u h ih =>
       change d ≤ u at h
       have := above (u+1-d) (by omega)
-      have top := (topArc c hold (u+1-d) lo hi (by omega)).2.2.2
-      exact (air u h high (by omega)).stays side wall (ih (by omega)) (by omega) (by omega)
-  exact jump b delay (by omega)
+      have top := (topArc c hold (u+1-d) lo hi (by omega)).2.2.2.2
+      exact (air u h high (by omega)).stays side code.wall (ih (by omega)) (by omega) (by omega)
+  exact Int.not_lt.mpr far (jump b delay (by omega))
 
 theorem Escape.noTopInterruption (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
-    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (clear : ClearCode rom) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (witness : Escape rom x a b v f air i)
     (hit : TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2)) :
     ¬ TopInterruption rom x a b :=
   fun trace ↦ Int.not_lt.mpr (witness.second hit).1
-    (trace.bound side code.wall floor candidate opening)
+    (trace.bound side code clear floor candidate opening witness.impact.1 witness.impact.2)
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.topArc

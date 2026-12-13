@@ -17,7 +17,7 @@ def Interrupted (rom : ROM) (x : Nat → Int) (a b : Nat) :=
       PairContact rom x b v i ∨ LowerPair rom x b v i)
 
 theorem Interrupted.excluded (code : PairCode rom) (side : TopCode rom)
-    (floor : BandCode rom) (brick : LowerHeadCode rom)
+    (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : ClearCode rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (cover : Interrupted rom x a b) : False := by
@@ -25,13 +25,13 @@ theorem Interrupted.excluded (code : PairCode rom) (side : TopCode rom)
   obtain ⟨i,w⟩ := escape code side floor room short candidate opening left right seq
   rcases cases with ⟨fall|top,hit⟩ | pairs
   · exact (w.second hit).2 fall
-  · exact w.noTopInterruption code side floor candidate opening hit top
+  · exact w.noTopInterruption code side floor clear candidate opening hit top
   rcases pairs i w.time.1 w.time.2 w.fast w.placement with ordinary | lower
   · exact w.unclassified ordinary
   exact w.noLowerPair code brick lower
 
 theorem interruptedRooms (code : PairCode rom) (side : TopCode rom)
-    (floor : BandCode rom) (brick : LowerHeadCode rom)
+    (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : ClearCode rom)
     (path : FourTwo.Search ticks count x) (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FourTwo.Contender x a b → Interrupted rom x a b ∨
@@ -45,7 +45,7 @@ theorem interruptedRooms (code : PairCode rom) (side : TopCode rom)
   rcases cover one a b start finish candidate with trace | other
   · obtain ⟨n,_,_,_,_,room,roof,time⟩ := path
     have := Roof.lower roof
-    exact (trace.excluded code side floor brick room (by omega) candidate opening).elim
+    exact (trace.excluded code side floor brick clear room (by omega) candidate opening).elim
   exact other
 
 end Speedrun.Warps.Skid
