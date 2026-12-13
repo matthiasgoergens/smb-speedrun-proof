@@ -1,3 +1,4 @@
+import Speedrun.WorldWrites
 import Speedrun.Lookahead
 import Speedrun.Detour
 import Speedrun.ClearCPU

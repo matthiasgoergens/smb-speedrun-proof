@@ -1,0 +1,202 @@
+import Speedrun.ClearCPU
+import Speedrun.TimerWrites
+import Speedrun.Continue
+
+namespace Speedrun.Warps.WorldWrites
+open TimerWrites
+
+def tracked (a : Nat) := a == 0x75f || a == 0x766 || a == 0x7fc || a == 0x7fd
+
+/-- Bounds on X or Y for the indicated base addresses, including mirrors. -/
+def cap (a : Nat) : Nat :=
+  if a < 0x660 then 256
+  else if a < 0x700 then 99
+  else if a == 0x75a || a == 0x761 then 7
+  else if a < 0x780 then 21
+  else if a < 0x7d0 then 76
+  else if a < 0x7dd then 37
+  else if a ≤ 0x7fd then 31
+  else 256
+
+def site (pc w : Nat) :=
+  match pc with
+  | 0x830e => w == 0x075f8d
+  | 0x8311 => w == 0x07668d
+  | 0x8478 => w == 0x075fee
+  | 0x8493 => w == 0x07fc8d
+  | 0x9254 => w == 0x07fd8d
+  | 0x929e => w == 0x075a9d
+  | 0x92a2 => w == 0x07619d
+  | 0xa61d => w == 0x07666e
+  | 0xdf26 => w == 0x075f8c
+  | _ => false
+
+def near (base hi a : Nat) :=
+  base ≤ a && a-base ≤ hi && a-base < cap base
+
+def review (pc w : Nat) :=
+  match width (w%256) with
+  | none => true
+  | some hi =>
+    let nearByte := near (w/256%2048) hi
+    w/256 ≥ 8192 || !(nearByte 0x75f || nearByte 0x766 ||
+      nearByte 0x7fc || nearByte 0x7fd) || site pc w
+
+def physical (base k : Nat) := (base+k)%65536%2048
+
+theorem locations (ok : auditPages review 0x8000 ps = true)
+    (read : fetch ps i = some w) (mode : width (w%256) = some hi)
+    (index : k ≤ hi) (bounded : w/256 < 8192 → k < cap (w/256%2048))
+    (ram : (w/256+k)%65536 < 8192) (hit : tracked (physical (w/256) k) = true) :
+    site (0x8000+i) w = true := by
+  have byte : hi ≤ 255 := by
+    unfold width at mode
+    split at mode <;> simp_all only [Option.some.injEq,reduceCtorEq] <;> omega
+  have size := small read
+  simp only [tracked, Bool.or_eq_true, beq_iff_eq, physical] at hit
+  have low : w/256 < 8192 := by omega
+  have nearHit (a : Nat) (high : 255 < a)
+      (eq : (w/256+k)%65536%2048 = a) : near (w/256%2048) hi a = true := by
+    have diff : a-w/256%2048 = k := by omega
+    simp [near,diff,index,bounded low,show w/256%2048 ≤ a by omega]
+  have result := verified ok read
+  simp only [review,mode,decide_eq_true_eq,Bool.or_eq_true,Bool.not_eq_true',
+    Bool.or_eq_false_iff] at result
+  rcases result with (large|far)|done
+  · omega
+  · rcases hit with ((h|h)|h)|h <;> simp [nearHit _ (by decide) h] at far
+  exact done
+
+open Speedrun.Warps.Continue WorldStore Speedrun.Selector
+
+/-- A documented absolute RAM write in cartridge code. -/
+structure Store (ps : List Nat) (pc dest : Nat) : Prop where
+  fetched : ∃ i w hi k, pc = 0x8000+i ∧ fetch ps i = some w ∧
+    width (w%256) = some hi ∧ k ≤ hi ∧
+    (w/256 < 8192 → k < cap (w/256%2048)) ∧
+    (w/256+k)%65536 < 8192 ∧ dest = physical (w/256) k
+  monitored : tracked dest = true
+  aligned : pc ≠ 0xa61d
+
+def advanceSite (pc : Nat) := pc == 0x8478 || pc == 0xdf26
+
+def copySite (pc : Nat) :=
+  pc == 0x830e || pc == 0x8311 || pc == 0x9254 || pc == 0x929e || pc == 0x92a2
+
+theorem writers (ok : auditPages review 0x8000 ps = true) (s : Store ps pc dest) :
+    advanceSite pc = true ∨ copySite pc = true ∨ pc = 0x8493 := by
+  obtain ⟨⟨i,w,hi,k,rfl,read,mode,index,bounded,ram,rfl⟩,hit,aligned⟩ := s
+  have actual := locations ok read mode index bounded ram hit
+  unfold site at actual
+  split at actual <;> simp_all only [advanceSite,copySite,beq_self_eq_true,
+    Bool.true_or,Bool.or_true,or_true,true_or, Bool.false_eq_true]
+  exact (aligned rfl).elim
+
+theorem menuWriter (ok : auditPages review 0x8000 ps = true)
+    (s : Store ps pc 0x7fc) : pc = 0x8493 := by
+  obtain ⟨⟨i,w,hi,k,rfl,read,mode,index,bounded,ram,dest⟩,hit,aligned⟩ := s
+  have actual := locations ok read mode index bounded ram (dest ▸ hit)
+  unfold site at actual
+  split at actual <;> first | assumption | contradiction | skip
+  all_goals
+    have := eq_of_beq actual
+    subst w
+    simp [width] at mode
+    subst hi
+    simp [cap] at bounded
+    simp [physical] at dest
+    omega
+
+/-- Local assumptions about entries to the recognised routines.
+For a copy, allow *any* earlier world as the source. For advances
+use the ROM change relation with the source player's actual byte.
+Allow arbitrary output if the end-game branch is reached early. -/
+structure Effects (rom : ROM) (step : Nat → Nat → Nat → Prop)
+    (pc : Nat) (a b : Account) : Prop where
+  change : advanceSite pc = true → ∃ e, step a.world b.world e ∧ b = a.advance b.id e
+  copy : copySite pc = true → b = a
+  gate : pc = 0x8493 → ∃ s, a.world ≠ 8 ∧
+    (a.world = 36 → MinusExit rom s) ∧ endGame rom s a.id = true
+
+def imageCode (ps : List Nat) (pc : Nat) :=
+  ((fetch ps (pc-0x8000)).getD 256)%256
+
+def reset (ps : List Nat) (dest : Nat) (a : Account) (s : CPU) (x b : Byte) :=
+  let u := s.store dest a.id
+  ∀ test : Byte → Bool, execute (imageCode ps) (.rtsX 255)
+    (fun t => test (t.ram dest)) (RoomClear.count s.y) 0x90cc u x [] = test b
+
+def cleared (dest : Nat) (a : Account) (y b : Byte) :=
+  if dest ≤ 0x700+y.toNat then {fresh with id := b} else {a with id := b}
+
+theorem clearing (loop : RoomClear.loop (imageCode ps) = true)
+    (high : 0x700 ≤ dest) (h : reset ps dest a s x b) :
+    cleared dest a s.y b = fresh ∨ cleared dest a s.y b = a := by
+  have eq := h (fun v => v == b)
+  erw [RoomClear.arbitraryY loop _ (s.store dest a.id) x] at eq
+  simp only [CPU.store,RoomClear.pageSeven _ _ _ high,↓reduceIte,beq_self_eq_true,
+    beq_iff_eq] at eq
+  unfold cleared
+  split <;> split at eq <;> first | contradiction | subst b; simp [fresh]
+
+/-- A backwards slice of the writes to a single byte. Keep one
+predecessor, possibly from before a swap or a reset. Each dependency
+must have its own finite derivation. No chronological order between
+the two players' visits is needed. -/
+inductive Origin (ps : List Nat) (rom : ROM) (step : Nat → Nat → Nat → Prop) :
+    Nat → Account → Prop where
+  | clear : Origin ps rom step dest fresh
+  | indirect (prior : Origin ps rom step dest a) (high : 0x700 ≤ dest)
+      (cpu : reset ps dest a s x b) : Origin ps rom step dest (cleared dest a s.y b)
+  | absolute (prior : Origin ps rom step src a) (store : Store ps pc dest)
+      (localCode : Effects rom step pc a b) : Origin ps rom step dest b
+  | menu (prior : Origin ps rom step 0x7fc a) (s : CPU)
+      (gate : run rom (.before 0x8271) (fun _ => true) 3 0x826c (s.store 0x7fc a.id) = true) :
+      Origin ps rom step dest any
+
+theorem valid (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
+    (code : Code rom)
+    (sound : Sound step) (h : Origin ps rom step src a) : Valid step a ∧ (src = 0x7fc → a = fresh) := by
+  induction h with
+  | clear => exact ⟨start,fun _ => rfl⟩
+  | indirect _ high cpu ih =>
+    rcases clearing loop high cpu with zero|same
+    · rw [zero]; exact ⟨start,fun _ => rfl⟩
+    rw [same]; exact ih
+  | menu _ s gate ih =>
+    rw [ih.2 rfl] at gate
+    exact Bool.noConfusion ((code.locked s).symm.trans gate)
+  | @absolute src a pc dest b prior store localCode ih =>
+    have denied (unlock : pc = 0x8493) : False := by
+      obtain ⟨s,early,exit,won⟩ := localCode.gate unlock
+      have lower : 8 ≤ a.world := Nat.succ_le_succ (code.final s _ won)
+      have upper := ih.1.1
+      exact code.waterClosed s (exit (by omega))
+    refine ⟨?_,fun eq => (denied (menuWriter ok (eq ▸ store))).elim⟩
+    rcases writers ok store with progress|copy|unlock
+    · obtain ⟨e,event,eq⟩ := localCode.change progress
+      exact eq.symm ▸ extend sound ih.1 event
+    · rw [localCode.copy copy]
+      exact ih.1
+    exact (denied unlock).elim
+
+def Finish (ps : List Nat) (rom : ROM) (step : Nat → Nat → Nat → Prop) (ws es : List Nat) :=
+  ∃ a, Origin ps rom step 0x75f a ∧ a.world = 8 ∧ ws = a.worlds ++ [8] ∧ es = a.scroll
+
+theorem project (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
+    (code : Code rom)
+    (sound : Sound step) (h : Finish ps rom step ws es) : Log step 1 ws es := by
+  obtain ⟨a,p,last,rfl,rfl⟩ := h
+  have suffix : Log step a.world [8] [] := last.symm ▸ Log.axe
+  simpa using (valid ok loop code sound p).1.2 _ _ suffix
+
+-- $8F75 uses STA $07D7,Y. The first excluded value aliases the gate.
+example : cap 0x7d7 = 37 ∧ physical 0x7d7 36 = 0x7fb ∧
+    physical 0x7d7 37 = 0x7fc ∧ physical 0x7d7 38 = 0x7fd := by decide
+
+#print axioms locations
+#print axioms menuWriter
+#print axioms clearing
+#print axioms project
+
+end Speedrun.Warps.WorldWrites
