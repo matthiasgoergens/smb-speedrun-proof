@@ -17,13 +17,14 @@ from prove_accel import PRG_DIGEST
 from replay import read_rom
 
 
-def observe(cpu, ram, pixel, y, left, right, down):
+def observe(cpu, ram, pixel, y, left, right, down, *, speed=3*256+89):
     m = cpu.memory
     m[:2048] = ram
     cell = 0x64d + 16*((y-112)//16)
     m[cell], m[cell+1] = left, right
     m[0x86], m[0xce], m[0xeb] = pixel-256, y, 14
-    m[0x9f], m[0x433], m[0x70e], m[0x0b], m[0x45] = 3, 89, 0, down, 2
+    m[0x9f], m[0x433] = divmod(speed, 256)
+    m[0x70e], m[0x0b], m[0x45] = 0, down, 2
     cpu.pc, cpu.sp, cpu.x, cpu.p = 0xdcf6, 0xfd, 0, cpu.UNUSED
     feet = []
     for _ in range(500):
