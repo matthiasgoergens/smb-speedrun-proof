@@ -84,6 +84,37 @@ theorem driftDeadline (movement : MotionCode rom) (code : Index.Code rom bg hs p
   unfold lost at *
   omega
 
+/-- Prune an entire prefix without knowing the release tick. Up to
+the cutoff, no release could supply the required camera travel.
+After it, even one ordinary call breaks the absolute deadline. -/
+theorem cutoff (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
+    (early : ∀ i, a+9 ≤ i → i ≤ j → x i + 3280 < 256*(x (a+1)/256 + 21))
+    (late : 14096 < lost x j) (call : DriftCall rom (x j) (x (j+1))) :
+    ¬ FourTwo.Contender x a b := by
+  intro candidate
+  by_cases time : j < b
+  · have := driftDeadline movement code candidate time call
+    omega
+  obtain ⟨_,_,len,_,_,_,rise,_,v,f,r,_⟩ := candidate.1
+  have := (pairedRecovery r).1
+  have := early b (by omega) (by omega)
+  omega
+
+/-- A range of prefixes containing the measured first wall. The
+impact may be anywhere from pixel 468 onwards. -/
+theorem wallBox (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
+    (impact : 468*256 ≤ x 201)
+    (eight : x 209 < 121904) (nine : x 210 < 121904)
+    (ten : x 211 < 121904) (eleven : x 212 < 121584)
+    (call : DriftCall rom (x 212) (x 213)) : ¬ FourTwo.Contender x 200 b := by
+  apply cutoff movement code _ _ call
+  · intro i lo hi
+    change x i + 3280 < 256*(x 201/256 + 21)
+    have cases : i = 209 ∨ i = 210 ∨ i = 211 ∨ i = 212 := by omega
+    rcases cases with rfl | rfl | rfl | rfl <;> omega
+  · unfold lost
+    omega
+
 theorem exclude212 (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
     (impact : x 201 = 119920) (eight : x 209 = 121184) (nine : x 210 = 121440)
     (ten : x 211 = 121696) (eleven : x 212 = 121440)
@@ -96,3 +127,5 @@ theorem exclude212 (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.driftDeadline
 #print axioms Speedrun.Warps.Skid.exclude212
+#print axioms Speedrun.Warps.Skid.cutoff
+#print axioms Speedrun.Warps.Skid.wallBox
