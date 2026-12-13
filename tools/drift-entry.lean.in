@@ -3,13 +3,12 @@ theorem entryClear : EntryClear rom := by
   intro x pixel s p y test pos lo hi
   have eq : p = 468 := by omega
   subst p
-  have height : y = 75 ∨ y = 76 ∨ y = 77 ∨ y = 78 ∨ y = 79 ∨ y = 80 ∨
-      y = 81 ∨ y = 82 ∨ y = 83 ∨ y = 84 ∨ y = 85 ∨ y = 86 ∨ y = 87 ∨ y = 88 ∨
-      y = 89 ∨ y = 90 ∨ y = 91 ∨ y = 92 ∨ y = 93 ∨ y = 94 ∨ y = 95 ∨ y = 96 ∨
-      y = 97 ∨ y = 98 ∨ y = 99 ∨ y = 100 ∨ y = 101 ∨ y = 102 ∨ y = 103 ∨ y = 104 ∨
-      y = 105 ∨ y = 106 ∨ y = 107 ∨ y = 108 ∨ y = 109 ∨ y = 110 ∨ y = 111 := by omega
-  repeat' first | rcases height with rfl|height
-  all_goals try subst y
+  obtain ⟨r,k,hr,hk,rfl⟩ : ∃ r k : Nat, r ≤ 4 ∧ k ≤ 7 ∧ y = 72 + 8*r + k :=
+    ⟨(y-72)/8,(y-72)%8,by omega,by omega,by omega⟩
+  have row : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 := by omega
+  have off : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
+  rcases row with rfl|rfl|rfl|rfl|rfl
+  all_goals rcases off with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 #print axioms entryClear
 
@@ -17,12 +16,12 @@ set_option maxHeartbeats 80000000 in
 theorem highSideCode : HighSideCode rom := by
   intro s p y lo hi bottom top
   have pixel : p = 478 ∨ p = 479 ∨ p = 480 ∨ p = 481 ∨ p = 482 := by omega
-  obtain ⟨r,k,hr,hk,rfl⟩ : ∃ r k : Nat, r ≤ 5 ∧ k ≤ 6 ∧ y = 72 + 7*r + k :=
-    ⟨(y-72)/7,(y-72)%7,by omega,by omega,by omega⟩
+  obtain ⟨r,k,hr,hk,rfl⟩ : ∃ r k : Nat, r ≤ 5 ∧ k ≤ 7 ∧ y = 72 + 8*r + k :=
+    ⟨(y-72)/8,(y-72)%8,by omega,by omega,by omega⟩
   have row : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 := by omega
-  have off : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 := by omega
+  have off : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
   rcases pixel with rfl|rfl|rfl|rfl|rfl
   all_goals rcases row with rfl|rfl|rfl|rfl|rfl|rfl
-  all_goals rcases off with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases off with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 #print axioms highSideCode

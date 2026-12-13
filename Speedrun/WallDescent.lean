@@ -51,7 +51,7 @@ def WallStart (rom : ROM) (x : Nat → Int) (a b : Nat) (v : Int) (u : LowerStat
   DescentStart rom (x b) v u ∨
     (ReleaseSide rom (x b) v u ∧ (479*256 ≤ x b →
       SideHistory rom x a b u ∨
-      (LocalDrift rom x a b u ∧ (u.y ≤ 112 → HighSide rom (x b) u.y))))
+      (LocalDrift rom x a b u ∧ (u.y ≤ 119 → HighSide rom (x b) u.y))))
 
 /-- Only request evidence for the actual height at release.
 For a lower entry, follow ten steps, including waits and relaunches.
@@ -93,9 +93,9 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
     refine .inr ⟨?_,start⟩
     rcases history far with past | ⟨walk,above⟩
     · exact past.lower code brick side clear candidate opening right far (by omega)
-    rcases walk.region code side brick gate loop column clear candidate opening right
+    rcases walk.region code side brick gate loop column clear gravity candidate opening right
         (by omega) (by omega) with high | lower
-    · exact ((above high).blocked code loop far (by omega) high).elim
+    · exact ((above high.1).blocked code loop far (by omega) high.1).elim
     exact lower
   rcases cases with start | ⟨initial,start⟩
   · obtain ⟨mode,low,high,down⟩ := start
@@ -107,9 +107,10 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
       · exact span.release code brick candidate opening right low (by omega)
       apply Int.lt_of_not_ge
       intro far
-      rcases walk.region code side brick gate loop column clear candidate opening right
+      rcases walk.region code side brick gate loop column clear gravity candidate opening right
           far (by omega) with above | lower
-      · omega
+      · have := above.2 (by omega)
+        simp [down] at this
       rcases lower with ground | falling <;> omega
     obtain ⟨lo,hi,fast⟩ := secondByTrace candidate left trace pos
     have start : (u 0).topFall := ⟨mode,low,high,down⟩
