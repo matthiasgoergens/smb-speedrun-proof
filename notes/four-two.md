@@ -428,6 +428,77 @@ nice ionice -c 3 uv run --no-project tools/prove_accel.py --walls 'Super Mario B
 nice ionice -c 3 uv run tools/check_second_reset.py 'Super Mario Bros. (World).zip' > /tmp/second-reset.txt
 ```
 
+### Falling through the first wall
+
+[SecondContact.lean](../Speedrun/SecondContact.lean) allows the
+second wall call to select either side. It links the first two raw
+movement calls to the wall entry by packed speed and position. The
+second incoming speed is at least −912, so even moving left by four
+speed bytes cannot offset a forward correction of one pixel. That
+would give forward movement on a slow recovery tick. Together with
+the right-wall argument this forces a positive speed byte on exit.
+
+[noWallContact](../Speedrun/SkidJump.lean) combines this with the
+foot and head probes. A single qualifying contact on moves 2–14
+suffices. Move two needs either the first wall correction or the
+two linked moves above. For impacts at pixels 466–468, the camera
+and drift bounds already place recovery moves 2–8 in the probe
+interval. Later moves need direct position evidence.
+
+[FallingBand.lean](../Speedrun/FallingBand.lean) considers a single
+fall through one row. Each advancing drift tick must be in offsets
+5–15 with non-negative vertical speed. Between advances Y must
+increase by at least the incoming speed, and the next speed must be
+at least the incoming speed plus the chosen lower bound on gravity,
+capped at 1,024. Here gravity is a hypothesis. The horizontal cap
+of one pixel per update comes from the ROM-backed drift calls.
+
+| Minimum acceleration in subpixels per tick squared | Maximum drift gain |
+| ---: | ---: |
+| 96 | 9 pixels |
+| 112 | 8 pixels |
+| 144 | 7 pixels |
+
+More than eight pixels requires an initial downward speed of at most
+15 subpixels per tick at an advancing probe. Even nine pixels fail
+all three rows of the first-wall correction table. Seven pixels fail
+the camera test independently of the subsequent recovery.
+
+[FallLaunch.lean](../Speedrun/FallLaunch.lean) allows multiple rows
+in one uninterrupted fast jump, any integer launch height, hold
+lengths 1–32 and any delay before drift. Assume each advancing tick
+is a descending foot push. Every eight consecutive descending
+probes include an offset 0–4. This costs at least 256 subpixels of
+drift, leaving only the eleven-tick row with a budget of 367. Only
+one interruption is affordable. By tick eight the speed is at least
+1,008, so the last four probes also include an offset 0–4. Thus the
+interruption must be **tick eight**. Every other tick has to gain
+at least 145 subpixels.
+
+Timing alone allows this. For example, the kernel checked this
+vertical sequence from Y = 176 with hold 11 and delay 17.
+
+```text
+118 118 119 120 122 124 127 130 134 138 142
+```
+
+The free flight predicts speed 1,032 at Y = 130.
+[BandLanding.lean](../Speedrun/BandLanding.lean) checks $DCF6
+through the vertical speed stores and the start of the side probes.
+For impacts at pixels 466–468 the interruption places the foot
+probe within pixels 468–476 even allowing a one-pixel correction
+either way. For the three landing windows at Y = 128–132, 144–148
+and 160–164 the ROM zeroes both speed bytes. The predicted speed
+must be positive. This rules out the uninterrupted fast flight
+with a first-move wall correction under the stated conditions.
+
+The vertical exclusion requires the advancing probes to be within
+Y = 117–175 and the interruption to use the small-player layout,
+a non-negative vertical speed byte, no spring, an empty left tile
+and a solid $52 right tile. In the last row this requires the coin
+to be gone. A relaunch, a change of tiles or a gain from a different
+probe still needs its own argument.
+
 ### Five airborne moves
 
 [Skid.flightFive](../Speedrun/SkidFlight.lean) applies when the
@@ -1012,12 +1083,21 @@ the state at the head check.
 
 For the four-move argument, [FeetContact.slow](../Speedrun/SkidJump.lean)
 allows the collision proof to start at $DCF6, after the head check.
-It needs the saved small-player probe index 14, Y = 165–175, a
-nonnegative vertical speed byte, the same foot tiles and no spring.
-The kernel checks the branch on the sign bit for all 154 pairs of
-X and Y pixels. The head tile and the incoming registers are free.
+It needs the saved small-player probe index 14, a non-negative
+vertical speed byte, $52 in columns 30 and 31 and no spring.
+The kernel checks the sign branch for all 616 pairs of X = 474–487
+and Y in 117–127, 133–143, 149–159 or 165–175. Column 29 must be
+empty only for X below 477. This is where the coin can interrupt the
+lowest band. The head tile and incoming registers are free.
 The foot probes select side 1 for rightward movement, so the wall
 handler clears any positive horizontal speed byte.
+
+[check_foot_bands.py](../tools/check_foot_bands.py) starts at $DCF6
+on the QuickNES map from frame 6783, varying X, Y, direction,
+horizontal and vertical speeds and coin presence. The 61,488
+artificial states include 21,054 calls to $DF4B, 30,408 skips,
+8,106 landing decisions and 1,920 coin paths. The sweep checks
+the foot decision independently of how the player got there.
 
 [HeadTrace.keep](../Speedrun/SkidProbe.lean) proves that processing
 the head hit preserves $45 and $57, including the $BCED block-object
