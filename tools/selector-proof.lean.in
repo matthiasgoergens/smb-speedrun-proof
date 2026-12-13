@@ -1,3 +1,4 @@
+import Speedrun.PlayerGravity
 import Speedrun.RisingColumn
 import Speedrun.AutoCode
 import Speedrun.Foot

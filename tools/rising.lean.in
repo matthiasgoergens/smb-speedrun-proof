@@ -1,3 +1,8 @@
+theorem playerGravity : PlayerGravity rom := by
+  intro s test
+  branch_refl
+#print axioms playerGravity
+
 private def sidePCs : List Nat := [0xde05,0xde2e] ++ bgPCs.filter (fun p ↦ p ≥ 0xdd66) ++
       helperPCs.filter (fun p ↦ p < 0x9c00 || (0xdebd ≤ p && p < 0xdec4) ||
         (0xdedd ≤ p && p < 0xdee8) || 0xdf8f ≤ p)

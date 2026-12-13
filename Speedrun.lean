@@ -1,3 +1,4 @@
+import Speedrun.PlayerGravity
 import Speedrun.RisingColumn
 import Speedrun.CoastColumns
 import Speedrun.CoastSide
