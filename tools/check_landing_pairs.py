@@ -85,6 +85,8 @@ def experiment(core_path, path, rom, pads, write):
                 counts["greater_lead"] += row[6] > baseline[END][6]
                 counts["both"] += row[0] > baseline[END][0] and row[6] > baseline[END][6]
                 counts["trials"] += 1
+            if counts["trials"] != 256 or len(ahead[landing]) != 16 or counts["greater_lead"]:
+                raise ValueError(("landing outcomes", counts))
             print(landing, baseline[END], dict(counts), file=sys.stderr)
     return ahead
 
@@ -138,16 +140,23 @@ def follow(core_path, path, rom, pads, ahead, write):
             write((*(first or (-1, -1)), *(second or (-1, -1)), x, lead, pipe,
                    *(entry if pipe else (None,)*8)))
         print("pipe", dict(counts), file=sys.stderr)
+        if counts != {(7170, 127056, 132): 1, (None, 127072, 132): 32, (None, 127088, 132): 256}:
+            raise ValueError(("pipe outcomes", counts))
 
-    # Replay the first improving pair in enumeration order, alone and
-    # together, from power-on to the end with the unmodified suffix.
-    for first, second in product([None, *ahead[7][:1]], [None, *ahead[11][:1]]):
+
+def retime(core_path, path, rom, pads):
+    # Test the fixed edits from the exploratory sweep, independent of
+    # the search results. The original has A+Right, A, A here.
+    if pads[6983:6986] != [(384, 0), (256, 0), (256, 0)]:
+        raise ValueError("unexpected input at the jump")
+    for first, second, delay in product((None, (128, 320)), (None, (128, 320)), range(3)):
         trial = edited(pads, first, second)
+        trial[6983], trial[6983+delay] = trial[6983+delay], trial[6983]
         events = {}
 
         def record(frame, memory):
-            if frame == ROOT+END:
-                events["x"] = sample(memory)[0]
+            if frame in (ROOT+END, 6998, 7170):
+                events[frame] = sample(memory)
             if frame > 6582 and memory[0x75f] == 3 and memory[14] == 3:
                 events.setdefault("pipe", frame)
             if memory[0x770] == 2:
@@ -155,9 +164,15 @@ def follow(core_path, path, rom, pads, ahead, write):
 
         for _ in replay(core_path, path, rom, trial+[(0, 0)]*180, after_frame=record):
             pass
-        print("power-on", first, second, events, file=sys.stderr)
-        if first is None and second is None and events.get("axe") != 17865:
-            raise ValueError(("axe control", events))
+        print("power-on", first, second, delay, events, file=sys.stderr)
+        count = int(first is not None) + int(second is not None)
+        if events[ROOT+END][0] != 127056+16*count:
+            raise ValueError(("recovery", events))
+        if delay == count:
+            if events[6998][:2] != (237296, 40) or events.get("pipe") != 7170 or events.get("axe") != 17865:
+                raise ValueError(("tie", events))
+        elif "axe" in events:
+            raise ValueError(("unexpected finish", events))
 
 
 def main():
@@ -182,6 +197,7 @@ def main():
                 pipe.writerow(("first1 first2 second1 second2 recovered_x recovered_lead frame "
                                "x vx y vy mode camera lead engine").split())
                 follow(args.core, path, rom, pads, ahead, pipe.writerow)
+            retime(args.core, path, rom, pads)
 
 
 if __name__ == "__main__":
