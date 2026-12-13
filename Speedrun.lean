@@ -56,7 +56,7 @@ import Speedrun.BlockWrites
 import Speedrun.HeadDispatch
 import Speedrun.Helper
 import Speedrun.Impede
-import Speedrun.RecoveryCPU
+import Speedrun.SkidCPU
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain
 import Speedrun.NormalRoute
