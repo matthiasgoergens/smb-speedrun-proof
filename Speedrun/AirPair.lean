@@ -16,8 +16,7 @@ away can gain at most one double acceleration above the envelope.
 Facing Right buys one extra double acceleration on the switch. -/
 private theorem isolated (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
     (calls : Calls rom x b v f air 10) (start : 0 ≤ v 0)
-    (none : ∀ i, 1 ≤ i → i ≤ 9 → ¬ AirPair v f air i)
-    (i : Nat) (lo : 1 ≤ i) (hi : i ≤ 10) :
+    (i : Nat) (none : ∀ j, 1 ≤ j → j < i → ¬ AirPair v f air j) (lo : 1 ≤ i) (hi : i ≤ 10) :
     v i ≤ 711 + 228*(i : Int) ∧
     (f i ≠ 1 → v i ≤ 483 + 228*(i : Int) ∧
       (air (i-1) = false → v i ≤ 255 + 228*(i : Int))) := by
@@ -33,7 +32,7 @@ private theorem isolated (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
   | @step i lo ih =>
     change 1 ≤ i at lo
     rw [Nat.succ_eq_add_one]
-    obtain ⟨upper,away⟩ := ih (by omega)
+    obtain ⟨upper,away⟩ := ih (fun j l h ↦ none j l (by omega)) (by omega)
     have step := r.step i (by omega)
     have gain := step.gain
     have small : v i < 2816 := by omega
@@ -119,7 +118,8 @@ theorem isolatedCost (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
     (calls : Calls rom x b v f air 10) (start : 0 ≤ v 0)
     (none : ∀ i, 1 ≤ i → i ≤ 9 → ¬ AirPair v f air i) :
     x (b+15) - x b ≤ 2368 ∧ lost x b + 9072 ≤ lost x (b+24) := by
-  have first := isolated code r calls start none
+  have first (i : Nat) (lo : 1 ≤ i) (hi : i ≤ 10) :=
+    isolated code r calls start i (fun j l h ↦ none j l (by omega)) lo hi
   have ten := first 10 (by decide) (by decide)
   have speed (i : Nat) (h : i < 24) : v (i+1) ≤ pairEnvelope i := by
     unfold pairEnvelope
@@ -164,6 +164,85 @@ theorem airPairRequired (code : MotionCode rom) (room : FreezeSearch.Room x n co
   unfold lost at *
   omega
 
+/-- Before the first pair, the same speed envelope still holds.
+On its second move use the smaller gain for facing away. -/
+theorem pairTravel (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
+    (calls : Calls rom x b v f air 10) (start : 0 ≤ v 0)
+    (lo : 1 ≤ i) (hi : i ≤ 9) (pair : AirPair v f air i)
+    (first : ∀ j, 1 ≤ j → j < i → ¬ AirPair v f air j) :
+    ∀ j ≤ i+1, x (b+j) - x b ≤ 1152 := by
+  have pre (j : Nat) (l : 1 ≤ j) (h : j ≤ i) :=
+    isolated code r calls start j (fun k low before ↦ first k low (by omega)) l (by omega)
+  have last : v (i+1) ≤ 711 + 228*((i : Int)+1) := by
+    obtain ⟨_,_,back,away,fast,_⟩ := pair
+    have := ((pre i lo (by omega)).2 back).1
+    have := (r.step i (by omega)).turn (by omega) (by omega) away
+    omega
+  let u (k : Nat) : Int := 711 + 228*((k : Int)+1)
+  intro j endpt
+  have win : Window x b j u := by
+    intro k hk
+    have := r.move k (by omega)
+    have cap : v (k+1) ≤ u k := by
+      unfold u
+      by_cases eq : k = i
+      · rwa [eq]
+      have := (pre (k+1) (by omega) (by omega)).1
+      omega
+    have : 0 ≤ u k ∧ u k < 10496 := by unfold u; omega
+    omega
+  have h := charge win
+  have all : ∀ t : Fin 11, 640*(t.val : Int) - deficit u t.val ≤ 1152 := by decide +kernel
+  have : 640*(j : Int) - deficit u j ≤ 1152 := all ⟨j,by omega⟩
+  unfold lost at h
+  omega
+
+/-- Both moves of the first pair lie in the tested foot columns.
+The release cap can come from the late movement calls or directly
+from a drift shortfall of half a pixel. -/
+theorem pairInWall (code : MotionCode rom) (room : FreezeSearch.Room x n count)
+    (short : n ≤ 576) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (r : Recovery.Trace x b 24 v f) (calls : Calls rom x b v f air 10)
+    (start : 0 ≤ v 0) (late : 128 ≤ slip x a b ∨ TailCalls rom x b v f air) :
+    ∃ i, 1 ≤ i ∧ i ≤ 9 ∧ AirPair v f air i ∧
+      ∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256 := by
+  have sched := (schedule candidate opening).2.2 left right
+  have endpt := roomForTail room opening (b := b) (by omega) (.inl (by omega))
+  have release : x b < 483*256+128 := by
+    rcases late with loss | extra
+    · have := (shortlist candidate opening).1
+      unfold slip at loss
+      omega
+    have := (tailPrice code r extra).1
+    have := (budget24 code room short endpt).1
+    have := candidate.2.2.1 s opening
+    obtain ⟨hit,pushes,_,_,_,_,_,_⟩ := candidate.1
+    unfold lost at *
+    omega
+  have trace : Recovery.Trace x b 21 v f :=
+    ⟨r.start,fun i hi ↦ r.step i (by omega),fun i hi ↦ r.move i (by omega)⟩
+  obtain ⟨i,lo,hi,pair⟩ := airPairRequired code room short endpt candidate opening r calls start
+  suffices result : ∀ k, 1 ≤ k → k ≤ 9 → AirPair v f air k →
+      ∃ j, 1 ≤ j ∧ j ≤ 9 ∧ AirPair v f air j ∧
+        ∀ t, 1 ≤ t → t < j → ¬ AirPair v f air t by
+    obtain ⟨j,l,h,found,first⟩ := result i lo hi pair
+    refine ⟨j,l,h,found,?_⟩
+    intro t time
+    have := pairTravel code r calls start l h found first t time
+    have := remaining trace (j := t) (by omega)
+    have := candidate.1.2.2.2.2.2.2.1
+    omega
+  intro k
+  induction k using Nat.strongRecOn with
+  | ind k ih =>
+    intro l h found
+    by_cases earlier : ∃ t, 1 ≤ t ∧ t < k ∧ AirPair v f air t
+    · obtain ⟨t,low,lt,p⟩ := earlier
+      exact ih t lt low (by omega) p
+    exact ⟨k,l,h,found,fun t low lt p ↦ earlier ⟨t,low,lt,p⟩⟩
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.isolatedCost
 #print axioms Speedrun.Warps.Skid.airPairRequired
+#print axioms Speedrun.Warps.Skid.pairInWall

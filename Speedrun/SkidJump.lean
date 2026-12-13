@@ -332,10 +332,10 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
 
 open Offsets
 
-/-- After any of the first nine moves the rest of the fifteen
+/-- After any of the first ten moves the rest of the fifteen
 moves cannot cover more than the full recovery allowance. This
 works even when an earlier correction moved Mario backwards. -/
-theorem remaining (r : Recovery.Trace x b 21 v f) (hi : j ≤ 9) :
+theorem remaining (r : Recovery.Trace x b 21 v f) (hi : j ≤ 10) :
     x (b+15) - x (b+j) ≤ 3312 := by
   have w : Window x (b+j) (15-j) (fun i ↦ Recovery.limit (j+i)) := by
     intro i time
@@ -343,7 +343,7 @@ theorem remaining (r : Recovery.Trace x b 21 v f) (hi : j ≤ 9) :
     exact recovery_window r (k := 15) (by decide) (by decide) (j+i) (by omega)
   have h := charge w
   rw [show b+j+(15-j) = b+15 by omega] at h
-  have all : ∀ q : Fin 10, 640*(15-(q.val : Int)) -
+  have all : ∀ q : Fin 11, 640*(15-(q.val : Int)) -
       deficit (fun i ↦ Recovery.limit (q.val+i)) (15-q.val) ≤ 3312 := by decide +kernel
   have bound : 640*(15-(j : Int)) -
       deficit (fun i ↦ Recovery.limit (j+i)) (15-j) ≤ 3312 := all ⟨j,by omega⟩
@@ -392,7 +392,7 @@ theorem column (r : Recovery.Trace x b 21 v f)
     474*256 ≤ x (b+j) ∧ x (b+j) < 488*256 := by
   obtain ⟨hit,pushes,_,duration,_,_,rise,budget,_⟩ := target
   constructor
-  · have := remaining r hi
+  · have := remaining r (j := j) (by omega)
     omega
   by_cases early : j ≤ 5
   · have h := charge (recovery_window r (k := j) (by omega) (by omega))
