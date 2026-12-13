@@ -30,21 +30,25 @@ def SideCode (rom : ROM) :=
 /-- At a stationary drift step on pixel 469, allow a direct return,
 the foot transfer with movement direction Right, or a side collision.
 If the left probes finish, trace the second iteration to the wall call. -/
-def CoastContact (rom : ROM) (x y : Int) (dir : Byte := 1) :=
+def ContactAt (rom : ROM) (x y : Int) (dir : Byte) (h : Nat) :=
   x = y ∨ ∃ u : CPU, coord u.ram = x ∧ signedByte (velocity u.ram).speed = 0 ∧
     check rom (fun m ↦ decide (coord m = y)) 36 0xdf4b u = true ∧
     ((∃ t : CPU, t.ram 0x45 = dir ∧ execute rom (.before 0xdf4b)
         (fun w ↦ w.ram 0 == u.ram 0) 4 0xdd3d t 1 [] = true) ∨
-     ∃ s h, 72 ≤ h ∧ h ≤ 183 ∧
+     ∃ s,
        (leftPass rom (sideSetup s h) (fun _ ↦ true) = false ∨
        ∃ m, (∀ test, leftPass rom (sideSetup s h) test = test m) ∧ Side.Route rom 0xdd66 m u.ram))
 
+def CoastContact (rom : ROM) (x y : Int) (dir : Byte := 1) :=
+  ∃ h, 72 ≤ h ∧ h ≤ 183 ∧ ContactAt rom x y dir h
+
 theorem CoastContact.noPush (wall : ImpedeBlock rom) (side : SideCode rom)
     (obs : CoastContact rom x y) (_pixel : x/256 = 469) : y ≠ x + 256 := by
+  obtain ⟨h,lo,hi,obs⟩ := obs
   rcases obs with rfl | ⟨u,pos,speed,hit,origin⟩
   · omega
   have dir : u.ram 0 = 1 := by
-    rcases origin with ⟨t,right,run⟩ | ⟨s,h,lo,hi,exit⟩
+    rcases origin with ⟨t,right,run⟩ | ⟨s,exit⟩
     · rw [side.2.2 t (fun b ↦ b == u.ram 0),right,beq_iff_eq] at run
       exact run.symm
     rcases exit with stopped | ⟨m,run,path⟩

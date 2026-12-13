@@ -73,6 +73,15 @@ theorem sideCode : SideCode rom := by
     branch_refl
 #print axioms sideCode
 
+private theorem heightCode : HeightCode rom := ⟨gravityCode,ceilingCode,floorCode⟩
+
+theorem height200 {x n count b s v f air d y w} :
+    type_of% (excludeHeight200 (x := x) (n := n) (count := count) (b := b)
+      (s := s) (v := v) (f := f) (air := air) (d := d) (y := y) (w := w)
+      motionCode impedeBlock selector sideCode directionBlock heightCode) :=
+  excludeHeight200 motionCode impedeBlock selector sideCode directionBlock heightCode
+#print axioms height200
+
 theorem coast469 (x v u : Nat → Int) (f : Nat → Nat) (air fly : Nat → Bool)
     (saved raw : Nat → Byte) (a b : Nat)
     (schedule : FourSlip x a b) (start : 50 ≤ a) (finish : b ≤ 549)

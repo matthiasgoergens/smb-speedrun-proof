@@ -18,7 +18,7 @@ def source(prg, *, skid=False):
     # Literal table entries avoid expensive array reduction on indexed reads.
     lookup = [
         f"if pc = {addr} then {prg[addr - 0x8000]} else"
-        for addr in range(0xB440, 0xB44A)
+        for addr in range(0xB440, 0xB450)
     ]
     for start, end in ((0xB51C, 0xB5CC), (0xB5CC, 0xB624), (0xB0E9, 0xB12E), (0xB141, 0xB14F),
                        (0xB329, 0xB33E), (0xB450, 0xB51C), (0xB424, 0xB440),
@@ -62,7 +62,7 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        required = ("ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
+        required = ("height200", "ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit", "dropRooms")

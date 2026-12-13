@@ -19,6 +19,7 @@ import Speedrun.CoastSide
 import Speedrun.CoastGravity
 import Speedrun.CoastFloor
 import Speedrun.CoastCeiling
+import Speedrun.CoastHeight
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Lean
