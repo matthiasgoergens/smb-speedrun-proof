@@ -164,6 +164,51 @@ theorem lateWindow (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : 
   have c : y 9 + 1008 ≤ y 10 := (motion 9 (by decide)).1
   omega
 
+theorem pauseBounds (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (index : Index.Code rom bg hs pcs) (room : FreezeSearch.Room x n count)
+    (short : n ≤ 576) (endpt : b+26 ≤ n-6)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (seq : Sequence rom x b v f air) (hit : FirstWall rom x b v f air)
+    (calls : ∀ i, a+1 ≤ i → i < b → DriftCall rom (x i) (x (i+1)))
+    (start : a+1 ≤ t) (time : t < b) (stuck : x (t+1) ≤ x t) :
+    b = a+12 ∧ 256 ≤ slip x a b ∧ slip x a b ≤ 367 ∧
+    (∀ i, a+1 ≤ i → i < b → i ≠ t → 145 ≤ x (i+1) - x i) ∧
+    (∀ j, t < j → j ≤ b → 256*((j : Int)-a-2)-111 ≤ x j - x (a+1) ∧
+      x j - x (a+1) ≤ 256*((j : Int)-a-2)) := by
+  have rows := (firstWall code wall room short endpt candidate opening seq hit).2
+  have mono (i j : Nat) (l : a+1 ≤ i) (order : i ≤ j) (h : j ≤ b) :
+      slip x a i ≤ slip x a j := by
+    induction order with
+    | refl => exact Int.le_refl _
+    | @step j lower ih =>
+      change i ≤ j at lower
+      have := ih (by omega)
+      have := (calls j (by omega) h).cap code index
+      rw [Nat.succ_eq_add_one]
+      unfold slip at *
+      omega
+  have pre := mono (a+1) t (by omega) (by omega) (by omega)
+  have post := mono (t+1) b (by omega) (by omega) (by omega)
+  have bounds : b = a+12 ∧ 256 ≤ slip x a b ∧ slip x a b ≤ 367 := by
+    unfold slip at *
+    omega
+  refine ⟨bounds.1,bounds.2.1,bounds.2.2,?_,?_⟩
+  · intro i l h ne
+    by_cases before : i < t
+    · have := mono (a+1) i (by omega) l (by omega)
+      have := mono (i+1) t (by omega) before (by omega)
+      unfold slip at *
+      omega
+    have := mono (t+1) i (by omega) (by omega) (by omega)
+    have := mono (i+1) b (by omega) h (by omega)
+    unfold slip at *
+    omega
+  intro j l h
+  have := mono (t+1) j (by omega) l h
+  have := mono j b (by omega) h (by omega)
+  unfold slip at *
+  omega
+
 /-- Even allowing a fast flight to cross rows, a first-move
 correction forces exactly one interruption, on drift tick eight.
 The other ten ticks must each advance at least 145 subpixels. -/
@@ -182,36 +227,24 @@ theorem flightFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
         (256*offset + ((launch hold).after (delay+(t-(a+1)))).y)%4096 < 1280 ∧
         (466*256 ≤ x (a+1) → x (a+1) < 469*256 → 468*256 ≤ x t ∧ x t < 476*256) ∧
         ∀ i, a+1 ≤ i → i < b → i ≠ t → 145 ≤ x (i+1) - x i := by
-  have rows := (firstWall code wall room short endpt candidate opening seq hit).2
   obtain ⟨p,t,q,hp,pt,tq,hq,_,_,stuck,window⟩ :=
     landingBetween code index candidate calls lo hi delay offset push
-  have mono (i j : Nat) (l : a+1 ≤ i) (order : i ≤ j) (h : j ≤ b) :
-      slip x a i ≤ slip x a j := by
-    induction order with
-    | refl => exact Int.le_refl _
-    | @step j lower ih =>
-      change i ≤ j at lower
+  obtain ⟨clock,low,high,others,rest⟩ :=
+    pauseBounds code wall index room short endpt candidate opening seq hit calls
+      (by omega : a+1 ≤ t) (by omega) stuck
+  have bounds := And.intro clock (And.intro low high)
+  have first := rest (t+1) (by omega) (by omega)
+  have before : x t - x (a+1) ≤ 256*((t : Int)-a-1) := by
+    suffices h : ∀ i, a+1 ≤ i → i ≤ t → x i - x (a+1) ≤ 256*((i : Int)-a-1) from
+      h t (by omega) (by omega)
+    intro i l h
+    induction l with
+    | refl => omega
+    | @step i l ih =>
       have := ih (by omega)
-      have := (calls j (by omega) h).cap code index
+      have := (calls i l (by omega)).cap code index
       rw [Nat.succ_eq_add_one]
-      unfold slip at *
       omega
-  have pre := mono (a+1) t (by omega) (by omega) (by omega)
-  have post := mono (t+1) b (by omega) (by omega) (by omega)
-  have bounds : b = a+12 ∧ 256 ≤ slip x a b ∧ slip x a b ≤ 367 := by
-    unfold slip at *
-    omega
-  have others (i : Nat) (l : a+1 ≤ i) (h : i < b) (ne : i ≠ t) :
-      145 ≤ x (i+1) - x i := by
-    by_cases before : i < t
-    · have := mono (a+1) i (by omega) l (by omega)
-      have := mono (i+1) t (by omega) before (by omega)
-      unfold slip at *
-      omega
-    have := mono (t+1) i (by omega) (by omega) (by omega)
-    have := mono (i+1) b (by omega) h (by omega)
-    unfold slip at *
-    omega
   have interruption (i : Nat) (start : a+1 ≤ i) (finish : i+7 < b) : i ≤ t ∧ t ≤ i+7 := by
     apply Classical.byContradiction
     intro outside
