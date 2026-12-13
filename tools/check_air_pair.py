@@ -2,7 +2,7 @@
 
 import argparse
 from collections import Counter, deque
-from contextlib import closing
+from contextlib import closing, contextmanager
 import ctypes as c
 import hashlib
 from itertools import product
@@ -18,7 +18,8 @@ from replay import read_movie, read_rom, replay
 ROOT = 6783
 
 
-def run(args, path, rom):
+@contextmanager
+def map_fixture(args, path, rom):
     core = state_api(args.core)
     enable = c.c_uint.in_dll(core, "quicknes_mask_enabled")
     count = c.c_uint.in_dll(core, "quicknes_mask_count")
@@ -34,14 +35,39 @@ def run(args, path, rom):
         while pending:
             yield pending.popleft()
 
+    with closing(replay(args.core, path, rom, schedule(), after_frame=capture)) as frames:
+        for _ in range(ROOT):
+            next(frames)
+        if (ram[0x6d], ram[0x86], ram[0xce], ram[0x67d]) != (1, 210, 126, 0xc2):
+            raise ValueError("unexpected map")
+        size = core.retro_serialize_size()
+        save = c.create_string_buffer(size)
+        if not size or not core.retro_serialize(save, size):
+            raise ValueError("save failed")
+        enable.value = 1
+        def restore():
+            if not core.retro_unserialize(save, size):
+                raise ValueError("restore failed")
+
+        def update():
+            count.value = 0
+            next(frames)
+            if not 0 < count.value <= len(log):
+                raise ValueError(("instruction count", count.value))
+            return log, count.value
+
+        try:
+            yield ram, pending, restore, update
+        finally:
+            enable.value = 0
+
+
+def run(args, path, rom):
     def step():
-        count.value = 0
-        next(frames)
-        if not 0 < count.value <= len(log):
-            raise ValueError(("instruction count", count.value))
+        log, size = update()
         pcs = Counter()
         side = 0
-        for j in range(count.value):
+        for j in range(size):
             pc = log[j][0]
             if pc in (0xb35d, 0xb3ac, 0xdd44, 0xdf4b):
                 pcs[pc] += 1
@@ -55,24 +81,14 @@ def run(args, path, rom):
     counts = Counter()
     print("base x dy speed force head jump right air1 land1 side1 x1 y1 v1 f1 state1 face1 "
           "air2 land2 side2 x2 y2 v2 f2 state2 face2")
-    with closing(replay(args.core, path, rom, schedule(), after_frame=capture)) as frames:
-        for _ in range(ROOT):
-            next(frames)
-        if (ram[0x6d], ram[0x86], ram[0xce], ram[0x67d]) != (1, 210, 126, 0xc2):
-            raise ValueError("unexpected map")
-        size = core.retro_serialize_size()
-        save = c.create_string_buffer(size)
-        if not size or not core.retro_serialize(save, size):
-            raise ValueError("save failed")
-        enable.value = 1
+    with map_fixture(args, path, rom) as (ram, pending, restore, update):
         for case in product((128, 144, 160, 176), range(474, 488), range(5),
                             ((1, 255), (2, 128), (3, 255), (10, 255)),
                             (0x52, 0x23), (0, 1), (0, 1)):
             if case[0] == 128 and case[4] == 0x23:
                 continue
             base, x, dy, (speed, force), head, jump, right = case
-            if not core.retro_unserialize(save, size):
-                raise ValueError("restore failed")
+            restore()
             ram[0x86], ram[0x400] = x-256, 0
             ram[0x57], ram[0x705], ram[0x700] = speed, force, speed
             ram[0x45], ram[0x33], ram[0x490] = 1, 2, 255
@@ -104,12 +120,11 @@ def run(args, path, rom):
                 if pair != (escape and right):
                     raise ValueError(("first pair", case, first, second))
             counts[base, first[2], jump, second[0], second[1], second[2], second[5] > 0] += 1
-        enable.value = 0
     print(sorted(counts.items()), file=sys.stderr)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(run, description):
+    parser = argparse.ArgumentParser(description=description)
     for name in ("core", "rom", "maru"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
@@ -120,3 +135,7 @@ if __name__ == "__main__":
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
         run(args, path, rom)
+
+
+if __name__ == "__main__":
+    main(run, __doc__)
