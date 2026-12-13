@@ -32,11 +32,14 @@ private theorem selected (select : Selector.Selector rom) (entry : CPU)
   all_goals repeat' split
   all_goals decide
 
-theorem Matched.slow (movement : MotionCode rom) (select : Selector.Selector rom)
-    (h : Matched rom w) : w ≤ 483 := by
-  obtain ⟨entry,out,s,reg,buttons,land,same,seen,table,lo,hi,filter,observed⟩ := h
-  have bounds := selected select entry land same seen
-  rw [← table] at bounds
+theorem releaseCap (movement : MotionCode rom) (s : CPU) (reg : Byte) (buttons : Fin 4)
+    (lo : 0 ≤ (velocity s.ram).units) (hi : (velocity s.ram).units ≤ 255)
+    (filter : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
+    (observed : motion rom true s reg (fun r _ ↦ decide ((velocity r).units = w)) = true)
+    (bound : limit ≤ (416 : Nat))
+    (bounds : -48 ≤ signedByte (limits s.ram).left ∧ signedByte (limits s.ram).left < 0 ∧
+      0 < signedByte (limits s.ram).right ∧ signedByte (limits s.ram).right ≤ 48 ∧
+      (limits s.ram).adder ≤ limit) : w ≤ 255 + limit := by
   obtain ⟨left,neg,pos,right,adder⟩ := bounds
   have cap : (s.ram 0x456).toNat < 128 := by
     change (limits s.ram).right.val < 128
@@ -46,7 +49,7 @@ theorem Matched.slow (movement : MotionCode rom) (select : Selector.Selector rom
     (fun _ u ↦ decide (u.units = w)),decide_eq_true_eq] at observed
   rw [← observed]
   have step (add : Bool) :
-      ((velocity s.ram).adjust (limits s.ram) add).units ≤ 483 := by
+      ((velocity s.ram).adjust (limits s.ram) add).units ≤ 255 + limit := by
     have exactStep := (velocity s.ram).adjust_exact (limits s.ram) add
       (by unfold Velocity.units at lo hi; omega) ⟨left,neg⟩ ⟨pos,right⟩ (by omega)
     cases add <;> simp only [Velocity.units, Bool.false_eq_true, ↓reduceIte] at exactStep ⊢
@@ -54,6 +57,13 @@ theorem Matched.slow (movement : MotionCode rom) (select : Selector.Selector rom
   unfold nextSpeed Velocity.friction
   repeat' split
   all_goals first | apply step | omega
+
+theorem Matched.slow (movement : MotionCode rom) (select : Selector.Selector rom)
+    (h : Matched rom w) : w ≤ 483 := by
+  obtain ⟨entry,out,s,reg,buttons,land,same,seen,table,lo,hi,filter,observed⟩ := h
+  have bounds := selected select entry land same seen
+  rw [← table] at bounds
+  exact releaseCap movement s reg buttons lo hi filter observed (by decide : (228 : Nat) ≤ 416) bounds
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.Matched.slow
