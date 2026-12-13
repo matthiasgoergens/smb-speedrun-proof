@@ -86,7 +86,7 @@ theorem LandingWall.excluded (code : WorldStore.DriftCode rom)
         · rwa [first]
         have := (other (d-2) (by omega) (by omega)).1
         rwa [show d-2+1=d-1 by omega] at this
-      exact (Int.not_lt.mpr (prior.forward code.pair stopped prev right)) neg
+      exact (Int.not_lt.mpr (prior.forward code.pair stopped (by omega) right)) neg
     have reset := steps.onlyLoss slow time cost lo hi (by omega)
       (by omega : a+1 ≤ d+1+k) inside (by omega)
     obtain ⟨y,z,row,start,calls,high,pass⟩ := fall reset
