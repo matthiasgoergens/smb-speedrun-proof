@@ -143,34 +143,56 @@ def controls(cpu):
     return len(trials)
 
 
+def probe_run(cpu, pc, pixel, speed, block, floor, y, vy, force, correction):
+    """Stop at the side probes or after the wall handler returns."""
+    ram = cpu.memory
+    ram[PAGE], ram[PIXEL] = divmod(pixel, 256)
+    ram[0xEB], ram[0xCE], ram[0x9F], ram[0x45] = 14, y, vy % 256, 1
+    ram[0x67D] = 0
+    ram[0x66E], ram[0x67E], ram[0x67F], ram[0x70E] = block, floor, floor, 0
+    ram[SPEED], ram[FORCE], ram[COLLISION] = speed % 256, force, 255
+    cpu.pc, cpu.x, cpu.y, cpu.sp, cpu.p = pc, 0, 14, 0xFD, cpu.UNUSED
+    cpu.stPushWord(0x7FFF)
+    ram.writes.clear()
+    side = None
+    for _ in range(400):
+        if cpu.pc == ENTRY:
+            side = ram[0]
+        if cpu.pc in (0xDD5E, 0x8000):
+            break
+        cpu.step()
+    actual = cpu.pc, side, ram[SPEED], ram[FORCE], cpu.sp
+    if correction:
+        goal = 0x8000, 1, min(speed, 0) % 256, force, 0xFD
+    else:
+        goal = 0xDD5E, None, speed % 256, force, 0xFB
+    if actual != goal:
+        raise ValueError((pc, pixel, speed, block, floor, y, vy, actual, goal))
+
+
 def ceiling(cpu):
     """SkidJump.embedded inputs. Stop the open control at the side probes."""
-    ram = cpu.memory
     phases = [(172, -4), *product(range(172, 176), range(3))]
     for pixel, speed, (block, floor), (y, vy) in product(
             range(474, 488), range(-40, 41), ((0x23, 0x52), (0, 0x52), (0, 0)), phases):
-        ram[PAGE], ram[PIXEL] = divmod(pixel, 256)
-        ram[0xEB], ram[0xCE], ram[0x9F], ram[0x45] = 14, y, vy % 256, 1
-        ram[0x67D] = 0
-        ram[0x66E], ram[0x67E], ram[0x67F], ram[0x70E] = block, floor, floor, 0
-        force = (pixel + speed) % 256
-        ram[SPEED], ram[FORCE], ram[COLLISION] = speed % 256, force, 255
-        cpu.pc, cpu.x, cpu.y, cpu.sp, cpu.p = 0xDCC1, 0, 14, 0xFD, cpu.UNUSED
-        cpu.stPushWord(0x7FFF)
-        ram.writes.clear()
-        hit = False
-        for _ in range(400):
-            if cpu.pc == ENTRY:
-                hit = True
-            if cpu.pc in (0xDD5E, 0x8000):
-                break
-            cpu.step()
-        actual = cpu.pc, hit, ram[SPEED], ram[FORCE], cpu.sp
-        goal = (0x8000, True, min(speed, 0) % 256, force, 0xFD) if floor and (block or vy >= 0) else (
-            0xDD5E, False, speed % 256, force, 0xFB)
-        if actual != goal:
-            raise ValueError((pixel, speed, block, floor, y, vy, actual, goal))
+        probe_run(cpu, 0xDCC1, pixel, speed, block, floor, y, vy,
+                  (pixel + speed) % 256, floor and (block or vy >= 0))
     print("4-2 ceiling: 28350 corrections checked, 15876 open controls reached the side probes")
+
+
+def feet(cpu):
+    """Start after the head check. Vary its tile independently of the floor."""
+    resets = controls = 0
+    for pixel, y, speed, vy in product(
+            range(474, 488), range(165, 176), (1, 40), (*range(128), -1, -128)):
+        block = (pixel + 13*y + vy + speed) % 256
+        probe_run(cpu, 0xDCF6, pixel, speed, block, 0x52, y, vy,
+                  (pixel + speed + vy) % 256, vy >= 0)
+        if vy >= 0:
+            resets += 1
+        else:
+            controls += 1
+    print(f"4-2 feet: {resets} resets checked, {controls} ascending controls reached side probes")
 
 
 def direction_run(cpu, pixel, speed, old, y, vy, force):
@@ -240,6 +262,7 @@ def check(rom):
         count += 1
     detected = controls(cpu)
     ceiling(cpu)
+    feet(cpu)
     direction_collision(cpu)
     print(f"{rom}: {count} ImpedePlayerMove cases matched; {detected} mutations detected")
 
