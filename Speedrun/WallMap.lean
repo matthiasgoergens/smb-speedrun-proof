@@ -16,6 +16,8 @@ inductive History (rom : ROM) : RAM → Prop
   | store {m : RAM} (prev : History rom m) (p : Nat) (v : Byte)
       (safe : v = 0 ∨ ∀ i, 4 ≤ i → i ≤ 10 → p ≠ address 29 i) :
       History rom (fun j => if j = p then v else m j)
+  | restore {m saved : RAM} (prev : History rom m) (past : History rom saved) (p : Nat) :
+      History rom (fun j => if j = p then saved p else m j)
 
 theorem History.cell (layout : Layout rom) (trace : History rom m)
     (lo : 4 ≤ i) (hi : i ≤ 10)
@@ -27,6 +29,11 @@ theorem History.cell (layout : Layout rom) (trace : History rom m)
     rw [layout] at rendered
     cases rendered
     exact .inr (copy i v tile)
+  | restore _ _ p ih saved =>
+    by_cases h : address 29 i = p
+    · subst p
+      simpa only [↓reduceIte] using saved
+    · simpa only [ite_eq_right h] using ih
   | store _ p b safe ih =>
     change (if address 29 i = p then b else _) = _ ∨ _
     by_cases h : address 29 i = p
