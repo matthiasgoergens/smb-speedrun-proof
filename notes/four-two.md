@@ -2050,6 +2050,46 @@ exceptional launches are reachable. The global proof still
 needs coverage of the movement, tile and landing traces,
 including interruptions or relaunches inside the wall.
 
+#### Landing between resets
+
+A large reset gains more than 64 subpixels and leaves no positive
+horizontal speed byte. Consider the drift after impact in pixels
+466–468, ending at or beyond 477. The following arguments require
+the contender and opening bounds and exclude `FastFour` as in the
+count proof. They apply to the drift before recovery.
+
+* [ResetGap](../Speedrun/ResetGap.lean) shows that six updates
+  without a large reset lose at least 1,040 subpixels against a
+  pixel per update. The schedule allows less than 1,024. From any
+  interruption up to the final selected reset there must therefore
+  be a reset within six updates, counting the interruption itself.
+  If Mario leaves the checked strip early, the prefix ending just
+  before the first exit at 479 or beyond already needs nine resets.
+* [Restart](../Speedrun/Restart.lean) checks the foot probe at a
+  forced reset. In pixels 463–478 the supplied collision path needs
+  nonnegative vertical speed and a height offset of at least five
+  pixels. An ordinary landing has offset at most four. A linked
+  ground update stays within the first pixel. A new jump following
+  the ordinary gravity bound still has negative speed even if Mario
+  waited before taking off. A head collision can break that bound.
+* [ResetRetreat](../Speedrun/ResetRetreat.lean) handles two backward
+  corrections irrespective of vertical motion. Each must leave no
+  positive speed byte and satisfy the displacement bound for a
+  one-pixel retreat after at most 456 units of acceleration. Charging
+  the preceding acceleration from the last low speed gives at least
+  480 subpixels lost per correction. The total of 960 contradicts
+  the schedule with the extra recovery deadline at impact 200 and
+  release 213 in pixel 477.
+
+The [QuickNES experiment](landing-resets.md) shows why these cases
+are separate. In HappyLee's replay the landings at ticks 7 and 11
+each moved Mario back 256 subpixels with zero horizontal speed
+before and after. Both following jumps hit a block immediately.
+The two retreats satisfy the local inequalities. Applying the proof
+to any rival still requires both to lie within its drift and the
+other timing and movement hypotheses to hold. A lone retreat with
+an immediate head reversal need not satisfy either new case.
+
 #### Medium jumps with fractional launch height
 
 When the approach is unknown, `FloorSpan` can instead use two

@@ -143,7 +143,10 @@ Other certificates can cover releases outside those conditions.
 The [reset count proof](four-two.md#counting-separated-resets)
 uses movement and recovery evidence to require at least eight
 large resets for a release at pixel 477, nine at 478 and ten at
-479. It needs vertical evidence only for sufficiently separated
+479. The [landing argument](four-two.md#landing-between-resets)
+also covers two backwards corrections or a checked interruption
+with ground contact or an ordinary relaunch. The count proof
+needs vertical evidence only for sufficiently separated
 resets and a check on a possible skid after four or five positive
 moves. The [timing argument](four-two.md#how-early-the-first-reset-must-happen)
 also rules out ordinary slow and medium approaches from the first
