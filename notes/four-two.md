@@ -428,6 +428,84 @@ nice ionice -c 3 uv run --no-project tools/prove_accel.py --walls 'Super Mario B
 nice ionice -c 3 uv run tools/check_second_reset.py 'Super Mario Bros. (World).zip' > /tmp/second-reset.txt
 ```
 
+### Carrying the collision mask to the next move
+
+[noLinkedWall](../Speedrun/WallMask.lean) eliminates the entire
+first-wall column under a link between the collision and the next
+movement. The same opening, room, candidate and recovery hypotheses
+apply. A right-wall correction clears Right in $0490 and zeroes the
+speed byte $57. With those two facts at the next movement, the
+NTSC ground and air routines give packed speed at most 255 for
+every controller choice and every force byte. The column requires
+at least 256. No assumption about the height of a jump is needed.
+
+The incoming speed can be supplied as non-negative or derived by
+`FromPush.forward`. The latter links the preceding drift push to the
+first raw movement. The push clears Left and zeroes the speed byte,
+so that movement cannot produce negative speed. Its result must
+still match the speed observed at the first wall.
+
+[MaskSpan.lean](../Speedrun/MaskSpan.lean) checks all three-byte
+windows of the PRG for documented absolute and absolute indexed
+writes, including RAM mirrors. The private `--walls` proof uses
+the same NTSC PRG for this scan and the movement routines. The
+interval must exclude room initialisation at $9145, the background
+reset at $DC8E and four other possible instruction addresses at
+$F61D, $FA74, $FC3D and $FDF1. For bases below $2000, bounds on the
+index depend on the base modulo $800.
+
+| Base modulo $800 | Largest permitted index |
+| --- | ---: |
+| $391–$400 | 143 |
+| $401–$46A | 79 |
+| $46B–$490 | 18 |
+
+Indirect stores must miss the mask. Further $DF87 writes may
+clear more bits. The proof still needs a valid span between the
+observations and continuity of $57. It does not derive a complete
+instruction trace from power-on or establish that every candidate
+hits this wall. The movement calls assume the ordinary land tables.
+
+**Emulator checks.** Apply the standalone patch to QuickNES at
+`26bb785c9deddb66a17717b21bb4e328f03ade32` in a clean checkout
+named by `$src`. Run from the proof repository with the NTSC ROM
+and Maru movie.
+
+```sh
+nice ionice -c 3 git -C "$src" apply --unidiff-zero "$PWD/tools/quicknes-mask.patch"
+nice ionice -c 3 make -C "$src" -j 4
+nice ionice -c 3 uv run --no-project tools/check_mask_span.py \
+  "$src/quicknes_libretro.so" "$rom" "$maru" > /tmp/spans.txt
+nice ionice -c 3 uv run tools/check_wall_mask.py "$rom" > /tmp/mask.txt
+nice ionice -c 3 uv run tools/check_relaunch.py "$core" "$rom" "$maru" > /tmp/relaunch.txt
+nice ionice -c 3 uv run tools/check_bump_fall.py "$core" "$rom" "$maru" > /tmp/bump.txt
+```
+
+From frame 6780, replay the original and hold each combination of
+A, B, Left and Right after zero to three further original inputs.
+Record every return at $DF8A over 40 frames. Four intervals needed
+frame 41 to reach $B35D or $B3AC. All 141 preserved the speed byte
+and blocked direction throughout. Of 137 Right blocks, 133 had
+speed byte zero and four had negative speed. All four Left blocks
+had speed byte zero. The log gives trial, return tick, blocked bit,
+pixel, mask, speed byte, movement tick, PC, mask and speed byte.
+These observations share prefixes and one starting state.
+
+Separately, 49,152 synthetic pairs pass directly from a right-wall
+correction to movement. None produced a positive speed byte with
+Right blocked. Restoring only Right gave 21,696 positive results.
+The sweep covers 12 land tables, all forces, four direction inputs,
+both movement paths and both starting values of the Left bit.
+
+The 12,300 synthetic relaunch probes and 60 vertical sequences
+explain why a height argument needs care. On the frame 6783 map,
+jumping from Y = 144 or 160 at X = 472 can give repeated forward
+corrections under a brick. A fresh $52 with zero timer gave five
+pushes before landing, a used $23 or active timer gave three.
+These sequences omit horizontal movement and intervening game
+services. They establish local behaviour only.
+
+
 ### Falling through the first wall
 
 [SecondContact.lean](../Speedrun/SecondContact.lean) allows the
