@@ -82,11 +82,16 @@ def write_movie(source, output, pads):
             print(f"|{int(i == 0)}|{controller(p)}|{controller(q)}||", file=out)
 
 
-def run(core, path, rom, label, pads, start, expected, phase, axe):
+def run(core, path, rom, label, pads, start, expected, phase, axe, main_rows=None):
     rows = []
     events = {}
 
     def capture(frame, r):
+        if main_rows is not None and 6582 <= frame <= 7170:
+            x = (256*r[0x6d]+r[0x86])*256+r[0x400]
+            v = ((r[0x57]+128) % 256-128)*256+r[0x705]
+            main_rows.append((frame-6582, x, v, r[0x33], r[0x45], r[0x703],
+                              r[0x783], r[0x6fc], 256*r[0x71a]+r[0x71c]))
         if start <= frame <= start+476:
             rows.append(project(r))
         if r[0x75f] == 3 and r[14] == 3 and frame > 6582:
@@ -113,7 +118,9 @@ def main():
     for arg in ("core", "rom", "movie", "trace"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--output-dir", type=Path, help="save both verified FM2 variants")
+    parser.add_argument("--main-trace", type=Path, help="save the main room from the revised 8-1 run")
     args = parser.parse_args()
+    main_rows = []
     rom = read_rom(args.rom)
     if hashlib.sha256(args.movie.read_bytes()).hexdigest() != SOURCE:
         raise ValueError("expected HappyLee's reference FM2")
@@ -134,12 +141,19 @@ def main():
             parsed = read_movie(movie, rom)[2:]
             if parsed != variant or len(parsed) != len(pads):
                 raise ValueError("FM2 round trip")
-            observed = run(args.core, path, rom, name, parsed, START+shift, best, 161-shift, True)
+            observed = run(args.core, path, rom, name, parsed, START+shift, best, 161-shift, True,
+                           main_rows if name == "eight" else None)
             if observed != rows:
                 raise ValueError("roof replay divergence")
             if args.output_dir:
                 with (args.output_dir / movie.name).open("xb") as output:
                     output.write(movie.read_bytes())
+    if args.main_trace:
+        if len(main_rows) != 589:
+            raise ValueError("incomplete 4-2 main room")
+        with args.main_trace.open("x") as output:
+            for row in main_rows:
+                print(*row, file=output)
     with args.trace.open("x") as output:
         air = False
         for i, (x, v, _, _, face, state) in enumerate(rows):
