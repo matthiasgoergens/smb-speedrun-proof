@@ -52,7 +52,7 @@ def branches(core_path, path, rom, inputs, trace, streams):
     core = state_api(core_path)
     if trace:
         count = c.c_uint.in_dll(core, "retro_gap_count")
-        rows = ((c.c_uint*14)*8192).in_dll(core, "retro_gap_samples")
+        rows = ((c.c_uint*15)*8192).in_dll(core, "retro_gap_samples")
     pending = deque(inputs[:ROOT])
     ram = None
 
@@ -99,12 +99,14 @@ INDIRECT = (0x81, 0x91)
 ZERO_PAGE = (0x94, 0x95, 0x96, 0x16, 0x36, 0x56, 0x76, 0xd6, 0xf6)
 
 
-def verify_ranges(ranges):
+def verify_ranges(ranges, page=False):
     # Check the entire closed interval, including unseen indices.
-    lines = ["import Speedrun.GapWrites", "open Speedrun.Warps.Skid.Gap"]
+    namespace = "PageHistory" if page else "Gap"
+    arrays = "array" if page else "indexed"
+    lines = ["import Speedrun.PageHistory", f"open Speedrun.Warps.Skid.{namespace}"]
     for (pc, op, base), values in sorted(ranges.items()):
         lo, hi = min(values), max(values)
-        print(hex(pc), hex(op), hex(base), lo, hi, sorted(values.items()), file=sys.stderr)
+        print(namespace, hex(pc), hex(op), hex(base), lo, hi, sorted(values.items()), file=sys.stderr)
         if op in INDIRECT:
             goal = "0x500 ≤ k ∧ k < 0x6a0"
             proof = "omega"
@@ -112,13 +114,15 @@ def verify_ranges(ranges):
             goal = f"object {base} k"
             proof = "unfold object; omega"
         elif op in ABSOLUTE:
-            goal = f"8192 ≤ ({base}+k)%65536 ∨ indexed {base} k"
-            proof = "unfold indexed; omega"
+            goal = f"8192 ≤ ({base}+k)%65536 ∨ {arrays} {base} k"
+            proof = f"unfold {arrays}; omega"
         else:
             raise ValueError(("unknown index", pc, op))
         lines.append(f"theorem site_{pc:x} (k : Nat) (lo : {lo} ≤ k) (hi : k ≤ {hi}) : "
                      f"{goal} := by {proof}")
-    lines.extend(["example : ¬ object 0x16 7 := by unfold object; omega",
+    lines.extend(["example : ¬ object 0xb5 0 := by unfold object; omega",
+                  "example : ¬ array 0x7ff 182 := by unfold array; omega"] if page else
+                 ["example : ¬ object 0x16 7 := by unfold object; omega",
                   "example : ¬ object 0x9f 0 := by unfold object; omega",
                   "example : ¬ indexed 0x416 0 := by unfold indexed; omega",
                   "example : ¬ indexed 0x3b8 94 := by unfold indexed; omega"])
@@ -133,10 +137,13 @@ def check(stock, traced, rom, streams):
     expected = 129 if streams is cases else 128
     corrections = Counter()
     entries = Counter()
+    pages = Counter()
+    page_ranges = {}
     forward = Counter()
     prg = rom[16:32784]
     totals, writes, controls = Counter(), Counter(), Counter()
-    print("seed tick p1 p2 path pc op addr x y pos height speed fall state swim mode freeze spring")
+    print("seed tick p1 p2 path pc op addr x y pos height speed fall state swim mode freeze spring page")
+    indexed_ops = set(ABSOLUTE + ZERO_PAGE + INDIRECT)
     frames = 0
     ranges = {}
     for (ref, _), (sample, events) in zip(stock, traced, strict=True):
@@ -147,6 +154,7 @@ def check(stock, traced, rom, streams):
         if tick == 0:
             start = None
             path = "opening"
+            gate_tick = None
             call_x = None
         markers = [row[0] for row in events if row[0] in (0xb0e9, 0xb15d)]
         if markers != [0xb0e9, 0xb15d]:
@@ -156,6 +164,37 @@ def check(stock, traced, rom, streams):
             pc, op, addr = row[:3]
             if not 0x8000 <= pc < 0xfffe or prg[pc-0x8000] != op:
                 raise ValueError(("opcode", seed, tick, row))
+            if pc == 0xdc8c:
+                if row[14] != 1:
+                    raise ValueError(("page gate", seed, tick, row))
+                gate_tick = tick
+                print(seed, tick, *pads, path, hex(pc), hex(op), hex(addr), *row[3:])
+                continue
+            if pc == 0xbf59:
+                if gate_tick is not None:
+                    pages["gravity", tick-gate_tick, row[14]] += 1
+                    if row[14] != 1:
+                        raise ValueError(("page changed", seed, tick, row))
+                gate_tick = None
+                print(seed, tick, *pads, path, hex(pc), hex(op), hex(addr), *row[3:])
+                continue
+            if addr == 0xb5:
+                pages["store", hex(pc), gate_tick is not None] += 1
+                if gate_tick is not None:
+                    raise ValueError(("page store", seed, tick, row))
+                print(seed, tick, *pads, path, hex(pc), hex(op), hex(addr), *row[3:])
+                continue
+            if gate_tick is not None and op in indexed_ops:
+                ix = row[4] if op in (0x91, 0x96, 0x99) else row[3]
+                base = prg[pc-0x7fff]
+                if op in ABSOLUTE:
+                    base += 256*prg[pc-0x7ffe]
+                if op not in INDIRECT:
+                    dest = (base + ix) % (65536 if op in ABSOLUTE else 256)
+                    if addr != (dest % 2048 if dest < 8192 else dest):
+                        raise ValueError(("page address", pc, ix, base, addr))
+                value = addr if op in INDIRECT else ix
+                page_ranges.setdefault((pc, op, base), Counter())[value] += 1
             if pc == 0xb0e9:
                 if start:
                     totals[path, 463 <= start[5] <= 478] += 1
@@ -224,6 +263,10 @@ def check(stock, traced, rom, streams):
                                     (203, -1): 96, (203, 1): 28})
             or Counter(forward.values()) != Counter({1: 32, 2: 28})):
         raise ValueError("reversal control changed")
+    print("page intervals", pages, file=sys.stderr)
+    if not pages["gravity", 1, 1] or not pages["store", "0xbff3", False] or not page_ranges:
+        raise ValueError(("missing page controls", pages))
+    verify_ranges(page_ranges, page=True)
     verify_ranges(ranges)
 
 

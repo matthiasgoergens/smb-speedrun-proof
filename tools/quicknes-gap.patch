@@ -1,14 +1,14 @@
 diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
-index 2753167..4c908aa 100644
+index 2753167..5125dd9 100644
 --- a/nes_emu/Nes_Cpu.cpp
 +++ b/nes_emu/Nes_Cpu.cpp
 @@ -11,0 +12,5 @@
 +extern "C" {
 +    __attribute__((visibility("default"))) unsigned retro_gap_count;
-+    __attribute__((visibility("default"))) unsigned retro_gap_samples[8192][14];
++    __attribute__((visibility("default"))) unsigned retro_gap_samples[8192][15];
 +}
 +
-@@ -187,0 +193,59 @@ loop:
+@@ -187,0 +193,61 @@ loop:
 +    if (low_mem[0x75f] == 3 && low_mem[0x75c] == 1)
 +    {
 +        unsigned ip = pc - 1, addr = 0xffff;
@@ -42,7 +42,8 @@ index 2753167..4c908aa 100644
 +        }
 +        }
 +        if (addr < 8192) addr &= 2047;
-+        if (indexed || ip == 0xb0e9 || ip == 0xb15d || ip == 0xdcf6 || ip == 0xdf4b || ip == 0xdd41 ||
++        if (ip == 0xbf59 || ip == 0xdc8c || addr == 0xb5 ||
++            indexed || ip == 0xb0e9 || ip == 0xb15d || ip == 0xdcf6 || ip == 0xdf4b || ip == 0xdd41 ||
 +            addr == 0xce || addr == 0x416 || addr == 0x9f || addr == 0x433 ||
 +            addr == 0x70a || addr == 0x1d || addr == 0x704)
 +        {
@@ -64,6 +65,7 @@ index 2753167..4c908aa 100644
 +                row[11] = low_mem[14];
 +                row[12] = low_mem[0x70b];
 +                row[13] = low_mem[0x70e];
++                row[14] = low_mem[0xb5];
 +            }
 +        }
 +    }
