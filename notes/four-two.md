@@ -1745,6 +1745,56 @@ test from $BDDF wrote $2F to $1B for all 256 incoming X values.
 Changing the immediate to 7 wrote $2F to $1D in every case.
 The Lean index check rejects that change as well.
 
+### Checking a forward side push
+
+[ReleaseSide](../Speedrun/ReleaseSide.lean) covers an alternative
+to the last foot push. The same impact and timing bounds apply.
+A forward correction gains one pixel and clears the speed byte.
+Before raw X 478, the left probes pass on the specified map for
+Y 72–183. A later correction on the right cannot push forward.
+Thus a forward side push must leave X at least 479. The proof
+needs the left probe trace only before that boundary. At Y ≥ 168
+this map assumes the coin cell is clear.
+
+This bound separates two cases.
+
+* An uninterrupted top descent with the span evidence stays
+  below X 477. The span can instead end just before landing.
+  Trace any attempted crossing during landing, waiting and the
+  next ordinary jump. The top landing argument below
+  keeps X below 477 as well. A jump lasting fourteen updates
+  needs the empty rows down to Y 72. For example the fast class
+  with hold 13 reaches 18,488 subpixels on update 14.
+* A lower snap puts Mario at 144, 160 or 176. The same lower
+  recovery proof as for a foot push applies. For a free arrival
+  at Y 128–180 from a launch at Y ≤ 128, Lean derives non-negative
+  speed. A still-rising jump would have moved strictly above its
+  launch surface. The projection must link this free flight to
+  the snap or airborne state. A snap to 128 needs the top landing
+  evidence. Earlier lower jumps can use the lower update model.
+
+The original synthetic grid has 6,880 forward side pushes.
+With `uv run tools/check_release.py --side CORE ROM MARU_FM2`,
+the same map gives 225,792 additional cases over X 462–482,
+Y 72–183 and vertical speeds −5, −1, 2 and 3. Both grids cover
+the same three horizontal speeds, four modes and two coin states.
+All forward side pushes began at X ≥ 478 and cleared the speed
+byte. Each observation is one background call.
+
+| Exit state | Original | Additional |
+| --- | ---: | ---: |
+| Grounded at 128 | 1,280 | 960 |
+| Grounded at 144, 160 or 176 | 3,840 | 2,880 |
+| Rising at Y < 128 | 480 | 960 |
+| Rising at Y ≥ 128 | 1,280 | 2,560 |
+
+The last row shows why a history is needed. Setting raw X 478,
+Y 128, mode 1 and vertical speed −4 by hand allows a side exit
+at X 479 with those vertical fields unchanged. The free arrival
+proof rules out that history from a launch at Y ≤ 128. We still
+need to show that all competitive controller histories fit one
+of the modelled cases.
+
 ### Coin pickup on a recovery move
 
 [CoinPassage](../Speedrun/CoinPassage.lean) permits a skipped
@@ -2220,8 +2270,9 @@ waits and landings. The check uses the following observations.
 **Top landing.** [TopRelaunch.lean](../Speedrun/TopRelaunch.lean)
 applies the last-crossing argument up to the update before landing
 at Y = 128. It permits waiting on top and then taking an ordinary
-jump. At most thirteen jump updates remain. The kernel checks all
-three jump classes, holds 1–32 and ages 0–13. After takeoff,
+jump. The original interruption trace leaves at most thirteen
+jump updates. A landing on the first drift move allows fourteen.
+The kernel checks all three jump classes, holds 1–32 and ages 0–14. After takeoff,
 whenever Y is at least 112 the player is still rising. Y can be at
 least 120 only through jump update two.
 
@@ -2231,7 +2282,7 @@ starts in 473–482. [TopClear.lean](../Speedrun/TopClear.lean)
 checks the NTSC code for these ten columns using the small-player
 index and the specified tiles.
 
-* For Y = 75–119, all 450 positions return with unchanged packed X
+* For Y = 72–119, all 480 positions return with unchanged packed X
   provided the vertical speed is negative at Y = 112–119. For those
   80 positions the head check preserves the speed byte. The proof
   follows both feet and both iterations of the side loop. It uses
