@@ -1,4 +1,4 @@
-import Speedrun.CornerJump
+import Speedrun.CornerFlight
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -77,7 +77,7 @@ structure DriftWalk (rom : ROM) (x : Nat → Int) (u : Nat → LowerState)
   cap : ∀ t, r ≤ t → t < b → x (t+1) - x t ≤ 256
   lower : ∀ t, r ≤ t → t < b → (u t).belowTop →
     (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∨
-      EarlyTakeoff rom x t b ∨ CornerJump rom x u t b
+      EarlyTakeoff rom x t b ∨ CornerJump rom x u t b ∨ CornerFlight rom x u t b
   top : ∀ t, r ≤ t → t < b → (u t).topFall →
     (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∧
     ((u (t+1)).onTop → TopStep rom (x t) (x (t+1)) 128)
@@ -132,7 +132,8 @@ theorem DriftWalk.near (code : PairCode rom) (side : TopCode rom)
 theorem DriftWalk.staysLower (code : PairCode rom) (brick : LowerHeadCode rom)
     (walk : DriftWalk rom x u r b y v g) (start : (u r).belowTop)
     (time : r ≤ b) (blocked : ∀ t, r ≤ t → t < b → ¬ EarlyTakeoff rom x t b)
-    (resume : ∀ t, r ≤ t → t < b → (u t).belowTop → CornerJump rom x u t b →
+    (resume : ∀ t, r ≤ t → t < b → (u t).belowTop →
+      (CornerJump rom x u t b ∨ CornerFlight rom x u t b) →
       ∃ l, t < l ∧ l ≤ b ∧ (u l).belowTop) :
     (u b).belowTop := by
   suffices ∀ n t, b-t ≤ n → r ≤ t → t ≤ b → (u t).belowTop → (u b).belowTop from
