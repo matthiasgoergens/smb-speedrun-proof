@@ -210,9 +210,9 @@ is at most 255, so the first two pairs suffice. [deepGate](../Speedrun/DeepGate.
 also checks the horizontal range for the intervening probes.
 
 If the loss exceeds 463, the room must take 576 ticks or use
-the 477 cutoff at 575 ticks. Impact
-occurs at tick 200 and ends in the final 48 subpixels of pixel
-468. Release occurs at tick 211, 212 or 213 respectively for
-cutoffs 477, 478 or 479, in the first 48 subpixels of the cutoff pixel. These are
-necessary conditions. The proof leaves the collision outcome
-and shallower releases open.
+the 477 cutoff at 575 ticks. Impact occurs at tick 200 and ends
+in the final 48 subpixels of pixel 468. Release occurs at tick
+211, 212 or 213 for cutoffs 477, 478 or 479 respectively, in the
+first 48 subpixels of the cutoff pixel. These are necessary
+conditions. The [global proof](warps.md#which-late-releases-still-need-a-collision-explanation)
+adds local collision checks and bounds shallower releases.

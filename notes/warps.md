@@ -187,6 +187,54 @@ omit the flag for the full suite. Both commands generate the cartridge
 module in a temporary directory. The contact check includes the full
 movement proofs and can take several minutes and several GiB of RAM.
 
+### Which late releases still need a collision explanation?
+
+[windowOptimal](../Speedrun/WindowRun.lean) proves the same
+17,865-frame minimum and tie splits. It changes how a recorded
+4-2 contact can be checked. The world-store log, alternate-route
+charges, other levels and roof assumptions stay the same.
+`ContactCode.windows` instantiates it with the World NTSC code
+contracts. `ContactCode.rejectsWindow` rejects the synthetic
+574-tick room. The 588-tick witness still avoids these early
+checks entirely.
+
+The earlier clocks use [SecondSpan](../Speedrun/SecondSpan.lean).
+For the remaining clocks, consider a first-wall impact ending in
+[466, 469). Supply the approach calls before pixel 468, pipe entry
+and 24 recovery moves including the five detailed calls. Given
+the local checks below, [shallowRelease](../Speedrun/ShallowRelease.lean)
+proves that any remaining case must fit one row.
+
+| Main ticks | Pipe pixel | Latest release tick | Release position in pixels |
+| ---: | ---: | ---: | ---: |
+| 575 | 1348 | 211 | [474 3/16, 477) |
+| 576 | 1349 | 212 | [475 3/16, 478) |
+| 576 | 1348 | 213 | [474 3/16, 479) |
+
+The drift must lose 384 to 975 subpixels relative to one pixel
+per move. It lasts at least nine moves, or ten for pipe pixel
+1349. For ten or more moves with loss below 512, the release
+position must also be below pixel 467 plus the number of moves.
+
+* For eight moves, the camera forces pipe pixel 1348 and at
+  most 207 subpixels of loss. The first and last advances each
+  gain at least 49. Check a flight, restart, landing or the
+  original eight probes.
+* For longer drifts, [shiftPair](../Speedrun/ShiftPair.lean) finds
+  advances seven moves apart whenever loss is below 384.
+  [Deep releases](landing-resets.md#which-4-2-drifts-need-a-landing-check)
+  can force a pair even at higher loss. When a qualifying pair
+  exists and loss is at most 511, check one flight, one restart
+  or a landing. [WideLanding](../Speedrun/WideLanding.lean)
+  uses the preceding input mask for negative speed and checks
+  the next move if it gains more than 64 subpixels.
+
+These are necessary conditions for the remaining cases. There
+is no reachability claim for any row. `LateCheck` still requires
+`BumpEvidence` in those cases and for impacts outside the
+first-wall range. We have yet to derive the local checks and
+the remaining evidence from arbitrary cartridge play.
+
 ### Which contacts still matter for the global minimum?
 
 [ClassifiedRun](../Speedrun/ClassifiedRun.lean) keeps the world-store
