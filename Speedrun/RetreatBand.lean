@@ -1,4 +1,4 @@
-import Speedrun.ResetSpan
+import Speedrun.ContactClock
 
 namespace Speedrun.Warps.Skid
 open Selector Offsets
@@ -123,7 +123,46 @@ theorem SideBand.split (code : PairCode rom) (loop : Side.Code rom) (column : Co
   unfold EightPhase at this
   omega
 
+/-- An unaligned launch only needs a recovery probe if its height and
+speed actually fit one of the six possible phases. -/
+theorem SideBand.ofFraction (tail : PipeScroll.FullTail rom x a b n)
+    (lo : a+1 ≤ d) (hi : d < b) (side : SideRetreat rom x v d)
+    (band : RetreatBand x v y u (a+1) b row)
+    (phase : a = 200 → b = 212 → n = 576 → d = 202 →
+      120000 ≤ x 201 → x 201 < 120064 → 120064 ≤ x 202 → x 202 < 120128 →
+      x 203 < 119904 → 0 ≤ u 203 → u 203 ≤ 15 →
+      ∃ origin frac holding, MediumFlight origin holding (y 203-frac) (u 203) ∧
+        (NinthPhase (256*origin + frac - 4096*row) (u 203) → RecoveryContact rom x b)) :
+    SideBand rom x v a b n := by
+  refine ⟨tail,d,y,u,row,lo,hi,side,band,?_⟩
+  intro ha hb hn hd l h l' h' pos down slow low high
+  obtain ⟨_,_,_,history,probe⟩ := phase ha hb hn hd l h l' h' pos down slow
+  exact .inl (probe (history.ninthFraction down slow low high))
+
 end Speedrun.Warps.Skid
+
+namespace Speedrun.Warps.WorldStore
+open Skid
+
+/-- Use a side retreat directly in the contact classification for the
+competitive room. The 21-move witness comes from the contender. -/
+theorem sideBandContact (code : ContactCode rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (budget : PipeBudget x a b n)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
+    (check : SideBand rom x v a b n) : ContactEvidence rom x a b n := by
+  have split := check.split code.pair code.loop code.column room short candidate opening
+    budget left right far steps start
+  obtain ⟨_,_,_,_,_,_,_,_,r,g,trace,_⟩ := candidate.1
+  exact .inr (.inr (.inr (.inr (.inl ⟨left,right,r,g,trace,
+    fun near ↦ False.elim (by omega),fun _ ↦ ⟨v,f,start,steps,.inl split⟩⟩))))
+
+end Speedrun.Warps.WorldStore
+
+#print axioms Speedrun.Warps.Skid.SideBand.ofFraction
+#print axioms Speedrun.Warps.WorldStore.sideBandContact
 
 #print axioms Speedrun.Warps.Skid.MissWindow.sideBand
 #print axioms Speedrun.Warps.Skid.SideBand.split
