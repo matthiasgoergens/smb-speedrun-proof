@@ -94,5 +94,70 @@ theorem LowerUpdate.preserve (code : PairCode rom) (brick : LowerHeadCode rom)
   unfold FootBand
   omega
 
+/-- Begin with a landing at any of the three lower surfaces. The
+number of further landings, waits and jumps is unrestricted. -/
+inductive LowerHistory (rom : ROM) (base : Nat) : LowerState → Prop
+  | landed (snap : Snapped rom z base mode) : LowerHistory rom base ⟨base,mode,vy⟩
+  | next (past : LowerHistory rom base u) (step : LowerUpdate rom u w air) :
+      LowerHistory rom base w
+
+theorem LowerHistory.inside (code : PairCode rom) (brick : LowerHeadCode rom)
+    (row : base = 144 ∨ base = 160 ∨ base = 176) (history : LowerHistory rom base u) :
+    u.inside base := by
+  induction history with
+  | landed snap => exact .inl ⟨rfl,(snap.result code.snap).2.2⟩
+  | next _ step ih => exact (step.preserve code brick row ih).1
+
+theorem LowerUpdate.contact (code : PairCode rom) (brick : LowerHeadCode rom)
+    (row : base = 144 ∨ base = 160 ∨ base = 176)
+    (history : LowerHistory rom base u) (step : LowerUpdate rom u w true)
+    (probe : step.probes x v) :
+    FeetContact rom x v ∨ (u.mode ≠ 0 ∧ 16 ≤ step.z ∧ Snapped rom step.z w.y w.mode) := by
+  have start := history.inside code brick row
+  obtain ⟨_,jump,_,band⟩ := step.preserve code brick row start
+  by_cases offset : 5 ≤ step.z%16
+  · obtain ⟨t,y,vy,tiles,path⟩ := probe offset
+    obtain ⟨whereAt,down⟩ := band offset
+    exact .inl ⟨t,⟨tiles,y.symm ▸ whereAt,.inl (by rw [vy,down])⟩,path⟩
+  have := (step.move.range code brick row start).1
+  rcases step.land (by omega) with snap | ⟨impossible,_⟩
+  · exact .inr ⟨fun h ↦ offset (jump rfl h),by omega,snap⟩
+  contradiction
+
+/-- Only the pair needs horizontal observations. Allow the first
+move itself to be the landing that starts the history. -/
+def LowerPair (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (i : Nat) :=
+  ∃ (base : Nat) (w q : LowerState) (two : LowerUpdate rom w q true),
+    (base = 144 ∨ base = 160 ∨ base = 176) ∧ two.probes (x (b+i+1)) (v (i+1)) ∧
+    ((w.y = base ∧ ∃ z, Snapped rom z base w.mode) ∨
+      ∃ (u : LowerState) (one : LowerUpdate rom u w true),
+        LowerHistory rom base u ∧ one.probes (x (b+i)) (v i))
+
+theorem LowerPair.contact (code : PairCode rom) (brick : LowerHeadCode rom)
+    (pair : LowerPair rom x b v i) : PairContact rom x b v i := by
+  obtain ⟨base,w,q,two,row,probe,first⟩ := pair
+  have finish (past : LowerHistory rom base w) (z : Nat) (low : 16 ≤ z)
+      (snap : Snapped rom z w.y w.mode) : PairContact rom x b v i := by
+    have ground := (snap.result code.snap).2.2
+    rcases two.contact code brick row past probe with hit | ⟨moving,_⟩
+    · exact .inr ⟨z,w.y,w.mode,low,snap,.inl hit⟩
+    exact (moving ground).elim
+  rcases first with ⟨eq,z,snap⟩ | ⟨u,one,past,path⟩
+  · have := snap.result code.snap
+    apply finish _ z (by omega) (by rw [eq]; exact snap)
+    cases w with
+    | mk y mode vy =>
+      change y = base at eq
+      subst y
+      exact .landed snap
+  rcases one.contact code brick row past path with hit | ⟨_,low,snap⟩
+  · exact .inl hit
+  exact finish (.next past one) one.z low snap
+
+theorem Escape.noLowerPair (code : PairCode rom) (brick : LowerHeadCode rom)
+    (witness : Escape rom x a b v f air i) : ¬ LowerPair rom x b v i :=
+  fun pair ↦ witness.unclassified (pair.contact code brick)
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.LowerUpdate.preserve
+#print axioms Speedrun.Warps.Skid.Escape.noLowerPair
