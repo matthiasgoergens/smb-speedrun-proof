@@ -14,7 +14,7 @@ def LateCheck (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.
     BumpEvidence rom x s n a b ∨
     (466*256 ≤ x (a+1) ∧ x (a+1)<469*256 ∧
       (x (a+1)<468*256 → Approach rom x a) ∧ PipeScroll.FullTail rom x a b n ∧
-      (slip x a b ≤ 223 → ProbeSeries rom x a (a+1)) ∧ PairCheck rom x a b ∧
+      EightOnly rom x n a b ∧ PairCheck rom x a b ∧
       (Shallow x n a b → BumpEvidence rom x s n a b))
 
 def WindowRoom (rom : Selector.ROM) (x : Nat → Int) (n : Nat) :=
