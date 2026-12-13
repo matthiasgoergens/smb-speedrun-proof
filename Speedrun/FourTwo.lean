@@ -90,17 +90,13 @@ theorem Contender.budget (candidate : Contender x a b) (opening : Drop.Opening x
   have := candidate.2.1
   omega
 
-theorem contenderCamera (path : Search ticks count x)
-    (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
-    count = 1 ∧ ∃ a b n, 50 ≤ a ∧ b+21 ≤ n-6 ∧ n+475 ≤ ticks ∧
-      FreezeSearch.Room x n count ∧ x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
+theorem roomContender (room : FreezeSearch.Room x main count) (short : main ≤ 576) :
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ main-6 ∧
+      x main/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
       Contender x a b ∧ ¬ FreezeSearch.Protected x b := by
-  obtain ⟨main,roof,_,_,_,room,exit,time⟩ := path
-  obtain ⟨_,grid,lo,hi⟩ := card
-  have := Roof.lower exit
-  obtain ⟨one,a,b,start,finish,target,fail,camera⟩ := FreezeSearch.earlierCamera room (by omega)
+  obtain ⟨one,a,b,start,finish,target,fail,camera⟩ := FreezeSearch.earlierCamera room short
   have := room.room
-  refine ⟨one,a,b,main,start,finish,by omega,room,camera,⟨target,?_⟩,fail⟩
+  refine ⟨one,a,b,start,finish,camera,⟨target,?_⟩,fail⟩
   have last := charge room.brake
   rw [show deficit stop 6 = 1936 by decide,show main-6+6 = main by omega] at last
   have := room.start
@@ -116,6 +112,17 @@ theorem contenderCamera (path : Search ticks count x)
   have first := opening.cost
   unfold lost at *
   omega
+
+theorem contenderCamera (path : Search ticks count x)
+    (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
+    count = 1 ∧ ∃ a b n, 50 ≤ a ∧ b+21 ≤ n-6 ∧ n+475 ≤ ticks ∧
+      FreezeSearch.Room x n count ∧ x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
+      Contender x a b ∧ ¬ FreezeSearch.Protected x b := by
+  obtain ⟨main,roof,_,_,_,room,exit,time⟩ := path
+  obtain ⟨_,grid,lo,hi⟩ := card
+  have := Roof.lower exit
+  obtain ⟨one,a,b,start,finish,camera,target,fail⟩ := roomContender room (by omega)
+  exact ⟨one,a,b,main,start,finish,by omega,room,camera,target,fail⟩
 
 theorem contender (path : Search ticks count x)
     (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
