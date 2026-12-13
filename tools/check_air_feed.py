@@ -25,6 +25,7 @@ def trial(cpu, rng, buttons, speed, fall, mode, timer, spring):
     m[:2048] = rng.randbytes(2048)
     cpu.pc, cpu.sp = 0xb376, 0xfd
     cpu.a, cpu.x, cpu.y, cpu.p = rng.randbytes(4)
+    cpu.p &= ~cpu.DECIMAL
     m[12], m[14], m[0x704], m[0x70a] = buttons, mode, 0, fall
     m[0x747], m[0x70e] = timer, spring
     m[0x9f], m[0x433] = divmod(speed, 256)
