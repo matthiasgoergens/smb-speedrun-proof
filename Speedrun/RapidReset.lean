@@ -1,3 +1,4 @@
+import Speedrun.GroundSelector
 import Speedrun.SecondClock
 import Speedrun.RapidWindow
 import Speedrun.StaleRelease
@@ -73,46 +74,6 @@ theorem ResetSelection.incompatible (code : MotionCode rom) (path : ResetSelecti
   simp only [nextSpeed,flying,neutral,and_self,↓reduceIte] at observed
   omega
 
-/-- On a grounded third move allow both direction bits if the
-skid has cleared the input velocity. The speed and facing are
-taken immediately after horizontal motion. -/
-def ResetGround (rom : ROM) (v : Nat → Int) (f : Nat → Nat) :=
-  ∃ (s : CPU) (reg : Byte) (buttons : Fin 4),
-    0 ≤ (velocity s.ram).units ∧ (velocity s.ram).units ≤ 255 ∧
-    (s.ram 12 = 3 → (velocity s.ram).units = 0) ∧ (s.ram 12).toNat < 4 ∧
-    (s.ram 12 &&& s.ram 0x490).toNat = buttons.val ∧
-    (∃ p h t, p ≠ Pace.swim ∧ limits s.ram = physics false p h false t) ∧
-    motion rom false s reg (fun m _ ↦ decide
-      ((velocity m).units = v 3 ∧ (m 0x33).toNat = f 3)) = true
-
-theorem ResetGround.incompatible (code : MotionCode rom) (path : ResetGround rom v f)
-    (fast : 704 ≤ v 3) (away : f 3 ≠ 1) : False := by
-  obtain ⟨s,reg,buttons,lo,hi,skid,raw,mask,⟨p,h,t,land,table⟩,observed⟩ := path
-  have cap : (s.ram 0x456).toNat < 128 := by
-    change (limits s.ram).right.val < 128
-    rw [table]
-    cases p <;> cases h <;> cases t <;> decide
-  rw [motion_facing code false s reg buttons mask cap
-    (fun _ w d ↦ decide (w.units = v 3 ∧ d.toNat = f 3)),decide_eq_true_eq] at observed
-  obtain ⟨speed,face⟩ := observed
-  simp only [nextSpeed,Bool.false_eq_true,false_and,↓reduceIte,table] at speed
-  have odd := (increasingFriction _ p h t buttons land lo (by omega)
-    (by rw [speed]; omega))
-  have dir : s.ram 12 = 1 ∨ s.ram 12 = 3 := by
-    have bit : ∀ u : Byte, u.getLsbD 0 = decide (u.toNat % 2 = 1) := by decide
-    have low := bit (s.ram 12 &&& s.ram 0x490)
-    rw [BitVec.getLsbD_and,mask,odd.2,bit (s.ram 12)] at low
-    simp only [decide_true,Bool.and_eq_true,decide_eq_true_eq] at low
-    exact (by decide : ∀ d : Byte, d.toNat < 4 → d.toNat % 2 = 1 → d = 1 ∨ d = 3)
-      _ raw low.1
-  rcases dir with one | both
-  · simp [facing,one,write] at face
-    omega
-  have small : (physics false p h false t).adder ≤ 456 := by
-    cases p <;> cases h <;> cases t <;> decide
-  have := skid both
-  omega
-
 theorem EdgeReset.speeds (edge : EdgeReset x a b) (trace : Recovery.Trace x b 21 v f)
     (slow : v 2 ≤ 255) :
     512 ≤ v 1 ∧ 248 ≤ v 2 ∧ 704 ≤ v 3 ∧ f 3 ≠ 1 ∧ f 4 ≠ 1 ∧ f 5 ≠ 1 := by
@@ -142,7 +103,7 @@ def RapidReset (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
     (SecondClock x a b n →
       463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ RapidEvidence rom x a b ∧
       (b = a+12 → GroundStart rom x b ∨ ResetSelection rom v ∨
-        ResetGround rom v f ∨ ¬ EdgeReset x a b) ∧
+        ResetGround rom v f ∨ GroundSelection rom v f ∨ ¬ EdgeReset x a b) ∧
       (b = a+13 → PipeScroll.Entry x a b n ∨ (ClearFeet rom ∧ Approach rom x a)))
 
 theorem RapidReset.excluded (code : PairCode rom) (side : TopCode rom) (loop : Side.Code rom)
@@ -172,7 +133,7 @@ theorem RapidReset.excluded (code : PairCode rom) (side : TopCode rom) (loop : S
   obtain ⟨left,right,evidence,eleven,twelve⟩ := check clock
   rcases rapidBoundary code loop column gate gravity candidate opening trace slow
     left right evidence with edge | ⟨time,_,near,_,slack,loss⟩
-  · rcases eleven edge.1 with grounded | path | ground | miss
+  · rcases eleven edge.1 with grounded | path | ground | selected | miss
     · have := grounded.advance code.movement
       unfold EdgeReset at edge
       omega
@@ -180,6 +141,8 @@ theorem RapidReset.excluded (code : PairCode rom) (side : TopCode rom) (loop : S
       exact path.incompatible code.movement fast third
     · obtain ⟨_,_,third,away,_⟩ := edge.speeds trace slow
       exact ground.incompatible code.movement third away
+    · obtain ⟨_,_,third,away,_⟩ := edge.speeds trace slow
+      exact selected.reset.incompatible code.movement third away
     exact miss edge
   rcases twelve time with entry | ⟨feet,approach⟩
   · have := (clock.stationary entry).2.2.2 time
