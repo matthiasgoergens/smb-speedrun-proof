@@ -1,4 +1,4 @@
-import Speedrun.SecondReset
+import Speedrun.SecondContact
 import Speedrun.HotFlight
 import Speedrun.DriftCap
 import Speedrun.DriftForce
@@ -634,6 +634,46 @@ theorem fastRelease (code : MotionCode rom) (select : Selector.Selector rom)
     omega
   exact ⟨speed,fun matched ↦ by have := matched.slow code select; omega⟩
 
+/-- For impacts at pixels 466 through 468, the camera and drift
+bounds place the first eight recovery moves inside the probe interval.
+On later moves the position can instead be checked directly. -/
+def InWall (x : Nat → Int) (a b j : Nat) :=
+  (j ≤ 8 ∧ 466*256 ≤ x (a+1) ∧ x (a+1) < 469*256) ∨
+    (474*256 ≤ x (b+j) ∧ x (b+j) < 488*256)
+
+theorem noWallContact (code : MotionCode rom) (impede : ImpedeBlock rom)
+    (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
+    (scroll : Scroll.Code rom) (foot : FeetCode rom) (blocks : Background.HeadCode rom)
+    (bump : Background.BumpCode rom) (room : FreezeSearch.Room x n count)
+    (short : n ≤ 576) (endpt : b+26 ≤ n-6) (candidate : FourTwo.Contender x a b)
+    (opening : Drop.Opening x s) (seq : Sequence rom x b v f air)
+    (lo : 2 ≤ j) (hi : j ≤ 14) (place : InWall x a b j)
+    (second : j = 2 → FirstWall rom x b v f air ∨ SecondContact rom x b v) :
+    ¬ (AirContact rom (x (b+j)) (v j) ∨ FeetContact rom (x (b+j)) (v j)) := by
+  have r := seq.trace code impede
+  have trace : Recovery.Trace x b 21 v f :=
+    ⟨r.start,fun i hi ↦ r.step i (by omega),fun i hi ↦ r.move i (by omega)⟩
+  have positive : 256 ≤ v j := by
+    by_cases early : j = 2
+    · subst j
+      rcases second rfl with hit | hit
+      · exact (firstWall code impede room short endpt candidate opening seq hit).1
+      exact secondContact code impede room short endpt candidate opening seq hit
+    exact noResetFrom candidate.1 trace (by omega) hi (fun _ ↦ candidate.budget opening)
+  have bounds : 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256 := by
+    rcases place with ⟨time,left,right⟩ | direct
+    · have := (shortlist candidate opening).1
+      have := remaining trace (j := j) (by omega)
+      have := firstEight trace time
+      obtain ⟨_,pushes,_,_,_,_,rise,_⟩ := candidate.1
+      omega
+    exact direct
+  intro contact
+  have : v j ≤ 255 := contact.elim
+    (fun h ↦ h.slow direction jump stores scroll impede bounds.1 bounds.2)
+    (fun h ↦ h.slow direction foot stores scroll blocks bump impede bounds.1 bounds.2)
+  omega
+
 /-- The exact opening needs only eight movement calls and a 21-move
 recovery trace. No extra room between recovery and braking is needed.
 This is a direct certificate for the global route proof. -/
@@ -652,6 +692,9 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
             ((b = a+11 ∧ slip x a b ≤ 111) ∨ (b = a+12 ∧ slip x a b ≤ 367) ∨
              (b = a+13 ∧ slip x a b ≤ 192))) ∧
           ¬ SecondWall rom x b v f air ∧
+          (∀ j, 2 ≤ j → j ≤ 14 → InWall x a b j →
+            (j = 2 → FirstWall rom x b v f air ∨ SecondContact rom x b v) →
+            ¬ (AirContact rom (x (b+j)) (v j) ∨ FeetContact rom (x (b+j)) (v j))) ∧
           (v 2 ≤ 255 → b = a+12 ∧ slip x a b ≤ 192 ∧ 512 ≤ v 3 ∧ f 3 ≠ 1 ∧
             AfterReset v f air)) →
         (∀ v f air, (b ≤ 525 ∨ x b ≤ 1273*256) →
@@ -711,7 +754,9 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
         have endpt : b+26 ≤ n-6 :=
           roomForTail room opening (b := b+2) (by omega) (by omega)
         refine ⟨firstWall code impede room short endpt candidate opening seq,
-          noSecondWall code impede room short endpt candidate opening seq,?_⟩
+          noSecondWall code impede room short endpt candidate opening seq,
+          fun _ ↦ noWallContact code impede direction jump stores scroll foot blocks bump
+            room short endpt candidate opening seq,?_⟩
         intro reset
         obtain ⟨clock,loss,_,_,_,fast⟩ :=
           secondReset code impede room short endpt candidate opening seq reset
@@ -811,3 +856,4 @@ end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.openingRooms
 #print axioms Speedrun.Warps.Skid.necessaryAir
 #print axioms Speedrun.Warps.Skid.fastRelease
+#print axioms Speedrun.Warps.Skid.noWallContact

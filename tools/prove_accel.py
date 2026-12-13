@@ -73,9 +73,9 @@ def main():
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
-                    "boundFirstWall", "excludeSecondWall", "dropRooms")
+                    "boundFirstWall", "excludeSecondWall", "secondSpeed", "dropRooms")
         if args.walls:
-            required = ("motionRecovery", "impedeBlock", "boundFirstWall", "excludeSecondWall")
+            required = ("motionRecovery", "impedeBlock", "boundFirstWall", "excludeSecondWall", "secondSpeed")
         elif not args.skid:
             required += (
                 "animation", "selector", "automaticPipe", "animationModel", "selectorModel",

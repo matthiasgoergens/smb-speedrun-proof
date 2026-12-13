@@ -15,4 +15,11 @@ theorem excludeSecondWall (x : Nat → Int) (n count a b : Nat)
   noSecondWall motionCode impedeBlock
 #print axioms excludeSecondWall
 
+theorem secondSpeed (x : Nat → Int) (n count a b : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
+    type_of% (secondContact (x := x) (n := n) (count := count) (a := a) (b := b)
+      (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock) :=
+  secondContact motionCode impedeBlock
+#print axioms secondSpeed
+
 end
