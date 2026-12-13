@@ -706,7 +706,7 @@ It permits earlier landings and relaunches.
 The top row admits another outcome. With the small-player probe
 index and the map bytes in [TopSide.lean](../Speedrun/TopSide.lean),
 the NTSC side code at heights 120–132 selects a right wall at
-X = 474–477. The proof checks all 52 pixel combinations and leaves
+X = 473–477. The proof checks all 65 pixel combinations and leaves
 the facing and movement state free. At X = 478 this conclusion can
 fail. A jump can retain speed without landing again.
 
@@ -864,25 +864,42 @@ applies the last-crossing argument up to the update before landing
 at Y = 128. It permits waiting on top and then taking an ordinary
 jump. At most thirteen jump updates remain. The kernel checks all
 three jump classes, holds 1–32 and ages 0–13. After takeoff,
-whenever Y is at least 117 the player is still rising. Y can be at
+whenever Y is at least 112 the player is still rising. Y can be at
 least 120 only through jump update two.
 
-Assume the last forward push needs Y at least 120 or a descending
-foot probe at Y at least 117. This leaves only the side height
-range, including all earlier updates back to takeoff. At a proposed
-crossing of X = 477 during the landing, waits or jump, link the
-side code to the raw horizontal position and speed. Allow at most
-one pixel before correction and no advance with negative speed.
-The probe must be at pixel 476 or 477, selecting the right wall.
-A negative speed cannot advance and otherwise the correction takes
-back a pixel. Release remains below 477. As before, the exclusion
-also requires a covered second recovery contact.
+The last forward push has to leave X in pixels 474–483 by the
+schedule. The wall handler adds exactly one pixel, so the probe
+starts in 473–482. [TopClear.lean](../Speedrun/TopClear.lean)
+checks the NTSC code for these ten columns using the small-player
+index and the specified tiles.
 
-The final-push geometry, complete traces through ordinary movement
-and landing, map and slot conditions and coverage of all releases
-remain open. In particular these arguments do not cover jumping
-through an empty overhead tile or launching outside the checked
-column and returning.
+* For Y = 75–119, all 450 positions return with unchanged packed X
+  provided the vertical speed is negative at Y = 112–119. For those
+  80 positions the head check preserves the speed byte. The proof
+  follows both feet and both iterations of the side loop. It uses
+  agreement of the projected return with the observed exit and a
+  separate trace preserving X up to the wall handler. These two
+  observations would contradict a forward correction.
+* This leaves Y = 128 after landing or Y = 120–124 while rising.
+  At X = 473–477 the side selector is 1 after landing. For the
+  25 rising positions the kernel follows the head, feet and side
+  probes to the same selector. A forward correction needs selector
+  2, so the final X would have to be at least 479.
+
+But X stays below 477. The falling band establishes this before
+landing. Any attempt to cross during landing, waiting or the jump
+has a raw probe at X = 476 or 477. The player is still within
+side height, so the right wall takes back a pixel unless speed is
+negative, in which case there was no advance. `TopStep.ofMotion`
+derives the pre-correction bounds from a projected land movement
+call with bounded entry speed at most 3,895 in packed units.
+
+This contradiction needs no recovery moves after release. It still
+requires the specified impact, falling band, landing and jump
+model, map and slot conditions, and links between the projected
+code and the observed movement and final push. Coverage of all
+releases remains open, including paths outside the checked columns
+that later return.
 
 ### Cartridge checks for interrupted jumps
 
@@ -912,9 +929,12 @@ and are not independent trials.
 The independent top check calls $DC64 in py65 at pixels 473–483,
 Y = 72–128, horizontal speed zero, both movement directions and
 vertical speed bytes 0 and 255. In the 2,046 cases outside the
-assumed support conditions there was no correction. The other 462
-gave 239 forward and 223 backward corrections. These artificial
-states test local behaviour and do not establish reachability.
+tested support conditions there was no correction. The other 462
+gave 239 forward and 223 backward corrections. At Y = 128 with
+either speed and at Y = 120–124 with speed byte 255, all 70 cases
+at X = 473–477 moved left and all 70 at X = 478–482 moved right.
+These artificial states test local behaviour and do not establish
+reachability.
 
 
 ### Five airborne moves

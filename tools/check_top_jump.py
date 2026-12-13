@@ -37,6 +37,12 @@ def main():
         supported = y >= 120 or (y >= 117 and vy == 0)
         print(*case, dx, int(supported))
         counts[supported, dx] += 1
+        # Grounded height and the only rising heights at side contact.
+        # Include the far side as a positive control for a forward push.
+        if x <= 482 and (y == 128 or (120 <= y <= 124 and vy == 255)):
+            expected = -1 if x < 478 else 1
+            if dx != expected:
+                raise ValueError(f"case {case} moved {dx}, expected {expected}")
     print(sorted(counts.items()), file=sys.stderr)
     if counts[False, 1] or not counts[True, 1]:
         raise ValueError("unexpected push or insensitive control")
