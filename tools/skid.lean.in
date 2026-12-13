@@ -38,9 +38,9 @@ theorem coast469 (x v u : Nat → Int) (f : Nat → Nat) (air fly : Nat → Bool
     (pos : ∀ i < 12, DriftPosition rom (x (a+1+i)) (x (a+1+i+1)) (u i) (fly i) (raw i))
     (release : AirSelection rom (saved 12) (v 1)) :
     type_of% (excludeCoast469 motionCode impedeBlock schedule start finish fast u saved fly raw
-    initial eq moves pos release sideCode) :=
+    initial eq moves pos release sideCode directionBlock) :=
   excludeCoast469 motionCode impedeBlock schedule start finish fast u saved fly raw
-    initial eq moves pos release sideCode
+    initial eq moves pos release sideCode directionBlock
 #print axioms coast469
 
 -- Candidate PCs between the direction update and the head probe.

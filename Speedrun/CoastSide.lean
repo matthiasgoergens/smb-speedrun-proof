@@ -29,10 +29,10 @@ def SideCode (rom : ROM) :=
 /-- At a stationary drift step on pixel 469, allow a direct return,
 the foot transfer with movement direction Right, or a side collision.
 If the left probes finish, trace the second iteration to the wall call. -/
-def CoastContact (rom : ROM) (x y : Int) :=
+def CoastContact (rom : ROM) (x y : Int) (dir : Byte := 1) :=
   x = y ∨ ∃ u : CPU, coord u.ram = x ∧ signedByte (velocity u.ram).speed = 0 ∧
     check rom (fun m ↦ decide (coord m = y)) 36 0xdf4b u = true ∧
-    ((∃ t : CPU, t.ram 0x45 = 1 ∧ execute rom (.before 0xdf4b)
+    ((∃ t : CPU, t.ram 0x45 = dir ∧ execute rom (.before 0xdf4b)
         (fun w ↦ w.ram 0 == u.ram 0) 4 0xdd3d t 1 [] = true) ∨
      ∃ s h, 72 ≤ h ∧ h ≤ 183 ∧
        (leftPass rom (sideSetup s h) (fun _ ↦ true) = false ∨
@@ -57,6 +57,54 @@ theorem CoastContact.noPush (wall : ImpedeBlock rom) (side : SideCode rom)
   simp [collisionCorrection] at hit
   omega
 
+/-- Carry the movement direction between updates. At impact allow
+up to a pixel of correction in either direction. At later updates
+link the speed seen by the direction routine to neutral air motion. -/
+structure DirectionTrace (rom : ROM) (x : Nat → Int) (a : Nat)
+    (d : Nat → Byte) (u : Nat → Int) (fly : Nat → Bool) (raw : Nat → Byte) : Prop where
+  impact : ∃ s : CPU,
+    x (a+1) - x a ≤ 16*signedByte (velocity s.ram).speed + 256 ∧
+    run rom (.call 0xb14c 0xaf93) (fun m ↦ m 0x45 == d 0) 7 0xb141 s = true
+  drift : ∀ i ≤ 4, fly i = true → raw i = 0 → ∃ s : CPU,
+    (velocity s.ram).units = u i ∧ s.ram 0x45 = d i ∧
+    run rom (.call 0xb14c 0xaf93) (fun m ↦ m 0x45 == d (i+1)) 7 0xb141 s = true
+
+theorem DirectionTrace.right (direction : DirectionBlock rom)
+    (approach : 8176 ≤ Offsets.lost x a) (schedule : FourSlip x a b)
+    (trace : DirectionTrace rom x a d u fly raw)
+    (coasting : ∀ i ≤ 4, fly i = true ∧ raw i = 0 ∧ 0 ≤ u i ∧ u i ≤ 255) :
+    ∀ i ≤ 5, d i = 1 := by
+  intro i hi
+  induction i with
+  | zero =>
+    obtain ⟨s,move,update⟩ := trace.impact
+    have pixel := schedule.pixel
+    have fraction := schedule.fraction
+    have parity := schedule.parity
+    unfold Offsets.lost at approach
+    have pos : 0 < signedByte (velocity s.ram).speed := by omega
+    have bits : s.ram 0x57 ≠ 0 ∧ (s.ram 0x57).msb = false := by
+      have valid : ∀ b : Byte, 0 < signedByte b.toFin → b ≠ 0 ∧ b.msb = false := by
+        decide +kernel
+      exact valid _ pos
+    rw [direction] at update
+    have nz : equal (s.ram 0x57) 0 = false := by
+      unfold equal
+      exact beq_eq_false_iff_ne.mpr bits.1
+    simp only [nz,bits.2] at update
+    simp [choose,inv,write] at update
+    exact update.symm
+  | succ i ih =>
+    obtain ⟨air,zero,lo,high⟩ := coasting i (by omega)
+    obtain ⟨s,speed,prev,update⟩ := trace.drift i (by omega) air zero
+    have stopped : s.ram 0x57 = 0 := by
+      unfold Velocity.units at speed
+      have valid : ∀ b : Byte, signedByte b.toFin = 0 → b = 0 := by decide +kernel
+      exact valid _ (show signedByte (velocity s.ram).speed = 0 by omega)
+    rw [direction] at update
+    simp [choose,equal,stopped,prev,ih (by omega)] at update
+    exact update.symm
+
 theorem excludeCoast469 (code : MotionCode rom) (wall : ImpedeBlock rom)
     (schedule : FourSlip x a b) (start : 50 ≤ a) (finish : b ≤ 549)
     (fast : HighRecovery rom v f air)
@@ -65,15 +113,28 @@ theorem excludeCoast469 (code : MotionCode rom) (wall : ImpedeBlock rom)
     (moves : ∀ i < 12, DriftMotion rom (u i) (u (i+1)) (saved i) (saved (i+1)) (fly i) (raw i))
     (pos : ∀ i < 12, DriftPosition rom (x (a+1+i)) (x (a+1+i+1)) (u i) (fly i) (raw i))
     (release : AirSelection rom (saved 12) (v 1))
-    (side : SideCode rom) (hit : x (a+1)/256 = 469)
+    (side : SideCode rom) (direction : DirectionBlock rom)
+    (approach : 8176 ≤ Offsets.lost x a) (d : Nat → Byte)
+    (trace : DirectionTrace rom x a d u fly raw)
+    (hit : x (a+1)/256 = 469)
     (contacts : ∀ i ≤ 4, x (a+1+i) = x (a+1) →
-      CoastContact rom (x (a+1+i)) (x (a+1+i+1))) : False := by
+      CoastContact rom (x (a+1+i)) (x (a+1+i+1)) (d (i+1))) : False := by
   have crossing := (coastColumns code wall schedule start finish fast u saved fly raw
     initial eq moves pos release).2 0 (by decide)
   obtain ⟨i,_,early,atStart,push⟩ := crossing
   simp at atStart
-  exact (contacts i early atStart).noPush wall side (by rw [atStart,hit]) push
+  obtain ⟨_,_,_,_,_,_,_,_,_,link⟩ := fast
+  obtain ⟨_,_,same,coast⟩ := link u saved fly raw initial eq moves release
+  have right := trace.right direction approach schedule (by
+    intro j hj
+    obtain ⟨flying,zero,_⟩ := coast j (by omega)
+    rw [same j (by omega)]
+    exact ⟨flying,zero,initial⟩) (i+1) (by omega)
+  have contact := contacts i early atStart
+  rw [right] at contact
+  exact contact.noPush wall side (by rw [atStart,hit]) push
 
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.DirectionTrace.right
 #print axioms Speedrun.Warps.Skid.excludeCoast469
 #print axioms Speedrun.Warps.Skid.CoastContact.noPush
