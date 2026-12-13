@@ -221,7 +221,9 @@ An initial check for any forward push before 468 failed at X = 461,
 Y = 120. Logging the transfer site identified a side collision.
 Two complete runs gave identical rows. Of 4,224 cases, 132 pushed
 forward through the side at 461 and 231 through the feet at 468.
-At 466 all 528 gave zero correction. These artificial states are
+At 466 all 528 gave zero correction. A
+[deeper landing](warps.md#can-the-floor-push-mario-before-pixel-468)
+at Y = 181 can give a push at 466. These artificial states are
 local tests only. The private `--walls` proof checks
 `rejectEightExample` and `approachDeadlines`.
 
@@ -990,7 +992,7 @@ cells, including same-cell restores. A subsequent redraw can reuse the buffer.
 ### When is column 29 still in the buffer?
 
 `Draw.Field` follows forward scrolling from column 24, counting
-unspent credit and lost scroll separately. `FieldFrom.gate` projects
+unspent credit and lost scroll separately. `FieldTo.gate` projects
 the gate and task dispatch from `AreaWrites.Run`. A draw updates
 only its own column. At 29 it must copy the concrete renderer
 output. Clears and unrelated edits may occur at any time, and
@@ -1004,7 +1006,7 @@ happened. The next alias is column 61 in batch 19, which costs
 608 pixels. With at most 255 combined credits, the guaranteed
 window starts at 352. `boundaries` checks a stalled task at
 351 and an aliasing draw at 608 in the relaxed clock. The
-`FieldFrom.impact` argument reaches 352 using a contact-free lead
+`FieldTo.impact` argument reaches 352 using a contact-free lead
 at most 112 and pre-impact pixel at least 464. It requires the
 lead and the camera history to describe the same approach.
 
@@ -1035,7 +1037,7 @@ loss and remainder. The model does not guarantee the 79 budget.
 
 ### Removing the parser delay bound after a room clear
 
-The alternative in `FieldFrom.fresh` allows an arbitrary delay,
+The alternative in `FieldTo.fresh` allows an arbitrary delay,
 even if column 29 is never drawn. `RoomClear.bufferExit` proves
 that running the clear routine at `$90cc` with any incoming Y
 clears all 416 buffer bytes. The private renderer check verifies

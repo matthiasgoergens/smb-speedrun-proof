@@ -41,7 +41,9 @@ now follows scrolling, sprite writes and background collision
 through the wall handler. It derives the first six moves after
 impact from the replay. The background path identifies the foot
 or side probe and its column for advancing pushes. The proof
-still assumes an unclamped path, local tile and probe evidence
+derives the local tiles from a renderer history and bounds
+[deep floor landings](notes/warps.md#can-the-floor-push-mario-before-pixel-468).
+It still assumes that history, an unclamped path, probe evidence
 and links across omitted code.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum

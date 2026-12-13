@@ -542,14 +542,24 @@ For an advancing push in the window above, `Sites.record` adds
 local observations to a walk with the tick's background entry RAM,
 event list and exit RAM. The probe position follows from preservation
 through the helpers and the one-pixel correction. At the foot entry
-we still need the small-player index, height band, cleared coin cell
-and CPU probes through the transfer to the handler. At the side
-entry we need the local tile layout, height, small-player index
-and the left probe result or continuation through the right probes.
-Landing can change Y between these entries. The abstract execution
-can have multiple walks for one event list. The proof needs one
-matching walk with the observations and does not prove the layout
-or the local branches for every reachable state.
+we still need the small-player index, height evidence and CPU
+probes through the transfer to the handler. At the side entry
+we need the height, small-player index, exclusion of the pickup
+exit and the left probe result or continuation through the right
+probes. Landing can change Y between these entries. We need one
+matching walk with these observations and a block buffer history.
+
+[WallCells](../Speedrun/WallCells.lean) derives the tiles from
+`Draw.FieldTo` through row 11. The renderer and initial clear use
+the same cartridge as the route proof. We assume the camera is
+no further right than Mario and either a fresh prefix or enough
+scroll to satisfy `96 + r + loss < edge`. Writes to the tracked
+cells must follow the model of draws, clears and restores. In
+column 29, rows 4–9 are empty. Row 10 can hold a coin ($C2) and
+row 11 can hold floor ($54). Either can be empty. At X = 462–467
+a live coin blocks the second foot probe at Y = 160–175 or takes
+the left side pickup exit at Y = 168–183 on the checked paths.
+The link from that exit to the abstract walk remains an assumption.
 
 `ContactCode.footPush` checks a local path from the foot probes at
 X = 468, Y = 172 to a marked handler exit at X = 469. It starts
@@ -565,6 +575,46 @@ move may preserve those fields. The camera inequality, geometry,
 selected contacts and pipe observations remain inputs,
 as do the broader route and timing assumptions. Coverage of
 arbitrary play remains open.
+
+### Can the floor push Mario before pixel 468?
+
+Yes, in a constructed state. `ContactCode.floorEdge` checks the
+foot entry at X = 466 with direction 2, zero horizontal speed, the
+coin cleared and the floor present. Y = 180 gives no advancing
+push. Y = 181 pushes Mario to 467. `ContactCode.fallEdge` links
+gravity to the foot entry with intervening code omitted. From
+Y = 175 at speed 1,288 subpixels per tick and gravity 144, a
+fraction of 247 gives Y = 180 and 248 gives Y = 181.
+
+[Descent.overshoot](../Speedrun/WallSites.lean) considers a dry
+descent from Y = 112–176 with speed at most 1,024 if already at
+176. Reaching 181 or deeper requires Y = 175, fraction at least
+241, speed 1,281–1,295 and saved fall acceleration above 128.
+The result must be Y = 181 with fraction at most 14.
+
+`ContactCode.cleanFloor` rules this out if the faster falls follow
+the [fast flight model](../Speedrun/CoastPhase.lean) with a hold
+of 1–32 ticks and a launch pixel other than 7 modulo 8. Any launch
+fraction is allowed. We have yet to show that every competitive
+approach meets these conditions. A push from a constructed state
+does not establish a faster movie.
+
+```sh
+nice ionice -c 3 uv run tools/check_wall_coin.py "$rom" > coin.tsv
+nice ionice -c 3 uv run tools/check_wall_coin.py --gravity "$rom" > gravity.tsv
+```
+
+These py65 tests use synthetic RAM with only column 29 populated.
+The first pairs coin and floor presence at X = 462–467 and
+Y = 168–183 with direction 2 and zero speeds. All 384 calls
+matched, including 192 pickups and 18 advancing foot pushes.
+Only Y = 181–183 with the coin cleared and floor present gave
+these pushes. The second runs gravity then background collision
+at X = 466, Y = 175 with the coin cleared and floor present.
+Across all 256 fractions and speeds 1,280–1,295, exactly the 120
+cases with speed plus fraction at least 1,536 pushed forward.
+The other 3,976 snapped to Y = 176. Both grids reproduced identical
+rows on a second run.
 
 ### Testing the background and sprite paths
 
