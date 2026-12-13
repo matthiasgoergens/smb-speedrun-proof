@@ -40,6 +40,7 @@ def Target (x : Nat → Int) (a b : Nat) :=
   x (a+1) - x a ≤ 384 ∧ gain ≤ 256*((b : Int)-a-1) ∧
   8 ≤ k ∧ k ≤ 17 ∧ 1808 < gain ∧ 640*(k : Int) ≤ gain + 6864 ∧
     21 ≤ x (b+15)/256 - x (a+1)/256 ∧
+    lost x (b+21) ≤ lost x a + 14224 ∧
     ∃ v f, Recovery.Trace x b 21 v f ∧
       (v 1 ≤ 255 → 2464 ≤ x b - 256*(x (a+1)/256))
 
@@ -68,7 +69,7 @@ theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) 
     have h := charge (recovery_window trace (k := 21) (by decide) (by decide))
     rw [show deficit Recovery.limit 21 = 7104 by decide] at h
     unfold lost at *
-    refine ⟨hit,pushes,by omega,by omega,by omega,by omega,by omega,v,f,trace,?_⟩
+    refine ⟨hit,pushes,by omega,by omega,by omega,by omega,by omega,by unfold lost; omega,v,f,trace,?_⟩
     intro slow
     have := delayed trace slow
     omega

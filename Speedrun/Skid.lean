@@ -17,8 +17,13 @@ while the faster paths are forced to face right. -/
 def low (i : Nat) : Int :=
   if i = 0 then 255 else if i = 1 then 456 else if i = 2 then 912 else 483 + 228*i
 
-theorem Run.ground (r : Run x b v f) (hi : i ≤ 10) :
-    v i ≤ low i ∧ (i ≤ 9 → f i ≠ 1 → v i ≤ 711) := by
+/-- A prefix of n ground restrictions also bounds speed one move
+later, since a fast path must already be facing right. -/
+theorem prefixSpeed (r : Recovery.Trace x b 27 v f) (first : v 1 ≤ 456)
+    (skids : ∀ j < n, 256 ≤ v j → v j < 2816 → f (j+1) ≠ 1 →
+      v (j+1) ≤ 456 ∨ (f j ≠ 1 ∧ v (j+1) ≤ v j))
+    (len : n ≤ 9) (hi : i ≤ n+1) :
+    v i ≤ low i ∧ (i ≤ n → f i ≠ 1 → v i ≤ 711) := by
   induction i with
   | zero =>
     have := r.start
@@ -29,9 +34,8 @@ theorem Run.ground (r : Run x b v f) (hi : i ≤ 10) :
     have s := r.step i (by omega)
     have gain := s.gain
     have right := s.right
-    have skid : i < 9 → 256 ≤ v i → v i < 2816 → f (i+1) ≠ 1 →
-        v (i+1) ≤ 456 ∨ (f i ≠ 1 ∧ v (i+1) ≤ v i) := r.skid i
-    have first := r.first
+    have skid : i < n → 256 ≤ v i → v i < 2816 → f (i+1) ≠ 1 →
+        v (i+1) ≤ 456 ∨ (f i ≠ 1 ∧ v (i+1) ≤ v i) := skids i
     simp only [low] at upper ⊢
     by_cases zero : i = 0
     · subst i
@@ -40,6 +44,10 @@ theorem Run.ground (r : Run x b v f) (hi : i ≤ 10) :
     repeat' split at upper
     all_goals repeat' split
     all_goals omega
+
+theorem Run.ground (r : Run x b v f) (hi : i ≤ 10) :
+    v i ≤ low i ∧ (i ≤ 9 → f i ≠ 1 → v i ≤ 711) :=
+  prefixSpeed r.toTrace r.first r.skid (by decide) hi
 
 /-- From tick ten allow immediate airborne turns with the full
 running flag. Stop charging turn costs after tick nineteen. -/
