@@ -79,30 +79,4 @@ theorem groundTable (select : Selector.Selector rom) (entry : CPU) (out : RAM)
   simp only [run,turn,Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq,bne_iff_ne,raw] at need
   exact ⟨raw,need.1.1.symm,by rw [need.1.1]; exact need.2,need.1.2⟩
 
-/-- Link only the direction and selected limits between the two calls.
-There is no condition on the saved speed, pad filtering or skid. -/
-def GroundSelection (rom : ROM) (v : Nat → Int) (f : Nat → Nat) :=
-  Selector.Selector rom ∧
-  ∃ (entry : CPU) (out : RAM) (s : CPU) (reg : Byte) (buttons : Fin 4),
-    entry.ram 0x74e ≠ 0 ∧ entry.ram 0x1d = 0 ∧ entry.ram 0xe ≠ 7 ∧
-    (∀ post, check rom post 48 0xb51c entry = post out) ∧
-    limits s.ram = limits out ∧ s.ram 12 = entry.ram 12 ∧
-    (s.ram 12).toNat < 4 ∧
-    0 ≤ (velocity s.ram).units ∧ (velocity s.ram).units ≤ 255 ∧
-    (OpposedRun entry.ram → (velocity s.ram).units ≤ 247) ∧
-    (s.ram 12 &&& s.ram 0x490).toNat = buttons.val ∧
-    motion rom false s reg (fun m _ ↦ decide
-      ((velocity m).units = v 3 ∧ (m 0x33).toNat = f 3)) = true
-
-theorem GroundSelection.reset (path : GroundSelection rom v f) : ResetGround rom v f := by
-  obtain ⟨select,entry,out,s,reg,b,land,ground,play,seen,table,dir,raw,lo,hi,limit,mask,obs⟩ := path
-  obtain ⟨phys,need⟩ := groundTable select entry out land ground play seen
-  refine ⟨s,reg,b,lo,hi,?_,raw,mask,by rw [table]; exact phys,obs⟩
-  rw [table,dir]
-  intro both
-  by_cases big : 448 < (limits out).adder
-  · exact .inl (limit (need both big))
-  exact .inr (by omega)
-
-#print axioms GroundSelection.reset
 end Speedrun.Warps.Skid
