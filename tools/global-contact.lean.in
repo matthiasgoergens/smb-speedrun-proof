@@ -6,6 +6,7 @@ import Speedrun.RetreatForce
 import Speedrun.FirstWallRun
 import Speedrun.RecoveryBoundary
 import Speedrun.ReplayRun
+import Speedrun.TransitWitness
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -234,6 +235,17 @@ theorem transit {m n} (path : PadMotion.Transit.Trace Cartridge.read 0xb14c m n 
     PadMotion.EqualMotion m n :=
   path.preserve transitCode
 
+theorem transitWitness (s : Selector.CPU) :
+    PadMotion.Transit.Trace Cartridge.read 0xb14c s.ram s.ram true := by
+  rw [← MovementCode.sameImage]
+  exact PadMotion.Transit.witness transitBlocks (by decide +kernel) s
+
+-- An index of 72 redirects the $03B8,Y sprite store to the X fraction.
+example : PadMotion.Transit.relative
+    (fun p ↦ if p = 0xf12d then 72 else MovementCode.rom p)
+    ⟨fun i ↦ if i = 0x400 then 1 else 0,0,0,false,false,false⟩
+    (fun z ↦ decide (z.2.2.1 = 1)) = false := by decide +kernel
+
 theorem replay :
     type_of% (replayOptimal storeSound firstStore fourthStore drift feet pads transitCode) :=
   replayOptimal storeSound firstStore fourthStore drift feet pads transitCode
@@ -304,6 +316,7 @@ theorem rejectsSynthetic :
 #print axioms padRelease
 #print axioms padFirstWall
 #print axioms transit
+#print axioms transitWitness
 #print axioms replay
 #print axioms segment
 #print axioms wallFields
