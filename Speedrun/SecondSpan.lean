@@ -14,7 +14,8 @@ def SecondSpan (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel
       PipeScroll.RecoveryWindow rom x b ∧
       (slip x a b ≤ 223 → ProbeSeries rom x a (a+1)) ∧
       (x (a+1) < 468*256 → Approach rom x a) ∧
-      ((∃ i j, RestartGate x a b i j) → Spanned rom x a b ∨ Restarted rom x a b)))
+      ((∃ i j, RestartGate x a b i j) → slip x a b ≤ 463 →
+        Spanned rom x a b ∨ Restarted rom x a b ∨ LandingBreak rom x a b)))
 
 theorem secondLower (code : DriftCode rom) (feet : ClearFeet rom)
     (room : RoomWith x (fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b) n count)
@@ -32,9 +33,12 @@ theorem secondLower (code : DriftCode rom) (feet : ClearFeet rom)
       (pipeBudget r short finish candidate opening camera) fail motion
   have pair := gateRestart code r opening candidate motion left right finish camera entry recovery
     probes short clock feet approach
-  rcases cover pair with flight | restart
+  have window := (nextEightWindow code r opening candidate motion (by omega) (by omega)
+    finish camera entry recovery probes short clock).2.2
+  rcases cover pair (by omega) with flight | restart | landing
   · exact flight.excluded code r.start opening candidate
-  exact restart.excluded code
+  · exact restart.excluded code
+  exact landing.excluded code
 
 theorem secondFour (code : DriftCode rom) (feet : ClearFeet rom)
     (room : RoomWith x (fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b) n count)
