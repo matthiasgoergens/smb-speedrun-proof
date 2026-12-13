@@ -88,10 +88,10 @@ def continuation(prg):
 def check_contact(directory):
     text = Path(__file__).with_name("global-contact.lean.in").read_text()
     check(directory, "ContactCode", scoped(text, "ContactCode"),
-          ["ContactCode.contactOptimal"], export=False)
+          ["ContactCode.contactOptimal", "ContactCode.timedRooms"], export=False)
 
 
-def prove(prg, directory):
+def prove(prg, directory, *, contact_only=False):
     check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
           ["WorldCode.recordScan", "WorldCode.stallControl", "WorldCode.exitCode",
            "WorldCode.pipeCrosses", "WorldCode.pipeWaits", "WorldCode.pipeBuild",
@@ -103,6 +103,8 @@ def prove(prg, directory):
            "WorldCode.ordinarySafe", "WorldCode.ordinaryStep", "WorldCode.storeOptimal", "WorldCode.storeSound",
            "WorldCode.storeSearch", "WorldCode.storeClocks", "WorldCode.storePrices"])
     check_contact(directory)
+    if contact_only:
+        return
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
           ["ResumeCode.checkpoints", "ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
     check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"),
@@ -222,9 +224,11 @@ def prove(prg, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path, help="local NTSC .nes image or ZIP")
+    parser.add_argument("--contact-only", action="store_true",
+                        help="check world stores, 4-2 contact bounds and global split times")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        prove(read_rom(args.rom)[16:32784], Path(directory))
+        prove(read_rom(args.rom)[16:32784], Path(directory), contact_only=args.contact_only)
 
 
 if __name__ == "__main__":
