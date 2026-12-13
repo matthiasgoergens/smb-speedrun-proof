@@ -1,4 +1,4 @@
-import Speedrun.RapidReset
+import Speedrun.PairDeadline
 import Speedrun.WallTravel
 import Speedrun.SearchRun
 import Speedrun.NearCastle
@@ -89,7 +89,7 @@ def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
   ¬ ShortPush rom x a b ∧ ¬ EntryCrossing rom x a b ∧ ¬ FootExclusion rom x a b ∧
   ¬ RapidCoverage rom x a b ∧ ¬ RapidReset rom x a b n ∧
   ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
-  ¬ PairCoverage rom x a b ∧ ¬ FreezeSearch.Protected x b ∧
+  ¬ PairCoverage rom x a b ∧ ¬ PairTrace rom x a b n ∧ ¬ FreezeSearch.Protected x b ∧
   (Approach rom x a → (∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256) →
     (a ≤ 199 → 10+extra ≤ k ∧ 574+extra ≤ n) ∧
     (x (a+1) < 468*256 → 9+extra ≤ k ∧ 573+extra ≤ n) ∧
@@ -144,7 +144,8 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     fun foot ↦ foot.excluded code room (by omega) candidate o,
     fun rapid ↦ rapid.excluded code loop column gate gravity room (by omega) candidate o,
     fun reset ↦ reset.excluded code loop column gate gravity room (by omega) finish candidate o budget,
-    i,u,v,f,?_⟩
+    i,u,v,fun pair ↦ pair.excluded code side brick loop column gate gravity room (by omega)
+      finish candidate o budget, f,?_⟩
   intro entry drift
   exact ⟨entry.early code.movement code.wall feet drift room candidate o budget camera,
     entry.deadlines code.movement code.wall feet drift room candidate budget camera⟩

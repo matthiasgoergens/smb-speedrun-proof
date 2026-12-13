@@ -249,6 +249,7 @@ theorem pairTravel (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
   have trace : Recovery.Trace x b 21 v f :=
     ⟨r.start,fun j h ↦ r.step j (by omega),fun j h ↦ r.move j (by omega)⟩
   exact fun j h ↦ (pairTravel21 code trace calls start lo hi pair first j h).1
+
 /-- The earlier the first fast pair, the smaller its possible
 displacement. If it ends as late as move ten, charge the remaining
 eleven moves to the same recovery budget. -/
@@ -258,6 +259,7 @@ theorem firstPairInWall (code : MotionCode rom)
     (trace : Recovery.Trace x b 21 v f) (calls : Calls rom x b v f air 10)
     (start : 0 ≤ v 0) (existsPair : ∃ i, 1 ≤ i ∧ i ≤ 9 ∧ AirPair v f air i) :
     ∃ i, 1 ≤ i ∧ i ≤ 9 ∧ AirPair v f air i ∧
+      (∀ t, 1 ≤ t → t < i → ¬ AirPair v f air t) ∧
       ∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256 := by
   obtain ⟨i,lo,hi,pair⟩ := existsPair
   have sched := (schedule candidate opening).2.2 left right
@@ -265,7 +267,7 @@ theorem firstPairInWall (code : MotionCode rom)
       ∃ j, 1 ≤ j ∧ j ≤ 9 ∧ AirPair v f air j ∧
         ∀ t, 1 ≤ t → t < j → ¬ AirPair v f air t by
     obtain ⟨j,l,h,found,first⟩ := result i lo hi pair
-    refine ⟨j,l,h,found,?_⟩
+    refine ⟨j,l,h,found,first,?_⟩
     intro t time
     have := pairTravel21 code trace calls start l h found first t time
     have := remaining trace (j := t) (by omega)
@@ -308,8 +310,10 @@ theorem pairInWall (code : MotionCode rom) (room : FreezeSearch.Room x n count)
   have endpt := roomForTail room opening (b := b) (by omega) (.inl (by omega))
   have trace : Recovery.Trace x b 21 v f :=
     ⟨r.start,fun i hi ↦ r.step i (by omega),fun i hi ↦ r.move i (by omega)⟩
-  apply firstPairInWall code candidate opening left right trace calls start
-  exact airPair23 code room short (by omega) candidate opening r calls start
+  have pair := airPair23 code room short (by omega : b+23 ≤ n-6) candidate opening r calls start
+  obtain ⟨i,lo,hi,fast,_,bounds⟩ :=
+    firstPairInWall code candidate opening left right trace calls start pair
+  exact ⟨i,lo,hi,fast,bounds⟩
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.isolatedCost

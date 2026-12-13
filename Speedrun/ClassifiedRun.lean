@@ -14,7 +14,7 @@ def Classified (rom : Selector.ROM) (d : Direct axe) (x : Nat → Int) (count : 
       JumpCoverage rom x a b ∨ ShortPush rom x a b ∨
       EntryCrossing rom x a b ∨ FootExclusion rom x a b ∨ RapidCoverage rom x a b ∨
       RapidReset rom x a b n ∨ Interrupted rom x a b ∨ SecondCoverage rom x a b ∨
-      PairCoverage rom x a b ∨ PipeScroll.Coverage rom x a b n ∨ FreezeSearch.Protected x b
+      PairTrace rom x a b n ∨ PipeScroll.Coverage rom x a b n ∨ FreezeSearch.Protected x b
 
 /-- The same off-route alternatives as SearchRun. Keep the contact
 classification tied to the actual 4-2 projection in the direct case. -/
@@ -49,7 +49,7 @@ theorem classifiedMinimum (ok : Sound step)
   intro fast
   rcases run.2.2 (order ok run.search (by omega)).1 with intervals | ⟨d,count,x,s,c,t,j,p,o,h⟩
   · exact (Nat.not_le_of_gt fast) (intervals_optimal.2 _ intervals)
-  obtain ⟨rfl,_,a,b,n,start,finish,time,room,camera,candidate,budget,i,u,v,f⟩ :=
+  obtain ⟨rfl,_,a,b,n,start,finish,time,room,camera,candidate,budget,i,u,_,f⟩ :=
     fasterUncovered code side floor brick clear d c t j p o fast
   have clock := clocks d c t j p o fast
   have blocked : ¬ ClearRise rom x a b := fun air ↦
@@ -71,7 +71,9 @@ theorem classifiedMinimum (ok : Sound step)
     exact reset.excluded code loop column gate gravity room (by omega) finish candidate o budget
   · exact i hit
   · exact u second
-  · exact v pair
+  · have := (earlierCard d c t j p o fast).2.2.1
+    exact pair.excluded code side brick loop column gate gravity room (by omega)
+      finish candidate o budget
   · have := (earlierCard d c t j p o fast).2.2.1
     exact pipe.excluded code room (by omega) finish candidate o budget camera
   · exact f protectedTrace
