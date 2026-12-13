@@ -1,3 +1,4 @@
+import Speedrun.WallBytes
 import Speedrun.PadBlock
 import Speedrun.GroundSelector
 
@@ -59,28 +60,35 @@ may clear the high speed byte while preserving the low byte. -/
 def SecondDirection (rom : ROM) (first v : Int) (dir : Byte) :=
   dir ≠ 3 ∨
     ∃ (s : CPU) (reg : Byte) (air : Bool) (buttons : Fin 4),
-      (dir = s.ram 0x45 ∨ ∃ t : CPU, t.ram 0x45 = s.ram 0x45 ∧ DirectionWrite rom t dir) ∧
       ResetAnimation rom first s.ram ∧
       (s.ram 12 &&& s.ram 0x490).toNat = buttons.val ∧
       (∃ p h t, limits s.ram = physics false p h false t) ∧
-      motion rom air s reg (fun m _ ↦ decide ((velocity m).units % 256 = v % 256)) = true
+      (MotionWall rom air s reg dir v ∨
+       ((dir = s.ram 0x45 ∨ ∃ t : CPU, t.ram 0x45 = s.ram 0x45 ∧ DirectionWrite rom t dir) ∧
+        motion rom air s reg (fun m _ ↦ decide ((velocity m).units % 256 = v % 256)) = true))
 
 theorem SecondDirection.normal (code : MotionCode rom) (path : SecondDirection rom first v dir)
     (fast : 512 ≤ first)
     (lo : 248 ≤ v) (hi : v ≤ 255) : dir ≠ 3 := by
   intro opposed
-  rcases path with other | ⟨s,reg,air,buttons,link,before,mask,⟨p,h,t,table⟩,seen⟩
+  rcases path with other | ⟨s,reg,air,buttons,before,mask,⟨p,h,t,table⟩,path⟩
   · contradiction
   subst dir
-  have old : s.ram 0x45 = 3 := by
-    rcases link with direct | ⟨t,eq,call⟩
-    · exact direct.symm
-    exact eq.symm.trans call.opposed.2
-  have clear := before.zero fast old
   have cap : (s.ram 0x456).toNat < 128 := by
     change (limits s.ram).right.val < 128
     rw [table]
     cases p <;> cases h <;> cases t <;> decide
+  have obs : s.ram 0x45 = 3 ∧
+      motion rom air s reg (fun m _ ↦ decide ((velocity m).units % 256 = v % 256)) = true := by
+    rcases path with wall | ⟨link,seen⟩
+    · have h := wall.project code buttons mask cap
+      exact ⟨h.1 rfl,h.2⟩
+    refine ⟨?_,seen⟩
+    rcases link with direct | ⟨t,eq,call⟩
+    · exact direct.symm
+    exact eq.symm.trans call.opposed.2
+  obtain ⟨old,seen⟩ := obs
+  have clear := before.zero fast old
   rw [motion_result code air s reg buttons mask cap
     (fun _ w ↦ decide (w.units % 256 = v % 256)),decide_eq_true_eq] at seen
   simp only [nextSpeed,clear,table] at seen
