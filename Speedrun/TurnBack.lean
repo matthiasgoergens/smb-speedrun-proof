@@ -49,9 +49,8 @@ theorem rightPrice (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
   unfold lost at *
   omega
 
-theorem Call.groundedTurn (code : MotionCode rom)
-    (call : Call rom i x y v w face next air) (right : face = 1) (away : next ≠ 1) :
-    air = false := by
+theorem Call.airFacing (code : MotionCode rom)
+    (call : Call rom i x y v w face next air) (fly : air = true) : face = next := by
   obtain ⟨s,reg,f,pad,buttons,_,_,_,_,_,ram,_,filter,_,_,_,⟨p,h,t,_,table⟩,_,rfl,seen⟩ := call
   have cap : (s.ram 0x456).toNat < 128 := by
     change (limits s.ram).right.val < 128
@@ -61,12 +60,14 @@ theorem Call.groundedTurn (code : MotionCode rom)
   rw [motion_facing code pad.air s reg buttons filter cap
     (fun q u d ↦ decide (d.toNat = next ∧
       ((q.position.units = y ∧ u.units = w) ∨ (y ≤ x ∧ w ≤ 255)))),decide_eq_true_eq] at seen
-  cases fly : pad.air with
-  | false => rfl
-  | true =>
-    have := seen.1
-    simp [facing,fly,ram,right] at this
-    exact False.elim (away this.symm)
+  simpa [facing,fly,ram] using seen.1
+
+theorem Call.groundedTurn (code : MotionCode rom)
+    (call : Call rom i x y v w face next air) (right : face = 1) (away : next ≠ 1) :
+    air = false := by
+  by_cases fly : air = true
+  · exact False.elim (away ((call.airFacing code fly).symm.trans right))
+  simp_all
 
 /-- The first high-speed move ending away from Right must have
 started at high speed facing Right. It cannot be airborne. -/
