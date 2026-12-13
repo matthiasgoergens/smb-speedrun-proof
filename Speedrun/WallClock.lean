@@ -13,11 +13,11 @@ inductive Rows (col : Nat) : RAM → RAM → Prop
       Rows col m (fun p => if p = address col i then v else n p)
 
 theorem Rows.keep (rows : Rows col m n) (other : col ≠ 29) (hi : col < 61)
-    (old : History rom m) : History rom n := by
+    (old : HistoryTo rom last m) : HistoryTo rom last n := by
   induction rows with
   | start => exact old
   | put _ i valid v ih =>
-    apply History.store ih
+    apply HistoryTo.store ih
     right
     intro j l h
     unfold address
@@ -33,27 +33,29 @@ def Paint (rom : ROM) (col : Nat) (m n : RAM) : Prop :=
 /-- The forward part of WarpGate.Meter with discarded scroll credit
 and the block buffer carried along. Index by camera, remainder, loss,
 column and task. Stalls are unrestricted. -/
-inductive FieldFrom (rom : ROM) (initial : RAM → Prop) : Nat → Nat → Nat → Nat → Nat → RAM → Prop
-  | load (start : initial m) : FieldFrom rom initial 0 0 0 24 0 m
-  | scroll (prev : FieldFrom rom initial s r loss c t m) (credit : u + k = r + d) :
-      FieldFrom rom initial (s+d) u (loss+k) c t m
-  | batch (prev : FieldFrom rom initial s (r+32) loss c 0 m) (draw : Paint rom c m n) :
-      FieldFrom rom initial s r loss c 7 n
-  | tick (prev : FieldFrom rom initial s r loss c (t+1) m)
+inductive FieldTo (rom : ROM) (last : Fin 13) (initial : RAM → Prop) : Nat → Nat → Nat → Nat → Nat → RAM → Prop
+  | load (start : initial m) : FieldTo rom last initial 0 0 0 24 0 m
+  | scroll (prev : FieldTo rom last initial s r loss c t m) (credit : u + k = r + d) :
+      FieldTo rom last initial (s+d) u (loss+k) c t m
+  | batch (prev : FieldTo rom last initial s (r+32) loss c 0 m) (draw : Paint rom c m n) :
+      FieldTo rom last initial s r loss c 7 n
+  | tick (prev : FieldTo rom last initial s r loss c (t+1) m)
       (effect : if t = 3 then Paint rom c m n else m = n) :
-      FieldFrom rom initial s r loss (if t%4 = 0 then c+1 else c) t n
-  | edit (prev : FieldFrom rom initial s r loss c t m) (p : Nat) (v : Byte)
-      (allowed : v = 0 ∨ ∀ i, 4 ≤ i → i ≤ 10 → p ≠ address 29 i) :
-      FieldFrom rom initial s r loss c t (fun j => if j = p then v else m j)
-  | restore (prev : FieldFrom rom initial s r loss c t m) (past : History rom saved) (p : Nat) :
-      FieldFrom rom initial s r loss c t (fun j => if j = p then saved p else m j)
+      FieldTo rom last initial s r loss (if t%4 = 0 then c+1 else c) t n
+  | edit (prev : FieldTo rom last initial s r loss c t m) (p : Nat) (v : Byte)
+      (allowed : v = 0 ∨ ∀ i, 4 ≤ i → i ≤ last.val → p ≠ address 29 i) :
+      FieldTo rom last initial s r loss c t (fun j => if j = p then v else m j)
+  | restore (prev : FieldTo rom last initial s r loss c t m) (past : HistoryTo rom last saved) (p : Nat) :
+      FieldTo rom last initial s r loss c t (fun j => if j = p then saved p else m j)
+
+abbrev FieldFrom (rom : ROM) := FieldTo rom 10
 
 abbrev Field (rom : ROM) := FieldFrom rom (fun _ => True)
 
 def Seen (c t : Nat) := 29 < c ∨ (c = 29 ∧ t ≤ 3)
 
 private theorem paintStep (paint : Paint rom c m n) (hi : c < 61)
-    (old : 29 < c → History rom m) (lo : 29 ≤ c) : History rom n := by
+    (old : 29 < c → HistoryTo rom last m) (lo : 29 ≤ c) : HistoryTo rom last n := by
   unfold Paint at paint
   split at paint
   · subst c
@@ -61,7 +63,7 @@ private theorem paintStep (paint : Paint rom c m n) (hi : c < 61)
     exact .drawn layout copy
   exact paint.keep (by omega) hi (old (by omega))
 
-theorem FieldFrom.balance (path : FieldFrom rom initial s r loss c t m) :
+theorem FieldTo.balance (path : FieldTo rom last initial s r loss c t m) :
     WarpGate.Meter s r c t ∧ r + loss + 16*c + 16*((t+3)/4) = s + 384 := by
   induction path with
   | load _ => exact ⟨.load,rfl⟩
@@ -70,8 +72,8 @@ theorem FieldFrom.balance (path : FieldFrom rom initial s r loss c t m) :
   | tick _ _ ih => exact ⟨.tick ih.1,by split <;> omega⟩
   | edit | restore => assumption
 
-theorem FieldFrom.present (path : FieldFrom rom initial s r loss c t m) (early : s < 608)
-    (seen : Seen c t) : History rom m := by
+theorem FieldTo.present (path : FieldTo rom last initial s r loss c t m) (early : s < 608)
+    (seen : Seen c t) : HistoryTo rom last m := by
   unfold Seen at *
   induction path with
   | load _ => omega
@@ -93,8 +95,8 @@ theorem FieldFrom.present (path : FieldFrom rom initial s r loss c t m) (early :
   | edit _ _ _ ok ih => exact .store (ih early seen) _ _ ok
   | restore _ saved p ih => exact .restore (ih early seen) saved p
 
-theorem FieldFrom.ready (path : FieldFrom rom initial s r loss c t m) (early : s < 608)
-    (paid : 96 + r + loss < s) : History rom m := by
+theorem FieldTo.ready (path : FieldTo rom last initial s r loss c t m) (early : s < 608)
+    (paid : 96 + r + loss < s) : HistoryTo rom last m := by
   obtain ⟨meter,eq⟩ := path.balance
   have phase := WarpGate.aligned meter
   have small := WarpGate.valid meter
@@ -105,12 +107,12 @@ theorem FieldFrom.ready (path : FieldFrom rom initial s r loss c t m) (early : s
 /-- At a proposed correction the earlier lead belongs to the
 contact-free prefix. The actual camera can advance in the meantime.
 The unspent and discarded credit together can total a full byte. -/
-theorem FieldFrom.impact (path : FieldFrom rom initial s r loss c t m)
+theorem FieldTo.impact (path : FieldTo rom last initial s r loss c t m)
     (prefixRun : FreezeSearch.Series x a lead 0)
     (cap : ∀ i < a, x (i+1) ≤ x i + 640)
     (hit : x (a+1) - x a ≤ 384) (left : 466*256 ≤ x (a+1))
     (camera : x a/256 - lead ≤ s) (visible : s ≤ pixel) (right : pixel < 474)
-    (credit : r + loss ≤ 255) : History rom m := by
+    (credit : r + loss ≤ 255) : HistoryTo rom last m := by
   have := (FreezeSearch.locate prefixRun cap).2.2.1 rfl
   apply path.ready (by omega)
   omega
@@ -119,11 +121,11 @@ open Selector.AreaCycle WarpGate
 
 /-- Project one gate using the task and dispatch proofs. The buffer
 is a separate projection. Only object calls can change it here. -/
-theorem FieldFrom.gate (code : AreaWrites.Code rom objects draws) (parser : AreaCycle.Code rom)
-    (path : FieldFrom rom initial edge (s.ram 0x73d).toNat loss c (s.ram 0x71f).toNat m)
+theorem FieldTo.gate (code : AreaWrites.Code rom objects draws) (parser : AreaCycle.Code rom)
+    (path : FieldTo rom last initial edge (s.ram 0x73d).toNat loss c (s.ram 0x71f).toNat m)
     (run : AreaWrites.Run rom s nextTask out)
     (effect : if dispatched s = 0x93fc then Paint rom c m n else m = n) :
-    FieldFrom rom initial edge (remainder s) loss (columnAfter s c) nextTask.toNat n := by
+    FieldTo rom last initial edge (remainder s) loss (columnAfter s c) nextTask.toNat n := by
   have small := WarpGate.valid path.balance.1
   obtain ⟨eff,_,run⟩ := AreaWrites.project code parser run small
   have eq := run (fun b _ => b == nextTask)
@@ -182,7 +184,7 @@ inductive Fresh (image : ROM) : RAM → Prop
   | other (prev : Fresh image m) (same : ∀ j, 0x500 ≤ j → j < 0x6a0 → n j = m j) :
       Fresh image n
 
-theorem Fresh.empty (start : Fresh image m) (i : Nat) (lo : 4 ≤ i) (hi : i ≤ 10) :
+theorem Fresh.empty (start : Fresh image m) (i : Nat) (lo : 4 ≤ i) (hi : i < 13) :
     m (address 29 i) = 0 := by
   have bounds : 0x500 ≤ address 29 i ∧ address 29 i < 0x6a0 := by unfold address; omega
   induction start with
@@ -199,7 +201,7 @@ theorem Fresh.empty (start : Fresh image m) (i : Nat) (lo : 4 ≤ i) (hi : i ≤
   | other _ same ih => exact (same _ bounds.1 bounds.2).trans ih
 
 private theorem Paint.keep (paint : Paint image c m n) (hi : c < 61)
-    (old : History image m) : History image n := by
+    (old : HistoryTo image last m) : HistoryTo image last n := by
   unfold Paint at paint
   split at paint
   · subst c
@@ -209,11 +211,11 @@ private theorem Paint.keep (paint : Paint image c m n) (hi : c < 61)
 
 /-- No lower bound on camera progress or task service is needed.
 The initial buffer is blank here. A draw or a restore can supply
-only the coin as a nonzero value. -/
-theorem FieldFrom.fresh (path : FieldFrom image (Fresh image) edge r loss c t m)
-    (early : edge < 608) : History image m := by
+only a rendered tile as a nonzero value. -/
+theorem FieldTo.fresh (path : FieldTo image last (Fresh image) edge r loss c t m)
+    (early : edge < 608) : HistoryTo image last m := by
   induction path with
-  | load start => exact .blank start.empty
+  | load start => exact .blank (fun i lo hi ↦ start.empty i lo (by omega))
   | scroll _ _ ih => exact ih (by omega)
   | batch prev draw ih =>
     have := prev.balance.2
@@ -227,7 +229,7 @@ theorem FieldFrom.fresh (path : FieldFrom image (Fresh image) edge r loss c t m)
   | edit _ _ _ ok ih => exact .store (ih early) _ _ ok
   | restore _ saved p ih => exact .restore (ih early) saved p
 
-#print axioms FieldFrom.fresh
+#print axioms FieldTo.fresh
 
 /-- The renderer and movement executor can be instantiated with
 separate partial reads of the cartridge. The initial clear
@@ -253,8 +255,8 @@ theorem observedArc (arc : ArcUsing (Observation rom) rom x a b) :
   exact history.probes layout page pixel index height foot
 
 #print axioms observedArc
-#print axioms FieldFrom.gate
-#print axioms FieldFrom.impact
+#print axioms FieldTo.gate
+#print axioms FieldTo.impact
 #print axioms boundaries
 
 end Speedrun.Warps.Skid.Draw

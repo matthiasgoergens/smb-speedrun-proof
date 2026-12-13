@@ -54,7 +54,7 @@ theorem timedArc (room : FreezeSearch.Room x n count) (candidate : FourTwo.Conte
   rintro s p h _ _ ⟨pg,px,index,height,foot,image,edge,r,loss,c,t,i,cost,
     layout,path,camera,time,extra⟩
   have early := camera.early room candidate right time extra
-  exact (path.fresh early).probes layout pg px index height foot
+  exact History.probes layout (path.fresh early) pg px index height foot
 
 #print axioms releaseLimit
 #print axioms timedArc

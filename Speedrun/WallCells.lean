@@ -10,15 +10,15 @@ have drawn column 29. Neither case requires any particular tile
 to survive collection or another clear. -/
 def Buffer (rom : ROM) (t : RAM) :=
   ∃ edge r loss c task, edge ≤ (coord t / 256).toNat ∧
-    (FieldFrom rom (Fresh rom) edge r loss c task t ∨
-      (Field rom edge r loss c task t ∧ 96 + r + loss < edge))
+    (FieldTo rom 11 (Fresh rom) edge r loss c task t ∨
+      (FieldTo rom 11 (fun _ ↦ True) edge r loss c task t ∧ 96 + r + loss < edge))
 
-theorem Buffer.history (buf : Buffer rom t) (hi : coord t < 468*256) : History rom t := by
+theorem Buffer.history (buf : Buffer rom t) (hi : coord t < 468*256) : HistoryTo rom 11 t := by
   obtain ⟨edge,r,loss,c,task,bound,fresh|⟨path,paid⟩⟩ := buf
   · exact fresh.fresh (by omega)
   exact path.ready (by omega) paid
 
-private theorem rows (tiles : Tiles rom) (hist : History rom t) :
+private theorem rows (tiles : Tiles rom) (hist : HistoryTo rom 11 t) :
     t 0x61d = 0 ∧ t 0x62d = 0 ∧ t 0x63d = 0 ∧
     t 0x64d = 0 ∧ t 0x65d = 0 ∧ t 0x66d = 0 ∧ (t 0x67d = 0 ∨ t 0x67d = 0xc2) := by
   have clear (i : Nat) (lo : 4 ≤ i) (hi : i ≤ 9) : t (address 29 i) = 0 := by
@@ -40,7 +40,7 @@ private theorem setup (s : CPU) (page : s.ram 0x6d = 1)
   simp only [sameStore _ _ _ page,sameStore _ _ _ pixel,sameStore _ _ _ size,
     sameStore _ _ _ height,sameStore _ _ _ coin]
 
-theorem Tiles.underfoot (tiles : Tiles rom) (hist : History rom s.ram)
+theorem Tiles.underfoot (tiles : Tiles rom) (hist : HistoryTo rom 11 s.ram)
     (page : s.ram 0x6d = 1) (pixel : s.ram 0x86 = BitVec.ofNat 8 (p-256))
     (lo : 462 ≤ p) (hi : p < 468) (size : s.ram 0xeb = 14)
     (band : FootBand (s.ram 0xce).toNat)
@@ -67,7 +67,7 @@ theorem Tiles.underfoot (tiles : Tiles rom) (hist : History rom s.ram)
   rw [closed] at ok
   contradiction
 
-theorem Tiles.left (tiles : Tiles rom) (hist : History rom s.ram)
+theorem Tiles.left (tiles : Tiles rom) (hist : HistoryTo rom 11 s.ram)
     (page : s.ram 0x6d = 1) (pixel : s.ram 0x86 = BitVec.ofNat 8 (p-256))
     (lo : 462 ≤ p) (hi : p < 468) (size : s.ram 0xeb = 14)
     (high : (s.ram 0xce).toNat < 184) (continues : sidePickup rom s = false) :

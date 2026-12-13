@@ -9,20 +9,20 @@ def Layout (rom : ROM) :=
 
 /-- Start with a blank column or the block-buffer writes of the renderer. Allow
 unrelated stores and arbitrary clears, including collecting the coin. -/
-inductive History (rom : ROM) : RAM → Prop
-  | blank {m : RAM} (empty : ∀ i, 4 ≤ i → i ≤ 10 → m (address 29 i) = 0) :
-      History rom m
+inductive HistoryTo (rom : ROM) (last : Fin 13) : RAM → Prop
+  | blank {m : RAM} (empty : ∀ i, 4 ≤ i → i ≤ last.val → m (address 29 i) = 0) :
+      HistoryTo rom last m
   | drawn {m : RAM} {tiles : List Nat} (rendered : wall rom = some tiles)
       (copy : ∀ i v, tiles[i]? = some v → m (address 29 i) = BitVec.ofNat 8 v) :
-      History rom m
-  | store {m : RAM} (prev : History rom m) (p : Nat) (v : Byte)
-      (safe : v = 0 ∨ ∀ i, 4 ≤ i → i ≤ 10 → p ≠ address 29 i) :
-      History rom (fun j => if j = p then v else m j)
-  | restore {m saved : RAM} (prev : History rom m) (past : History rom saved) (p : Nat) :
-      History rom (fun j => if j = p then saved p else m j)
+      HistoryTo rom last m
+  | store {m : RAM} (prev : HistoryTo rom last m) (p : Nat) (v : Byte)
+      (safe : v = 0 ∨ ∀ i, 4 ≤ i → i ≤ last.val → p ≠ address 29 i) :
+      HistoryTo rom last (fun j => if j = p then v else m j)
+  | restore {m saved : RAM} (prev : HistoryTo rom last m) (past : HistoryTo rom last saved) (p : Nat) :
+      HistoryTo rom last (fun j => if j = p then saved p else m j)
 
-theorem History.cell (layout : Layout rom) (trace : History rom m)
-    (lo : 4 ≤ i) (hi : i ≤ 10)
+theorem HistoryTo.cell (layout : Layout rom) (trace : HistoryTo rom last m)
+    (lo : 4 ≤ i) (hi : i ≤ last.val)
     (tile : [82,82,82,82,0,0,0,0,0,0,194,84,84][i]? = some v) :
     m (address 29 i) = 0 ∨ m (address 29 i) = BitVec.ofNat 8 v := by
   induction trace with
@@ -42,6 +42,8 @@ theorem History.cell (layout : Layout rom) (trace : History rom m)
     by_cases h : address 29 i = p
     · exact .inl ((ite_eq_left h).trans (safe.resolve_right fun f => f i lo hi h.symm))
     · simpa only [ite_eq_right h] using ih
+
+abbrev History (rom : ROM) := HistoryTo rom 10
 
 theorem History.probes (layout : Layout image) (trace : History image s.ram)
     (page : s.ram 0x6d = 1) (pixel : s.ram 0x86 = BitVec.ofNat 8 (p-256))
