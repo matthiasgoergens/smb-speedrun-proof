@@ -637,6 +637,8 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
       Schedule x a b →
+      (∀ v f air, Recovery.Trace x b 21 v f → CrossingCalls rom x b v f air →
+        14080 < lost x b → GroundCrossing v f air) →
       (∀ v f air, Recovery.Trace x b 21 v f → CapCalls rom x b v f air → lost x b ≤ 14400) →
       (∀ v f, Recovery.Trace x b 21 v f → 1024 ≤ slip x a b →
         512 ≤ v 1 ∧ ¬ Matched rom (v 1)) →
@@ -664,6 +666,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
   obtain ⟨duration,_,fast⟩ := shortlist candidate opening
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
     cover one a b start finish candidate.1 duration (schedule candidate opening)
+      (fun _ _ _ r calls ↦ crossing code candidate r calls)
       (fun _ _ _ r calls ↦ walkDeadline code candidate r calls)
       (fun _ _ ↦ fastRelease code select candidate opening)
       (fun _ time ↦ driftDeadline code index candidate time)

@@ -8,7 +8,7 @@ adder. Below the run threshold, a move ending away from Right
 cannot break the walk cap, even on landing. -/
 theorem Call.walkCap (code : MotionCode rom) (call : Call rom i x y v w face next air)
     (pos : 256 ≤ v) :
-    (face = 1 → w ≤ v + 228) ∧ (v < 6400 → next ≠ 1 → w ≤ 6399) := by
+    (face = 1 → w ≤ v + 228) ∧ (v < 6400 → (next ≠ 1 ∨ air = true) → w ≤ 6399) := by
   obtain ⟨s,reg,f,pad,buttons,ready,rfl,rfl,_,speed,faceEq,raw,filter,spring,
     start,margin,land,table,rfl,observed⟩ := call
   have eq := table pos
@@ -79,7 +79,7 @@ theorem walkPrice {air : Nat → Bool} (code : MotionCode rom) (r : Recovery.Tra
   have away : f 15 ≠ 1 → v 15 ≤ 6399 := by
     have upper : v 14 ≤ 6159 := (r.early (i := 14) (by decide) (by decide)).1
     by_cases pos : 256 ≤ v 14
-    · exact ((calls 14 (by decide) (by decide)).walkCap code pos).2 (by omega)
+    · exact ((calls 14 (by decide) (by decide)).walkCap code pos).2 (by omega) ∘ Or.inl
     have := (r.step 14 (by decide)).gain
     simp only [Nat.reduceAdd] at *
     omega
@@ -126,6 +126,88 @@ theorem exclude199 (code : MotionCode rom) (r : Recovery.Trace x 213 21 v f)
   unfold lost at this
   omega
 
+/-- Keep the walk cap for three moves. Grant the full doubled
+running acceleration as soon as those three calls finish. -/
+theorem cappedPrice (r : Recovery.Trace x b 21 v f)
+    (sixteen : v 16 ≤ 6399) (seventeen : v 17 ≤ 6399) :
+    lost x b + 7536 ≤ lost x (b+21) := by
+  have speed (i : Nat) (time : i < 6) :
+      v (16+i) ≤ 6399 + 456*max 0 ((i : Int)-1) := by
+    induction i with
+    | zero => exact sixteen
+    | succ i ih =>
+      by_cases zero : i = 0
+      · subst i
+        exact seventeen
+      have := ih (by omega)
+      have := (r.step (16+i) (by omega)).gain
+      rw [← Nat.add_assoc]
+      omega
+  have tail : Window x (b+15) 6 (fun i ↦ 6399 + 456*max 0 ((i : Int)-1)) := by
+    intro i time
+    have := speed i time
+    have h := r.move (15+i) (by omega)
+    rw [show 15+i+1 = 16+i by omega] at h
+    rw [Nat.add_assoc b 15 i]
+    dsimp only
+    omega
+  have loss := charge tail
+  rw [show deficit (fun i ↦ 6399 + 456*max 0 ((i : Int)-1)) 6 = 1216 by decide,
+    show b+15+6 = b+21 by omega] at loss
+  have := (pairedRecovery r).1
+  unfold lost at *
+  omega
+
+def CrossingCalls (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
+    (f : Nat → Nat) (air : Nat → Bool) :=
+  ∀ i, 14 ≤ i → i < 17 →
+    Call rom i (x (b+i)) (x (b+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i)
+
+def GroundCrossing (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :=
+  ∃ i, 14 ≤ i ∧ i < 17 ∧ 5944 ≤ v i ∧ v i < 6400 ∧
+    air i = false ∧ f (i+1) = 1 ∧ 6400 ≤ v (i+1)
+
+theorem crossing (code : MotionCode rom) (candidate : FourTwo.Contender x a b)
+    (r : Recovery.Trace x b 21 v f) (calls : CrossingCalls rom x b v f air)
+    (late : 14080 < lost x b) : GroundCrossing v f air := by
+  apply Classical.byContradiction
+  intro none
+  have cap (i : Nat) (lo : 14 ≤ i) (hi : i ≤ 17) : v i ≤ 6399 := by
+    induction lo with
+    | refl =>
+      have upper : v 14 ≤ 6159 := (r.early (i := 14) (by decide) (by decide)).1
+      omega
+    | @step j prev ih =>
+      change v (j+1) ≤ 6399
+      have := ih (by omega)
+      have := (r.step j (by omega)).gain
+      by_cases high : 6400 ≤ v (j+1)
+      · have h := ((calls j prev hi).walkCap code (by omega)).2 (by omega)
+        have notAir : air j ≠ true := fun fly ↦ by have := h (.inr fly); omega
+        have right : f (j+1) = 1 := by
+          apply Classical.byContradiction
+          intro away
+          have := h (.inl away)
+          omega
+        exact False.elim (none ⟨j,prev,hi,by omega,by omega,Bool.eq_false_iff.mpr notAir,right,high⟩)
+      omega
+  have := cappedPrice r (cap 16 (by decide) (by decide)) (cap 17 (by decide) (by decide))
+  have := candidate.2.1
+  omega
+
+theorem scheduleCrossing (code : MotionCode rom) (candidate : FourTwo.Contender x a b)
+    (opening : Drop.Opening x s) (r : Recovery.Trace x b 21 v f)
+    (calls : CrossingCalls rom x b v f air)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (shortfall : 1024 ≤ slip x a b) : GroundCrossing v f air := by
+  apply crossing code candidate r calls
+  obtain ⟨_,_,_,_,_,_,cases⟩ := (schedule candidate opening).2.2 left right
+  have := cases shortfall
+  unfold lost
+  omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.walkPrice
 #print axioms Speedrun.Warps.Skid.exclude199
+#print axioms Speedrun.Warps.Skid.cappedPrice
+#print axioms Speedrun.Warps.Skid.scheduleCrossing

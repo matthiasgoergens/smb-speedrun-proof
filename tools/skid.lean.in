@@ -195,6 +195,16 @@ theorem hotMoves {x b v f air a hot}
   hotFlight motionCode selector animation r calls start candidate urgent linked
 #print axioms hotMoves
 
+theorem groundCrossing {x a b s v f air}
+    (candidate : Speedrun.Warps.FourTwo.Contender x a b)
+    (opening : Speedrun.Warps.Drop.Opening x s)
+    (r : Speedrun.Warps.Recovery.Trace x b 21 v f)
+    (calls : CrossingCalls rom x b v f air)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (shortfall : 1024 ≤ slip x a b) : GroundCrossing v f air :=
+  scheduleCrossing motionCode candidate opening r calls left right shortfall
+#print axioms groundCrossing
+
 theorem exclude199Release {x v f air}
     (r : Speedrun.Warps.Recovery.Trace x 213 21 v f)
     (calls : CapCalls rom x 213 v f air) (release : x 213 ≤ 121872) :
