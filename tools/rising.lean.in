@@ -151,9 +151,9 @@ theorem selectedRate (v : Int) (g : Nat) (sel : SelectedFall rom v g) (down : 0 
 #print axioms selectedRate
 
 theorem rapidSeries (x : Nat → Int) (a b : Nat) :
-    type_of% (RapidSeries.window (x := x) (a := a) (b := b)
+    type_of% (RapidSeries.blocked (x := x) (a := a) (b := b)
       motionCode impedeBlock sideLoop columnCode stripCode footGate offsetCode playerGravity) :=
-  RapidSeries.window motionCode impedeBlock sideLoop columnCode stripCode
+  RapidSeries.blocked motionCode impedeBlock sideLoop columnCode stripCode
     footGate offsetCode playerGravity
 #print axioms rapidSeries
 
@@ -165,8 +165,7 @@ theorem linkedFootWindow (x : Nat → Int) (a : Nat) (path : FootSeries rom x a)
   have all (i : Nat) (lo : a+1 ≤ i) (hi : i < a+11) : 33 ≤ x (i+1)-x i := by
     have h := gain (i-(a+1)) (by omega)
     rwa [Nat.add_sub_of_le lo] at h
-  have window := rapidSeries x a (a+11) series (by omega) all pixels
-  exact rapidWindow x a (a+11) window (by omega) all pixels
+  exact rapidSeries x a (a+11) series (by omega) all pixels
 #print axioms linkedFootWindow
 
 theorem airborneWindow (x : Nat → Int) (a : Nat)

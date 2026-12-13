@@ -2,7 +2,7 @@ import Speedrun.ToFeet
 import Speedrun.AirFeed
 import Speedrun.FootEntry
 import Speedrun.WallTravel
-import Speedrun.TenProbes
+import Speedrun.VaryingProbes
 import Speedrun.SecondFoot
 import Speedrun.RapidGate
 
@@ -152,34 +152,46 @@ theorem SeriesStart.bounds (gravity : PlayerGravity rom) (start : SeriesStart ro
   · exact ⟨range,sel.rate tree force down⟩
   exact (history.bounds tree gravity).2
 
-def RapidSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
-  ∃ y v : Nat → Int, ∃ g, SeriesStart rom (v 0) g ∧
-    (∀ k < 10, RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k)) ∧
-    (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 → FallRange (v k) g →
-      Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) g)
+def SeriesRates (rom : ROM) (v : Int) (g : Nat → Nat) :=
+  SeriesStart rom v (g 0) ∧ ∀ k, 0 < k → k < 9 → 96 ≤ g k ∧ g k ≤ 144
 
-theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
+def RapidSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
+  ∃ y v : Nat → Int, ∃ g, SeriesRates rom (v 0) g ∧
+    (∀ k < 10, RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k)) ∧
+    (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 → v k ≤ 1807 →
+      Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) (g k))
+
+theorem RapidSeries.blocked (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
     (gate : FootGate rom) (offset : OffsetCode rom) (gravity : PlayerGravity rom)
     (path : RapidSeries rom x a) (time : a+11 ≤ b)
     (gain : ∀ i, a+1 ≤ i → i < b → 33 ≤ x (i+1)-x i)
     (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) :
-    RapidWindow rom x a b := by
+    False := by
   obtain ⟨y,v,g,source,path,calls⟩ := path
   have band (k : Nat) (h : k < 10) : y k < 207*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 :=
     (path k h).foot motion wall loop column strip gate offset
       (gain (a+1+k) (by omega) (by omega)) (pixels k h).1 (pixels k h).2
-  obtain ⟨init,rate⟩ := source.bounds gravity (band 0 (by decide)).2.1
-  have range (k : Nat) (h : k ≤ 9) : FallRange (v k) g := by
-    induction k with
-    | zero => exact init
-    | succ k ih =>
-      obtain ⟨hi,down,inside⟩ := band k (by omega)
-      exact (ih (by omega)).next gravity (calls k h down inside (ih (by omega))) hi down rate
-  exact ⟨y,v,fun k h _ _ ↦ path k h,fun k h _ _ _ d e ↦
-    ⟨by have := range k (by omega); unfold FallRange at this; omega,g,.inl rate,calls k h d e (range k (by omega))⟩⟩
+  obtain ⟨init,rate⟩ := source.1.bounds gravity (band 0 (by decide)).2.1
+  unfold FallRange at init
+  have move (k : Nat) (h : k < 9) (cap : v k ≤ 1807) := by
+    obtain ⟨hi,down,inside⟩ := band k (by omega)
+    exact (calls k h down inside cap).descendAtFoot gravity hi down (by omega)
+  apply varyingProbes (y := y) (v := v) (fun k h ↦ (band k (by omega)).2.2)
+    (fun k h ↦ (band k (by omega)).2.1) (by omega)
+  · intro high
+    have := (move 0 (by decide) (by omega)).2
+    simp only [Nat.reduceAdd] at this
+    omega
+  intro k h cap
+  obtain ⟨pos,step⟩ := move k h cap
+  have bounds : 96 ≤ g k ∧ g k ≤ 144 := by
+    cases k with
+    | zero => exact rate
+    | succ k => exact source.2 _ (by omega) h
+  exact ⟨pos,by unfold FallUpdate; omega⟩
 
-#print axioms RapidSeries.window
+#print axioms RapidSeries.blocked
 
 /-- Vertical inputs are taken at foot entry, outputs at wall
 return. Ordinary and side alternatives need no vertical evidence. -/
@@ -188,12 +200,12 @@ def LinkedStep (rom : ROM) (start stop y v z w : Int) :=
 
 def ContactSeries (rom : ROM) (x : Nat → Int) (a : Nat)
     (step : Int → Int → Int → Int → Nat → Prop) :=
-  ∃ y v z w : Nat → Int, ∃ g, SeriesStart rom (v 0) g ∧
+  ∃ y v z w : Nat → Int, ∃ g, SeriesRates rom (v 0) g ∧
     (∀ k < 10, LinkedStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) (z k) (w k)) ∧
-    (∀ k < 9, step (z k) (w k) (y (k+1)) (v (k+1)) g)
+    (∀ k < 9, step (z k) (w k) (y (k+1)) (v (k+1)) (g k))
 
 def FootSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
-  ContactSeries rom x a (fun y v z w g ↦ 0 ≤ v → FallRange v g → Integrate rom y v z w g)
+  ContactSeries rom x a (fun y v z w g ↦ 0 ≤ v → v ≤ 1807 → Integrate rom y v z w g)
 
 theorem airContacts (code : Air.Code rom) (move : MotionCode rom)
     (path : ContactSeries rom x a (Air.Step rom)) : FootSeries rom x a := by
@@ -210,12 +222,12 @@ def ToFeet.Step (rom : ROM) (y v z w : Int) (g : Nat) :=
 
 theorem ToFeet.Step.integrate (code : ToFeet.Code rom) (air : Air.Code rom)
     (motion : MotionCode rom) (gravity : PlayerGravity rom)
-    (step : ToFeet.Step rom y v z w g) (down : 0 ≤ v) (range : FallRange v g) :
+    (step : ToFeet.Step rom y v z w g) (down : 0 ≤ v) (range : v ≤ 1807) :
     Integrate rom y v z w g := by
   obtain ⟨m,n,call,path,rfl,rfl⟩ := step
   have update := call.integrate air motion down
   obtain ⟨_,_,_,hi,rebased⟩ := update.rebase gravity
-  have bound : v < 1792 := by unfold FallRange at range; omega
+  have bound : v < 2048 := by omega
   have speed := (rebased.descendAtFoot gravity hi down bound).2
   have kept := path.preserve code (by omega)
   obtain ⟨pos,vel⟩ := Prod.mk.inj kept
@@ -280,15 +292,13 @@ theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
     have := slipAt cap lo hi
     omega
   suffices pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256 by
-    have window : RapidWindow rom x a b := by
-      rcases path with window | traces
-      · exact window
-      have series : RapidSeries rom x a := traces.elim id fun linked ↦
-        linked.project code.movement code.wall loop column strip
-          (fun k h ↦ gain (a+1+k) (by omega) (by omega)) pixels
-      exact series.window code.movement code.wall loop column strip gate offset gravity
+    rcases path with window | traces
+    · exact window.blocked code.movement code.wall loop column strip gate offset gravity
         (by omega) gain pixels
-    exact window.blocked code.movement code.wall loop column strip gate offset gravity
+    have series : RapidSeries rom x a := traces.elim id fun linked ↦
+      linked.project code.movement code.wall loop column strip
+        (fun k h ↦ gain (a+1+k) (by omega) (by omega)) pixels
+    exact series.blocked code.movement code.wall loop column strip gate offset gravity
       (by omega) gain pixels
   intro k time
   have bounds (j : Nat) (limit : j ≤ 10) :
