@@ -145,7 +145,10 @@ uses movement and recovery evidence to require at least eight
 large resets for a release at pixel 477, nine at 478 and ten at
 479. It needs vertical evidence only for sufficiently separated
 resets and a check on a possible skid after four or five positive
-moves. The [ground alignment proof](four-two.md#deriving-ground-alignment-from-the-previous-landing)
+moves. The [timing argument](four-two.md#how-early-the-first-reset-must-happen)
+also rules out ordinary slow and medium approaches from the first
+reset alone when the jump history and collision branches are known.
+The [ground alignment proof](four-two.md#deriving-ground-alignment-from-the-previous-landing)
 derives the height needed to exclude that skid from the previous
 ordinary landing and intervening writes. Shorter releases use the
 second recovery probe.

@@ -1942,6 +1942,67 @@ A phase check can also exclude it. For seven the corresponding
 thresholds are 135 and 115. These vertical constraints still need
 to be established for the relevant probes.
 
+#### How early the first reset must happen
+
+[ResetLaunch](../Speedrun/ImpactJump.lean) gives an alternative
+to tracking the fall between the two resets. Write i for the
+first counted update and j for the update preceding launch.
+At least eight moves remain from i through release, including i.
+The drift lasts at most fifteen moves. A launch after impact
+therefore has age i − j at most eight. All three ordinary jump
+classes are still rising at that age under the gravity envelope.
+
+For an earlier jump, use the leading movement and linked airborne
+calls of `ImpactRun`. The opening costs at least 8,176 subpixels,
+and recovery costs at least 7,136 out of a total allowance of
+21,616. That leaves 6,304. Total drift gains at most one pixel
+per move on average. Reserving eight moves at a loss of 384 each
+leaves 3,232 for the approach from j through impact and the drift
+before i. The approach costs at least 3,248 including that early
+drift if a slow or medium jump has already reached its apex.
+This contradiction needs no bound on the height at launch.
+
+[ResetSpan](../Speedrun/ResetSpan.lean) also locates the exit
+of update i. At most eight moves have elapsed since impact, and
+at most fourteen remain. The speed is low at the start of each
+of those two intervals, so the average bound applies separately.
+Starting below 469 and releasing at or beyond 477 puts the exit
+in pixels 463–476. Given the ordinary movement, side or foot
+observations in `ResetSign`, a gain above 64 rules out the first
+two explanations. The sign branch on the foot path then gives
+nonnegative vertical speed. This excludes the launches above.
+A fast jump already in progress at impact, a changed vertical
+speed outside the envelope or an uncovered collision still needs
+separate evidence.
+
+#### Medium jumps with fractional launch height
+
+When the approach is unknown, `FloorSpan` can instead use two
+probes from the same falling band. Allow a launch at a multiple
+of 16 pixels with any fractional part. With first downward speed
+v and gravity at least 96, seven further updates cover at least
+2,016 + 7v subpixels whenever the pair fits in eleven pixels.
+[MediumFlight.eight](../Speedrun/MediumFlight.lean) leaves exactly
+the following possibilities under the medium jump history.
+
+| Launch pixels below row top | v | Launch fraction | Hold | First probe age |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 62 | 0–131 | 1 | 12 |
+| 48 | 80 | 0–183 | 8 | 17 |
+| 64 | 32 | 0–79 | 16 | 22 |
+| 64 | 62 | 0–233 | 17 | 23 |
+| 64 | 92 | 202–255 | 18 | 24 |
+
+[EightPhase.realised](../Speedrun/TerminalFlight.lean) checks
+both endpoints of every range in the executable jump model,
+then proves all intermediate fractions work. The last two
+columns give witnesses. This only establishes vertical feasibility.
+For release at 477, this argument needs evidence excluding the
+five cases. For 478 or deeper, the required ninth reset would
+need v ≤ 15 and all five speeds are too high.
+
+#### Checking the skid exception
+
 [ResetBrake](../Speedrun/ResetBrake.lean) handles the four-move
 exception under stronger recovery evidence. Use 24 recovery moves
 with the five late calls, or 21 with the calls and stationary pipe
