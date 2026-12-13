@@ -50,8 +50,53 @@ def check(rows):
     return "exit", t, n, v[t], x[t+11], push, x[n]
 
 
+def main_project(r):
+    return (*project(r), 256*r[0x71a]+r[0x71c], r[0x785], r[0x750], r[0x751])
+
+
+def camera(rows, n, window):
+    """Find a Lead certificate using the side-collision timer to group hits."""
+    x, _, _, _, _, _, edge, timer, area, page = zip(*rows)
+
+    def lead(i):
+        return x[i]//256 - edge[i]
+
+    if edge[n] > 1216 or (area[n], page[n]) != (47, 0):
+        return "destination", n, edge[n], area[n], page[n]
+    groups = []
+    for i in range(51, n-5):
+        if timer[i] == 16:
+            if not groups or i - groups[-1][1] > 15:
+                groups.append([i, i])
+            else:
+                groups[-1][1] = i
+    prev, bound = 50, 112
+    episodes = []
+    for first, last in groups:
+        a, b = first-1, max(first+1, last)
+        if a < prev or b+21 > n-6 or lead(a) > max(112, bound):
+            return "spacing", prev, a, b, lead(a), bound
+        if x[first]-x[a] > 384 or x[b]-x[first] > 256*(b-first):
+            return "push", a, b, x[first]-x[a], x[b]-x[first]
+        if b <= a+7 and window(b, 21, lambda i: 255+456*(i+1)):
+            prev = b+21
+        elif b+33 <= n-6 and window(b, 33, lambda i: 304+304*(i+1)):
+            prev = b+33
+        else:
+            return "release", a, b
+        bound = lead(prev)
+        if bound > lead(a)-1+x[b+15]//256-x[first]//256:
+            return "freeze", a, b, bound
+        episodes.append((a, b, prev, lead(a), bound))
+    if lead(n) > max(112, bound):
+        return "scroll", n, lead(n), bound
+    if 640*(n-56)-(x[n-6]-x[50]) < 14560 or n < 577:
+        raise ValueError(("contradiction to camera bound", n, episodes))
+    return "camera", edge[n], lead(n), episodes
+
+
 def main_room(rows):
-    x, _, task, world, _, _ = zip(*rows)
+    x, _, task, world, *_ = zip(*rows)
     n = next((i for i in range(len(x)-75) if task[i] == 3 and
               task[i+75] == 8 and x[i+75] == 24*256 and world[i+75] == 3), None)
     if n is None:
@@ -70,17 +115,21 @@ def main_room(rows):
         return "opening", n, max(dx)
     if not window(n-6, 6, lambda i: 4095+456*(5-i)):
         return "stop", n, dx[-6:]
+    evidence = camera(rows, n, window)
+    if evidence[0] != "camera":
+        return evidence
     for a in range(50, n-6-40+1):
         if x[a+19]-x[a] <= 17*256 and reset(a+19):
-            return "exit", n, "drift", a, x[n]
+            return "exit", n, "drift", a, x[n], *evidence
     hits = [a for a in range(50, n-6-23+1) if x[a+2]-x[a] <= 640 and reset(a+2)]
     if hits and hits[-1]-hits[0] >= 23:
-        return "exit", n, "twice", hits[0], hits[-1], x[n]
+        return "exit", n, "twice", hits[0], hits[-1], x[n], *evidence
     return "offset", n, hits
 
 
 def run(core_path, path, rom, movie, start, output):
     roof = output is not None
+    observe = project if roof else main_project
     fork, end = (370, 530) if roof else (180, 700)
     core = state_api(core_path)
     pads = read_movie(movie, rom)[2:start+end+2]
@@ -92,7 +141,7 @@ def run(core_path, path, rom, movie, start, output):
         nonlocal ram
         ram = view
         if frame >= start:
-            rows.append(project(view))
+            rows.append(observe(view))
 
     for _ in replay(core_path, path, rom, pads, after_frame=capture):
         pass
@@ -121,11 +170,14 @@ def run(core_path, path, rom, movie, start, output):
         saved = c.create_string_buffer(size)
         if not size or not core.retro_serialize(saved, size):
             raise ValueError("save failed")
-        for seed in range(-1, 64):
-            if not core.retro_unserialize(saved, size) or project(ram) != expected[fork]:
+        for seed in range(-1 if roof else -2, 64):
+            if not core.retro_unserialize(saved, size) or observe(ram) != expected[fork]:
                 raise ValueError("restore failed")
             suffix = pads[root:]
             edit = ()
+            if seed == -2:
+                # Hold Right+B from tick 571 to run past the pipe.
+                suffix[570-fork:] = [(129, 0)]*(end-570)
             if seed >= 0:
                 rng = random.Random(seed)
                 if roof:
@@ -145,8 +197,15 @@ def run(core_path, path, rom, movie, start, output):
             del rows[fork+1:]
             for _ in suffix:
                 next(frames)
-            if len(rows) != end+1 or (seed < 0 and rows != expected):
+            if len(rows) != end+1 or (seed == -1 and rows != expected):
                 raise ValueError("replay divergence")
+            if seed == -2:
+                i = next(i for i in range(571, end+1) if rows[i][6] > 1216)
+                pair = [(r[6], *r[8:]) for r in rows[i-1:i+1]]
+                print(movie.name, "overrun", i, pair)
+                if pair[0][1:] != (47, 0) or pair[1] != (1217, 66, 8):
+                    raise ValueError(pair)
+                continue
             result = check(rows) if roof else main_room(rows)
             counts[result[0]] += 1
             print(movie.name, start, seed, *edit, *result)
