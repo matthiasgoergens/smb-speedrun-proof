@@ -54,7 +54,7 @@ def check_clear(prg):
             raise ValueError(("stack exclusion", y))
 
 
-def source(prg):
+def source(prg, *, shared=False):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
     check_clear(prg)
@@ -71,10 +71,12 @@ def source(prg):
         "set_option Elab.async false",
         "set_option maxRecDepth 65536",
         "set_option maxHeartbeats 5000000",
-        "def code (pc : Nat) : Nat :=",
-        program(prg, SLICES),
-        "  256",
     ]
+    if shared:
+        lines.insert(0, "import Cartridge")
+        lines.append("abbrev code := Cartridge.read")
+    else:
+        lines.extend(["def code (pc : Nat) : Nat :=", program(prg, SLICES), "  256"])
     for i, (cursor, tiles) in enumerate(reference):
         lines.append(f"private theorem stage{i} : render code {i} = some ({cursor},{tiles}) := by")
         if i:

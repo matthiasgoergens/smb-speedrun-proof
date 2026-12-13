@@ -13,6 +13,7 @@ import check_castle_path
 import check_warp
 import check_world_three
 import prove_accel
+import prove_wall_render
 from replay import read_rom
 
 
@@ -74,7 +75,7 @@ def check(directory, name, text, required, *, export=True):
     for theorem in required:
         prefix = f"'{theorem}' depends on axioms: "
         expected = {prefix + "[propext, Classical.choice, Quot.sound]",
-                    prefix + "[propext, Quot.sound]",
+                    prefix + "[propext, Quot.sound]", prefix + "[propext]",
                     f"'{theorem}' does not depend on any axioms"}
         if expected.isdisjoint(result.stdout.splitlines()):
             raise ValueError(f"missing proof or unexpected axioms for {theorem}")
@@ -145,6 +146,11 @@ def check_image(directory):
     check(directory, "ContactImage", text, ["MovementCode.sameImage"])
 
 
+def check_layout(prg, directory):
+    check(directory, "WallCheck", prove_wall_render.source(prg, shared=True),
+          ["WallCheck.clear", "WallCheck.layout"])
+
+
 def check_contact(directory):
     text = Path(__file__).with_name("global-contact.lean.in").read_text()
     route = Path(__file__).with_name("foot-route.lean.in").read_text()
@@ -190,6 +196,7 @@ def prove(prg, directory, *, contact_only=False):
     check_world(prg, directory)
     check_movement(prg, directory)
     check_image(directory)
+    check_layout(prg, directory)
     check_contact(directory)
     if not contact_only:
         check_remaining(prg, directory)
