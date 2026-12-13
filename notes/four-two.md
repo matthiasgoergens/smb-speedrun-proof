@@ -1702,6 +1702,80 @@ lower update model. A new free jump from 128 has at most thirteen
 updates, too few to descend back into the band. The proof assumes
 these histories cover the interval when the span argument is used.
 
+### Local updates from the last crossing
+
+[LocalDrift.region](../Speedrun/DriftEntry.lean) supplies an
+alternative to giving a complete height history at release. Take
+the last update from X below 469 to X at least 469. Its exit
+pixel must be 469 under the one-pixel cap. Earlier positions can
+move backwards and forwards. The proof needs the crossing and
+local update observations only from this point on.
+
+* A forward side correction cannot cross here on the clear map.
+  The ordinary descending foot contact at 469 would clear positive
+  speed. For a forward foot correction, the empty probes at 468
+  and the foot path establish a descending entry in the foot band.
+  An observed landing or a projected upper or lower state can also
+  supply the entry.
+* Above the wall, a frame at Y 112 may wait or jump. From Y ≤ 111
+  a vertical move adds at most five pixels. Assume an ordinary snap
+  for an arrival at Y 113–116. The proof then keeps Y ≤ 112.
+  [WallAscent](../Speedrun/WallAscent.lean) also permits crossing
+  at Y 113–119 on the way up. For launch Y < 129, initial speed
+  −1,280 to −1,024 and accelerations 0–144, an ascent still at
+  Y ≥ 113 has speed at most −160. The checked adder cannot turn
+  that speed positive in one update. This argument assumes the
+  stated integration and preservation through the collision.
+* [DriftWalk](../Speedrun/DriftWalk.lean) follows a descent from
+  Y 117–127 until landing. Consecutive falling updates cannot
+  span eight intervals in this band. The proof needs a lower
+  bound on gravity, packed height links and, only for low speed
+  and gravity, the medium jump phase. Mario stays left of 477.
+  If he lands, the proof follows waits until takeoff, then uses
+  the top jump and side probe evidence.
+* In the lower rows the proof propagates the lower state through
+  gravity, snaps, waits and jumps hitting the brick overhead.
+  [EarlyTakeoff](../Speedrun/EarlyTakeoff.lean) handles an
+  alternative when a jump starts at X ≤ 473 with a cleared
+  speed byte. The first eight ordinary airborne moves can gain
+  at most 1,024 subpixels in total. A forward correction before
+  then would need a side probe on the clear strip or a foot
+  transfer while rising. The proof needs motion calls and, for
+  such a correction, the side trace or the ordinary jump speed
+  bound through the foot probe. A head impact changing vertical
+  speed can invalidate the latter bound.
+
+For a release at X ≥ 477 the schedule permits **less than four
+pixels of loss** relative to a pixel per update from the last
+crossing, including the crossing update. If the crossing starts
+at impact, use the schedule's high-loss cases. Otherwise four
+lost pixels would require at least thirteen updates from below
+469. The impact time and recovery bound then force a later
+release than the position permits. This rules out the early jump
+even without a speed cap on the drift before the crossing.
+
+Thus the covered far releases are either above the wall (Y ≤ 112
+or rising through Y 113–119) or in the lower rows. The upper case
+contradicts a descending foot release. For a side release the
+left probes at X 478–482 pass at Y 72–119 on the specified map.
+This part still requires the lower height bound and the side
+trace. The lower case proceeds to the recovery proof.
+
+Use `tools/prove_accel.py --drift-entry` with the World ROM to
+check the additional empty probes. Run
+`uv run tools/check_drift_entry.py CORE ROM MARU_FM2` to print
+the synthetic observations. With the same QuickNES map as below,
+all 4,320 downward checks at Y 113–116 snapped to 112. None of
+6,300 rising checks at Y 113–119 advanced. All 120 side controls
+at Y 120 advanced, as did 48 direct foot controls from X 468.
+Another 8,220 calls were recorded without those assertions.
+At each lower surface we checked both jump speeds, coin states,
+directions and three horizontal speed bytes. All 216 takeoffs
+at X 469–471 retained negative vertical speed. All 216 at
+X 472–474 lost it. These are individual background calls, so
+the tests do not establish eight consecutive free updates or
+coverage of all controller histories.
+
 ### Checking the last forward foot push
 
 [ReleaseFoot](../Speedrun/ReleaseFoot.lean) gives a second way to

@@ -110,7 +110,12 @@ positive speed byte in the model. The proof permits a
 one expected collision. It still needs the impact position, a
 release from a [foot push](four-two.md#checking-the-last-forward-foot-push)
 or a [side push](four-two.md#checking-a-forward-side-push),
-the trace links and the height-specific timing or drift evidence. Other certificates can
+the trace links and the height-specific timing or drift evidence.
+[Local movement updates](four-two.md#local-updates-from-the-last-crossing)
+from the last crossing into pixel 469 can establish the release
+region. An early jump there costs at least four pixels if the
+ordinary ascent bounds apply, exceeding the budget for a release
+at X ≥ 477. Other certificates can
 cover releases outside those conditions.
 
 The [pipe certificate](four-two.md#ruling-out-a-second-recovery-reset)
