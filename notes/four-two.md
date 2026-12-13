@@ -1940,6 +1940,30 @@ The other classification options remain available without the pipe
 trace. An unrestricted earlier run still has to evade all applicable
 certificates.
 
+The shorter `ResetWindow` certificates use the same five motion
+calls. They require fewer ordinary recovery steps before braking.
+For each row, the minimum loss includes all the other intervals
+above, and assumes the minimum eleven drift moves.
+
+| Recovery moves observed | Minimum loss | Remaining budget |
+| ---: | ---: | ---: |
+| 23 | 23,456 | 96 |
+| 24 | 23,536 | 16 |
+| 25 | 23,584 | −32 |
+| 26 | 23,600 | −48 |
+
+Thus 25 moves suffice anywhere in the room. For 23 or 24 moves,
+`shortReset` forces exactly 576 ticks and eleven drift moves.
+At the first wall, assume the impact ends below pixel 469. An
+impact on move 201 or later costs at least 145 extra subpixels
+to stay below that pixel. An earlier impact lands below pixel
+468 by the opening bound. If each drift step advances at most
+one pixel and the first advances at most 32 subpixels there,
+the drift loses at least 224 extra subpixels. This also misses
+the deadline. The 32 bound can come from `Approach.first` under
+its movement, wall and clear-feet assumptions. The proof does
+not establish those assumptions for every cartridge execution.
+
 ### Pipe scroll checks
 
 To test scroll persistence, vary A, B, Left and Right independently
