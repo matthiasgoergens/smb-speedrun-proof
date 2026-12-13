@@ -1,3 +1,4 @@
+import Speedrun.LandingMask
 import Speedrun.RestartEnd
 
 namespace Speedrun.Warps.Skid
@@ -46,15 +47,17 @@ theorem BurstSteps.onlyLoss (steps : BurstSteps x v f (a+1) b)
   omega
 
 /-- Supply the linked side collision at the interruption. If the
-speed is negative, check the descent only up to a single later
-advance, allowing the head collision to change the initial speed.
+speed is negative, link the preceding mask or check the descent
+up to one later advance. A head collision may change its initial speed.
 A nonnegative speed requires no evidence after the landing. -/
-def LandingWall (rom : ROM) (x v : Nat → Int) (b d : Nat) :=
+def LandingWall (rom : ROM) (x v : Nat → Int) (a b d : Nat) :=
   469*256 ≤ x d ∧ x d < 476*256 ∧
   ∃ raw w h, JumpMotion rom (x d) raw (v d) w ∧
     JumpSide rom raw w (x (d+1)) (v (d+1)) h ∧
     72 ≤ h ∧ h < 184 ∧ raw < 478*256 ∧
-    (w < 0 → ∃ k, d+1+k < b ∧ (LargeReset x v (d+1+k) →
+    (w < 0 →
+      (a+1 < d ∧ BeforeLanding rom (x (d-1)) (x d) (v (d-1)) w) ∨
+      ∃ k, d+1+k < b ∧ (LargeReset x v (d+1+k) →
       ∃ y z : Nat → Int, ∃ row : Int,
         ((4096*row-1024 ≤ y 0 ∧ 13 ≤ z 0 ∧ 5 ≤ k) ∨
          (4096*row-1024 ≤ y 0 ∧ 256 ≤ z 0 ∧ 3 ≤ k) ∨
@@ -68,12 +71,22 @@ def LandingWall (rom : ROM) (x v : Nat → Int) (b d : Nat) :=
 theorem LandingWall.excluded (code : WorldStore.DriftCode rom)
     (steps : BurstSteps x v f (a+1) b) (slow : v (a+1) ≤ 255)
     (time : b-(a+1) ≤ 15) (cost : slip x a b ≤ 463) (lo : a+1 ≤ d) (hi : d < b)
-    (path : LandingWall rom x v b d) : False := by
+    (path : LandingWall rom x v a b d) : False := by
   obtain ⟨left,right,raw,w,h,move,side,top,bottom,edge,bump⟩ := path
   obtain ⟨pos,gain,margin,_⟩ := move.range code.pair.movement left right
   rcases side.effect code.pair.wall code.loop code.column code.strip top bottom margin edge with
     ⟨neg,same,_⟩ | ⟨_,back,clear⟩
-  · obtain ⟨k,inside,fall⟩ := bump neg
+  · rcases bump neg with ⟨later,prior⟩ | ⟨k,inside,fall⟩
+    · have other (t : Nat) (start : a+1 ≤ t) (before : t < d) :=
+        steps.onlyLoss slow time cost lo hi (by omega) start (by omega : t < b) (by omega)
+      have prev := (other (d-1) (by omega) (by omega)).2
+      rw [show d-1+1=d by omega] at prev
+      have stopped : v (d-1) ≤ 255 := by
+        by_cases first : d-1 = a+1
+        · rwa [first]
+        have := (other (d-2) (by omega) (by omega)).1
+        rwa [show d-2+1=d-1 by omega] at this
+      exact (Int.not_lt.mpr (prior.forward code.pair stopped prev right)) neg
     have reset := steps.onlyLoss slow time cost lo hi (by omega)
       (by omega : a+1 ≤ d+1+k) inside (by omega)
     obtain ⟨y,z,row,start,calls,high,pass⟩ := fall reset
@@ -101,7 +114,7 @@ correction case needs no vertical history before or after impact. -/
 def LandingBreak (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   slip x a b ≤ 463 ∧ b-(a+1) ≤ 15 ∧
   ∃ v f d, v (a+1) ≤ (255 : Int) ∧ BurstSteps x v f (a+1) b ∧ a+1 ≤ d ∧ d < b ∧
-    (BackMove x v d ∨ LandingWall rom x v b d)
+    (BackMove x v d ∨ LandingWall rom x v a b d)
 
 theorem LandingBreak.excluded (code : WorldStore.DriftCode rom)
     (path : LandingBreak rom x a b) : False := by
