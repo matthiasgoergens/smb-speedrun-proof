@@ -204,6 +204,29 @@ theorem Height.bounds (code : DriftCode rom) (h : Height rom start t) :
   have := motion.overshoot code jump low high
   omega
 
+/-- Allow any fractional take-off. For a fast flight the launch
+pixel must be 7 modulo 8 to skip the landing window from above. -/
+theorem Descent.clean (code : DriftCode rom) (motion : Descent rom start t)
+    (jump : DryHistory rom (verticalSpeed start) (start 0x70a).toNat)
+    (support : (start 0xce).toNat = 176 → verticalSpeed start ≤ 1024)
+    (flight : 128 < (start 0x70a).toNat →
+      ∃ (hold n : Nat) (pixel frac : Int), 1 ≤ hold ∧ hold ≤ 32 ∧
+        pixel%8 ≠ 7 ∧ 0 ≤ frac ∧ frac < 256 ∧
+        packedY start = 256*pixel + frac + ((World11.Bonus.launch hold).after n).y ∧
+        verticalSpeed start = ((World11.Bonus.launch hold).after n).v) :
+    (t 0xce).toNat ≤ 180 := by
+  apply Nat.le_of_not_gt
+  intro deep
+  obtain ⟨y,_,_,_,fast,_⟩ := motion.overshoot code jump support deep
+  obtain ⟨hold,n,pixel,frac,lo,hi,aligned,l,u,pos,v⟩ := flight fast
+  have bound := fastNoSkip lo hi n pixel frac aligned l u
+  dsimp only at bound
+  rw [← pos, ← v] at bound
+  have eq := motion.advance code
+  unfold packedY at eq bound
+  omega
+
+#print axioms Descent.clean
 #print axioms Descent.deep
 #print axioms Descent.overshoot
 

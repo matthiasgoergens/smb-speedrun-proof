@@ -371,6 +371,14 @@ theorem floorOvershoot {start t : RAM}
 
 #print axioms floorOvershoot
 
+open Selector in
+theorem cleanFloor {start t : RAM}
+    (motion : PadMotion.Sites.Descent Cartridge.read start t) :
+    type_of% (motion.clean drift) :=
+  motion.clean drift
+
+#print axioms cleanFloor
+
 theorem replay :
     type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode) :=
   replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode
