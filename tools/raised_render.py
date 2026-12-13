@@ -15,9 +15,9 @@ FIELDS = (0x6a0, *range(0x725, 0x733), 0x741, 0x742, 0x743, 0x745)
 CELLS = (0x637, 0x647, 0x618, 0x628, 0x638, 0x648, 0x617, 0x627)
 
 
-def program(prg):
+def program(prg, ranges=RANGES):
     parts = []
-    for lo, hi in RANGES:
+    for lo, hi in ranges:
         chunk = prg[lo-0x8000:hi-0x8000]
         if len(chunk) != hi-lo:
             raise ValueError("truncated program")
