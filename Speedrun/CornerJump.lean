@@ -44,20 +44,20 @@ structure Retreat (base k pickup : Nat) (origin x v : Int) : Prop where
 def Resumed (out : LowerState) :=
   out.belowTop ∨ (out.y = 128 ∧ out.mode = 0)
 
-theorem CornerCall.result {evidence : Nat → Prop} (code : PairCode rom) (brick : LowerHeadCode rom)
+theorem CornerCall.general {evidence : Nat → Prop} (code : PairCode rom) (brick : LowerHeadCode rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
     (corner : CornerCode rom) (row : base = 144 ∨ base = 160 ∨ base = 176)
     (height : ∀ h, evidence h → 124 ≤ h ∧ h < base ∧
       (k = 0 → h+4 = base ∨ h+5 = base) ∧ (h < 128 → base = 144 ∧ k = 3))
     (edge : base = 144 → k = 3 → v ≤ 255 ∧ x < 472*256-32)
-    (left : 469*256 ≤ x) (right : x < 476*256) (slow : v ≤ 3639)
+    (left : 469*256 ≤ x) (right : x < 476*256) (safe : k = 0 ∨ x < 475*256 ∨ v ≤ 3639)
     (step : CornerCall evidence rom base k pickup x stop v next out) :
     Resumed out ∨ (out.vy.msb = true ∧ (k = 0 → stop < 472*256) ∧
       ((pickup = k ∧ base = 176 ∧ stop ≤ x + 16*((max v 0 + 456)/256) ∧
-        next ≤ max v 0 + 456) ∨ (stop ≤ x-16 ∧ next ≤ 255))) := by
+        next ≤ max v 0 + 456) ∨ ((v ≤ 3639 → stop ≤ x-16) ∧ next ≤ 255))) := by
   obtain ⟨raw,w,h,head,motion,seen,hit,empty,rise,fall⟩ := step
   obtain ⟨bottom,high,jump,aboveCond⟩ := height h seen
-  obtain ⟨pos,gain,lo,hi⟩ := motion.wide code.movement left right slow
+  obtain ⟨pos,gain,lo,hi⟩ := motion.range code.movement left right
   cases sign : head.msb with
   | false =>
     have low : 128 ≤ h := by
@@ -92,8 +92,25 @@ theorem CornerCall.result {evidence : Nat → Prop} (code : PairCode rom) (brick
     · obtain ⟨eq,coin,advance,retain⟩ := coin
       exact .inr ⟨moving,by omega,.inl ⟨eq,by omega,by omega,by omega⟩⟩
     obtain ⟨push,retreat,reset⟩ :=
-      side.wide code.wall loop column strip (by omega) (by omega) pos (by omega) lo hi
-    exact .inr ⟨moving,by omega,.inr ⟨retreat,reset⟩⟩
+      side.reset code.wall loop column strip (by omega) (by omega) pos lo (by omega)
+    exact .inr ⟨moving,by omega,.inr ⟨fun h ↦ retreat (by omega),reset⟩⟩
+
+theorem CornerCall.result {evidence : Nat → Prop} (code : PairCode rom) (brick : LowerHeadCode rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
+    (corner : CornerCode rom) (row : base = 144 ∨ base = 160 ∨ base = 176)
+    (height : ∀ h, evidence h → 124 ≤ h ∧ h < base ∧
+      (k = 0 → h+4 = base ∨ h+5 = base) ∧ (h < 128 → base = 144 ∧ k = 3))
+    (edge : base = 144 → k = 3 → v ≤ 255 ∧ x < 472*256-32)
+    (left : 469*256 ≤ x) (right : x < 476*256) (slow : v ≤ 3639)
+    (step : CornerCall evidence rom base k pickup x stop v next out) :
+    Resumed out ∨ (out.vy.msb = true ∧ (k = 0 → stop < 472*256) ∧
+      ((pickup = k ∧ base = 176 ∧ stop ≤ x + 16*((max v 0 + 456)/256) ∧
+        next ≤ max v 0 + 456) ∨ (stop ≤ x-16 ∧ next ≤ 255))) := by
+  rcases step.general code brick loop column strip corner row height edge left right
+      (.inr (.inr slow)) with done | ⟨moving,first,coin|⟨retreat,reset⟩⟩
+  · exact .inl done
+  · exact .inr ⟨moving,first,.inl coin⟩
+  exact .inr ⟨moving,first,.inr ⟨retreat slow,reset⟩⟩
 
 set_option maxHeartbeats 800000 in
 theorem CornerStep.advance (code : PairCode rom) (brick : LowerHeadCode rom)
