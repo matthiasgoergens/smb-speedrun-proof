@@ -52,6 +52,47 @@ def ExactSplits (d : Direct axe) :=
   d.first = 1942 ∧ d.warpOne = 2037 ∧ d.four = 2061 ∧ d.warpFour = 1891 ∧
   d.eight = 3046 ∧ d.two = 2143 ∧ d.three = 2101 ∧ d.last = 2644
 
+/-- The same clock conclusion applies to any reason for excluding
+the earlier 4-2 card, including vine and late-warp bounds. -/
+structure TieClock (d : Direct axe) : Prop where
+  splits : ExactSplits d
+  first : 1273 ≤ d.runOne ∧ d.runOne ≤ 1293
+  second : 1052 ≤ d.runFour ∧ d.runFour ≤ 1072
+  one : Takes 19 3 (542+d.runOne+48) d.warpOne 2034
+  four : Takes 19 4 (542+d.runFour+48+27+48) d.warpFour 1887
+
+theorem directSchedule {d : Direct axe} (covered : Covered d) (tunnel : Wall.Tunnel d.runOne)
+    (journey : CastlePath.Journey .start d.last rooms) (cost : 1052 ≤ d.runFour) :
+    17865 ≤ axe ∧ (axe = 17865 → TieClock d ∧ rooms = CastlePath.itinerary .start) := by
+  have before := normal_optimal.2 _ d.opening
+  have first := Wall.split tunnel d.toFour
+  have four := four_one d.firstCastle
+  obtain ⟨_,grid,lo,hi⟩ := d.toEight
+  obtain ⟨_,level,_,gridA,loA,hiA⟩ := d.secondCastle
+  have eight := eight_one level
+  have two := eight_two_split covered
+  obtain ⟨_,pole,finish,_,gridC,loC,hiC⟩ := d.hammer
+  have three := Hammer.no_improvement pole finish
+  have last : 2644 ≤ d.last := CastlePath.lower journey
+  have total := d.elapsed
+  refine ⟨by omega,?_⟩
+  intro tie
+  have stages : ExactSplits d := by unfold ExactSplits; omega
+  have runOne : 1273 ≤ d.runOne := by
+    rcases tunnel with path | roof | bonus
+    · exact Wall.lower path
+    · exact Ceiling.lower roof
+    exact Turn.lower (.inr bonus)
+  obtain ⟨_,gridOne,loOne,hiOne⟩ := d.toFour
+  refine ⟨⟨stages,by omega,by omega,⟨d.toFour,?_⟩,⟨d.toEight,?_⟩⟩,
+    CastlePath.forced journey (by change d.last ≤ 2644; omega)⟩
+  all_goals intro t align enough fits; omega
+
+theorem originalTie {d : Direct 17865} (covered : Covered d) (tunnel : Wall.Tunnel d.runOne)
+    (journey : CastlePath.Journey .start d.last rooms) (path : FourTwo.Rooms d.runFour) :
+    TieClock d ∧ rooms = CastlePath.itinerary .start :=
+  (directSchedule covered tunnel journey (FourTwo.lower path)).2 rfl
+
 theorem TimedRooms.bound {d : Direct axe} (code : ContactCode rom)
     (run : TimedRooms rom d x main roof rooms) :
     577 ≤ main ∧ 475 ≤ roof ∧ 17865 ≤ axe ∧
@@ -62,22 +103,12 @@ theorem TimedRooms.bound {d : Direct axe} (code : ContactCode rom)
   have a := coverage.lower code room op
   have b := Roof.lower path
   have time := run.total
-  have before := normal_optimal.2 _ d.opening
-  have first := Wall.split run.tunnel d.toFour
-  have four := four_one d.firstCastle
-  obtain ⟨_,grid,lo,hi⟩ := d.toEight
-  obtain ⟨_,level,_,gridA,loA,hiA⟩ := d.secondCastle
-  have eight := eight_one level
-  have two := eight_two_split run.covered
-  obtain ⟨_,pole,finish,_,gridC,loC,hiC⟩ := d.hammer
-  have three := Hammer.no_improvement pole finish
-  have last : 2644 ≤ d.last := CastlePath.lower run.castle
-  have total := d.elapsed
-  refine ⟨a,b,by omega,?_⟩
+  obtain ⟨lower,tied⟩ := directSchedule run.covered run.tunnel run.castle (by omega)
+  refine ⟨a,b,lower,?_⟩
   intro tie
-  have stages : ExactSplits d := by unfold ExactSplits; omega
-  exact ⟨stages,CastlePath.forced run.castle (by change d.last ≤ 2644; omega),
-    by omega,by omega,by omega,by omega⟩
+  obtain ⟨clock,order⟩ := tied tie
+  obtain ⟨lo,hi⟩ := clock.second
+  exact ⟨clock.splits,order,lo,hi,by omega,by omega⟩
 
 def edited : Direct 17865 :=
   { referenceSplits with runFour := 588+475, toEight := ⟨1887,by decide,by decide,by decide⟩ }
@@ -135,6 +166,7 @@ theorem timedOptimal (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 76
   obtain ⟨lower,tie⟩ := minimum ok off
   exact ⟨lower,fun h ↦ (direct (tie h).1).elim⟩
 
+#print axioms originalTie
 #print axioms RoomCoverage.lower
 #print axioms TimedRooms.bound
 #print axioms editedRooms
