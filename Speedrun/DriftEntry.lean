@@ -100,7 +100,8 @@ use the same sequence of observed states until release. -/
 def LocalDrift (rom : ROM) (x : Nat → Int) (a b : Nat) (last : LowerState) :=
   ∀ i, a+1 ≤ i → i < b → x i < 469*256 →
     (∀ t, i < t → t ≤ b → 469*256 ≤ x t) →
-    x (i+1) - x i ≤ 256 ∧ ∃ (u : Nat → LowerState), ∃ y v g,
+    x (i+1) - x i ≤ 256 ∧
+    ∃ (u : Nat → LowerState), ∃ y v g,
       u b = last ∧ Enter469 rom (x i) (x (i+1)) (u (i+1)) (y (i+1)) (v (i+1)) ∧
       DriftWalk rom x u (i+1) b y v g ∧ AboveWalk rom u (i+1) b y v
 
@@ -108,7 +109,8 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
     (brick : LowerHeadCode rom) (gate : FootGate rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (clear : TopGeometry rom) (gravity : PlayerGravity rom)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (right : x (a+1) < 469*256) (low : 477*256 ≤ x b) (high : x b < 484*256)
+    (leftImpact : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (low : 477*256 ≤ x b) (high : x b < 484*256)
     (path : LocalDrift rom x a b last) :
     (last.y ≤ 119 ∧ (113 ≤ last.y → last.vy.msb = true)) ∨ last.belowTop := by
   have len := candidate.1.2.2.1
@@ -128,7 +130,15 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
   · exact (walk.ground.near code side clear (Nat.le_refl _) time (by omega)
       ground (by omega) low high).elim
   · exact (walk.near code side clear fall (by omega) time (by omega) low high).elim
-  exact .inr (walk.staysLower code brick lower time)
+  right
+  apply walk.staysLower code brick lower time
+  intro d l h jump
+  refine jump.excluded code loop column gate candidate opening leftImpact right low
+    lo left (by omega) h (fun t a c ↦ after t (by omega) c) ?_
+  intro t beginTime endTime
+  by_cases eq : t = i
+  · exact eq.symm ▸ gain
+  exact walk.cap t (by omega) endTime
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.LocalDrift.region

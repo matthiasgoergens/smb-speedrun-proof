@@ -1,4 +1,4 @@
-import Speedrun.ReleaseSide
+import Speedrun.EarlyTakeoff
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -76,7 +76,8 @@ structure DriftWalk (rom : ROM) (x : Nat → Int) (u : Nat → LowerState)
     (r b : Nat) (y v : Nat → Int) (g : Int) : Prop where
   cap : ∀ t, r ≤ t → t < b → x (t+1) - x t ≤ 256
   lower : ∀ t, r ≤ t → t < b → (u t).belowTop →
-    ∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)
+    (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∨
+      EarlyTakeoff rom x t b
   top : ∀ t, r ≤ t → t < b → (u t).topFall →
     (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∧
     ((u (t+1)).onTop → TopStep rom (x t) (x (t+1)) 128)
@@ -130,7 +131,8 @@ theorem DriftWalk.near (code : PairCode rom) (side : TopCode rom)
 
 theorem DriftWalk.staysLower (code : PairCode rom) (brick : LowerHeadCode rom)
     (walk : DriftWalk rom x u r b y v g) (start : (u r).belowTop)
-    (time : r ≤ b) : (u b).belowTop := by
+    (time : r ≤ b) (blocked : ∀ t, r ≤ t → t < b → ¬ EarlyTakeoff rom x t b) :
+    (u b).belowTop := by
   have live (t : Nat) (beg : r ≤ t) (endTime : t ≤ b) : (u t).belowTop := by
     induction beg with
     | refl => exact start
@@ -138,7 +140,7 @@ theorem DriftWalk.staysLower (code : PairCode rom) (brick : LowerHeadCode rom)
       change r ≤ t at beg
       rw [Nat.succ_eq_add_one]
       have prev := ih (by omega)
-      obtain ⟨_,⟨step⟩⟩ := walk.lower t beg endTime prev
+      obtain ⟨_,⟨step⟩⟩ := (walk.lower t beg endTime prev).resolve_right (blocked t beg endTime)
       exact (step.belowTop code brick prev).1
   exact live b time (by omega)
 

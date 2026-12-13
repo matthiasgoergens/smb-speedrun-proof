@@ -48,9 +48,19 @@ def main():
             test, ok = "entry", pos == 469 and origin == "foot" and velocity == 0
         counts[test, ok] += 1
         print(*case, *result, vertical, test, int(ok))
+    for case in product((0, 1), range(469, 475), (144, 160, 176), (-1, 0, 1),
+                        (-4, -5), (1, 2)):
+        coin, x, base, speed, vy, direction = case
+        y = base + vy
+        result = observe(cpu, ram, coin, x, y, speed % 256, vy, direction=direction)
+        vertical = cpu.memory[0x9f]
+        test = "free" if x < 472 else "brick"
+        ok = (vertical >= 128) == (x < 472)
+        counts[test, ok] += 1
+        print(coin, x, y, speed, vy, direction, *result, vertical, test, int(ok))
     print(counts, file=sys.stderr)
     if any(not ok for _, ok in counts) or not all(counts[key, True] for key in
-                                                  ("snap", "rise", "edge", "entry")):
+                                                  ("snap", "rise", "edge", "entry", "free", "brick")):
         raise SystemExit(1)
 
 

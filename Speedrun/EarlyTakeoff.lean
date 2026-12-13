@@ -75,16 +75,36 @@ theorem EarlyTakeoff.travel (code : PairCode rom) (loop : Side.Code rom)
   have := partialCalls.travel code.movement (by omega) (by rw [eq]; exact plain j time)
   rwa [eq] at this
 
+/-- Even if the drift before crossing 469 was arbitrarily fast, a
+competitive release beyond 477 cannot lose four pixels from here.
+For a late crossing the absolute deadline suffices. -/
+theorem lastCrossingLoss (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (start : a+1 ≤ i) (before : x i < 469*256) :
+    256*((b : Int)-i) - (x b - x i) < 1024 := by
+  apply Int.lt_of_not_ge
+  intro lostFour
+  obtain ⟨early,_,_,_,_,_,cases⟩ := (schedule candidate opening).2.2 left right
+  by_cases first : i = a+1
+  · subst i
+    have := cases (by unfold slip; omega)
+    omega
+  have post := candidate.2.1
+  obtain ⟨_,_,_,_,_,_,_,_,v,f,r,_⟩ := candidate.1
+  have loss := (Offsets.pairedRecovery r).2
+  unfold Offsets.lost at post loss
+  omega
+
 theorem EarlyTakeoff.excluded (code : PairCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
-    (start : a+1 ≤ d) (time : d < b)
+    (start : a+1 ≤ i) (before : x i < 469*256) (walk : i ≤ d) (time : d < b)
     (after : ∀ t, d ≤ t → t ≤ b → 469*256 ≤ x t)
-    (cap : ∀ t, d ≤ t → t < b → x (t+1)-x t ≤ 256)
-    (prior : x d - x (a+1) ≤ 256*((d : Int)-a-1))
+    (cap : ∀ t, i ≤ t → t < b → x (t+1)-x t ≤ 256)
     (launch : EarlyTakeoff rom x d b) : False := by
-  have travel := launch.travel code loop column gate (by omega) after cap
+  have travel := launch.travel code loop column gate (by omega) after
+    (fun t l h ↦ cap t (by omega) h)
   have enough : d+8 ≤ b := by
     apply Nat.le_of_not_gt
     intro short
@@ -107,9 +127,20 @@ theorem EarlyTakeoff.excluded (code : PairCode rom) (loop : Side.Code rom)
       rw [Nat.succ_eq_add_one]
       omega
   have := tail b enough (by omega)
-  obtain ⟨_,_,_,_,_,_,bound⟩ := (schedule candidate opening).2.2 left right
-  have := bound (by unfold slip; omega)
+  have prior (j : Nat) (l : i ≤ j) (h : j ≤ d) :
+      x j - x i ≤ 256*((j : Int)-i) := by
+    induction l with
+    | refl => omega
+    | @step j l ih =>
+      change i ≤ j at l
+      have := ih (by omega)
+      have := cap j l (by omega)
+      rw [Nat.succ_eq_add_one]
+      omega
+  have := prior d walk (by omega)
+  have := lastCrossingLoss candidate opening left right far start before
   omega
 
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.lastCrossingLoss
 #print axioms Speedrun.Warps.Skid.EarlyTakeoff.excluded

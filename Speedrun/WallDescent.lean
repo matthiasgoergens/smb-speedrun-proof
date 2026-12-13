@@ -93,7 +93,7 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
     refine .inr ⟨?_,start⟩
     rcases history far with past | ⟨walk,above⟩
     · exact past.lower code brick side clear candidate opening right far (by omega)
-    rcases walk.region code side brick gate loop column clear gravity candidate opening right
+    rcases walk.region code side brick gate loop column clear gravity candidate opening left right
         (by omega) (by omega) with high | lower
     · exact ((above high.1).blocked code loop far (by omega) high.1).elim
     exact lower
@@ -107,7 +107,7 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
       · exact span.release code brick candidate opening right low (by omega)
       apply Int.lt_of_not_ge
       intro far
-      rcases walk.region code side brick gate loop column clear gravity candidate opening right
+      rcases walk.region code side brick gate loop column clear gravity candidate opening left right
           far (by omega) with above | lower
       · have := above.2 (by omega)
         simp [down] at this
