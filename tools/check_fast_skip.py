@@ -4,7 +4,7 @@
 """Check fractional fast jumps against the NTSC player gravity routine.
 
 Start with synthetic RAM. Select gravity externally and preserve the
-returned state through the first terminal step. No collisions or input
+returned state through both neighbours of any skip. No collisions or input
 processing are simulated, so this does not establish reachability.
 """
 
@@ -25,6 +25,8 @@ def flight(cpu, origin, hold, frac):
     m[:2048] = bytes(2048)
     y, v = 256*origin + frac, -1280
     m[0xb5], m[0xce], m[0x416], m[0x9f] = 1, origin, frac, 251
+    heights = []
+    check_after = None
     for tick in range(60):
         rate = 40 if tick < hold else 144
         m[0x709] = rate
@@ -44,8 +46,19 @@ def flight(cpu, origin, hold, frac):
         print(*case, y, v, rate, z, w, pixels, int(skip))
         if skip != (y % 4096 + v >= 5376) or pixels > 6:
             raise ValueError(("crossing", case, y, z))
+        heights.append(y)
+        if skip:
+            if tick < 3 or check_after is not None or v != 1288:
+                raise ValueError(("unexpected skip", case))
+            if not 1088 <= heights[tick-3] % 4096 <= 1095:
+                raise ValueError(("earlier window", case))
+            check_after = tick + 4
+        if tick == check_after:
+            if not 256 <= y % 4096 <= 263:
+                raise ValueError(("later window", case))
+            check_after = None
         yield case, pixels, skip
-        if tick >= hold and v == 1024:
+        if tick >= hold and v == 1024 and check_after is None:
             return
         y, v = z, w
     raise ValueError(("no terminal step", origin, hold, frac))
