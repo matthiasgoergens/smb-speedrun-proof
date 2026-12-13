@@ -13,7 +13,7 @@ inductive MediumFlight (origin : Int) : Bool → Int → Int → Prop
 private def height (h m : Int) :=
   -1024*(h+m) + 15*h*(h-1) + 30*h*m + 48*m*(m-1)
 
-private theorem exactPhase (flight : MediumFlight origin holding y v) (slow : v ≤ 15) :
+private theorem exactPhase (flight : MediumFlight origin holding y v) (slow : v ≤ 114) :
     ∃ h m : Nat, (holding = true → m = 0) ∧ v = -1024 + 30*(h : Int) + 96*m ∧
       y = 256*origin + height h m := by
   induction flight with
@@ -45,7 +45,7 @@ theorem MediumFlight.ninth (flight : MediumFlight origin holding y v)
     (bottom : 4096*row + 1280 ≤ y) (top : y + 8*v < 4096*row + 1408) :
     (origin = 16*row + 74 ∧ v = 8 ∧ y = 4096*row + 1340) ∨
     (origin = 16*row + 75 ∧ v = 2 ∧ y = 4096*row + 1312) := by
-  obtain ⟨h,m,_,speed,pos⟩ := exactPhase flight slow
+  obtain ⟨h,m,_,speed,pos⟩ := exactPhase flight (by omega)
   have checked : ∀ i : Fin 35, ∀ j : Fin 11,
       let a : Int := i.val
       let b : Int := j.val
@@ -80,5 +80,41 @@ theorem MediumFlight.miss (flight : MediumFlight origin holding y v)
   unfold SafeOrigin at safe
   omega
 
+/-- Possible launch rows, entry speeds and launch subpixels for eight
+descending probes. The launch pixel is aligned, but its fraction is free. -/
+def EightPhase (levels v frac : Int) :=
+  (levels = 2 ∧ v = 62 ∧ frac ≤ 131) ∨
+  (levels = 3 ∧ v = 80 ∧ frac ≤ 183) ∨
+  (levels = 4 ∧ v = 32 ∧ frac ≤ 79) ∨
+  (levels = 4 ∧ v = 62 ∧ frac ≤ 233) ∨
+  (levels = 4 ∧ v = 92 ∧ 202 ≤ frac)
+
+set_option maxHeartbeats 2000000 in
+theorem MediumFlight.eight (flight : MediumFlight (16*floorRow) holding (y-frac) v)
+    (lo : 0 ≤ frac) (hi : frac < 256) (down : 0 ≤ v) (slow : v ≤ 114)
+    (bottom : 4096*row + 1280 ≤ y) (top : y + 7*v < 4096*row + 2080) :
+    EightPhase (floorRow-row) v frac := by
+  obtain ⟨h,m,_,speed,pos⟩ := exactPhase flight slow
+  have checked : ∀ i : Fin 38, ∀ j : Fin 12,
+      let a : Int := i.val
+      let b : Int := j.val
+      let w := -1024 + 30*a + 96*b
+      let z := height a b
+      0 ≤ w → w ≤ 114 → 1025 ≤ z%4096 → z%4096 + 7*w < 2080 →
+        (w = 62 ∧ z = -6678) ∨ (w = 80 ∧ z = -10952) ∨
+        (w = 32 ∧ z = -14608) ∨ (w = 62 ∧ z = -14972) ∨
+        (w = 92 ∧ z = -15306) := by decide +kernel
+  have residue : height h m % 4096 = y - frac - 4096*row := by omega
+  have hit := checked ⟨h,by omega⟩ ⟨m,by omega⟩
+  change 0 ≤ -1024 + 30*(h : Int) + 96*m → _ at hit
+  simp only [← speed,residue] at hit
+  rcases hit down slow (by omega) (by omega) with h | h | h | h | h
+  · exact .inl ⟨by omega,h.1,by omega⟩
+  · exact .inr (.inl ⟨by omega,h.1,by omega⟩)
+  · exact .inr (.inr (.inl ⟨by omega,h.1,by omega⟩))
+  · exact .inr (.inr (.inr (.inl ⟨by omega,h.1,by omega⟩)))
+  · exact .inr (.inr (.inr (.inr ⟨by omega,h.1,by omega⟩)))
+
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.MediumFlight.eight
 #print axioms Speedrun.Warps.Skid.MediumFlight.ninth
