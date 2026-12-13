@@ -2087,8 +2087,57 @@ each moved Mario back 256 subpixels with zero horizontal speed
 before and after. Both following jumps hit a block immediately.
 The two retreats satisfy the local inequalities. Applying the proof
 to any rival still requires both to lie within its drift and the
-other timing and movement hypotheses to hold. A lone retreat with
-an immediate head reversal need not satisfy either new case.
+other timing and movement hypotheses to hold.
+
+#### A single retreat followed by a head collision
+
+[RetreatCount](../Speedrun/RetreatCount.lean) bounds the loss
+against one pixel per update by 927 subpixels using the extra
+recovery deadline above. Three consecutive positive speed bytes
+before a backwards correction already cost too much, including
+the correction itself. With at most two, acceleration buys at
+most six sixteenths of a pixel on the correction. Mario therefore
+moves back at least 160 subpixels net. The proof also accepts that
+displacement directly with a nonpositive exit speed byte.
+
+Split the drift at the retreat. On each side, n updates with r
+large resets cover at most 64n + 192r subpixels. Applying the
+opening and recovery clocks to the sum, with the retreat charged
+separately, raises the required count by one.
+
+| End pixel | Ordinary minimum | With one retreat |
+| --- | ---: | ---: |
+| 477 | 8 | 9 |
+| 478 | 9 | 10 |
+| 479 or deeper | 10 | 11 |
+
+[RetreatFall](../Speedrun/RetreatFall.lean) lets the two sides
+contain several falling passes. On each pass, two large resets
+k updates apart are impossible if the first probe must reach the
+row boundary in k updates and the last probe must still be above
+it. The caller must supply those height and speed bounds and the
+intervening descent. The proof uses acceleration of at least 96
+up to a speed of 1,024 and permits faster falls.
+
+[RetreatBump](../Speedrun/RetreatBump.lean) can instead leave the
+entire preceding vertical history open. The retreat costs at least
+416 against the one-pixel schedule. That leaves at most 511, so the
+suffix can have at most two updates in excess of its reset count.
+If the first probe is within four pixels of the boundary, the
+minimum distances below bound the remaining progress, provided
+all later large resets still belong to that falling pass.
+
+| Initial downward speed | Updates | Minimum descent | Maximum X gain |
+| ---: | ---: | ---: | ---: |
+| 256 | 3 | 1,056 | 3½ pixels |
+| 13 | 5 | 1,025 | 5½ pixels |
+
+For example, the first reversal in the replay starts at X = 472.375
+and speed 288. It cannot reach 477 on that pass within budget.
+The second starts at X = 474.375 and speed 32. Its individual
+bound allows reaching 477. Both retreats in a single drift would
+exceed the budget. Further landings, changes of row and later
+side pushes still require coverage.
 
 #### Medium jumps with fractional launch height
 

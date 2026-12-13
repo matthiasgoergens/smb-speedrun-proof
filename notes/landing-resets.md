@@ -60,3 +60,52 @@ resets had nonnegative speed at offsets 5–15. None of the 924 updates
 with alternative inputs in that window produced a large reset.
 The trials share two starting states. They show why a proof must
 account for head collisions and leave other reachable states open.
+
+## Branching at the two landings
+
+In the original batches, 73 in-range landings moved Mario back at
+least 160 subpixels with a nonpositive exit speed byte. Three ended
+the trace. Only two of the other 70 had an immediate head collision,
+both on the original HappyLee stream. To test more reversals, keep
+the movie inputs through each landing and vary the remaining inputs
+using the same held masks and seeds. The unmodified control remains
+in each batch. Repeating the original batches with `--keep 0` produced
+byte-identical TSVs.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_retreat_bounds.py \
+  /tmp/landing-maru.tsv /tmp/landing-lee.tsv > /tmp/bounds.tsv
+nice ionice -c 3 uv run --no-project tools/check_landing_resets.py \
+  "$mask/quicknes_libretro.so" "$gap/quicknes_libretro.so" "$rom" "$lee" \
+  --keep 7 > /tmp/keep7.tsv
+nice ionice -c 3 uv run --no-project tools/check_retreat_bounds.py \
+  --tick 7 /tmp/keep7.tsv > /tmp/bounds7.tsv
+nice ionice -c 3 uv run --no-project tools/check_landing_resets.py \
+  "$mask/quicknes_libretro.so" "$gap/quicknes_libretro.so" "$rom" "$lee" \
+  --keep 11 > /tmp/keep11.tsv
+nice ionice -c 3 uv run --no-project tools/check_retreat_bounds.py \
+  --tick 11 /tmp/keep11.tsv > /tmp/bounds11.tsv
+```
+
+For each immediate reversal check every available prefix of the next
+14 updates. Tick 11 leaves only 13. The unit here is a prefix, and
+prefixes of one branch overlap. The checks include the local loss
+budget starting with the retreat, the horizontal count inequality,
+absence of a qualifying four-speed run and a linked fall to every
+large reset in the prefix. They do not test the opening or recovery
+clocks. Keep out-of-strip prefixes as controls.
+
+| Landing | Reversals | Prefixes | Passing local checks | Largest passing gain |
+| --- | ---: | ---: | ---: | ---: |
+| 7 | 49 / 81 | 686 | 90 | 768 subpixels |
+| 11 | 35 / 81 | 455 | 94 | 1,312 subpixels |
+
+All 184 passing prefixes respected the
+[post-bump bounds](four-two.md#a-single-retreat-followed-by-a-head-collision).
+Thirteen were outside the strip. Of the prefixes exceeding the
+respective distance bounds, all 35 after tick 7 and all 50 after
+tick 11 failed the linked fall check. After tick 11, 38 of those
+50 still met the local loss budget. All 38 had left the strip.
+On the original stream the thirteenth update after tick 11 also
+violated the count inequality. It had a qualifying four-speed run
+starting at tick 19, outside the quiet drift assumption.
