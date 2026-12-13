@@ -74,13 +74,17 @@ theorem AirPair.misses (code : PairCode rom) (side : TopCode rom)
   obtain ⟨_,_,_,_,one,two⟩ := pair
   rcases which with rfl | rfl <;> omega
 
-/-- No requirement on contacts outside the first qualifying pair.
-The fallback drift check applies only to eleven nearly full pushes. -/
+/-- A stationary pipe pixel, two additional recovery steps or
+drift contacts only for eleven nearly full pushes. -/
+def PairTiming (rom : ROM) (x : Nat → Int) (a b n : Nat) (v : Nat → Int) (f : Nat → Nat) :=
+  PipeScroll.Entry x a b n ∨ Recovery.Trace x b 23 v f ∨
+    (b = a+12 → slip x a b ≤ 63 → RapidEvidence rom x a b)
+
+/-- No requirement on contacts outside the first qualifying pair. -/
 def PairTrace (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
   ∃ v f air, Recovery.Trace x b 21 v f ∧ Calls rom x b v f air 10 ∧ 0 ≤ v 0 ∧
-    (PipeScroll.Entry x a b n ∨ Recovery.Trace x b 23 v f ∨
-      (b = a+12 → slip x a b ≤ 63 → RapidEvidence rom x a b)) ∧
+    PairTiming rom x a b n v f ∧
     ∀ i, 1 ≤ i → i ≤ 9 → AirPair v f air i →
       (∀ t, 1 ≤ t → t < i → ¬ AirPair v f air t) →
       (∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256) →

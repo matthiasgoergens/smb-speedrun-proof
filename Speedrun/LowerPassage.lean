@@ -54,12 +54,16 @@ theorem LowerUpdate.belowContact (code : PairCode rom) (brick : LowerHeadCode ro
 
 /-- Horizontal observations are needed only on airborne moves with
 positive speed in the tested columns. No launch time or row is fixed. -/
-def LowerPassage (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat → Bool) :=
-  ∃ u : Nat → LowerState, (u 0).belowTop ∧
+def LowerSteps (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat → Bool)
+    (u : Nat → LowerState) :=
     ∀ j < 10, (u j).belowTop →
       ∃ step : LowerUpdate rom (u j) (u (j+1)) (air j),
         air j = true → 256 ≤ v (j+1) → 474*256 ≤ x (b+j+1) → x (b+j+1) < 488*256 →
           step.probes (x (b+j+1)) (v (j+1))
+
+def LowerPassage (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat → Bool) :=
+  ∃ u : Nat → LowerState, (u 0).belowTop ∧
+    LowerSteps rom x b v air u
 
 theorem LowerPassage.observe (code : PairCode rom) (brick : LowerHeadCode rom)
     (path : LowerPassage rom x b v air) (lo : 1 ≤ i) (hi : i ≤ 9)
@@ -94,8 +98,7 @@ theorem LowerPassage.observe (code : PairCode rom) (brick : LowerHeadCode rom)
 theorem LowerPassage.pairTrace (code : PairCode rom) (brick : LowerHeadCode rom)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (trace : Recovery.Trace x b 21 v f) (calls : Calls rom x b v f air 10)
-    (start : 0 ≤ v 0) (timing : PipeScroll.Entry x a b n ∨ Recovery.Trace x b 23 v f ∨
-      (b = a+12 → slip x a b ≤ 63 → RapidEvidence rom x a b))
+    (start : 0 ≤ v 0) (timing : PairTiming rom x a b n v f)
     (path : LowerPassage rom x b v air) : PairTrace rom x a b n :=
   ⟨left,right,v,f,air,trace,calls,start,timing,
     fun _ lo hi pair _ bounds ↦ path.observe code brick lo hi pair bounds⟩
