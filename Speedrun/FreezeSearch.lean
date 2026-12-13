@@ -6,16 +6,21 @@ open Offsets
 /-- Track elapsed time, lead and the number of separate contacts.
 There is no restriction on how long each contact lasts, and no
 slow recovery requirement for a prolonged drift. -/
-inductive Series (x : Nat → Int) : Nat → Int → Nat → Prop where
-  | start : Series x 50 112 0
-  | run (prev : Series x a u c) (later : a ≤ b) (scroll : w ≤ max 112 u) :
-      Series x b w c
-  | bump (prev : Series x a u c)
+inductive SeriesWith (x : Nat → Int) (drift : Nat → Nat → Prop) : Nat → Int → Nat → Prop where
+  | start : SeriesWith x drift 50 112 0
+  | run (prev : SeriesWith x drift a u c) (later : a ≤ b) (scroll : w ≤ max 112 u) :
+      SeriesWith x drift b w c
+  | bump (prev : SeriesWith x drift a u c)
       (hit : x (a+1) - x a ≤ 384)
-      (pushes : x b - x (a+1) ≤ 256*((b : Int)-a-1))
+      (pushes : drift a b)
       (duration : a+2 ≤ b)
       (camera : w ≤ u - 1 + x (b+15)/256 - x (a+1)/256)
-      (trace : Recovery.Trace x b 21 v f) : Series x (b+21) w (c+1)
+      (trace : Recovery.Trace x b 21 v f) : SeriesWith x drift (b+21) w (c+1)
+
+def Average (x : Nat → Int) (a b : Nat) :=
+  x b - x (a+1) ≤ 256*((b : Int)-a-1)
+
+abbrev Series (x : Nat → Int) := SeriesWith x (Average x)
 
 /-- If the next move also ends with speed byte zero, it cannot
 advance during ordinary recovery and only fourteen moves remain. -/
@@ -60,6 +65,7 @@ theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) 
     exact ⟨one,p,q,start,by omega,target,by omega⟩
   | @bump a u c b w v f prev hit pushes duration camera trace ih =>
     obtain ⟨lo,cost,zero,_⟩ := ih (fun i hi ↦ cap i (by omega))
+    unfold Average at pushes
     have paid := (narrow trace hit pushes duration camera).1
     refine ⟨by omega,by omega,by omega,?_⟩
     intro lead budget
@@ -77,14 +83,16 @@ theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) 
 
 /-- The main-room assumptions shared with Main, replacing its
 preselected offset certificates with a series of arbitrary lengths. -/
-structure Room (x : Nat → Int) (n count : Nat) : Prop where
+structure RoomWith (x : Nat → Int) (drift : Nat → Nat → Prop) (n count : Nat) : Prop where
   start : x 0 ≤ 40*256
   opening : Window x 0 50 drop
   cap : ∀ i < n, x (i+1) ≤ x i + 640
   room : 56 ≤ n
-  series : ∃ lead, Series x (n-6) lead count ∧ x n/256 ≤ 1216 + max 112 lead
+  series : ∃ lead, SeriesWith x drift (n-6) lead count ∧ x n/256 ≤ 1216 + max 112 lead
   brake : Window x (n-6) 6 stop
   pipe : 1348*256 ≤ x n
+
+abbrev Room (x : Nat → Int) := RoomWith x (Average x)
 
 /-- A release at least 83 pixels before entry leaves time for the
 whole recovery before braking, even at 2.5 pixels per tick. -/

@@ -63,7 +63,8 @@ theorem trace : Recovery.Trace pos 208 360 speed face := by
 theorem room : FreezeSearch.Room pos 574 1 := by
   refine ⟨by decide,opening.window,cap,by decide,⟨132,?_,by decide +kernel⟩,?_,by decide +kernel⟩
   · exact .run (.bump (.run .start (b := 199) (w := 112) (by decide) (by decide))
-      (b := 208) (w := 132) (by decide +kernel) (by decide +kernel) (by decide)
+      (b := 208) (w := 132) (by decide +kernel)
+      (by unfold FreezeSearch.Average; decide +kernel) (by decide)
       (by decide +kernel) (v := speed) (f := face)
       ⟨trace.start,fun i h ↦ trace.step i (by omega),fun i h ↦ trace.move i (by omega)⟩) (by decide) (by decide)
   · have h : ∀ i : Fin 6, pos (574-6+i.val+1) - pos (574-6+i.val) ≤
