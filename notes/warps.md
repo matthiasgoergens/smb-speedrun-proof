@@ -616,6 +616,56 @@ cases with speed plus fraction at least 1,536 pushed forward.
 The other 3,976 snapped to Y = 176. Both grids reproduced identical
 rows on a second run.
 
+### Can an ordinary jump reach the deep landing?
+
+For a crossing from Y < 176 to Y ≥ 181,
+[FloorFlight](../Speedrun/FloorFlight.lean) leaves exactly two
+windows in free flight. The speed is 1,288 in both. Age counts
+completed gravity calls before the crossing.
+
+| Jump | Hold | Age | Launch Y | Launch fraction |
+| --- | ---: | ---: | ---: | ---: |
+| Fast | 3 | 20 | 191 | 8–15 |
+| Fast | 21 | 33 | 231 | 168–175 |
+
+The dry launch at $B450 clears the fraction, excluding both.
+[FloorCalls.project](../Speedrun/FloorCalls.lean) derives the
+trajectory from the jump gate and linked $BF59 gravity calls.
+It assumes a single release with 1–32 held updates, non-wrapping
+heights in the stated range, and preservation of position and
+speed between calls. No alignment of the launch pixel is needed.
+
+Starting the tick at Y = 176 is different. A five-pixel move
+suffices. A fast flight launched at Y ≤ 191 still cannot reach
+181. Slow and medium jumps can if an earlier landing is missed.
+`ContactCode.settleCode` verifies that $DD50–$DD5E clears both
+speed bytes. `ContactCode.landingHeight` supplies the replay's
+height condition given a linked final descent and either the
+free flight above or a landing whose cleared speed survives to
+the pad frame. We still need to show that the landing branch
+is taken when required, including the preceding tile and coin
+checks. Neither a missing floor nor a bypass has been shown
+reachable on a competitive approach.
+
+```sh
+nice ionice -c 3 uv run tools/check_floor_flight.py "$rom" > floor.tsv
+```
+
+This paired py65 test starts at Y = 176 with fraction 255, runs
+the launch and airborne routines for each class and hold, and
+checks every vertical update to the first return. It fixes X at
+466 and omits earlier collisions. With the coin cleared, the first
+probe either sees floor or has the floor removed. Both variants
+then force one more gravity call and probe with floor present.
+This isolates the effect of the landing even if normal dispatch
+would skip gravity. Two runs gave identical rows.
+
+With floor present all 96 landings cleared speed and none of the
+next probes pushed. Removing the first floor produced 73 pushes.
+Five started that extra move at exactly 176, with slow holds 15,
+21 and 22 and medium holds 10 and 31. These controls illustrate
+why free flight alone cannot justify the landing assumption.
+
 ### Testing the background and sprite paths
 
 Run `uv run tools/check_wall_sites.py "$rom" > sites.tsv` to

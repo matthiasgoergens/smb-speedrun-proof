@@ -43,7 +43,9 @@ impact from the replay. The background path identifies the foot
 or side probe and its column for advancing pushes. The proof
 derives the local tiles from a renderer history and bounds
 [deep floor landings](notes/warps.md#can-the-floor-push-mario-before-pixel-468).
-It still assumes that history, an unclamped path, probe evidence
+The [dry launch proof](notes/warps.md#can-an-ordinary-jump-reach-the-deep-landing)
+rules out a six-pixel floor crossing on a linked free flight.
+The replay still assumes a renderer history, unclamped scrolling, probe evidence
 and links across omitted code.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
