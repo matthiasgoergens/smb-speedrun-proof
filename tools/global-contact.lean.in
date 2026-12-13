@@ -379,6 +379,14 @@ theorem cleanFloor {start t : RAM}
 
 #print axioms cleanFloor
 
+open Selector in
+theorem flightHeight {start t : RAM}
+    (motion : PadMotion.Sites.Descent Cartridge.read start t) :
+    type_of% (motion.fromCalls drift) :=
+  motion.fromCalls drift
+
+#print axioms flightHeight
+
 theorem replay :
     type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode) :=
   replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode

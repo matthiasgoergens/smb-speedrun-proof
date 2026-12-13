@@ -176,7 +176,8 @@ def check_contact(directory):
            "ContactCode.replay", "ContactCode.segment", "ContactCode.replayApproach",
            "ContactCode.sites", "ContactCode.emptyFeet", "ContactCode.footEdge",
            "ContactCode.fallEdge", "ContactCode.floorOvershoot", "ContactCode.deepFloor",
-           "ContactCode.cleanFloor", "ContactCode.floorEdge", "ContactCode.footPush", "ContactCode.wallPass",
+           "ContactCode.flightHeight", "ContactCode.cleanFloor",
+           "ContactCode.floorEdge", "ContactCode.footPush", "ContactCode.wallPass",
            "ContactCode.transitWitness", "ContactCode.transit", "ContactCode.wallFields", "ContactCode.wallFirstWall", "ContactCode.wallRecovery",
            "ContactCode.recoveryBoundary",
            "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)

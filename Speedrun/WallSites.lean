@@ -1,3 +1,4 @@
+import Speedrun.FloorCalls
 import Speedrun.ReplayApproach
 import Speedrun.WallCells
 
@@ -187,6 +188,22 @@ def Height (rom : ROM) (start t : RAM) :=
   (112 ≤ (t 0xce).toNat ∧ (t 0xce).toNat ≤ 180) ∨
     (Descent rom start t ∧ Phase rom start ∧
       ((start 0xce).toNat = 176 → verticalSpeed start ≤ 1024))
+
+/-- Supply the replay's height observation from the jump gate,
+intervening gravity calls and final pad-to-foot descent. -/
+theorem Descent.fromCalls (code : DriftCode rom) (motion : Descent rom start t)
+    (f : FloorCalls rom start)
+    (edge : (start 0xce).toNat = 176 → verticalSpeed start ≤ 1024 ∨
+      (launchClass (f.cpu.ram 0x700) = .fast ∧ (f.out 0xce).toNat ≤ 191)) :
+    Height rom start t := by
+  have cap := f.safe code.pair.jump code.gravity motion.2.1 edge
+  have eq := motion.advance code
+  have minY := motion.1
+  have down := motion.2.2.1
+  unfold packedY at eq cap
+  exact .inl ⟨by omega,by omega⟩
+
+#print axioms Descent.fromCalls
 
 theorem Height.bounds (code : DriftCode rom) (h : Height rom start t) :
     112 ≤ (t 0xce).toNat ∧ (t 0xce).toNat ≤ 180 := by
