@@ -5,6 +5,7 @@ import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
 import Speedrun.FirstWallRun
 import Speedrun.RecoveryBoundary
+import Speedrun.RawRecovery
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -167,6 +168,11 @@ theorem padRecovery {x a b n} (obs : PipeScroll.PadRecovery Cartridge.read x a b
     PipeScroll.LateRecovery Cartridge.read x a b n :=
   obs.project pads
 
+theorem rawRecovery {x a n} (candidate : FourTwo.Contender x a 213)
+    (obs : PipeScroll.RawRecovery Cartridge.read x a n) :
+    ReleaseCheck Cartridge.read x a 213 n :=
+  obs.project drift.pair pads candidate
+
 theorem recoveryBoundary :
     type_of% (RecoveryBoundary.boundary drift feet pads) :=
   RecoveryBoundary.boundary drift feet pads
@@ -205,6 +211,7 @@ theorem rejectsSynthetic :
 #print axioms rejectsWindow
 #print axioms firstWall
 #print axioms padRecovery
+#print axioms rawRecovery
 #print axioms recoveryBoundary
 #print axioms rejectsFirstWall
 #print axioms rejectsRecorded

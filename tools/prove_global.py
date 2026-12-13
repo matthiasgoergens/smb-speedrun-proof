@@ -153,7 +153,8 @@ def check_contact(directory):
            "ContactCode.eightClock", "ContactCode.secondSpan", "ContactCode.nextWindow",
            "ContactCode.windows", "ContactCode.rejectsWindow",
            "ContactCode.firstWall", "ContactCode.rejectsFirstWall",
-           "ContactCode.padRecovery", "ContactCode.recoveryBoundary",
+           "ContactCode.padRecovery", "ContactCode.rawRecovery",
+           "ContactCode.recoveryBoundary",
            "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)
 
 

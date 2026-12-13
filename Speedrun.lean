@@ -86,6 +86,7 @@ import Speedrun.RecordedRun
 import Speedrun.FirstEight
 import Speedrun.FirstWallRun
 import Speedrun.RecoveryBoundary
+import Speedrun.RawRecovery
 import Speedrun.SecondSpan
 import Speedrun.RoutePrices
 import Speedrun.SearchRetries
