@@ -1,4 +1,4 @@
-import Speedrun.ReleaseFoot
+import Speedrun.ReleaseSide
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -70,14 +70,19 @@ def DescentStart (rom : ROM) (x v : Int) (u : LowerState) :=
   (FootBand u.y ∧ u.mode ≠ 0 ∧ u.vy.msb = false ∧ (133 ≤ u.y → 0 ≤ v)) ∨
   (ReleaseCode rom ∧ ReleaseFoot rom x v u)
 
-/-- A common recovery trace starting with a descending foot
-correction. Only request evidence for the actual height at release.
+/-- Share the same recovery evidence across foot and side corrections.
+For a side push, the history is only needed on a far release. -/
+def WallStart (rom : ROM) (x : Nat → Int) (a b : Nat) (v : Int) (u : LowerState) :=
+  DescentStart rom (x b) v u ∨
+    (ReleaseSide rom (x b) v u ∧ (479*256 ≤ x b → SideHistory rom x a b u))
+
+/-- Only request evidence for the actual height at release.
 For a lower entry, follow ten steps, including waits and relaunches.
 For a top entry, the first two suffice. -/
 def WallDescent (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
   ∃ (u : Nat → LowerState), ∃ v f air,
-    DescentStart rom (x b) (v 0) (u 0) ∧
+    WallStart rom x a b (v 0) (u 0) ∧
     Recovery.Trace x b 21 v f ∧
     ((u 0).y < 128 →
       (x b < 477*256 ∨ TerminalCoverage rom x a b ∨ TopSpan rom x a b (u 0)) ∧
@@ -93,32 +98,40 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (budget : PipeBudget x a b n) (path : WallDescent rom x a b n) : False := by
   obtain ⟨left,right,u,v,f,air,release,trace,top,lower⟩ := path
-  obtain ⟨band,mode,down,initialSpeed⟩ : FootBand (u 0).y ∧ (u 0).mode ≠ 0 ∧
-      (u 0).vy.msb = false ∧ (133 ≤ (u 0).y → 0 ≤ v 0) := by
-    rcases release with projected | ⟨checks,path⟩
-    · exact projected
-    obtain ⟨_,_,_,_,lo,hi,_⟩ := (schedule candidate opening).2.2 left right
-    obtain ⟨band,mode,down,start,_⟩ := path.result code checks gate clear (by omega) (by omega)
-    exact ⟨band,mode,down,fun _ ↦ start⟩
-  unfold FootBand at band
-  by_cases high : (u 0).y < 128
-  · obtain ⟨near,⟨one⟩,next⟩ := top high
+  obtain ⟨_,_,_,_,lo,hi,_⟩ := (schedule candidate opening).2.2 left right
+  have cases : (u 0).topFall ∨ ((u 0).belowTop ∧ 0 ≤ v 0) := by
+    rcases release with foot | ⟨push,history⟩
+    · obtain ⟨band,mode,down,initialSpeed⟩ : FootBand (u 0).y ∧ (u 0).mode ≠ 0 ∧
+          (u 0).vy.msb = false ∧ (133 ≤ (u 0).y → 0 ≤ v 0) := by
+        rcases foot with projected | ⟨checks,path⟩
+        · exact projected
+        obtain ⟨band,mode,down,start,_⟩ := path.result code checks gate clear (by omega) (by omega)
+        exact ⟨band,mode,down,fun _ ↦ start⟩
+      unfold FootBand at band
+      by_cases high : (u 0).y < 128
+      · exact .inl ⟨mode,by omega,by omega,down⟩
+      exact .inr ⟨.inr ⟨mode,by omega,by omega,down⟩,initialSpeed (by omega)⟩
+    obtain ⟨far,start,_⟩ := push.far code loop column (by omega)
+    exact .inr ⟨(history far).lower code brick side clear candidate opening right far
+      (by omega),start⟩
+  rcases cases with start | ⟨initial,start⟩
+  · obtain ⟨mode,low,high,down⟩ := start
+    obtain ⟨near,⟨one⟩,next⟩ := top (by omega)
     have pos : x b < 477*256 := by
       rcases near with pos | fall | span
       · exact pos
       · exact fall.bound floor candidate opening right
-      exact span.release code brick candidate opening right band.1 high
+      exact span.release code brick candidate opening right low (by omega)
     obtain ⟨lo,hi,fast⟩ := secondByTrace candidate left trace pos
-    have start : (u 0).topFall := ⟨mode,by omega,by omega,down⟩
+    have start : (u 0).topFall := ⟨mode,low,high,down⟩
     rcases next.contact code start one with hit | hit
     · have := hit.slow side code.wall lo hi
       omega
     have := hit.slow code.direction code.foot code.probe code.scroll code.head code.bump
       code.wall lo (by omega)
     omega
-  obtain ⟨calls,timing,updates⟩ := lower (by omega)
-  have start := initialSpeed (by omega)
-  have initial : (u 0).belowTop := .inr ⟨mode,by omega,by omega,down⟩
+  obtain ⟨calls,timing,updates⟩ := lower (by
+    rcases initial with ground | falling <;> omega)
   have pair : PairTrace rom x a b n := by
     rcases updates with normal | pickup
     · have passage : LowerPassage rom x b v air := ⟨u,initial,normal⟩
