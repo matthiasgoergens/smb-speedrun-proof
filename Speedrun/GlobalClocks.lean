@@ -1,4 +1,4 @@
-import Speedrun.WallClock
+import Speedrun.WallTravel
 import Speedrun.SearchRun
 import Speedrun.NearCastle
 
@@ -99,6 +99,12 @@ theorem Outstanding.noFieldArc (gap : Outstanding rom x a b n) :
     ¬ ArcUsing (Skid.Draw.Observation rom) rom x a b :=
   fun arc => gap.1 (Skid.Draw.observedArc arc)
 
+theorem Outstanding.noTimedArc (gap : Outstanding rom x a b n)
+    (room : FreezeSearch.Room x n 1) (candidate : FourTwo.Contender x a b) :
+    ¬ ArcUsing (Skid.Draw.Timed rom x b) rom x a b :=
+  fun arc => gap.1 (Skid.Draw.timedArc room candidate arc)
+
+#print axioms Outstanding.noTimedArc
 #print axioms Outstanding.noFieldArc
 
 theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)

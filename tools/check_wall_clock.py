@@ -54,7 +54,7 @@ def cases(movie):
 def check(data, pads, seed, reference, output):
     previous = (0, 24, 0)
     seen = reached = False
-    cost = 0
+    cost = excess = 0
     for i, m in enumerate(data):
         x = 256*m[0x6d]+m[0x86]
         s = 256*m[0x71a]+m[0x71c]
@@ -62,6 +62,12 @@ def check(data, pads, seed, reference, output):
         cells = m[0x61d:0x67e:16]
         edge, old, task = previous
         delta = s - edge
+        if i == 50 and not s <= x <= 96:
+            raise ValueError(("opening camera", seed, s, x))
+        if 50 < i <= 217:
+            excess += max(0, delta-3)
+            if excess > 10 or s >= 608:
+                raise ValueError(("camera through release", seed, i, s, excess))
         if task != t:
             cost += max(0, delta-4)
         elif t or r >= 32:

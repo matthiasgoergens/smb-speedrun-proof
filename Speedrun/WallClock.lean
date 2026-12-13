@@ -208,8 +208,8 @@ private theorem Paint.keep (paint : Paint image c m n) (hi : c < 61)
   exact paint.keep (by omega) hi old
 
 /-- No lower bound on camera progress or task service is needed.
-Before the draw all seven cells are empty. After it only the coin
-may be nonzero. -/
+The initial buffer is blank here. A draw or a restore can supply
+only the coin as a nonzero value. -/
 theorem FieldFrom.fresh (path : FieldFrom image (Fresh image) edge r loss c t m)
     (early : edge < 608) : History image m := by
   induction path with

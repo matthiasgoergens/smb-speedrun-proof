@@ -369,21 +369,21 @@ table resolved the mismatch.
 
 `Draw.History.probes` supplies the earlier `ProbeMap` obligation
 given this layout, the player registers and the matching foot
-trace. The history starts with the copied column and permits
+trace. The history starts with blank cells or the copied column and permits
 clears anywhere and arbitrary writes outside the seven cells.
 Applying it to a run still requires justifying the parser setup,
-the projection between calls and the absence of later nonzero
-stores to those cells. A subsequent redraw can reuse the buffer.
+the projection between calls and the allowed changes to those
+cells, including same-cell restores. A subsequent redraw can reuse the buffer.
 
 ### When is column 29 still in the buffer?
 
 `Draw.Field` follows forward scrolling from column 24, counting
-unspent credit and lost scroll separately. `Field.gate` projects
+unspent credit and lost scroll separately. `FieldFrom.gate` projects
 the gate and task dispatch from `AreaWrites.Run`. A draw updates
 only its own column. At 29 it must copy the concrete renderer
 output. Clears and unrelated edits may occur at any time, and
 restores can use a value from the same cell of another valid
-post-draw history.
+history starting at clear or draw.
 
 Each eight-task batch prepays 32 pixels and draws two columns.
 The third batch pays at 96 pixels. If scroll exceeds 96 plus
@@ -392,7 +392,7 @@ happened. The next alias is column 61 in batch 19, which costs
 608 pixels. With at most 255 combined credits, the guaranteed
 window starts at 352. `boundaries` checks a stalled task at
 351 and an aliasing draw at 608 in the relaxed clock. The
-`Field.impact` argument reaches 352 using a contact-free lead
+`FieldFrom.impact` argument reaches 352 using a contact-free lead
 at most 112 and pre-impact pixel at least 464. It requires the
 lead and the camera history to describe the same approach.
 
@@ -421,6 +421,38 @@ plus these charges. Thus a cumulative charge plus loss of at most
 79 suffices. The service and field histories must agree on task,
 loss and remainder. The model does not guarantee the 79 budget.
 
+### Removing the parser delay bound after a room clear
+
+The alternative in `FieldFrom.fresh` allows an arbitrary delay,
+even if column 29 is never drawn. `RoomClear.bufferExit` proves
+that running the clear routine at `$90cc` with any incoming Y
+clears all 416 buffer bytes. The private renderer check verifies
+the loop bytes as well as the layout. In py65 all 256 initial
+Y values passed with RAM filled with `$a5`, including checks of
+the stack exclusion and the partial page-seven sweep.
+
+`Fresh` allows the initial 24 columns to be filled in any order.
+The seven cells start empty. The draw itself can only add a
+coin there. The abstract restore rule even allows that coin
+before the draw, since the saved history need not precede the
+restore. With these rules, the limit of 607 camera pixels now
+suffices. This still assumes normal room initialisation, the
+buffer projection of later writes and a forward parser path.
+
+`Outstanding.noTimedArc` derives that upper limit for a competitive
+rising arc. The opening window puts Mario at pixel 96 or earlier
+by update 50. The overall deficit through recovery is at most
+21,616 subpixels, of which at least 7,136 come after release.
+An impact below pixel 469 and at most 17 pixels of drift then
+put release at update 217 or earlier. Assume the camera starts
+update 51 no farther right than Mario and charge three pixels
+per update with ten more available across the entire prefix.
+The camera reaches at most 96 + 167 × 3 + 10 = 607 by release.
+The proof needs no lower bound on scroll or parser service.
+As before, classification of all possible contacts remains open.
+
+### Testing the parser and camera projections
+
 QuickNES starts each branch from Maru's frame 6582. The comparison
 covers the initial state and 240 updates, including cursor and
 13-row comparisons against py65 at draws 24 through 29 when reached.
@@ -439,7 +471,10 @@ and Y 72–176 on vertical page one. This does not imply a collision.
 The last two groups were exploratory follow-ups. X alone counted
 16 spurious visits in the two-jump group while Mario fell below
 the room. All 31,089 observations agreed with the checked clock
-and tile conditions. Maximum remainder was 33. The highest
+and tile conditions, including 19,440 pre-draw snapshots. Across
+all branches the camera never exceeded three pixels per update
+from 51 through 217 and reached at most pixel 359 at 217.
+Maximum remainder was 33. The highest
 cumulative charge was seven pixels. Both coin states
 occurred in the visit window. Two processes produced CSV SHA-256
 `a4024119c143640a37f1624851c818cfeb4e0fa75d24374a7a0cc6ae9dce53f3`
