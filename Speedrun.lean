@@ -71,6 +71,7 @@ import Speedrun.OpenFourExample
 import Speedrun.SearchRun
 import Speedrun.GlobalClocks
 import Speedrun.RoutePrices
+import Speedrun.SearchRetries
 import Speedrun.TerminalFlight
 import Speedrun.DriftPause
 import Speedrun.FlightWitness
