@@ -29,31 +29,31 @@ structure ImpactRun (rom : ROM) (x : Nat → Int) (j a : Nat) (speed : Byte) : P
     ∀ i ≤ a-j, ∃ face next air, (0 < i → air = true) ∧
       Call rom (i+1) (raw (j+i)) (raw (j+i+1)) (v i) (v (i+1)) face next air
 
-private def limit (base : Int) (i : Nat) := min 6399 (base+416*(i : Int))
+def ImpactRun.limit (base : Int) (i : Nat) := min 6399 (base+416*(i : Int))
 
-private theorem price {speed : Byte} (code : MotionCode rom) (run : ImpactRun rom x j a speed)
+theorem ImpactRun.price {speed : Byte} (code : MotionCode rom) (run : ImpactRun rom x j a speed)
     (lo : 4095 ≤ base) (hi : base ≤ 6399) (slow : (speed.toNat : Int)*256+255 ≤ base) :
-    lost x j + deficit (limit base) (a-j+1) + 256 ≤ lost x (a+1) := by
+    lost x j + deficit (ImpactRun.limit base) (a-j+1) + 256 ≤ lost x (a+1) := by
   obtain ⟨raw,v,start,finish,initial,calls⟩ := run.trace
   have steps (i : Nat) (h : i ≤ a-j) :
-      v (i+1) ≤ limit base i ∧ raw (j+i+1) - raw (j+i) ≤ max 0 (16*(v (i+1)/256)) := by
+      v (i+1) ≤ ImpactRun.limit base i ∧ raw (j+i+1) - raw (j+i) ≤ max 0 (16*(v (i+1)/256)) := by
     induction i with
     | zero =>
       obtain ⟨_,_,_,_,call⟩ := calls 0 h
-      unfold limit
+      unfold ImpactRun.limit
       simp only [Int.natCast_zero,Int.mul_zero,Int.add_zero,Nat.reduceAdd]
       exact ⟨by omega,(call.bounds code).2.1⟩
     | succ i ih =>
       have old := (ih (by omega)).1
       obtain ⟨_,_,_,fly,call⟩ := calls (i+1) h
       rw [fly (by omega)] at call
-      unfold limit at *
+      unfold ImpactRun.limit at *
       have := call.walkAir code (by omega)
       exact ⟨by omega,(call.bounds code).2.1⟩
-  have win : Window raw j (a-j+1) (limit base) := by
+  have win : Window raw j (a-j+1) (ImpactRun.limit base) := by
     intro i h
     have := steps i (by omega)
-    unfold limit at *
+    unfold ImpactRun.limit at *
     omega
   have loss := charge win
   rw [show j+(a-j+1)=a+1 by have := run.time; omega] at loss
@@ -63,13 +63,13 @@ private theorem price {speed : Byte} (code : MotionCode rom) (run : ImpactRun ro
 private theorem shortfall {k d : Nat} {base : Int}
     (row : base = 4095 ∧ d = 10 ∨ base = 6399 ∧ d = 12)
     (positive : 1 ≤ k) :
-    2992 ≤ deficit (limit base) k + 384*max 0 ((d : Int)-k) := by
+    2992 ≤ deficit (ImpactRun.limit base) k + 384*max 0 ((d : Int)-k) := by
   by_cases small : k ≤ 12
   · have table : ∀ n : Fin 13, 1 ≤ n.val →
-        2992 ≤ deficit (limit base) n.val + 384*max 0 ((d : Int)-n.val) := by
+        2992 ≤ deficit (ImpactRun.limit base) n.val + 384*max 0 ((d : Int)-n.val) := by
       rcases row with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> decide +kernel
     exact table ⟨k,by omega⟩ positive
-  have bound : 2992 ≤ deficit (limit base) k := by
+  have bound : 2992 ≤ deficit (ImpactRun.limit base) k := by
     have large : 12 ≤ k := by omega
     clear small positive
     induction large with
@@ -98,7 +98,7 @@ theorem ImpactRun.early {speed : Byte} (code : MotionCode rom)
     omega
   have age (base : Int) (d : Nat) (row : base = 4095 ∧ d = 10 ∨ base = 6399 ∧ d = 12)
       (low : (speed.toNat : Int)*256+255 ≤ base) : i-j < d := by
-    have := price code run (base := base) (by omega) (by omega) low
+    have := ImpactRun.price code run (base := base) (by omega) (by omega) low
     have := shortfall (k := a-j+1) row (by omega)
     omega
   exact ⟨i,lo,by omega,pos,adv,fun h ↦ age 4095 10 (.inl ⟨rfl,rfl⟩) (by omega),
