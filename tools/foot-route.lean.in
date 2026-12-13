@@ -1,0 +1,27 @@
+private def routePCs : List Nat :=
+  [0xdd44,0xdd5a,0xdd5e,0xde05,0xde0e,0xdf4b] ++
+    bgPCs.filter (fun p ↦ 0xdd0a ≤ p && p ≤ 0xdd41 &&
+      ![0xdd22,0xdd24,0xdd39,0xdd3b].contains p) ++
+    helperPCs.filter (fun p ↦ (0xdebd ≤ p && p < 0xdec4) || (0xdf9a ≤ p && p < 0xdfb9))
+
+private theorem routeCode : FootRoute.Code rom :=
+  ⟨routePCs,by decide +kernel,by decide +kernel⟩
+
+private theorem probeSuffix : FootRoute.Suffix rom := by
+  intro s test
+  branch_refl
+
+-- Redirect a helper store to the foot offset, then bypass each gate.
+example : routePCs.all (FootRoute.valid
+    (fun p ↦ if p = 0xdfae then 4 else rom p) routePCs) = false := by decide +kernel
+example : routePCs.all (FootRoute.valid
+    (fun p ↦ if p = 0xdd1b then 0x26 else if p = 0xdd1c then 0xdd else rom p)
+    routePCs) = false := by decide +kernel
+example : routePCs.all (FootRoute.valid
+    (fun p ↦ if p = 0xdd2b then 0x3d else if p = 0xdd2c then 0xdd else rom p)
+    routePCs) = false := by decide +kernel
+
+theorem footRoute (y v z w : Int) (path : FootRoute.Trace rom y v z w) :
+    FootPass rom v ∧ OffsetPass rom y ∧ z = y ∧ w = v :=
+  path.result routeCode probeSuffix impedeBlock
+#print axioms footRoute
