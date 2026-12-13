@@ -79,3 +79,9 @@ theorem historyBounds (v : Int) (g : Nat) (history : DryHistory rom v g) :
     -1280 ≤ v ∧ FallRange v g ∧ 96 ≤ g ∧ g ≤ 144 :=
   history.bounds jumpTree playerGravity
 #print axioms historyBounds
+
+theorem airHistory (y v z w : Int) (g : Nat)
+    (history : DryHistory rom v g) (step : Air.Step rom y v z w g) :
+    DryHistory rom w g :=
+  history.air airCode motionCode step
+#print axioms airHistory

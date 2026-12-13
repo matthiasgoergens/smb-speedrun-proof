@@ -413,7 +413,10 @@ with zero timer bypasses integration. `Air.Step` excludes mode
 11 and requires execution to reach gravity. The model passes
 only position, velocity and force to the player gravity routine,
 which starts with X zero. `airborneWindow` can use these steps
-for all nine updates between contacts.
+for all nine updates between contacts. `DryHistory.air` can
+extend the history before the first contact with the same code.
+It derives the descending rate from the selector and accepts
+either force choice on the way up.
 
 The history still requires velocity continuity and an unchanged
 fall rate across descending updates. The caller must link wall

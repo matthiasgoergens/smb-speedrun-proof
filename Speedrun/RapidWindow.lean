@@ -105,6 +105,14 @@ inductive DryHistory (rom : ROM) : Int → Nat → Prop where
   | update : DryHistory rom v g → Integrate rom y v z w f →
       (0 ≤ v → f = g) → DryHistory rom w g
 
+theorem DryHistory.air (code : Air.Code rom) (move : MotionCode rom)
+    (history : DryHistory rom v g) (step : Air.Step rom y v z w g) :
+    DryHistory rom w g := by
+  obtain ⟨_,call,fixed⟩ := step.gravity code move
+  exact history.update call fixed
+
+#print axioms DryHistory.air
+
 theorem DryHistory.bounds (tree : JumpTree rom) (gravity : PlayerGravity rom)
     (history : DryHistory rom v g) : -1280 ≤ v ∧ FallRange v g ∧ 96 ≤ g ∧ g ≤ 144 := by
   induction history with

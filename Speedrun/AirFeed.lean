@@ -99,4 +99,33 @@ theorem Step.integrate (code : Code rom) (move : MotionCode rom)
   exact ⟨t,result.1,result.2.1,congrArg BitVec.toNat result.2.2,call⟩
 
 #print axioms Step.integrate
+/-- Before the apex we only need existence of an integration.
+Afterwards the rate is the saved fall byte. -/
+theorem Step.gravity (code : Code rom) (move : MotionCode rom)
+    (step : Step rom y v z w g) :
+    ∃ f, Integrate rom y v z w f ∧ (0 ≤ v → f = g) := by
+  by_cases down : 0 ≤ v
+  · exact ⟨g,step.integrate code move down,fun _ ↦ rfl⟩
+  obtain ⟨s,t,x,rfl,rfl,rfl,_,run,call⟩ := step
+  have kept (test : Test) (seen : feed rom s x test = true) :
+      ∃ f, test (packedY s.ram) (verticalSpeed s.ram) f = true := by
+    unfold feed at seen
+    rw [code.1] at seen
+    have tail (u : CPU) : resume rom u test = after u.ram test := code.2 u test
+    simp only [tail,horizontal move] at seen
+    have ok (m : RAM) (h : after m test = true) :
+        ∃ f, test (packedY m) (verticalSpeed m) f = true := by
+      simp only [after,finish,choose] at h
+      repeat' split at h
+      all_goals first | contradiction | exact ⟨_,h⟩
+    simp only [choose] at seen
+    repeat' split at seen
+    all_goals
+      have result := ok _ seen
+      exact result
+  obtain ⟨_,matched⟩ := kept _ run
+  obtain ⟨pos,speed,_⟩ := of_decide_eq_true matched
+  exact ⟨_,⟨t,pos,speed,rfl,call⟩,fun h ↦ absurd h down⟩
+
+#print axioms Step.gravity
 end Speedrun.Warps.Skid.Air
