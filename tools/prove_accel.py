@@ -79,7 +79,7 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        rise_checks = ("playerGravity", "footGate", "requiredSideCorrection", "columnCode", "noClearRise")
+        rise_checks = ("playerGravity", "coinGate", "noArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise")
         required = rise_checks + ("feetCode", "pickupCode", "height200", "ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",

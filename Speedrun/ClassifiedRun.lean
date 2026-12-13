@@ -10,8 +10,9 @@ def Classified (rom : Selector.ROM) (d : Direct axe) (x : Nat → Int) (count : 
     FreezeSearch.Room x n count →
     x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 →
     FourTwo.Contender x a b → PipeBudget x a b n →
-    ClearRise rom x a b ∨ RiseCoverage rom x a b ∨ JumpCoverage rom x a b ∨
-      Interrupted rom x a b ∨ SecondCoverage rom x a b ∨ PairCoverage rom x a b ∨ FreezeSearch.Protected x b
+    ArcCoverage rom x a b ∨ ClearRise rom x a b ∨ RiseCoverage rom x a b ∨
+      JumpCoverage rom x a b ∨ Interrupted rom x a b ∨ SecondCoverage rom x a b ∨
+      PairCoverage rom x a b ∨ FreezeSearch.Protected x b
 
 /-- The same off-route alternatives as SearchRun. Keep the contact
 classification tied to the actual 4-2 projection in the direct case. -/
@@ -37,6 +38,7 @@ theorem classifiedMinimum (ok : Sound step)
     (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
     (brick : LowerHeadCode rom) (clear : TopGeometry rom)
     (gate : FootGate rom) (loop : Side.Code rom) (column : ColumnCode rom)
+    (gravity : PlayerGravity rom) (coin : CoinGate rom)
     (run : ClassifiedRun rom step ws es axe) :
     17865 ≤ axe ∧ (axe = 17865 → ws = target ∧
       ∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) := by
@@ -48,9 +50,12 @@ theorem classifiedMinimum (ok : Sound step)
   obtain ⟨rfl,_,a,b,n,start,finish,time,room,camera,candidate,budget,i,u,v,f⟩ :=
     fasterUncovered code side floor brick clear d c t j p o fast
   have clock := clocks d c t j p o fast
+  have blocked : ¬ ClearRise rom x a b := fun air ↦
+    air.excluded code.movement code.jump gate code.wall loop column room.start o candidate
   rcases h clock rfl a b n start finish time room camera candidate budget with
-    air | rise | jump | hit | second | pair | protectedTrace
-  · exact air.excluded code.movement code.jump gate code.wall loop column room.start o candidate
+    arc | air | rise | jump | hit | second | pair | protectedTrace
+  · exact blocked (arc.clear code.jump gravity gate coin)
+  · exact blocked air
   · exact rise.excluded code.movement room.start o candidate
   · exact jump.excluded code.movement floor room.start o candidate
   · exact i hit

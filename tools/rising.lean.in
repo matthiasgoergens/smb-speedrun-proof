@@ -3,6 +3,18 @@ theorem playerGravity : PlayerGravity rom := by
   branch_refl
 #print axioms playerGravity
 
+theorem coinGate : CoinGate rom := by
+  intro s p lo hi
+  have pixels : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 ∨
+      p = 468 ∨ p = 469 ∨ p = 470 ∨ p = 471 ∨ p = 472 ∨ p = 473 := by omega
+  rcases pixels with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms coinGate
+
+-- With an empty cell the second foot call is reached.
+example (s : CPU) : secondFoot rom ((coinEntry s 466).store 0x67d 0) = true := by
+  branch_refl
+
 private def sidePCs : List Nat := [0xde05,0xde2e] ++ bgPCs.filter (fun p ↦ p ≥ 0xdd66) ++
       helperPCs.filter (fun p ↦ p < 0x9c00 || (0xdebd ≤ p && p < 0xdec4) ||
         (0xdedd ≤ p && p < 0xdee8) || 0xdf8f ≤ p)
@@ -58,3 +70,10 @@ theorem noClearRise (x : Nat → Int) (a b : Nat) (s : Nat → Speedrun.World11.
       motionCode jumpTree footGate impedeBlock sideLoop columnCode) :=
   ClearRise.excluded motionCode jumpTree footGate impedeBlock sideLoop columnCode
 #print axioms noClearRise
+
+theorem noArc (x : Nat → Int) (a b : Nat) (s : Nat → Speedrun.World11.Accel.Frame)
+    (start : x 0 ≤ 40*256) (opening : Speedrun.Warps.Drop.Opening x s)
+    (candidate : Speedrun.Warps.FourTwo.Contender x a b) (arc : ArcCoverage rom x a b) :
+    False :=
+  noClearRise x a b s start opening candidate (arc.clear jumpTree playerGravity footGate coinGate)
+#print axioms noArc
