@@ -306,8 +306,7 @@ theorem footPush :
   let r := probeResult l 16 12 222 160 82
   let u := ((r.store 0 82).store 1 0).store 0 2
   let n := blockSide (push u.ram 1 0) 2
-  refine ⟨t.ram,u,n,⟨t,l,r,rfl,?_,rfl,?_,?_,?_⟩,rfl,rfl,?_,⟨rfl,rfl,rfl⟩,by decide +kernel⟩
-  · decide +kernel
+  refine ⟨t.ram,u,n,⟨t,l,r,rfl,rfl,?_,?_,?_⟩,rfl,rfl,?_,⟨rfl,rfl,rfl⟩,by decide +kernel⟩
   · intro test
     branch_refl
   · intro test
@@ -337,6 +336,15 @@ theorem floorEdge : floorAdvance Cartridge.read 180 = false ∧
 
 #print axioms floorEdge
 
+open Selector in
+theorem deepFloor {start t : RAM} (motion : PadMotion.Sites.Descent Cartridge.read start t)
+    (deep : 181 ≤ (t 0xce).toNat) :
+    1536 ≤ verticalSpeed start + ((start 0x416).toNat : Int) ∨
+      ((start 0xce).toNat = 176 ∧ 1024 < verticalSpeed start) :=
+  motion.deep drift deep
+
+#print axioms deepFloor
+
 theorem replay :
     type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode) :=
   replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode
@@ -348,13 +356,13 @@ theorem segment {x a b k frames} (seg : PadMotion.Segment Cartridge.read x a b k
   seg.project pads transitCode drift.pair bounds
 
 theorem replayApproach {x a b k frames n}
-    (seg : PadMotion.Segment Cartridge.read x a b k frames (PadMotion.Sites.record Cartridge.read x a))
+    (seg : PadMotion.Segment Cartridge.read x a b k frames (PadMotion.Sites.record Cartridge.read x a frames))
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256)
     (near : 466*256 ≤ x (a+1)) (candidate : FourTwo.Contender x a b)
     (budget : PipeBudget x a b n) (pipe : 1348*256 ≤ x n) (early : n ≤ 576) :
     Approach Cartridge.read x a :=
   seg.approach pads transitCode drift feet emptyFeet bounds near candidate budget pipe early
-    (PadMotion.Sites.recorded.geometry sites CoinCode.tiles drift.pair)
+    (PadMotion.Sites.recorded.geometry sites CoinCode.tiles drift)
 
 theorem wallPass {m n} (call : PadMotion.WallExit Cartridge.read m n)
     (noPush : ¬ PadMotion.PushMark n) (noImpact : ¬ (n 0 = 255 ∧ n 0x57 = 0)) :

@@ -17,7 +17,7 @@ inductive ReplayEvent (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World1
         x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 →
         FourTwo.Contender x a b → PipeBudget x a b n →
         PadMotion.WallInputs rom x n a b k (PadMotion.speeds (PadMotion.shiftFrames frames b))
-          (PadMotion.Sites.Coverage rom x a driftGuard))
+          (PadMotion.Sites.Coverage rom x a frames driftGuard))
 
 inductive ReplaySeries (x : Nat → Int) (event : Nat → Nat → Prop) : Nat → Int → Nat → Prop where
   | start : ReplaySeries x event 50 112 0
@@ -47,7 +47,7 @@ theorem ReplaySeries.project (pads : PadMotion.Code rom) (transit : PadMotion.Tr
       intro _ one startTime stop cameraBound candidate budget
       have check := obs one startTime stop cameraBound candidate budget
       exact ⟨near,check.right,fun h ↦ segment.approach pads transit code feet empty bounds near
-        candidate budget pipe early ((check.approach h).geometry sites tiles code.pair),
+        candidate budget pipe early ((check.approach h).geometry sites tiles code),
         check.last,check.second,check.extra,check.entry⟩
 
 /-- The late-room witness and the global route assumptions are

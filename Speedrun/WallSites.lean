@@ -136,12 +136,56 @@ theorem Walk.locate (sites : Code rom) (pair : PairCode rom)
 
 open NES WorldStore
 
+/-- From the pad frame to the foot entry, project the airborne
+dispatch, gravity and scroll path onto the vertical fields. -/
+def Descent (rom : ROM) (start t : RAM) :=
+  112 ≤ (start 0xce).toNat ∧ (start 0xce).toNat ≤ 176 ∧
+  0 ≤ verticalSpeed start ∧ verticalSpeed start < 8192 ∧
+  ToFeet.Step rom (packedY start) (verticalSpeed start) (packedY t)
+    (verticalSpeed t) (start 0x70a).toNat
+
+theorem Descent.advance (code : DriftCode rom) (motion : Descent rom start t) :
+    packedY t = packedY start + verticalSpeed start := by
+  obtain ⟨_,high,down,cap,step⟩ := motion
+  have update := step.integrate code.passage.transit code.air code.pair.movement code.gravity down cap
+  exact (update.descendExact code.gravity (by unfold packedY; omega) down cap).1
+
+/-- Before the floor, reaching 181 needs a six-pixel advance. From
+176 the incoming speed must exceed four pixels even with full carry. -/
+theorem Descent.deep (code : DriftCode rom) (motion : Descent rom start t)
+    (deep : 181 ≤ (t 0xce).toNat) :
+    1536 ≤ verticalSpeed start + ((start 0x416).toNat : Int) ∨
+      ((start 0xce).toNat = 176 ∧ 1024 < verticalSpeed start) := by
+  have eq := motion.advance code
+  have high := motion.2.1
+  unfold packedY at eq
+  omega
+
+def Height (rom : ROM) (start t : RAM) :=
+  (112 ≤ (t 0xce).toNat ∧ (t 0xce).toNat ≤ 180) ∨
+    (Descent rom start t ∧ HeightSpeed (verticalSpeed start) (start 0x416).toNat ∧
+      ((start 0xce).toNat = 176 → verticalSpeed start ≤ 1024))
+
+theorem Height.bounds (code : DriftCode rom) (h : Height rom start t) :
+    112 ≤ (t 0xce).toNat ∧ (t 0xce).toNat ≤ 180 := by
+  rcases h with bound|⟨motion,phase,low⟩
+  · exact bound
+  have eq := motion.advance code
+  have minY := motion.1
+  have down := motion.2.2.1
+  unfold packedY at eq
+  refine ⟨by omega,Nat.le_of_not_gt fun high ↦ ?_⟩
+  have := motion.deep code high
+  unfold HeightSpeed at phase
+  omega
+
+#print axioms Descent.deep
+
 /-- At $DCF6 retain the two CPU returns, including the saved left
 tile, and match the transfer to the actual handler RAM. No page,
 horizontal coordinate or non-empty read is assumed. -/
 def Foot (rom : ROM) (t u : RAM) :=
   ∃ s l r : CPU, s.ram = t ∧
-    (112 ≤ (t 0xce).toNat ∧ (t 0xce).toNat ≤ 180) ∧
     t 0xeb = 14 ∧
     (∀ test, leftFoot rom s test = test l) ∧ (∀ test, rightFoot rom l test = test r) ∧
     ∀ test : RAM → Bool, Skid.finish rom r l.a (fun w ↦ test w.ram) = test u
@@ -155,19 +199,20 @@ def Flank (rom : ROM) (t u : RAM) :=
     (leftPass rom s (fun m ↦ m 0 == 1) = false ∨
       ∃ m, (∀ test, leftPass rom s test = test m) ∧ Side.Route rom 0xdd66 m u)
 
-def inspect (rom : ROM) (side : Bool) (t u : RAM) :=
-  Buffer rom t ∧ (if side then Flank rom else Foot rom) t u
+def inspect (rom : ROM) (start : RAM) (side : Bool) (t u : RAM) :=
+  Buffer rom t ∧ (if side then Flank rom t u else Height rom start t ∧ Foot rom t u)
 
 private theorem column (t : RAM) (lo : 256*256 ≤ coord t) (hi : coord t < 512*256) :
     t 0x6d = 1 ∧ t 0x86 = BitVec.ofNat 8 ((coord t / 256).toNat - 256) := by
   simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at *
   constructor <;> rw [← BitVec.toNat_inj] <;> simp <;> omega
 
-theorem Checked.classify (sites : Code rom) (tiles : Tiles rom) (pair : PairCode rom)
-    (path : Checked rom (inspect rom) m es n) (slot : Index.Slot m)
+theorem Checked.classify (sites : Code rom) (tiles : Tiles rom) (code : DriftCode rom)
+    (path : Checked rom (inspect rom start) m es n) (slot : Index.Slot m)
     (range : -40 ≤ signedByte (velocity m).speed) (mark : PushMark n)
     (lo : 463*256 ≤ coord n) (hi : coord n < 469*256) :
     FootTransfer rom (coord n / 256 - 1).toNat ∨ ForwardSide rom (coord n) := by
+  have pair := code.pair
   obtain ⟨side,u,walk,out⟩ := path
   obtain ⟨same,t,eq,view⟩ := walk.locate sites pair slot
   rw [same.speed] at range
@@ -191,8 +236,9 @@ theorem Checked.classify (sites : Code rom) (tiles : Tiles rom) (pair : PairCode
   have upper : (coord t / 256).toNat < 468 := by omega
   cases side with
   | false =>
-    change Foot rom t u.ram at view
-    obtain ⟨s,l,r,rfl,height,size,first,second,done⟩ := view
+    change Height rom start t ∧ Foot rom t u.ram at view
+    have height := view.1.bounds code
+    obtain ⟨s,l,r,rfl,size,first,second,done⟩ := view.2
     obtain ⟨band,clear⟩ := tiles.band hist page pixel lower upper size height first second
       (done (fun _ ↦ true))
     left
@@ -210,26 +256,26 @@ theorem Checked.classify (sites : Code rom) (tiles : Tiles rom) (pair : PairCode
 
 /-- A competitive replay needs local evidence only if the observed
 drift tick reached a marked handler in the relevant window. -/
-def Coverage (rom : ROM) (x : Nat → Int) (a : Nat) (guard : DriftGuard) :=
+def Coverage (rom : ROM) (x : Nat → Int) (a : Nat) (frames : Nat → CPU) (guard : DriftGuard) :=
   ∀ i < 6, let j := a+1+i
     x j < 468*256 → x j < x (j+1) → 463*256 ≤ x (j+1) → x (j+1) < 469*256 →
-    ∀ m n es, guard j m es n → ReachesWall es → PushMark n → Checked rom (inspect rom) m es n
+    ∀ m n es, guard j m es n → ReachesWall es → PushMark n → Checked rom (inspect rom (frames j).ram) m es n
 
 /-- One direct way to record the relevant paths with the segment. -/
-def record (rom : ROM) (x : Nat → Int) (a : Nat) : DriftGuard :=
+def record (rom : ROM) (x : Nat → Int) (a : Nat) (frames : Nat → CPU) : DriftGuard :=
   fun j m es n ↦ j ≤ a+6 → x j < 468*256 → x j < x (j+1) →
-    ReachesWall es → PushMark n → Checked rom (inspect rom) m es n
+    ReachesWall es → PushMark n → Checked rom (inspect rom (frames j).ram) m es n
 
-theorem recorded : Coverage rom x a (record rom x a) := by
+theorem recorded : Coverage rom x a frames (record rom x a frames) := by
   intro i hi j before advance _ _ _ _ _ obs
   exact obs (by omega) before advance
 
 theorem Coverage.geometry {guard : DriftGuard} (sites : Code rom) (tiles : Tiles rom)
-    (pair : PairCode rom) (coverage : Coverage rom x a guard) : PushGeometry rom x a guard := by
+    (code : DriftCode rom) (coverage : Coverage rom x a frames guard) : PushGeometry rom x a guard := by
   intro i hi j before advance lo up m n es collision obs hit mark range exit
   have path := coverage i hi before advance lo up m n es obs hit mark
   rw [← exit] at lo up ⊢
-  exact path.classify sites tiles pair collision.slot range mark lo up
+  exact path.classify sites tiles code collision.slot range mark lo up
 
 #print axioms Coverage.geometry
 end Speedrun.Warps.Skid.PadMotion.Sites
