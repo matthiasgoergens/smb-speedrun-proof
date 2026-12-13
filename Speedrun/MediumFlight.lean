@@ -4,20 +4,20 @@ namespace Speedrun.Warps.Skid
 
 /-- The Boolean records whether the initial gravity is still available.
 Allow arbitrary hold length and a speed clamp once falling. -/
-inductive MediumFlight : Bool → Int → Int → Prop
-  | launch (y : Int) (aligned : y%4096 = 0) : MediumFlight true y (-1024)
-  | held : MediumFlight true y v → MediumFlight true (y+v) (v+30)
-  | fall : MediumFlight holding y v →
-      (w = v+96 ∨ 1024 ≤ w) → MediumFlight false (y+v) w
+inductive MediumFlight (origin : Int) : Bool → Int → Int → Prop
+  | launch : MediumFlight origin true (256*origin) (-1024)
+  | held : MediumFlight origin true y v → MediumFlight origin true (y+v) (v+30)
+  | fall : MediumFlight origin holding y v →
+      (w = v+96 ∨ 1024 ≤ w) → MediumFlight origin false (y+v) w
 
 private def height (h m : Int) :=
   -1024*(h+m) + 15*h*(h-1) + 30*h*m + 48*m*(m-1)
 
-private theorem exactPhase (flight : MediumFlight holding y v) (slow : v ≤ 15) :
+private theorem exactPhase (flight : MediumFlight origin holding y v) (slow : v ≤ 15) :
     ∃ h m : Nat, (holding = true → m = 0) ∧ v = -1024 + 30*(h : Int) + 96*m ∧
-      y%4096 = height h m % 4096 := by
+      y = 256*origin + height h m := by
   induction flight with
-  | launch y aligned => exact ⟨0,0,fun _ ↦ rfl,by decide,aligned.trans (by decide)⟩
+  | launch => exact ⟨0,0,fun _ ↦ rfl,by decide,by simp [height]⟩
   | @held y v _ ih =>
     obtain ⟨h,m,zero,speed,pos⟩ := ih (by omega)
     specialize zero rfl
@@ -27,8 +27,7 @@ private theorem exactPhase (flight : MediumFlight holding y v) (slow : v ≤ 15)
       rw [speed]
       simp only [height, Int.natCast_add, Int.natCast_one, Int.natCast_zero]
       grind
-    rw [Int.natCast_zero,step]
-    rw [Int.add_emod,pos,← Int.add_emod,Int.natCast_zero]
+    rw [pos,Int.natCast_zero,step,Int.add_assoc]
   | @fall holding y v w _ clamp ih =>
     have advance : w = v+96 := clamp.resolve_right (by omega)
     obtain ⟨h,m,_,speed,pos⟩ := ih (by omega)
@@ -37,12 +36,49 @@ private theorem exactPhase (flight : MediumFlight holding y v) (slow : v ≤ 15)
       rw [speed]
       simp only [height, Int.natCast_add, Int.natCast_one]
       grind
-    rw [step,Int.add_emod,pos,← Int.add_emod]
+    rw [pos,step,Int.add_assoc]
 
-theorem MediumFlight.phase (flight : MediumFlight holding y v) (slow : v ≤ 15) :
-    MediumPhase y v := by
+/-- With an integer launch height, only two phases can fit nine
+advances. The launch pixel is measured relative to the row top. -/
+theorem MediumFlight.ninth (flight : MediumFlight origin holding y v)
+    (down : 0 ≤ v) (slow : v ≤ 15)
+    (bottom : 4096*row + 1280 ≤ y) (top : y + 8*v < 4096*row + 1408) :
+    (origin = 16*row + 74 ∧ v = 8 ∧ y = 4096*row + 1340) ∨
+    (origin = 16*row + 75 ∧ v = 2 ∧ y = 4096*row + 1312) := by
   obtain ⟨h,m,_,speed,pos⟩ := exactPhase flight slow
-  exact ⟨h,m,speed,pos⟩
+  have checked : ∀ i : Fin 35, ∀ j : Fin 11,
+      let a : Int := i.val
+      let b : Int := j.val
+      let w := -1024 + 30*a + 96*b
+      let z := height a b
+      0 ≤ w → w ≤ 15 → z%256 + 8*w < 128 →
+        (w = 8 ∧ z = -17604) ∨ (w = 2 ∧ z = -17888) := by decide +kernel
+  have residue : height h m % 256 + 8*v < 128 := by omega
+  have hit := checked ⟨h,by omega⟩ ⟨m,by omega⟩
+  change 0 ≤ -1024 + 30*(h : Int) + 96*m → _ at hit
+  simp only [← speed] at hit
+  have := hit down slow residue
+  omega
+
+/-- All integer launches at Y ≤ 185 qualify in the four wall bands.
+Aligned launches qualify at any height. -/
+def SafeOrigin (row origin : Int) :=
+  origin ≠ 16*row + 74 ∧ origin ≠ 16*row + 75
+
+theorem safeOrigin (height : origin ≤ 185 ∧ 7 ≤ row ∨ origin % 16 = 0) :
+    SafeOrigin row origin := by unfold SafeOrigin; omega
+
+theorem MediumFlight.miss (flight : MediumFlight origin holding y v)
+    (safe : SafeOrigin row origin) (down : 0 ≤ v) (slow : v ≤ 15) :
+    y < 4096*row + 1280 ∨ 4096*row + 1408 ≤ y + 8*v := by
+  by_cases low : y < 4096*row + 1280
+  · exact .inl low
+  right
+  apply Int.le_of_not_gt
+  intro high
+  have := flight.ninth down slow (by omega : 4096*row + 1280 ≤ y) high
+  unfold SafeOrigin at safe
+  omega
 
 end Speedrun.Warps.Skid
-#print axioms Speedrun.Warps.Skid.MediumFlight.phase
+#print axioms Speedrun.Warps.Skid.MediumFlight.ninth

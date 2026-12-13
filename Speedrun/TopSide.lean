@@ -110,7 +110,7 @@ def SecondCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   (∃ y w row g, FallingBand x y w a b row g ∧ 96 ≤ g ∧
     ∀ i, a+1 ≤ i → i < b → DriftCall rom (x i) (x (i+1)) ∧
       (g ≤ 100 → i+8 < b → x i < x (i+1) → 0 ≤ w i → w i ≤ 15 →
-        ∃ holding, MediumFlight holding (y i) (w i))) ∧
+        ∃ origin holding, SafeOrigin row origin ∧ MediumFlight origin holding (y i) (w i))) ∧
   ∃ v f air, Sequence rom x b v f air ∧
     (TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2))
 
@@ -130,10 +130,10 @@ theorem secondRooms (code : PairCode rom) (side : TopCode rom)
   · obtain ⟨n,_,_,_,_,room,roof,time⟩ := path
     have := Roof.lower roof
     have duration := candidate.1.2.2.1
-    have gain := band.eight (fun i l h ↦ (calls i l h).1.cap code.movement index)
+    have gain := band.eightOfMiss (fun i l h ↦ (calls i l h).1.cap code.movement index)
       (by omega) rate (fun limit i l h advance down near ↦ by
-        obtain ⟨_,flight⟩ := (calls i l (by omega)).2 limit h advance down near
-        exact flight.phase near)
+        obtain ⟨_,_,safe,flight⟩ := (calls i l (by omega)).2 limit h advance down near
+        exact flight.miss safe down near)
     obtain ⟨lo,hi,fast⟩ := secondAtTop code.movement code.wall room (by omega)
       candidate opening left right seq gain
     exfalso
