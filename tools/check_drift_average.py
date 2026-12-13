@@ -4,7 +4,6 @@ import argparse
 from collections import Counter, deque
 from contextlib import closing
 import ctypes as c
-from itertools import islice
 from pathlib import Path
 import random
 import sys
@@ -40,7 +39,7 @@ def check(before, after):
 def sweep(core_path, path, rom, movie):
     core = state_api(core_path)
     pads = read_movie(movie, rom)[2:]
-    queue = deque(pads[:6790])
+    queue = deque(pads[:6783])
     rows = []
     ram = None
 
@@ -61,13 +60,14 @@ def sweep(core_path, path, rom, movie):
             raise ValueError(("insensitive check", expected))
     rng = random.Random(420016)
     counts = Counter()
-    print("trial tick pad x v face timer dx gain result")
+    events = Counter()
+    print("trial tick pad x v face timer dx gain resets fast_four result")
     with closing(replay(core_path, path, rom, schedule(), after_frame=capture)) as frames:
-        for frame, _ in enumerate(islice(frames, 6790), 1):
-            if rows and rows[-1][3] == 16 and rows[-1][1] <= 255:
-                break
+        frame = 6783
+        for _ in range(frame):
+            next(frames)
         root = rows[-1]
-        if rows[0][0]//256 != 466 or root[3] != 16 or root[1] > 255:
+        if root not in ((119504, 104, 2, 16), (119920, 216, 1, 16)):
             raise ValueError(("unexpected wall contact", rows))
         print("fork", frame, root, file=sys.stderr)
         queue.clear()
@@ -89,6 +89,8 @@ def sweep(core_path, path, rom, movie):
                 raise ValueError("restore failed")
             queue.extend(seq)
             before = root
+            resets = streak = 0
+            fast_four = False
             for tick, pad in enumerate(seq, 1):
                 next(frames)
                 after = rows[-1]
@@ -98,24 +100,41 @@ def sweep(core_path, path, rom, movie):
                 result = check(before, after)
                 if gain > 256*tick:
                     result += "+average"
+                large = after[0]-before[0] > 64
+                if after[1] <= 255:
+                    if large:
+                        resets += 1
+                        events["resets"] += 1
+                        if streak >= 4 and 1280 <= before[1] < 2816:
+                            events["possible_skid"] += 1
+                    streak = 0
+                else:
+                    streak += 1
+                    fast_four |= streak >= 4 and large
+                if tick <= 15 and not fast_four:
+                    events["eligible"] += 1
+                    if gain > 64*tick + 192*resets:
+                        result += "+count"
                 counts[result] += 1
-                print(trial, tick, pad[0], *after, after[0]-before[0], gain, result)
+                print(trial, tick, pad[0], *after, after[0]-before[0], gain, resets, int(fast_four), result)
                 before = after
-    print(counts, file=sys.stderr)
+            events["trials_with_fast_four"] += fast_four
+            events["trials_with_reset"] += resets > 0
+    print(counts, events, file=sys.stderr)
     if counts != {"ok": 273*16}:
         raise ValueError("drift assumptions failed")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("core", "rom", "maru"):
+    for name in ("core", "rom", "movie"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
     rom = read_rom(args.rom)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "game.nes"
         path.write_bytes(rom)
-        sweep(args.core, path, rom, args.maru)
+        sweep(args.core, path, rom, args.movie)
 
 
 if __name__ == "__main__":
