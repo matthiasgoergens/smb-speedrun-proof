@@ -213,6 +213,61 @@ At 466 all 528 gave zero correction. These artificial states are
 local tests only. The private `--walls` proof checks
 `rejectEightExample` and `approachDeadlines`.
 
+### Can ordinary rising motion replace a foot push?
+
+[RisingGain](../Speedrun/RisingGain.lean) starts with the slow or
+medium jump in [ImpactJump](../Speedrun/ImpactJump.lean). Use the
+same leading motion call, linked airborne speed, one-pixel impact
+correction and drift cap. The contact must gain at least 1,841
+subpixels during drift. The camera needs 21 whole pixels, the
+impact fraction can contribute at most 255 subpixels and the first
+15 recovery moves supply at most 3,280.
+
+Give Mario the fastest possible airborne acceleration from a reset
+speed byte, starting with packed speed 255. Move one can reach 711
+and later moves can gain 416 each. Allow a whole pixel every update
+after the earliest possible descent (age 10 or 12). For each possible
+age at impact, charge the approach and rising updates against 6,304
+subpixels of loss and divide what remains by 384 for the number
+of additional updates. Even giving the rising moves **16 extra
+subpixels in total** misses the camera target. Thus an ordinary
+sequence needs a forward correction before descent. No particular
+controller sequence, launch Y or drift duration is prescribed.
+
+[RisingSide](../Speedrun/RisingSide.lean) uses the gravity bytes at
+launch and a linked vertical speed upper bound for at most eleven
+updates. A foot transfer through `$dd20` cannot reach `$dd26` while
+that speed is negative. A side correction after both left probes pass
+would preserve direction 1 and could only leave X alone or reduce
+it. This requires the supplied foot or side path for each forward
+correction. It leaves unusual transfers and head impacts that break
+the vertical bound open.
+
+[RisingColumn](../Speedrun/RisingColumn.lean) locates the *first*
+such correction. At least 768 subpixels of loss precede drift.
+For k drift updates the shortfall from k full pixels is at most
+both 256k − 1,841 and 5,536 − 384k. This bounds it by 975. For
+impacts at pixels 466–468, even retreating as far as possible
+leaves the raw position at least 462 + 49/256 pixels. The earlier
+unassisted moves add at most 1,264 subpixels. The probe must be
+at pixels 462–473. The positive side control at 461 lies outside.
+
+`ClearRise` assumes the small-player side setup at Y = 72–183,
+with column 29 clear at the relevant probes. The coin cell must be
+clear only for Y ≥ 168. This geometry is needed only for potential
+forward corrections in the specified rectangle. The proof does
+not derive the map or the full movement projection from reset.
+
+```sh
+nice ionice -c 3 uv run tools/prove_accel.py --rising "$rom"
+nice ionice -c 3 uv run tools/check_rising_column.py "$rom" > /tmp/rising-column.csv
+```
+
+The independent py65 test starts at `$dd5e` with seeded RAM and no
+movie. All 1,344 clear cases reached the right iteration and all
+1,344 matched solid controls reached contact. Each CSV row records
+both outcomes. These are local routine tests with prescribed inputs.
+
 ### Ruling out the seven-push witness
 
 [Recovery](../Speedrun/Recovery.lean) starts with packed velocity at

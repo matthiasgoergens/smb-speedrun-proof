@@ -144,6 +144,12 @@ extra drift time.
   to be descending. Its other branch uses the existing fast
   `FootFlight` evidence at impact pixels 465–475. Neither branch
   establishes that the required collision observations always exist.
+* [Rising corrections](four-two.md#can-ordinary-rising-motion-replace-a-foot-push)
+  allow ordinary horizontal acceleration while rising. A slow or
+  medium jump still requires a forward correction. For impacts
+  at 466–468 the first such probe must be at 462–473. The new
+  `ClearRise` alternative excludes it given the linked motion,
+  vertical bound and clear left probes.
 
 ### Could a restart spend the earlier frame rule?
 
