@@ -30,15 +30,35 @@ def compare(args, path, rom, pads, expected):
     frames = 0
     calls = Counter()
     pending = []
+    source = None
+    ids = Counter()
 
     def capture(frame, ram):
-        nonlocal frames
+        nonlocal frames, source
         frames += 1
         if count.value > 2048 or bytes(ram) != reference[frame-1]:
             raise ValueError(("trace mismatch or overflow", frame, count.value))
         for row in ROW.iter_unpack(memoryview(events)[:5*count.value]):
             pc, sp, reg, ret, dest = row
+            if pc in (0xC882, 0xC905):
+                slot, enemy = reg, ret
+                if pending or source or slot >= 6 or prg[pc-0x8000] != dest:
+                    raise ValueError(("enemy routine", frame, row, source))
+                if pc == 0xC882 and enemy < 79:
+                    source = (0xC88F, (sp-2) % 256, max(0, enemy-20))
+                elif pc == 0xC905 and enemy < 63:
+                    source = (0xC907, (sp-2) % 256, enemy)
+                else:
+                    raise ValueError(("enemy ID", frame, row))
+                ids[pc, enemy] += 1
+                if args.verbose:
+                    print(frame, "enemy", hex(pc), slot, enemy)
+                continue
             if not pending:
+                if source or pc in (0xC88F, 0xC907):
+                    if source != (pc, sp, reg):
+                        raise ValueError(("enemy call", frame, source, row))
+                    source = None
                 if pc not in callers or ret != pc+2 or dest != ENTRY:
                     raise ValueError(("expected JSR", frame, row))
                 pending.append(row)
@@ -65,10 +85,12 @@ def compare(args, path, rom, pads, expected):
 
     for _ in replay(args.traced, path, rom, pads, after_frame=capture):
         pass
-    if pending or sum(calls.values()) != expected or frames != len(reference) or frames != len(pads):
+    if source or pending or sum(calls.values()) != expected or frames != len(reference) or frames != len(pads):
         raise ValueError(("incomplete trace", frames, pending, sum(calls.values()), expected))
     print("frames", frames, "indirect jumps", sum(calls.values()),
           "wrapped high bytes", sum(n for (_, a, _), n in calls.items() if a % 128 == 127))
+    for start in (0xC882, 0xC905):
+        print(f"${start:04X} enemy IDs", sorted((e, n) for (pc, e), n in ids.items() if pc == start))
     for caller in sorted(callers):
         seen = [(a, n) for (pc, a, _), n in calls.items() if pc == caller]
         if seen:
