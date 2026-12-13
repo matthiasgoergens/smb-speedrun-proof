@@ -1,4 +1,5 @@
 import Speedrun.FlightSpeed
+import Speedrun.FlightHeat
 import Speedrun.DriftCap
 import Speedrun.MatchedRelease
 import Speedrun.ImpedeKeep
@@ -631,7 +632,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
     (scroll : Scroll.Code rom) (foot : FeetCode rom) (blocks : Background.HeadCode rom)
     (bump : Background.BumpCode rom) (index : Index.Code rom bg hs pcs)
-    (select : Selector.Selector rom) (path : FourTwo.Search ticks count x)
+    (select : Selector.Selector rom) (animation : Animation rom) (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
@@ -645,9 +646,11 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
           (∀ i < 4, FastAir v f air i →
             (1024 ≤ slip x a b → i = 0 ∧ 512 ≤ v 1 ∧ f 1 ≠ 1) →
             (Urgent x a b → FlightFive v f air ∧ FlightPath x b v f) →
+            (∀ hot, Urgent x a b → LinkedCalls rom v f hot →
+              FlightSeven v f air ∧ hot 5 = true ∧ hot 6 = true) →
             (i = 0 ∧ Matched rom (v 1)) ∨
             466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-            (∃ j < 5, (j = i ∨ Urgent x a b) ∧
+            (∃ j < 8, (j = i ∨ 2 ≤ j ∨ Urgent x a b) ∧
               (AirContact rom (x (b+j+1)) (v (j+1)) ∨
                FeetContact rom (x (b+j+1)) (v (j+1))))))))) :
     FourTwo.Rooms ticks := by
@@ -678,15 +681,26 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       (fun j hj ↦ calls j (by omega)) nonneg candidate
     have evidence (urgent : Urgent x a b) : FlightFive v f air ∧ FlightPath x b v f :=
       ⟨flight urgent,(flight urgent).path code trace (fun j hj ↦ calls j (by omega)) nonneg⟩
-    rcases specific i hi escape late evidence with ⟨rfl,matched⟩ | ⟨left,right,j,hj,choice,contact⟩
+    have seven (hot) (urgent : Urgent x a b) (linked : LinkedCalls rom v f hot) :=
+      flightSeven code trace (air := air) (fun j hj ↦ calls j (by omega))
+        nonneg candidate urgent (linked.trace code select animation)
+    rcases specific i hi escape late evidence seven with ⟨rfl,matched⟩ | ⟨left,right,j,hj,choice,contact⟩
     · have := matched.slow code select
       rcases escape.2 with first | later <;> omega
     have pos : 255 < v (j+1) := by
-      rcases choice with rfl | urgent
+      by_cases later : 2 ≤ j
+      · have := fast v f trace (j+1) (by omega) (by omega)
+        omega
+      rcases choice with rfl | lateMove | urgent
       · exact high
-      have := (flight urgent).2.2 j hj
+      · contradiction
+      have := (flight urgent).2.2 j (by omega)
       omega
-    have bounds := column trace candidate.1 left right (j := j+1) (by omega) (by omega)
+    have bounds : 474*256 ≤ x (b+(j+1)) ∧ x (b+(j+1)) < 488*256 := by
+      have := remaining trace (j := j+1) (by omega)
+      have := firstEight trace (j := j+1) (by omega)
+      obtain ⟨_,pushes,_,_,_,_,rise,_⟩ := candidate.1
+      omega
     rw [← Nat.add_assoc] at bounds
     have : v (j+1) ≤ 255 := contact.elim
       (fun h ↦ h.slow direction jump stores scroll impede bounds.1 bounds.2)
