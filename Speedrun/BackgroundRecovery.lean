@@ -9,17 +9,19 @@ structure EqualMotion (m n : RAM) : Prop where
   speed : velocity m = velocity n
   face : m 0x33 = n 0x33
   cache : m 0x700 = n 0x700
+  moving : m 0x45 = n 0x45
 
-theorem EqualMotion.refl (m : RAM) : EqualMotion m m := ⟨rfl,rfl,rfl,rfl⟩
+theorem EqualMotion.refl (m : RAM) : EqualMotion m m := ⟨rfl,rfl,rfl,rfl,rfl⟩
 
 theorem EqualMotion.trans (a : EqualMotion m n) (b : EqualMotion n t) :
     EqualMotion m t :=
-  ⟨a.pos.trans b.pos,a.speed.trans b.speed,a.face.trans b.face,a.cache.trans b.cache⟩
+  ⟨a.pos.trans b.pos,a.speed.trans b.speed,a.face.trans b.face,a.cache.trans b.cache,
+    a.moving.trans b.moving⟩
 
 private theorem cells
     (same : ∀ i ∈ BlockWrites.fields, quiet (.store i) = false → m i = n i) :
     EqualMotion m n := by
-  refine ⟨?_,?_,same _ (by decide) rfl,same _ (by decide) rfl⟩
+  refine ⟨?_,?_,same _ (by decide) rfl,same _ (by decide) rfl,same _ (by decide) rfl⟩
   · simp only [coord,position,same 0x6d (by decide) rfl,same 0x86 (by decide) rfl,
       same 0x400 (by decide) rfl]
   simp only [velocity,same 0x57 (by decide) rfl,same 0x705 (by decide) rfl]
@@ -73,7 +75,7 @@ private theorem ordinary (code : Index.Code rom bg hs pcs) (slot : Index.Slot m)
     exact ⟨cells (fun i _ ↦ same i),by unfold Index.Slot; rw [← same _ rfl]; exact slot⟩
 
 
-/-- The only possible change to the four fields is a single
+/-- The only possible change to the tracked fields is a single
 terminal wall call. Its input RAM comes from the execution. -/
 def WallExit (rom : ROM) (m n : RAM) :=
   ∃ t : CPU, EqualMotion m t.ram ∧ ∀ test, check rom test 36 0xdf4b t = test n
@@ -225,4 +227,45 @@ theorem WallExit.start (wall : ImpedeBlock rom) (exit : WallExit rom m n)
   exact h
 
 #print axioms WallExit.start
+
+theorem WallExit.direction (wall : ImpedeBlock rom) (exit : WallExit rom m n) :
+    m 0x45 = n 0x45 ∧ (m 0x57 = n 0x57 ∨ n 0x57 = 0) := by
+  obtain ⟨s,eq,out⟩ := exit
+  have old : m 0x57 = s.ram 0x57 := BitVec.eq_of_toFin_eq
+    (congrArg NES.Velocity.speed eq.speed)
+  rw [eq.moving,old]
+  let test := fun r : RAM ↦ decide (s.ram 0x45 = r 0x45 ∧ (s.ram 0x57 = r 0x57 ∨ r 0x57 = 0))
+  have h : check rom test 36 0xdf4b s = true := by
+    rw [wall]
+    simp only [choose]
+    repeat' split
+    all_goals first | exact decide_eq_true ⟨rfl,.inl rfl⟩ | exact decide_eq_true ⟨rfl,.inr rfl⟩
+  rw [out] at h
+  exact of_decide_eq_true h
+
+structure Collision (rom : ROM) (m n : RAM) (es : List Event) : Prop where
+  path : Background.Path rom 0xdc64 es
+  normal : BlockWrites.OrdinaryOrCoin es
+  slot : Index.Slot m
+  run : Index.Execution rom es m n
+
+theorem Collision.released (pair : PairCode rom) (h : Collision rom m n es)
+    (after : ReachesWall es → ¬ PushMark n) :
+    Contact rom (coord m) (velocity m).units (coord n) (velocity n).units ∧
+    m 0x33 = n 0x33 ∧ m 0x700 = n 0x700 ∧ Scroll.Stable m n := by
+  obtain ⟨_,_,_,code⟩ := pair.bump.index
+  rcases projectBackground code h.path h.normal h.slot h.run with ⟨same,_⟩ | ⟨exit,hit⟩
+  · exact ⟨.inl ⟨same.pos,congrArg NES.Velocity.units same.speed⟩,same.face,same.cache,
+      same.moving,.inl (BitVec.eq_of_toFin_eq (congrArg NES.Velocity.speed same.speed))⟩
+  have fields := exit.fields pair.wall
+  exact ⟨exit.contact pair.wall (after hit),fields.1,fields.2.1,exit.direction pair.wall⟩
+
+theorem Collision.wallExit (pair : PairCode rom) (h : Collision rom m n es)
+    (wall : ReachesWall es) : WallExit rom m n := by
+  obtain ⟨_,_,_,code⟩ := pair.bump.index
+  rcases projectBackground code h.path h.normal h.slot h.run with ⟨_,miss⟩ | ⟨exit,_⟩
+  · exact (miss wall).elim
+  exact exit
+
+#print axioms Collision.released
 end Speedrun.Warps.Skid.PadMotion
