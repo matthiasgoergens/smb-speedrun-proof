@@ -3,6 +3,17 @@ import Speedrun.PadTrace
 namespace Speedrun.Warps.Skid.PadMotion
 open Selector NES World11.Accel
 
+/-- No field link across the handler itself is needed for facing,
+saved magnitude or the fractional velocity byte. -/
+theorem handlerKeeps (wall : ImpedeBlock rom) (s : CPU)
+    (test : Byte → Byte → Byte → Bool) :
+    check rom (fun m ↦ test (m 0x33) (m 0x700) (m 0x705)) 36 0xdf4b s =
+      test (s.ram 0x33) (s.ram 0x700) (s.ram 0x705) := by
+  rw [wall]
+  simp only [choose]
+  repeat' split
+  all_goals rfl
+
 /-- After the last push from the left, either skip the handler or
 observe its exit. A new timer of 16 on the left needs a new release. -/
 def Contact (rom : ROM) (p z y w : Int) :=
@@ -279,4 +290,25 @@ theorem uninterrupted (len : 21 ≤ n) (cheap : lost x (b+21) < lost x b + 7648)
 
 end Walls
 #print axioms Walls.uninterrupted
+
+open WorldStore FreezeSearch
+
+/-- Insert a recorded first-wall impact into the series consumed by
+FirstWallRoom without requiring a separate recovery trace. -/
+theorem Walls.record (code : Code rom) (pair : PairCode rom)
+    (c : Walls rom x b k v f cache) (len : 21 ≤ k)
+    (prev : SeriesWith x (fun i j ↦ MotionPrefix x i j ∧
+      FirstWallCheck rom x s n eventCount i j) a u count)
+    (hit : x (a+1) - x a ≤ 384) (motion : MotionPrefix x a b) (duration : a+2 ≤ b)
+    (camera : w ≤ u - 1 + x (b+15)/256 - x (a+1)/256)
+    (obs : n ≤ 576 → eventCount = 1 → 50 ≤ a → b+21 ≤ n-6 →
+      x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 →
+      FourTwo.Contender x a b → PipeBudget x a b n → WallInputs rom x n a b k v) :
+    SeriesWith x (fun i j ↦ MotionPrefix x i j ∧
+      FirstWallCheck rom x s n eventCount i j) (b+21) w (count+1) :=
+  .bump prev hit ⟨motion,fun short one start stop reach contender budget ↦
+    .inl (c.firstWall code pair len (obs short one start stop reach contender budget))⟩
+    duration camera (c.trace code pair len)
+
+#print axioms Walls.record
 end Speedrun.Warps.Skid.PadMotion

@@ -5,7 +5,7 @@ import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
 import Speedrun.FirstWallRun
 import Speedrun.RecoveryBoundary
-import Speedrun.PadTrace
+import Speedrun.WallRecovery
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -209,6 +209,22 @@ theorem padFirstWall {x b k v f cache n a}
     Recovery.Trace x b 21 v f ∧ WorldStore.FirstWall Cartridge.read x n a b :=
   ⟨c.trace pads drift.pair len,c.firstWall pads drift.pair len obs⟩
 
+theorem wallFields :
+    type_of% (PadMotion.handlerKeeps drift.pair.wall) :=
+  PadMotion.handlerKeeps drift.pair.wall
+
+theorem wallFirstWall {x b k v f cache n a}
+    (c : PadMotion.Walls Cartridge.read x b k v f cache) (len : 21 ≤ k)
+    (obs : PadMotion.WallInputs Cartridge.read x n a b k v) :
+    Recovery.Trace x b 21 (PadMotion.credited x b v) f ∧ WorldStore.FirstWall Cartridge.read x n a b :=
+  ⟨c.trace pads drift.pair len,c.firstWall pads drift.pair len obs⟩
+
+theorem wallRecovery {x b k v f cache}
+    (c : PadMotion.Walls Cartridge.read x b k v f cache) (len : 21 ≤ k)
+    (cheap : Offsets.lost x (b+21) < Offsets.lost x b + 7648) :
+    Recovery.Trace x b 20 v f ∧ ∀ j, 1 ≤ j → j ≤ 20 → 256 ≤ v j :=
+  c.uninterrupted pads drift.pair len cheap
+
 theorem recoveryBoundary :
     type_of% (RecoveryBoundary.boundary drift feet pads) :=
   RecoveryBoundary.boundary drift feet pads
@@ -252,6 +268,9 @@ theorem rejectsSynthetic :
 #print axioms padTrace
 #print axioms padRelease
 #print axioms padFirstWall
+#print axioms wallFields
+#print axioms wallFirstWall
+#print axioms wallRecovery
 #print axioms recoveryBoundary
 #print axioms rejectsFirstWall
 #print axioms rejectsRecorded
