@@ -94,9 +94,10 @@ def PushChain (rom : ROM) (x : Nat → Int) (a b : Nat) :=
     ∀ t, a+1 ≤ t → t < b →
       BurstCall rom (x t) (x (t+1)) (v t) (v (t+1)) (f t) (f (t+1)) (t+1 = b)
 
-theorem PushChain.cap (movement : MotionCode rom) (wall : ImpedeBlock rom)
+/-- The push direction suffices even when the impact pixel is
+unknown. Only the overall drift deadlines are used. -/
+theorem PushChain.limit (movement : MotionCode rom) (wall : ImpedeBlock rom)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (path : PushChain rom x a b) :
     ∀ t, a+1 ≤ t → t < b → x (t+1)-x t ≤ 256 := by
   obtain ⟨v,f,start,moves⟩ := path
@@ -107,7 +108,28 @@ theorem PushChain.cap (movement : MotionCode rom) (wall : ImpedeBlock rom)
   intro fast
   obtain ⟨release,stop⟩ := ((moves (b-1) (by omega) (by omega)).details movement wall).2.1 (by omega)
   rw [show b-1+1 = b by omega] at stop
-  obtain ⟨len,_⟩ := steps.onlyTwelve candidate opening left right start stop lo hi (by omega)
+  have time := (shortlist candidate opening).1
+  have budget := (schedule candidate opening).2.1
+  unfold slip at budget
+  have cost := steps.burst start stop (by omega) lo hi (by omega)
+  have late : a+1+9 ≤ t := by
+    apply Nat.le_of_not_gt
+    intro early
+    have := steps.early (Nat.le_refl _) start
+      (by omega : a+1+(t-(a+1)) < b) (by omega)
+    rw [show a+1+(t-(a+1)) = t by omega] at this
+    omega
+  obtain ⟨reset,retained,_⟩ := steps.move (Nat.le_refl _) start
+    (by omega : a+1+(t-(a+1)) < b) (by omega)
+  rw [show a+1+(t-(a+1)) = t by omega] at reset retained
+  have big : 4352 ≤ v (t+1) := by omega
+  have last : t+1 < b-1 := by
+    by_cases eq : t+1 = b
+    · rw [eq] at big; omega
+    by_cases prior : t+1 = b-1
+    · rw [prior] at big; omega
+    omega
+  have len : b = a+13 := by omega
   rw [show b-1 = a+1+11 by omega] at release
   have brake := ((moves (a+1+10) (by omega) (by omega)).details movement wall).1
   have := steps.twelve start stop (by omega) lo hi (by omega) release brake
@@ -115,6 +137,24 @@ theorem PushChain.cap (movement : MotionCode rom) (wall : ImpedeBlock rom)
   unfold slip at *
   omega
 
+theorem PushChain.cap (movement : MotionCode rom) (wall : ImpedeBlock rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (_left : 466*256 ≤ x (a+1)) (_right : x (a+1) < 469*256)
+    (path : PushChain rom x a b) :
+    ∀ t, a+1 ≤ t → t < b → x (t+1)-x t ≤ 256 := by
+  exact path.limit movement wall candidate opening
+
+/-- An observed cap or the movement and correction calls that imply it. -/
+def DriftEvidence (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  (∀ t, a+1 ≤ t → t < b → x (t+1)-x t ≤ 256) ∨ PushChain rom x a b
+
+theorem DriftEvidence.limit (movement : MotionCode rom) (wall : ImpedeBlock rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (evidence : DriftEvidence rom x a b) :
+    ∀ t, a+1 ≤ t → t < b → x (t+1)-x t ≤ 256 :=
+  evidence.elim id (fun path ↦ path.limit movement wall candidate opening)
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.DriftChain.cap
 #print axioms Speedrun.Warps.Skid.PushChain.cap
+#print axioms Speedrun.Warps.Skid.PushChain.limit
