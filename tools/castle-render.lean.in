@@ -1,0 +1,56 @@
+import Speedrun.CastleRender
+import ContactImage
+
+open Speedrun Speedrun.Warps Speedrun.Warps.CastleRender Speedrun.Selector
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 60000000
+
+theorem records : CastleRender.Code Cartridge.read := by
+  constructor <;> decide +kernel
+
+#print axioms records
+
+private abbrev go (f pc : Nat) (s : CPU) (x : Byte) (post : CPU → Bool) :=
+  execute Cartridge.read (.before 0x9831) post f pc s x []
+
+private theorem put (f : Nat) (s : CPU) (x : Byte) (post : CPU → Bool) :
+    go (f+4) 0x981b s x post =
+      go f 0x9824 (tile Cartridge.read s x) (x+1) post := by branch_refl
+
+private theorem checkZero (f : Nat) (s : CPU) (x : Byte) (post : CPU → Bool) :
+    go (f+1) 0x9824 s x post =
+      choose s.zero (go f 0x982d s x post) (go f 0x9826 s x post) := by branch_refl
+
+private theorem shift (f : Nat) (s : CPU) (x : Byte) (post : CPU → Bool) :
+    go (f+6) 0x9826 s x post =
+      go f 0x982d {(down s) with
+        zero := equal (s.ram 6 - 1) 0,
+        negative := (s.ram 6 - 1).msb} x post := by branch_refl
+
+private theorem back (f : Nat) (s : CPU) (x : Byte) (post : CPU → Bool) :
+    go (f+3) 0x982d s x post = branch Cartridge.read f s x post := by branch_refl
+
+theorem loop : Loop Cartridge.read := by
+  intro f s x post
+  change go (f+10+4) 0x981b s x post = _
+  rw [put,checkZero (f+9),shift (f+3),back (f+6),back f]
+  rfl
+
+#print axioms loop
+
+private theorem enter (f : Nat) (s : CPU) (x : Byte) (post : CPU → Bool) :
+    go (f+3) 0x9815 s x post =
+      go f 0x981b ((s.lda 11).store 6 11) (s.ram 7) post := by branch_refl
+
+theorem setup : Setup Cartridge.read := by
+  intro s x post
+  exact enter 144 s x post
+
+theorem world {s : CPU} {a : Nat} (record : Record Cartridge.read s) (x : Byte)
+    (hit : WorldWrites.tracked a = true) (test : Byte → Bool) :
+    paint Cartridge.read s x (fun t ↦ test (t.ram a)) = test (s.ram a) :=
+  CastleRender.world records setup loop record x hit test
+
+#print axioms setup
+#print axioms world
