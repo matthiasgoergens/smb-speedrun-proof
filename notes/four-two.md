@@ -1834,29 +1834,112 @@ retention assumptions. Thus the previous position already has to
 reach pixel 1,348 + h. This reduces the budget for drift, slip
 and whole-pixel overshoot from 6,048 to 5,808 subpixels.
 
+### Deriving the scroll increment from the cartridge
+
+[PipeScroll](../Speedrun/PipeScroll.lean) gives another way to
+discharge the scroll condition. The private
+[ROM check](../tools/pipe-scroll.lean.in) uses the same cartridge
+as the parser check. It follows both calls to $BF09 at $B366 and
+$B3B3 through the store to $06FF. Under the six-step brake bound
+the last step advances at most 240 subpixels. If it crosses a whole
+pixel, the accumulator saved by either caller must be exactly one.
+A spring bypass cannot supply that movement.
+
+The vertical pipe routine starts at $B1E5. It calls $B200 to change
+Y, then $AF93 to add platform displacement to $06FF and select the
+scroll amount. Lean checks both camera writes through $AFE2,
+including the carry from $071C to $071A. With zero platform offset,
+zero lock and zero side timer, a saved step of one advances the
+origin by one and leaves $06FF equal to one. While the warp is
+retained the origin is at most 1,216. A player at or beyond 1,348
+therefore clears the screen-position threshold of 80.
+
+The remaining obligations are explicit in `PipeScroll.Trace`.
+They include the camera lead on entry and the retained parser
+history, an uninterrupted horizontal call linked to the first
+vertical call, eight vertical calls with linked origin and step
+bytes, the three zero fields and a saved screen byte at least as
+large as the player's relative X. A first crossing of 1,216 needs
+a parser observation with the stated record and slot conditions.
+An intervening correction, platform, lock or later write could
+break these links. The proof derives the eight increments under
+these conditions without assuming a positive scroll rate.
+
+### Tightening the global clock
+
+[PipeRecovery](../Speedrun/PipeRecovery.lean) combines this result
+with five horizontal calls at recovery indices 14–18. These are
+the same calls used to price the longer recovery. Here only the
+first 21 recovery updates are needed. Regardless of the facing
+on update 16, moves 16–21 cost at least 1,056 subpixels relative
+to full speed. Together with the 3,280 bound on the first 15
+moves this gives a cost of at least 7,376. The first five braking
+moves cost another 1,536 before the pipe pixel must be reached.
+
+```
+384 k + slip + 640 (576 − n) + 256 h ≤ 5568
+```
+
+Since k ≥ 8 + h, this forces **n ≥ 573 + h**. Thus the 4-2
+movement total in a faster run with both traces is **1,048–1,051**.
+Also k ≤ 14 and slip ≤ 975. At slip ≥ 896 only n = 576,
+h = 0 and k = 11 or 12 survive. These conclusions apply to the
+same contact as `globalContact`. The wider search without the two
+traces still allows 1,047.
+
+With the earlier `Approach` hypotheses and a one-pixel cap on
+each drift update, impact before X = 468 requires n ≥ 574 + h.
+Before 467.25 it requires n ≥ 575 + h, and before 466.1875 it
+requires n ≥ 576 + h. At n = 573 + h an impact below 469 must
+therefore hit pixel 468 on move 201. The remaining possibilities
+are k = 8 + h with slip at most 207 or k = 9 + h with slip at
+most 47 and impact X at least 120,016 subpixels.
+
+### Pipe scroll checks
+
 To test scroll persistence, vary A, B, Left and Right independently
 on the three updates starting seven frames before Down. Keep the
 rest of the inputs unchanged. Record all 4,096 triples per prefix,
 including misses. Count only transitions from task 8 to task 3 at
-the specified frame with destination (47, 0). The two prefixes
-share most inputs. The counts describe this sweep only.
+the specified frame with destination (47, 0). The prefixes share
+inputs. The counts describe this sweep only.
 
 | Prefix | Other | Positive pixel step | Of those at 1,216 | Stationary at 1,216 |
 | --- | ---: | ---: | ---: | ---: |
 | HappyLee | 3,918 | 170 | 110 | 8 |
 | Delay | 3,892 | 172 | 104 | 32 |
+| Maru | 3,996 | 92 | 32 | 8 |
 
-All 342 positive cases scrolled on every checked update. At 1,216
-all 214 positive cases changed destination to (66, 8) while the 40
-stationary controls retained (47, 0). A repeat produced identical
-individual rows. The sweep does not prove scroll persistence for
-arbitrary entries or parser service on every possible path.
+All 434 positive cases scrolled on every checked update. At 1,216
+all 246 positive cases changed destination to (66, 8) while the 48
+stationary controls retained (47, 0). Of those 246, 205 advanced
+one pixel on entry and 41 advanced two, outside the final brake
+bound. For all 482 entries, post-frame RAM agreed with the saved
+step, constant player X, relative screen X, three zero fields and
+the pipe timer counting from 48 to 40. A repeat produced identical
+rows. These are frame boundaries, not instruction-level traces.
+
+The separate py65 test starts from synthetic RAM and registers.
+All 4,096 combinations of fraction and speed byte 0–15 per caller
+matched the position and displacement computation. Of 65,536
+displacement and screen-byte pairs, 22,528 advanced the camera.
+The starting low byte was 255 to exercise page carry. With inputs
+1–3 and all 256 screen bytes, a nonzero lock or timer suppressed
+every advance. A platform offset of −1 cancelled every step of
+one. Changing the threshold operand at $AFA6 to 81 and the store
+operand at $B36A to 254 in a temporary copy caused the respective
+Lean checks to fail.
 
 ```sh
+nice ionice -c 3 uv run --no-project tools/check_warp.py \
+  "$core" "$rom" "$happy" "$maru"
+nice ionice -c 3 uv run tools/check_pipe_scroll.py "$rom"
 nice ionice -c 3 uv run --no-project tools/pipe_carry.py \
   "$core" "$rom" "$happy" 7170 > "$out/carry-original.txt"
 nice ionice -c 3 uv run --no-project tools/pipe_carry.py \
   "$core" "$rom" "$out/roof-delay.fm2" 7171 > "$out/carry-delay.txt"
+nice ionice -c 3 uv run --no-project tools/pipe_carry.py \
+  "$core" "$rom" "$maru" 7167 > "$out/carry-maru.txt"
 ```
 
 ### Lower landings

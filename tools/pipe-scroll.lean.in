@@ -12,7 +12,7 @@ def scrollRom (pc : Nat) :=
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
-theorem scrollCode : Code scrollRom := by
+theorem scrollCode : Speedrun.Warps.Skid.PipeScroll.Code scrollRom := by
   intro s x post
   rfl
 
