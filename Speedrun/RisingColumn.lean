@@ -81,7 +81,7 @@ theorem RisePath.column (motion : MotionCode rom) (tree : JumpTree rom)
 /-- Same small-player setup as the coast proof. The seven cells
 in column 29 are clear, with the coin cell needed only from Y=168. -/
 def sideColumn (s : CPU) (pixel y : Nat) :=
-  (sideSetup s y).store 0x86 (BitVec.ofNat 8 (pixel-256))
+  sideAt s y (BitVec.ofNat 8 (pixel-256))
 
 def ColumnCode (rom : ROM) :=
   ∀ s pixel y, 462 ≤ pixel → pixel < 474 → 72 ≤ y → y < 184 →
