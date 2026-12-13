@@ -91,14 +91,16 @@ def BrakeCalls (rom : ROM) (x : Nat → Int) (a : Nat) :=
     ∀ i, 1 ≤ i → i < 6 →
       Call rom i (x (a+i)) (x (a+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i)
 
-/-- If the stop window misses its maximum travel by less than
-one speed byte, all five calls advance and none can lose a byte.
-The second speed would then be at least 5888, too fast to stop. -/
-theorem pipeBrake (code : MotionCode rom) (brake : Window x a 6 stop)
-    (calls : BrakeCalls rom x a) : lost x a + 1952 ≤ lost x (a+6) := by
-  obtain ⟨v,f,air,calls⟩ := calls
-  apply Int.le_of_not_gt
-  intro cheap
+/-- To get within one speed byte of the relaxed braking envelope,
+the final call must turn from another facing to Right and remove
+at least 449 packed units. -/
+theorem brakeTurn (code : MotionCode rom) (brake : Window x a 6 stop)
+    {v : Nat → Int} {f : Nat → Nat} {air : Nat → Bool}
+    (calls : ∀ i, 1 ≤ i → i < 6 →
+      Call rom i (x (a+i)) (x (a+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i))
+    (cheap : lost x (a+6) < lost x a + 1968) :
+    lost x a + 1952 ≤ lost x (a+6) ∧ f 5 ≠ 1 ∧ f 6 = 1 ∧
+      449 ≤ v 5 - v 6 ∧ 4088 ≤ v 6 ∧ v 6 ≤ 4095 := by
   unfold lost at cheap
   have s0 : x (a+1) - x a ≤ 384 := brake 0 (by decide)
   have s1 : x (a+2) - x (a+1) ≤ 368 := brake 1 (by decide)
@@ -116,7 +118,18 @@ theorem pipeBrake (code : MotionCode rom) (brake : Window x a 6 stop)
   have a3 := h3.2 (by omega) (by omega)
   have a4 := h4.2 (by omega) (by omega)
   have a5 := h5.2 (by omega) (by omega)
+  have second : v 2 < 5888 := by omega
+  have third : 5376 ≤ v 3 := by omega
+  unfold lost
+  omega
+
+theorem pipeBrake (code : MotionCode rom) (brake : Window x a 6 stop)
+    (calls : BrakeCalls rom x a) : lost x a + 1952 ≤ lost x (a+6) := by
+  obtain ⟨v,f,air,calls⟩ := calls
+  by_cases cheap : lost x (a+6) < lost x a + 1968
+  · exact (brakeTurn code brake (v := v) (f := f) (air := air) calls cheap).1
   omega
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.pipeBrake
+#print axioms Speedrun.Warps.Skid.brakeTurn
