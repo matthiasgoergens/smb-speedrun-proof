@@ -1,5 +1,6 @@
 import Speedrun.SkidCPU
 import Speedrun.DriftCap
+import Speedrun.MatchedRelease
 import Speedrun.ImpedeKeep
 import Speedrun.SkidProbe
 import Speedrun.SkidScroll
@@ -621,7 +622,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
     (scroll : Scroll.Code rom) (foot : FeetCode rom) (blocks : Background.HeadCode rom)
     (bump : Background.BumpCode rom) (index : Index.Code rom bg hs pcs)
-    (path : FourTwo.Search ticks count x)
+    (select : Selector.Selector rom) (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
@@ -632,6 +633,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
          (0 ≤ v 0 ∧ ((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ Contacts rom x b v air 2 4) ∨
           (∀ i < 4, FastAir v f air i →
             (1024 ≤ slip x a b → i = 0 ∧ 512 ≤ v 1 ∧ f 1 ≠ 1) →
+            (i = 0 ∧ Matched rom (v 1)) ∨
             466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
             (AirContact rom (x (b+i+1)) (v (i+1)) ∨
              FeetContact rom (x (b+i+1)) (v (i+1)))))))) :
@@ -658,7 +660,9 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       (fun k lo hi ↦ fast v f trace (k+1) (by omega) (by omega)) ceiling
     have := (g i hi).resolve_left (by simp [escape.1])
     omega
-  · obtain ⟨left,right,contact⟩ := specific i hi escape late
+  · rcases specific i hi escape late with ⟨rfl,matched⟩ | ⟨left,right,contact⟩
+    · have := matched.slow code select
+      rcases escape.2 with first | later <;> omega
     have bounds := column trace candidate.1 left right (j := i+1) (by omega) (by omega)
     rw [← Nat.add_assoc] at bounds
     have : v (i+1) ≤ 255 := contact.elim
