@@ -20,17 +20,20 @@ def clearSides (rom : ROM) (test : Int → Bool) (s : CPU) :=
     (go rom 0xdd76 0 0xdd92 0xe3ec (probe rom 0xe3ec right))) s
 
 /-- Check the empty-foot path and the two upward paths through
-the tile classifier. In each case require a side-loop return. -/
-def clearPath (rom : ROM) (s : CPU) (test : Int → Bool) :=
-  let rise := fun t ↦ execute rom (.before 0xdd5e) (clearSides rom test) 4 0xdd20 t 1 []
+the tile classifier up to the entry to the side loop. -/
+def feetToSides (rom : ROM) (s : CPU) (post : CPU → Bool) :=
+  let rise := fun t ↦ execute rom (.before 0xdd5e) post 4 0xdd20 t 1 []
   let group := go rom 0xdf9a 0 0xdf9a 0xdfb0 (fun t ↦
     execute rom (.rtsX 1) (sub rom 0xdf9d 1 rise) 10 0xdfb0 t 0 [])
   leftFoot rom s fun l ↦ rightFoot rom l fun r ↦
     if l.a = 0 then
-      if r.a = 0 then execute rom (.before 0xdd5e) (clearSides rom test) 7 0xdd0a r 0 [l.a]
+      if r.a = 0 then execute rom (.before 0xdd5e) post 7 0xdd0a r 0 [l.a]
       else execute rom (.call 0xdd15 0xdfa1)
         (sub rom 0xdfa1 0 (go rom 0xdd18 0 0xdd1d 0xdf9a group)) 10 0xdd0a r 0 [l.a]
     else execute rom (.call 0xdd1d 0xdf9a) group 10 0xdd0a r 0 [l.a]
+
+def clearPath (rom : ROM) (s : CPU) (test : Int → Bool) :=
+  feetToSides rom s (clearSides rom test)
 
 def ClearCode (rom : ROM) :=
   ∀ s p y test, 473 ≤ p → p ≤ 482 → 75 ≤ y → y < 120 →
@@ -49,9 +52,26 @@ def EmptyHeadCode (rom : ROM) :=
   ∀ s p y test, 473 ≤ p → p ≤ 482 → 112 ≤ y → y < 120 →
     emptyHead rom s p y test = test (s.ram 0x9f)
 
+/-- Read the selector after the head, both feet and the side loop.
+This is the portion of the top jump still high enough on screen
+to touch the side of the wall. -/
+def risingSide (rom : ROM) (s : CPU) (p y : Nat) (test : Byte → Bool) :=
+  go rom 0xdcc1 0 0xdcc1 0xe3e9 (probe rom 0xe3e9 fun t ↦
+    execute rom (.before 0xdcf6)
+      (fun u ↦ feetToSides rom u (fun q ↦ topSide rom q test)) 2 0xdcc4 t 0 [])
+    { clearSetup s p y with y := 14 }
+
+def RisingCode (rom : ROM) :=
+  ∀ s p y test, 473 ≤ p → p < 478 → 120 ≤ y → y ≤ 124 →
+    risingSide rom s p y test = choose (s.ram 0x9f).msb
+      (choose (inv (equal (s.ram 0x1d) 0)) (test 1)
+        (choose (inv (equal (BitVec.ofNat 8 ((s.ram 0x33).toNat + 255)) 0)) (test 1) (test 1)))
+      false
+
 structure TopGeometry (rom : ROM) : Prop where
   feet : ClearCode rom
   head : EmptyHeadCode rom
+  rise : RisingCode rom
 
 /-- Project the flight velocity at the head probe and read the
 vertical speed byte again at the foot entry. -/

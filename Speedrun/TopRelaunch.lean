@@ -40,29 +40,33 @@ theorem topArc (c : Class) (hold n : Nat) (lo : 1 ≤ hold) (hi : hold ≤ 32)
     (0 < n → r.y < 112*256 ∨ r.v < 0) ∧
     (120*256 ≤ r.y → n ≤ 2) ∧
     (∀ k ≤ n, r.y ≤ (flight c 128 hold k).y ∨ r.y < 120*256) ∧
-    75*256 ≤ r.y ∧ r.y ≤ 128*256 := by
+    75*256 ≤ r.y ∧ (r.y = 128*256 ∨ r.y ≤ 124*256) := by
   have checked : ∀ h : Fin 32, ∀ j : Fin 14,
       let r := flight c 128 (h.val+1) j.val
       (0 < j.val → r.y < 112*256 ∨ r.v < 0) ∧
       (120*256 ≤ r.y → j.val ≤ 2) ∧
       (∀ k : Fin 14, k.val ≤ j.val → r.y ≤ (flight c 128 (h.val+1) k.val).y ∨
-        r.y < 120*256) ∧ 75*256 ≤ r.y ∧ r.y ≤ 128*256 := by
+        r.y < 120*256) ∧ 75*256 ≤ r.y ∧ (r.y = 128*256 ∨ r.y ≤ 124*256) := by
     cases c <;> decide +kernel
   have ok := checked ⟨hold-1,by omega⟩ ⟨n,by omega⟩
   rw [show (⟨hold-1,by omega⟩ : Fin 32).val+1 = hold by simp; omega] at ok
   exact ⟨ok.1,ok.2.1,fun k le ↦ ok.2.2.1 ⟨k,by omega⟩ le,ok.2.2.2⟩
 
-/-- The final push, projected from the side probes through the
-wall handler. For a landing take Y after the height snap. -/
-def SideFinish (rom : ROM) (exitX y : Int) :=
+/-- The final push from a landing or an airborne move. At Y = 128
+start after the height snap. In the air start at the head probe
+and compare the resulting side to the observed forward selector. -/
+def SideFinish (rom : ROM) (exitX y v : Int) :=
   ∃ (s u : CPU) (p : Nat), coord u.ram/256 = p ∧
-    topSide rom (topSetup s p (y/256).toNat) (fun d ↦ d == 2) = true ∧
+    (if y = 128*256 then topSide rom (topSetup s p 128) (fun d ↦ d == 2) = true
+     else verticalSpeed s.ram = v ∧
+       risingSide rom s p (y/256).toNat (fun d ↦ d != 2) = false) ∧
     -40 ≤ signedByte (velocity u.ram).speed ∧ (velocity u.ram).units ≤ 255 ∧
     check rom (fun m ↦ decide (coord m = exitX)) 36 0xdf4b (u.store 0 2) = true
 
 theorem SideFinish.far (side : TopCode rom) (wall : ImpedeBlock rom)
-    (push : SideFinish rom exitX y) (lo : 474*256 ≤ exitX)
-    (low : 120*256 ≤ y) (high : y ≤ 128*256) : 479*256 ≤ exitX := by
+    (rise : RisingCode rom) (push : SideFinish rom exitX y v) (lo : 474*256 ≤ exitX)
+    (low : 120*256 ≤ y) (high : y = 128*256 ∨ y ≤ 124*256)
+    (up : y ≠ 128*256 → v < 0) : 479*256 ≤ exitX := by
   apply Int.le_of_not_gt
   intro near
   obtain ⟨s,u,p,pos,probe,range,slow,hit⟩ := push
@@ -70,8 +74,17 @@ theorem SideFinish.far (side : TopCode rom) (wall : ImpedeBlock rom)
   have limit : coord u.ram < 16777216 := by
     simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
     omega
-  rw [side s p _ _ (by omega) (by omega) (by omega) (by omega)] at probe
-  simp [choose] at probe
+  split at probe
+  · rw [side s p _ _ (by omega) (by omega) (by decide) (by decide)] at probe
+    simp [choose] at probe
+  · rename_i airborne
+    obtain ⟨speed,path⟩ := probe
+    have neg := up airborne
+    have sign : ∀ b : Byte, signedByte b.toFin < 0 → b.msb = true := by decide +kernel
+    unfold verticalSpeed at speed
+    have rising := sign (s.ram 0x9f) (by omega)
+    rw [rise s p _ _ (by omega) (by omega) (by omega) (by omega)] at path
+    simp [choose,rising] at path
 
 /-- Land at the top, optionally wait, then take a single ordinary
 jump. Index l is before the landing update and d before takeoff.
@@ -87,9 +100,9 @@ def TopInterruption (rom : ROM) (x : Nat → Int) (a b : Nat) :=
     (∀ t, d ≤ t → t < b →
       let z := (flight c 128 hold (t+1-d)).y
       120*256 ≤ z → TopStep rom (x t) (x (t+1)) (z/256).toNat) ∧
-    (let last := flight c 128 hold (b-d)
+    (let last : Flight := flight c 128 hold (b-d)
      (d < b → last.y < 120*256 → LastProbe rom (x b) last.y last.v) ∧
-     (120*256 ≤ last.y → SideFinish rom (x b) last.y))
+     (120*256 ≤ last.y → SideFinish rom (x b) last.y last.v))
 
 theorem TopInterruption.excluded (side : TopCode rom) (wall : ImpedeBlock rom)
     (probe : Background.ProbeCode rom) (clear : TopGeometry rom)
@@ -124,7 +137,12 @@ theorem TopInterruption.excluded (side : TopCode rom) (wall : ImpedeBlock rom)
       have := above (u+1-d) (by omega)
       have top := (topArc c hold (u+1-d) lo hi (by omega)).2.2.2.2
       exact (air u h high (by omega)).stays side wall (ih (by omega)) (by omega) (by omega)
-  have := (last.2 tile).far side wall (by omega) tile ceiling
+  have far := (last.2 tile).far side wall clear.rise (by omega) tile ceiling (by
+    intro h
+    by_cases zero : b-d = 0
+    · rw [zero] at h
+      exact (h rfl).elim
+    exact (feet (by omega)).resolve_left (by omega))
   have := jump b delay (by omega)
   omega
 

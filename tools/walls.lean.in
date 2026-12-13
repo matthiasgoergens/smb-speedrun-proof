@@ -1,6 +1,16 @@
 section
 open Speedrun.Warps.Skid Speedrun.Warps.MaskSpan
 
+set_option maxHeartbeats 40000000 in
+theorem risingCode : RisingCode rom := by
+  intro s p y test lo hi bottom top
+  have pixel : p = 473 ∨ p = 474 ∨ p = 475 ∨ p = 476 ∨ p = 477 := by omega
+  have row : y = 120 ∨ y = 121 ∨ y = 122 ∨ y = 123 ∨ y = 124 := by omega
+  rcases pixel with rfl|rfl|rfl|rfl|rfl
+  all_goals rcases row with rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms risingCode
+
 set_option maxHeartbeats 36000000 in
 theorem emptyHeadCode : EmptyHeadCode rom := by
   intro s p y test lo hi bottom top
@@ -28,15 +38,16 @@ theorem clearCode : ClearCode rom := by
   all_goals branch_refl
 #print axioms clearCode
 
-theorem topGeometry : TopGeometry rom := ⟨clearCode,emptyHeadCode⟩
+theorem topGeometry : TopGeometry rom := ⟨clearCode,emptyHeadCode,risingCode⟩
 #print axioms topGeometry
+
+private theorem wallProbeCode : Speedrun.Selector.Background.ProbeCode rom :=
+  ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,by decide +kernel,helperChecked⟩
 
 theorem lastProbeHeight (exitX y v : Int) :
     type_of% (LastProbe.height (exitX := exitX) (y := y) (v := v)
-      topGeometry impedeBlock
-      ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,by decide +kernel,helperChecked⟩) :=
-  LastProbe.height topGeometry impedeBlock
-    ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,by decide +kernel,helperChecked⟩
+      topGeometry impedeBlock wallProbeCode) :=
+  LastProbe.height topGeometry impedeBlock wallProbeCode
 #print axioms lastProbeHeight
 
 set_option maxHeartbeats 180000000 in
@@ -161,6 +172,13 @@ theorem excludeTopTerminal (x : Nat → Int) (a b : Nat)
       (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock topCode bandCode) :=
   noTopTerminal motionCode impedeBlock topCode bandCode
 #print axioms excludeTopTerminal
+
+theorem excludeTopInterruption (x : Nat → Int) (a b : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) :
+    type_of% (TopInterruption.excluded (x := x) (a := a) (b := b) (s := s)
+      topCode impedeBlock wallProbeCode topGeometry bandCode) :=
+  TopInterruption.excluded topCode impedeBlock wallProbeCode topGeometry bandCode
+#print axioms excludeTopInterruption
 
 theorem secondSpeed (x : Nat → Int) (n count a b : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
