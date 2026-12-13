@@ -1,17 +1,37 @@
 import Speedrun.InterruptedRooms
+import Speedrun.BurstBudget
 
 namespace Speedrun.Warps.Skid
 open Selector Offsets
 
 /-- After impact the speed byte has been cleared. Until the player
-reaches pixel 468, either link the ordinary horizontal call or
-exhibit a rightward foot correction. Index zero of Call has a
+reaches pixel 468, accept ordinary calls, foot corrections
+or drift steps where a slow exit makes no forward progress. Index zero of Call has a
 direction requirement specific to release, so start at one. -/
 def Approach (rom : ROM) (x : Nat → Int) (a : Nat) :=
   ∃ v : Nat → Int, v 0 ≤ 255 ∧
     ∀ i < 6, x (a+1+i) < 468*256 →
       (∃ face next air, Call rom (i+1) (x (a+1+i)) (x (a+1+i+1))
-        (v i) (v (i+1)) face next air) ∨ ColumnPush rom (x (a+1+i+1))
+        (v i) (v (i+1)) face next air) ∨ ColumnPush rom (x (a+1+i+1)) ∨
+      ((∃ f g, BurstStep (x (a+1+i)) (x (a+1+i+1)) (v i) (v (i+1)) f g) ∧
+        (v (i+1) ≤ 255 → x (a+1+i+1) ≤ x (a+1+i)))
+
+private theorem Approach.bounds (movement : MotionCode rom) (wall : ImpedeBlock rom)
+    (feet : ClearFeet rom) (approach : Approach rom x a) :
+    ∃ v : Nat → Int, v 0 ≤ 255 ∧ ∀ i < 6, x (a+1+i) < 468*256 →
+      x (a+1+i+1) - x (a+1+i) ≤ 256 →
+      v (i+1) ≤ max (v i) 0 + 456 ∧
+      x (a+1+i+1) - x (a+1+i) ≤ max 0 (16*(v (i+1)/256)) := by
+  obtain ⟨v,slow,steps⟩ := approach
+  refine ⟨v,slow,?_⟩
+  intro i hi near cap
+  rcases steps i hi near with ⟨_,_,_,call⟩ | push | ⟨⟨_,_,w,step,out,move,_⟩,stop⟩
+  · obtain ⟨step,move,_⟩ := call.bounds movement
+    exact ⟨step.gain,move⟩
+  · have := push.bound wall feet
+    omega
+  have := step.gain
+  omega
 
 private def travel : Nat → Int
   | 0 => 0
@@ -25,7 +45,7 @@ private theorem Approach.before (movement : MotionCode rom) (wall : ImpedeBlock 
     (time : a+1+6 ≤ b) (len : j ≤ 6)
     (near : ∀ i < j, x (a+1) + travel i < 468*256) :
     x (a+1+j) ≤ x (a+1) + travel j := by
-  obtain ⟨v,slow,steps⟩ := approach
+  obtain ⟨v,slow,steps⟩ := approach.bounds movement wall feet
   have progress (i : Nat) (hi : i ≤ j) :
       x (a+1+i) ≤ x (a+1) + travel i ∧ v i ≤ 255+456*(i : Int) := by
     induction i with
@@ -34,28 +54,18 @@ private theorem Approach.before (movement : MotionCode rom) (wall : ImpedeBlock 
       obtain ⟨pos,speed⟩ := ih (by omega)
       have := near i hi
       rw [← Nat.add_assoc,travel]
-      rcases steps i (by omega) (by omega) with ⟨_,_,_,call⟩ | push
-      · obtain ⟨step,move,_⟩ := call.bounds movement
-        have := step.gain
-        omega
-      · have := push.bound wall feet
-        have := cap (a+1+i) (by omega) (by omega)
-        omega
+      obtain ⟨gain,move⟩ := steps i (by omega) (by omega) (cap _ (by omega) (by omega))
+      omega
   exact (progress j (by omega)).1
 
 theorem Approach.first (movement : MotionCode rom) (wall : ImpedeBlock rom)
     (feet : ClearFeet rom) (approach : Approach rom x a)
     (near : x (a+1) < 468*256) (cap : x (a+1+1) - x (a+1) ≤ 256) :
     x (a+1+1) - x (a+1) ≤ 32 := by
-  obtain ⟨v,slow,steps⟩ := approach
-  rcases steps 0 (by decide) near with ⟨_,_,_,call⟩ | push
-  · obtain ⟨step,move,_⟩ := call.bounds movement
-    have := step.gain
-    simp only [Nat.add_zero] at *
-    omega
-  · have := push.bound wall feet
-    simp only [Nat.add_zero] at *
-    omega
+  obtain ⟨v,slow,steps⟩ := approach.bounds movement wall feet
+  obtain ⟨gain,move⟩ := steps 0 (by decide) near cap
+  simp only [Nat.add_zero] at *
+  omega
 
 /-- Two ordinary moves reach at most 96 subpixels after a reset.
 The second call is still before the correction column if the first
