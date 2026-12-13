@@ -286,4 +286,52 @@ theorem Chain.release (code : Code rom) (pair : PairCode rom)
     fun small ↦ c.trace code pair (extra final small)⟩
 
 #print axioms Chain.release
+
+open WorldStore FreezeSearch
+
+/-- Geometry still needed alongside the linked recovery. The second
+contact uses the very same velocity as the chain's second result. -/
+structure WallInputs (rom : ROM) (x : Nat → Int) (n a b k : Nat) (v : Nat → Int) : Prop where
+  left : 466*256 ≤ x (a+1)
+  right : x (a+1) < 469*256
+  approach : x (a+1) < 468*256 → Skid.Approach rom x a
+  last : LastCheck rom x a b
+  second : b ≤ 212 → 474*256 ≤ x (b+2) → x (b+2) < 478*256 →
+    WorldStore.SecondProbe rom (x (b+2)) (v 2)
+  extra : b = 213 → n = 576 → x n < 1349*256 → 24 ≤ k
+  entry : n = 576 → ((b = 213 ∧ x n < 1348*256+384) ∨
+    (b = 214 ∧ a ≤ 200 ∧ x n < 1348*256+240)) → PipeScroll.Entry x a b n
+
+theorem Chain.firstWall (code : Code rom) (pair : PairCode rom)
+    (c : Chain rom x b k v f cache) (len : 21 ≤ k) (obs : WallInputs rom x n a b k v) :
+    WorldStore.FirstWall rom x n a b := by
+  refine ⟨obs.left,obs.right,obs.approach,?_,obs.last⟩
+  by_cases early : b ≤ 212
+  · rw [ReleaseCheck,ite_eq_left early]
+    exact fun lo hi ↦ ⟨v,f,c.trace code pair len,obs.second early lo hi⟩
+  by_cases late : b = 213
+  · subst b
+    exact c.release code pair len (obs.extra rfl) (fun final near ↦
+      obs.entry final (.inl ⟨rfl,near⟩))
+  simp only [ReleaseCheck,ite_eq_right early,ite_eq_right late]
+  exact fun tick impact final near ↦ obs.entry final (.inr ⟨tick,impact,near⟩)
+
+/-- Insert a recorded first-wall impact into the series consumed by
+FirstWallRoom without requiring a separate recovery trace. -/
+theorem Chain.record (code : Code rom) (pair : PairCode rom)
+    (c : Chain rom x b k v f cache) (len : 21 ≤ k)
+    (prev : SeriesWith x (fun i j ↦ MotionPrefix x i j ∧
+      FirstWallCheck rom x s n eventCount i j) a u count)
+    (hit : x (a+1) - x a ≤ 384) (motion : MotionPrefix x a b) (duration : a+2 ≤ b)
+    (camera : w ≤ u - 1 + x (b+15)/256 - x (a+1)/256)
+    (obs : n ≤ 576 → eventCount = 1 → 50 ≤ a → b+21 ≤ n-6 →
+      x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 →
+      FourTwo.Contender x a b → PipeBudget x a b n → WallInputs rom x n a b k v) :
+    SeriesWith x (fun i j ↦ MotionPrefix x i j ∧
+      FirstWallCheck rom x s n eventCount i j) (b+21) w (count+1) :=
+  c.bump code pair len prev hit ⟨motion,fun short one start stop reach contender budget ↦
+    .inl (c.firstWall code pair len (obs short one start stop reach contender budget))⟩
+    duration camera
+
+#print axioms Chain.record
 end Speedrun.Warps.Skid.PadMotion

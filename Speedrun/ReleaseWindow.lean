@@ -49,15 +49,18 @@ def FinalWindow (x : Nat → Int) (n a b : Nat) :=
     ((b = 212 ∧ 477*256+160 ≤ x b ∧ x b < 478*256+48 ∧ slip x a b ≤ 607) ∨
      (b = 213 ∧ 478*256+96 ≤ x b ∧ x b < 479*256 ∧ slip x a b ≤ 671))
 
+def SecondProbe (rom : Selector.ROM) (x v : Int) :=
+  TopContact rom x v ∨ FeetContact rom x v ∨
+    ∃ u w air, LowerState.topFall u ∧ Nonempty (LowerUpdate rom u w air) ∧
+      TopFollow rom w x v
+
 /-- At recovery move two, check a contact only if the player is
 still before pixel 478. Either supply the contact directly or link
 the two updates from the top row. -/
 def SecondCheck (rom : Selector.ROM) (x : Nat → Int) (b : Nat) :=
   474*256 ≤ x (b+2) → x (b+2) < 478*256 →
     ∃ v f, Recovery.Trace x b 21 v f ∧
-      (TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2) ∨
-       ∃ u w air, LowerState.topFall u ∧ Nonempty (LowerUpdate rom u w air) ∧
-         TopFollow rom w (x (b+2)) (v 2))
+      SecondProbe rom (x (b+2)) (v 2)
 
 theorem SecondCheck.reach (code : DriftCode rom) (candidate : FourTwo.Contender x a b)
     (left : 466*256 ≤ x (a+1)) (distance : x b/256 - x (a+1)/256 ≤ 10)
