@@ -1,4 +1,5 @@
 import Speedrun.Front
+import Speedrun.ClearCPU
 import Speedrun.Selector
 import Lean
 
@@ -12,7 +13,8 @@ def code (pc : Nat) :=
   else if 0xc216 ≤ pc ∧ pc < 0xc22e then (#FALLBACK : Array Nat)[pc-0xc216]!
   else if 0xc59c ≤ pc ∧ pc < 0xc5cc then (#FLAME : Array Nat)[pc-0xc59c]!
   else if 0xd1d1 ≤ pc ∧ pc < 0xd1eb then (#TIMER : Array Nat)[pc-0xd1d1]!
-  else if 0x8fe9 ≤ pc ∧ pc < 0x8ff3 then (#RESET : Array Nat)[pc-0x8fe9]!
+  else if 0x8fe4 ≤ pc ∧ pc < 0x8ff3 then (#RESET : Array Nat)[pc-0x8fe4]!
+  else if 0x90cc ≤ pc ∧ pc < 0x90e7 then (#ROOM : Array Nat)[pc-0x90cc]!
   else 256
 
 elab "slot_refl" : tactic => Lean.Elab.Tactic.withMainContext do
@@ -170,11 +172,59 @@ theorem afterFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
   simp [← BitVec.toNat_inj]
   omega
 
+/-- Carry the front index from area setup to the first flame.
+Assume no intervening writes to $0368. Slot zero has just received
+ID 21, so the test for an existing ID 45 must fail. -/
+def owner (s : CPU) (test : Byte → Bool) :=
+  execute code (.call 0x8fe6 0x90cc) (fun t =>
+    execute code (.rtsX 255) (fun z => test (z.ram 0x368))
+      11588 0x90cc t 0 []) 2 0x8fe4 s 0 []
+
+private theorem entry (s : CPU) (post : CPU → Bool) :
+    execute code (.call 0x8fe6 0x90cc) post 2 0x8fe4 s 0 [] = post (s.ldy 75) := by
+  slot_refl
+
+private theorem cleared (m : RAM) (test : Byte → Bool) :
+    test ((RoomClear.result m).ram 0x368) = test 0 := by
+  simp [RoomClear.result,RoomClear.cleared]
+
+private theorem full (s : CPU) (post : CPU → Bool) :
+    execute code (.rtsX 255) post 11588 0x90cc (s.ldy 75) 0 [] =
+      post (RoomClear.result s.ram) :=
+  RoomClear.runClear (by decide +kernel) post (s.ldy 75) 0 rfl
+
+theorem ownerZero (s : CPU) (test : Byte → Bool) : owner s test = test 0 := by
+  rw [owner,entry,full]
+  exact cleared s.ram test
+
+def initialise (c : Context) (u : Nat) (v : Byte) (test : Byte → Bool) :=
+  owner (c.ram 0) fun i =>
+    let s := (((c.ram u).store 0x368 i).store 0x16 21).store 0x78f v
+    execute code (.call 0xc5bb 0xd1d9) (fun t => setTimer t c.table c.hard test)
+      14 0xc5a3 s 0 []
+
+theorem newFlame (c : Context) (u : Nat) (test : Byte → Bool) :
+    initialise c u 0 test =
+      test (BitVec.ofNat 8 ((if c.table.val = 1 ∨ c.table.val = 5 ∨ c.table.val = 6
+        then 96 else 223) - (if c.hard then 16 else 0))) := by
+  unfold initialise
+  rw [ownerZero]
+  have call : ∀ k : CPU → Bool,
+      execute code (.call 0xc5bb 0xd1d9) k 14 0xc5a3
+        ((((c.ram u).store 0x368 0).store 0x16 21).store 0x78f 0) 0 [] =
+      k (let s := ((((c.ram u).store 0x368 0).store 0x16 21).store 0x78f 0)
+         (((s.store 0x434 0).store 0xfd (s.ram 0xfd ||| 2)).ldy 0).lda 21 |>.cmp 45) := by
+    intro k
+    slot_refl
+  rw [call,delay]
+
+#print axioms newFlame
+
 /-- Assume no timer reload between the area reset and the flame.
 The supplied delay index and difficulty may be arbitrary. -/
 def second (c : Context) (x : Nat → Int) (u t : Nat) (test : Byte → Bool) :=
   let v := (c.ram u).ram 0x78f
-  if v == 0 then setTimer (c.ram u) c.table c.hard (fun w => after c x u t w test)
+  if v == 0 then initialise c u v (fun w => after c x u t w test)
   else after c x u t v test
 
 theorem secondFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
@@ -187,7 +237,7 @@ theorem secondFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
   have eq := start (fun v => v == 0)
   rw [fresh] at eq
   have zero : (c.ram u).ram 0x78f = 0 := eq_of_beq eq.symm
-  rw [zero,ite_eq_left (by decide),delay]
+  rw [zero,ite_eq_left (by decide),newFlame]
   apply afterFree c p a b
   simp only [BitVec.toNat_ofNat]
   split <;> split <;> omega

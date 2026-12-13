@@ -89,9 +89,46 @@ call at $C20E. It checks ID 21 at (4688, 176) and ID 45 at
 
 The proof assumes ascending visits, the stated cursor, page and
 latch at each crossing, no loop or queued enemy, and an eligible
-task at each required free visit. Slot 0 must be free at the first
-crossing and slot 1 at the second. Each slot has a separate snapshot
+task at each required free visit. Each slot has a separate snapshot
 so intervening AI calls can change RAM.
+
+[VacancyCode](../tools/vacancy.lean.in) derives the two vacancies.
+At tick 116 assume each slot is empty or still holds its original
+plant at X = 4152 or 4264. The dash and deadline give camera origin
+4287 or 4288. For both positions the ROM calls $C998 to erase either
+plant. Before the first crossing the pending record at X = 4688
+is beyond the 48-pixel lookahead. Allow skipped visits or the idle
+fallback at $C216 with no vine or active frenzy. This leaves both
+slots free for the first crossing.
+
+The first flame turns on the frenzy at $06CB. Subsequent out-of-range
+visits can now write ID 21 even to an empty slot. The important byte
+is the live flag. The following facts keep slot 1 free.
+
+* The area clear at $90CC resets the front index at $0368. The loop
+  at $8FE9 clears the timer at $078F. Assume the index stays unchanged
+  and the timer stays zero until the first flame.
+* At $C5A3 the ROM checks the indexed ID. Slot 0 now contains ID 21,
+  so the branch for an existing Bowser fails. All eight delay table
+  indices and both difficulties give delays of 80, 96, 207 or 223.
+* Allow at most one timer decrement per tick and no other timer
+  changes. The gap is at most 13 ticks. With record 53 out of range,
+  the frenzy fallback writes ID 21 but returns without setting the
+  flag. On the threshold tick the record takes priority.
+
+The projection supplies the pending records and their initialisation
+dispatch, the timer service bound and the absence of other slot writes.
+It checks the lookahead inequality on every projected wait. It does
+not execute every parser instruction on these waits.
+
+The [timer sweep](../tools/check_frenzy_slot.py) gives a counterexample
+if the reset condition is dropped. With slot 0 receiving the first
+flame at camera origin 4385 and 13 ticks until Bowser, initial timers
+1–12 put a second flame in slot 1 at expiry. Initial zero or 13–255
+give slot 1 to Bowser. These are synthetic states. The 512 isolated
+probes at origins 4416 and 4417 confirm the priority change for every
+timer byte. Eight plant checks, 16 delay loads and a control with an
+existing Bowser exercise the other branches.
 
 [FlameCode.retained](../tools/flame.lean.in) proves that the flame
 keeps slot 0 for up to 32 updates while the right edge stays in
@@ -112,7 +149,7 @@ This assumes the projected trace describes the slot visits.
 The proof skips sound, random Y setup, vertical movement, graphics
 and collision calls. It assumes these and other slots preserve
 the relevant flag, ID and horizontal position. It does not derive
-the absence of a previous Bowser or verify the full call sequence.
+the full call sequence or exclusion of other writes from reset.
 
 The [py65 test](../tools/check_flame.py) runs the parser and 13
 isolated slot updates for 384 combinations of initial camera
@@ -128,14 +165,15 @@ exactly the previous scene predicate. The witness uses synthetic
 slot states. The later collision still assumes a live slot 1 and
 the clock and uninterrupted hop conditions still apply.
 
-Run both isolated tests with
+Run the isolated tests with
 
 ```sh
+nice ionice -c 3 uv run tools/check_frenzy_slot.py "$rom"
 nice ionice -c 3 uv run tools/check_flame.py "$rom"
 nice ionice -c 3 uv run tools/check_front_spawn.py "$rom"
 ```
 
-With fixed occupied slots the second test checks 9,792 isolated
+With fixed occupied slots the last test checks 9,792 isolated
 parser calls and 4,096 six-slot passes. In 140 synthetic passes Bowser took the
 only free slot and the rear search continued to index 6, where the
 fixture leaves $15 zero. No pass with two or more free slots did
@@ -162,6 +200,11 @@ to reach the record. These probes do not establish the slot or
 timing for every possible earliest approach.
 
 For each spawn the preceding frame showed the required slot free.
+Slots 0 and 1 first emptied on ticks 69 and 114 for HappyLee, 72
+and 116 for Maru, and 95 and 140 for the nine generated successes.
+The tick 116 removal bound applies only to the earliest schedule.
+All these approaches showed zero timer before the first flame and
+a fresh delay of 207, decreasing by one per tick through Bowser.
 ID 21 stayed live in slot 0 at every frame boundary through
 Bowser's appearance. The gap was 13 ticks for HappyLee, 14 for
 Maru and 11 for all nine generated successes. Only the earliest

@@ -16,7 +16,7 @@ from py65.devices.mpu6502 import MPU
 
 from check_castle_latch import LAND, setup
 from check_enemy_records import FALLBACK, FLAG, FRENZY, ID, OFFSET, PARSE, RETURN, verify
-from check_flame import DISPATCH, INIT, TIMER
+from check_flame import CULL, DISPATCH, HARD, INIT, TIMER
 from prove_accel import PRG_DIGEST
 from replay import read_rom
 
@@ -99,6 +99,36 @@ def sequence(cpu, timer):
     return activation
 
 
+def plants(cpu):
+    for slot, x in enumerate((4152, 4264)):
+        for edge in (x+16, x+17, 4287, 4288):
+            setup(cpu, LAND)
+            m = cpu.memory
+            m[FLAG+slot], m[ID+slot] = 1, 13
+            m[0x6E+slot], m[0x87+slot] = divmod(x, 256)
+            run(cpu, CULL, slot, edge)
+            verify(("plant", slot, edge), (m[FLAG+slot], m[ID+slot]),
+                   (1, 13) if edge == x+16 else (0, 0))
+
+
+def reloads(cpu):
+    for k in range(8):
+        for hard in (0, 1):
+            setup(cpu, LAND, 51, 18, 1)
+            m = cpu.memory
+            m[0x367], m[HARD] = k, hard
+            verify("reload path", run(cpu, DISPATCH, 0, 4385), [PARSE, INIT])
+            delay = (96 if k in (1, 5, 6) else 223) - 16*hard
+            verify(("reload", k, hard), (m[TIMER], m[FRENZY], m[0x367]),
+                   (delay, 21, (k+1) % 8))
+    # Point the owner index at an existing Bowser in slot 2.
+    setup(cpu, LAND, 51, 18, 1)
+    m[0x368], m[FLAG+2], m[ID+2] = 2, 1, 45
+    m[0x6E+2], m[0x87+2], m[0xCF+2] = 18, 112, 128
+    verify("other path", run(cpu, DISPATCH, 0, 4385), [PARSE, INIT])
+    verify("existing Bowser", (m[TIMER], m[FRENZY], m[0x87], m[0xCF]), (0, 0, 98, 136))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
@@ -108,6 +138,9 @@ def main():
         parser.error("expected World NTSC")
     cpu = MPU()
     cpu.memory[0x8000:] = prg
+    plants(cpu)
+    reloads(cpu)
+    print("8 plant checks, 16 delay loads and the existing Bowser control passed")
     for timer in range(256):
         for edge in (4416, 4417):
             probe(cpu, edge, timer)

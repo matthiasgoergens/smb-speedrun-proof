@@ -34,7 +34,8 @@ def vacancy_source(prg):
     text = Path(__file__).with_name("vacancy.lean.in").read_text()
     for name, start, end in (("LIMIT", 0xd67a, 0xd6d6), ("CLEAR", 0xc998, 0xc9b0),
                              ("FALLBACK", 0xc216, 0xc22e), ("FLAME", 0xc59c, 0xc5cc),
-                             ("TIMER", 0xd1d1, 0xd1eb), ("RESET", 0x8fe9, 0x8ff3)):
+                             ("TIMER", 0xd1d1, 0xd1eb), ("RESET", 0x8fe4, 0x8ff3),
+                             ("ROOM", 0x90cc, 0x90e7)):
         text = text.replace("#" + name, "#" + str(list(prg[start-0x8000:end-0x8000])))
     return scoped(text, "VacancyCode")
 
@@ -148,7 +149,7 @@ def prove(prg, directory):
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
     check(directory, "VacancyCode", vacancy_source(prg),
           ["VacancyCode.plants", "VacancyCode.idle", "VacancyCode.cooling",
-           "VacancyCode.delay", "VacancyCode.fresh", "VacancyCode.beforeFree",
+           "VacancyCode.delay", "VacancyCode.fresh", "VacancyCode.newFlame", "VacancyCode.beforeFree",
            "VacancyCode.afterFree", "VacancyCode.secondFree"])
     check(directory, "FlameCode", flame_source(prg),
           ["FlameCode.starts", "FlameCode.advance", "FlameCode.limits",
