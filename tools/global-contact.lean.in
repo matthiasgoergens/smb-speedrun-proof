@@ -291,6 +291,38 @@ theorem footEdge : PadMotion.FootTransfer Cartridge.read 468 ∧
 
 #print axioms footEdge
 
+set_option maxRecDepth 8192 in
+open Selector in
+theorem footPush :
+    ∃ (t : RAM) (u : CPU) (n : RAM), PadMotion.Sites.Foot Cartridge.read t u.ram ∧
+      coord t = 468*256 ∧ coord u.ram = coord t ∧
+      (∀ test, check Cartridge.read test 36 0xdf4b u = test n) ∧
+      PadMotion.PushMark n ∧ coord n = 469*256 := by
+  rw [← MovementCode.sameImage]
+  let s : CPU := ⟨fun _ ↦ 0,0,0,false,false,false⟩
+  let t := (footSetup s 468 172).store 0x45 2
+  let l := {probeResult t 15 3 221 160 0 with carry := false}
+  let r := probeResult l 16 12 222 160 82
+  let u := ((r.store 0 82).store 1 0).store 0 2
+  let n := blockSide (push u.ram 1 0) 2
+  refine ⟨t.ram,u,n,⟨t,l,r,rfl,?_,rfl,by decide +kernel,?_,?_,?_⟩,rfl,rfl,?_,⟨rfl,rfl,rfl⟩,by decide +kernel⟩
+  · change FootBand 172
+    unfold FootBand
+    decide
+  · intro test
+    branch_refl
+  · intro test
+    branch_refl
+  · intro test
+    branch_refl
+  intro test
+  have wall := drift.pair.wall
+  rw [← MovementCode.sameImage] at wall
+  rw [wall]
+  branch_refl
+
+#print axioms footPush
+
 theorem replay :
     type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites pads transitCode) :=
   replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites pads transitCode
