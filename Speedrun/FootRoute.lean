@@ -34,7 +34,7 @@ def stage (p : Nat) : Nat :=
   if p = 0xdf4b ∨ (0xdd3d ≤ p ∧ p ≤ 0xdd41) then 2
   else if 0xdd26 ≤ p ∧ p ≤ 0xdd37 then 1 else 0
 
-def cells : List Nat := [4, 0xce, 0x416, 0x9f, 0x433]
+def cells : List Nat := [4, 0xce, 0x416, 0x9f, 0x433, 0x1d]
 
 def edge (pcs : List Nat) (p : Nat) (e : Event × Nat) :=
   pcs.contains e.2 && match e.1 with

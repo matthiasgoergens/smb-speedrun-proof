@@ -16,6 +16,10 @@ private theorem probeSuffix : FootRoute.Suffix rom := by
   intro s test
   branch_refl
 
+-- A store to the movement state would invalidate mode continuity.
+example : routePCs.all (FootRoute.valid
+    (fun p ↦ if p = 0xdfae then 0x1d else rom p) routePCs) = false := by decide +kernel
+
 -- Redirect a helper store to the foot offset, then bypass each gate.
 example : routePCs.all (FootRoute.valid
     (fun p ↦ if p = 0xdfae then 4 else rom p) routePCs) = false := by decide +kernel
