@@ -1,0 +1,66 @@
+diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
+index 2753167..1854ad9 100644
+--- a/nes_emu/Nes_Cpu.cpp
++++ b/nes_emu/Nes_Cpu.cpp
+@@ -11,0 +12,5 @@
++extern "C" {
++    __attribute__((visibility("default"))) unsigned retro_gap_count;
++    __attribute__((visibility("default"))) unsigned retro_gap_samples[8192][14];
++}
++
+@@ -187,0 +193,55 @@ loop:
++    if (low_mem[0x75f] == 3 && low_mem[0x75c] == 1)
++    {
++        unsigned ip = pc - 1, addr = 0xffff;
++        switch (opcode)
++        {
++        case 0x84: case 0x85: case 0x86: case 0x06: case 0x26:
++        case 0x46: case 0x66: case 0xc6: case 0xe6:
++            addr = data;
++            break;
++        case 0x94: case 0x95: case 0x96: case 0x16: case 0x36:
++        case 0x56: case 0x76: case 0xd6: case 0xf6:
++            addr = (data + (opcode == 0x96 ? y : x)) & 255;
++            break;
++        case 0x8c: case 0x8d: case 0x8e: case 0x0e: case 0x2e:
++        case 0x4e: case 0x6e: case 0xce: case 0xee:
++            addr = data + 256 * page[pc + 1];
++            break;
++        case 0x99: case 0x9d: case 0x1e: case 0x3e: case 0x5e:
++        case 0x7e: case 0xde: case 0xfe:
++            addr = (data + 256 * page[pc + 1] + (opcode == 0x99 ? y : x)) & 65535;
++            break;
++        case 0x81: case 0x91:
++        {
++            unsigned z = (data + (opcode == 0x81 ? x : 0)) & 255;
++            addr = (low_mem[z] + 256 * low_mem[(z+1)&255] + (opcode == 0x91 ? y : 0)) & 65535;
++            break;
++        }
++        }
++        if (addr < 8192) addr &= 2047;
++        if (ip == 0xb0e9 || ip == 0xb15d || ip == 0xdf4b || ip == 0xdd41 ||
++            addr == 0xce || addr == 0x416 || addr == 0x9f || addr == 0x433 ||
++            addr == 0x70a || addr == 0x1d || addr == 0x704)
++        {
++            unsigned i = retro_gap_count++;
++            if (i < 8192)
++            {
++                unsigned *row = retro_gap_samples[i];
++                row[0] = ip;
++                row[1] = opcode;
++                row[2] = addr;
++                row[3] = x;
++                row[4] = y;
++                row[5] = low_mem[0x6d] * 256 + low_mem[0x86];
++                row[6] = low_mem[0xce] * 256 + low_mem[0x416];
++                row[7] = low_mem[0x9f] * 256 + low_mem[0x433];
++                row[8] = low_mem[0x70a];
++                row[9] = low_mem[0x1d];
++                row[10] = low_mem[0x704];
++                row[11] = low_mem[14];
++                row[12] = low_mem[0x70b];
++                row[13] = low_mem[0x70e];
++            }
++        }
++    }
++
