@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["py65==1.2.0"]
 # ///
-"""Check direct forward foot exits on synthetic RAM using the World PRG."""
+"""Check forward foot and side exits on synthetic RAM using the World PRG."""
 
 import argparse
 from collections import Counter
@@ -40,6 +40,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "rom", "maru"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--side", action="store_true",
+                        help="check the wider side-probe strip on fresh vertical speeds")
     args = parser.parse_args()
     rom = read_rom(args.rom)
     prg = rom[16:32784]
@@ -52,8 +54,10 @@ def main():
     counts = Counter()
     failures = 0
     print("coin x y speed vy mode origin exit_x exit_y exit_speed exit_mode exit_vy mode86 modef6 mode0a x920 check")
-    for case in product((0, 1), range(473, 483), range(75, 181),
-                        (-1, 0, 1), (-4, 0, 1, 4), range(4)):
+    pixels = range(462 if args.side else 473, 483)
+    heights = range(72, 184) if args.side else range(75, 181)
+    speeds = (-5, -1, 2, 3) if args.side else (-4, 0, 1, 4)
+    for case in product((0, 1), pixels, heights, (-1, 0, 1), speeds, range(4)):
         coin, x, y, speed, vy, mode = case
         trace = {}
         result = observe(cpu, ram, coin, x, y, speed % 256, vy,
@@ -67,11 +71,21 @@ def main():
         origin, pos, height, velocity, kind = result
         vertical = cpu.memory[0x9f]
         status = "control"
-        if pos > x and origin == "foot":
+        if pos > x and origin == "foot" and not args.side:
             ok = (pos == x + 1 and 117 <= height <= 175 and height % 16 >= 5
                   and kind != 0 and vertical < 128 and velocity == 0)
             status = "pass" if ok else "fail"
             failures += int(not ok)
+        if pos > x and origin == "side":
+            ok = pos == x + 1 and x >= 478 and velocity == 0
+            status = "side-pass" if ok else "side-fail"
+            failures += int(not ok)
+            if kind == 0:
+                counts["ground", height] += 1
+            elif vertical >= 128:
+                counts["rising", height >= 128] += 1
+            else:
+                counts["other", height] += 1
         counts[origin, pos > x] += 1
         if (index > 5 or (modes[2] != -1 and len(set(modes)) != 1)
                 or (origin == "foot" and modes[2] == -1)):
