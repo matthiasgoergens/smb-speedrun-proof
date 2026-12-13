@@ -81,11 +81,12 @@ def Search (ticks count : Nat) (x : Nat → Int) :=
 restricting paths that only satisfy the older displacement window. -/
 def Contender (x : Nat → Int) (a b : Nat) :=
   FreezeSearch.Target x a b ∧
-    lost x (b+21) ≤ 21616 ∧ (∀ s, Drop.Opening x s → 8176 ≤ lost x a)
+    lost x (b+21) ≤ 21616 ∧ (∀ s, Drop.Opening x s → 8176 ≤ lost x a) ∧
+    ∀ i < b, x (i+1) ≤ x i + 640
 
 theorem Contender.budget (candidate : Contender x a b) (opening : Drop.Opening x s) :
     lost x (b+21) ≤ lost x a + 13440 := by
-  have := candidate.2.2 s opening
+  have := candidate.2.2.1 s opening
   have := candidate.2.1
   omega
 
@@ -109,6 +110,7 @@ theorem contender (path : Search ticks count x)
   constructor
   · unfold lost at *
     omega
+  refine ⟨?_,fun i hi ↦ room.cap i (by omega)⟩
   intro s opening
   have first := opening.cost
   unfold lost at *
