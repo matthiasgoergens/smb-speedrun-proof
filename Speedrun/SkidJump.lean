@@ -1,5 +1,5 @@
 import Speedrun.SkidCPU
-import Speedrun.SkidDrift
+import Speedrun.DriftCap
 import Speedrun.ImpedeKeep
 import Speedrun.SkidProbe
 import Speedrun.SkidScroll
@@ -603,11 +603,13 @@ This is a direct certificate for the global route proof. -/
 theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
     (scroll : Scroll.Code rom) (foot : FeetCode rom) (blocks : Background.HeadCode rom)
-    (bump : Background.BumpCode rom) (path : FourTwo.Search ticks count x)
+    (bump : Background.BumpCode rom) (index : Index.Code rom bg hs pcs)
+    (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
       Schedule x a b →
+      (∀ j < b, DriftCall rom (x j) (x (j+1)) → lost x j ≤ 14096) →
       ∃ v f air, Recovery.Trace x b 21 v f ∧ Calls rom x b v f air 8 ∧
         ((∃ j, 2 ≤ j ∧ j ≤ 8 ∧ (∀ k ≤ j, v k ≤ low k) ∧ 256 ≤ v j ∧ f j = 1) ∨
          (0 ≤ v 0 ∧ ((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ Contacts rom x b v air 2 4) ∨
@@ -622,6 +624,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
   obtain ⟨duration,_,fast⟩ := shortlist candidate opening
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
     cover one a b start finish candidate.1 duration (schedule candidate opening)
+      (fun _ time ↦ driftDeadline code index candidate time)
   have budget := candidate.budget opening
   rcases covering with ⟨j,start,_,bounds,moving,face⟩ | ⟨nonneg,checks⟩
   · have := eightPrice trace candidate.1

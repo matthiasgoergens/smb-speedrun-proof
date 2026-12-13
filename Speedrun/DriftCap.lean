@@ -1,0 +1,98 @@
+import Speedrun.IndexCap
+import Speedrun.AccelBytes
+import Speedrun.SkidDrift
+
+namespace Speedrun.Warps.Skid
+open Selector NES World11.Accel Offsets
+
+/-- A land update with an ordinary background path, including coin
+and wall exits. The air flag, direction mask, slot and force are free
+within their respective ranges. -/
+def DriftCall (rom : ROM) (x y : Int) :=
+  ∃ (air : Bool) (s : CPU) (reg : Byte) (buttons : Fin 4) (m n : RAM) (es : List Background.Event),
+    coord s.ram = x ∧ coord n = y ∧ 640 ≤ x ∧
+    (s.ram 12 &&& s.ram 0x490).toNat = buttons.val ∧
+    (velocity s.ram).bounded false ∧ (velocity s.ram).units ≤ 3895 ∧
+    (∃ p h t, p ≠ Pace.swim ∧ limits s.ram = physics false p h false t) ∧
+    (∀ test : Int → Int → Bool,
+      motion rom air s reg (fun r _ ↦ test (coord r) (signedByte (velocity r).speed)) =
+        test (coord m) (signedByte (velocity m).speed)) ∧
+    Background.Path rom 0xdc64 es ∧ BlockWrites.OrdinaryOrCoin es ∧
+    Index.Slot m ∧ Index.Execution rom es m n
+
+/-- A positive speed cannot also collect a positive correction.
+After a reset even the largest land gain leaves speed below 17. -/
+theorem DriftCall.cap (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
+    (call : DriftCall rom x y) : y - x ≤ 256 := by
+  obtain ⟨air,s,reg,buttons,m,n,es,rfl,rfl,left,filtered,bounded,slow,
+    ⟨p,h,t,land,table⟩,entry,path,normal,slot,run⟩ := call
+  obtain ⟨right,range⟩ := nextSpeed_bounded air s buttons bounded ⟨p,h,false,t,table⟩
+  let w := nextSpeed s.ram air buttons
+  have low : -40 ≤ signedByte w.speed := range.1
+  have high : signedByte w.speed ≤ 16 := by
+    have speed : w.units ≤ 4351 := by
+      unfold w nextSpeed
+      split
+      · omega
+      rw [table]
+      have := (friction_change _ _ h t buttons land bounded).gain
+      have : (physics false p h false t).adder ≤ 456 := by
+        cases p <;> cases h <;> cases t <;> decide
+      omega
+    unfold Velocity.units at speed
+    omega
+  let pos := ((position s.ram).playerMove w.speed (s.ram 0x70e).toFin).1.position.units
+  let test := fun j v => decide (j = pos ∧ v = signedByte w.speed)
+  have eq : test (coord m) (signedByte (velocity m).speed) = true := by
+    rw [← entry test]
+    exact (motion_result movement air s reg buttons filtered right
+      (fun r u ↦ test r.position.units (signedByte u.speed))).trans (decide_eq_true ⟨rfl,rfl⟩)
+  obtain ⟨atX,atV⟩ := of_decide_eq_true eq
+  have travel := ((position s.ram).move_correct w.speed).1
+  rw [HorizontalPosition.integrate_units] at travel
+  have small : coord s.ram < 16777216 := by
+    simp only [coord,position,PlayerX.position,HorizontalPosition.units]
+    omega
+  change _ = (coord s.ram + _) % _ at travel
+  have bound : pos ≤ coord s.ram + 256 ∧
+      (signedByte w.speed ≤ 0 → pos ≤ coord s.ram) := by
+    unfold pos PlayerX.playerMove
+    split <;> simp only [coord] at * <;> omega
+  obtain ⟨keep,tail⟩ := BlockWrites.contracts code.calls code.blocks code.jump normal
+  have effects := (Index.through code path normal slot run).1
+  rcases Background.project keep (Background.safe code.background path) tail effects with
+    ⟨same,_⟩ | ⟨u,⟨same,spd⟩,exit⟩
+  · omega
+  have out := exit (fun z ↦ decide (z = coord n))
+  rw [impede_position code.wall u (by omega) (fun z ↦ decide (z = coord n)),← same,← spd,atX,atV] at out
+  rw [show decide (coord n = coord n) = true from decide_eq_true rfl,decide_eq_true_eq] at out
+  have upper : coord n < 16777216 := by
+    simp only [coord,position,PlayerX.position,HorizontalPosition.units]
+    omega
+  unfold pos PlayerX.playerMove at out
+  split at out <;> simp only [coord] at *
+  all_goals unfold collisionCorrection at out
+  all_goals repeat' split at out
+  all_goals omega
+
+/-- This test applies at any drift tick, for any impact position. -/
+theorem driftDeadline (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
+    (candidate : FourTwo.Contender x a b) (time : j < b)
+    (call : DriftCall rom (x j) (x (j+1))) : lost x j ≤ 14096 := by
+  have := call.cap movement code
+  have := releaseDeadline candidate (j := j+1) time
+  unfold lost at *
+  omega
+
+theorem exclude212 (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
+    (impact : x 201 = 119920) (eight : x 209 = 121184) (nine : x 210 = 121440)
+    (ten : x 211 = 121696) (eleven : x 212 = 121440)
+    (call : DriftCall rom (x 212) (x 213)) : ¬ FourTwo.Contender x 200 b := by
+  intro candidate
+  have := prefix212 candidate impact eight nine ten eleven
+  have := call.cap movement code
+  omega
+
+end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.driftDeadline
+#print axioms Speedrun.Warps.Skid.exclude212
