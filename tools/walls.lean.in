@@ -1,6 +1,21 @@
 section
 open Speedrun.Warps.Skid
 
+set_option maxHeartbeats 40000000 in
+theorem bandCode : BandCode rom := by
+  intro s x y test lo hi bottom top land
+  have column : x = 468 ∨ x = 469 ∨ x = 470 ∨ x = 471 ∨ x = 472 ∨
+      x = 473 ∨ x = 474 ∨ x = 475 ∨ x = 476 := by omega
+  obtain ⟨r,i,hr,hi,rfl⟩ : ∃ r i : Nat, r ≤ 2 ∧ i ≤ 4 ∧ y = 128 + 16*r + i :=
+    ⟨y/16-8,y%16,by omega,land,by omega⟩
+  have row : r = 0 ∨ r = 1 ∨ r = 2 := by omega
+  have rem : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by omega
+  rcases column with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases row with rfl|rfl|rfl
+  all_goals rcases rem with rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms bandCode
+
 theorem boundFirstWall (x : Nat → Int) (n count a b : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
     type_of% (firstWall (x := x) (n := n) (count := count) (a := a) (b := b)

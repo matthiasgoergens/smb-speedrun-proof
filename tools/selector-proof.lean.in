@@ -14,7 +14,7 @@ import Speedrun.BlockWrites
 import Speedrun.HeadDispatch
 import Speedrun.Helper
 import Speedrun.Impede
-import Speedrun.SkidJump
+import Speedrun.BandLanding
 import Speedrun.CoastSide
 import Speedrun.CoastGravity
 import Speedrun.CoastFloor
