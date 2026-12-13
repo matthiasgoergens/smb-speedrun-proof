@@ -1,8 +1,3 @@
-theorem playerGravity : PlayerGravity rom := by
-  intro s test
-  branch_refl
-#print axioms playerGravity
-
 theorem forceCode : ForceCode rom := by
   intro s test
   branch_refl

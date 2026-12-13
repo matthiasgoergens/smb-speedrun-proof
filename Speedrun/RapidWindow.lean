@@ -94,9 +94,57 @@ theorem FallRange.next (gravity : PlayerGravity rom) (range : FallRange v g)
   unfold FallRange at *
   omega
 
+/-- Trace only velocity and the fall byte from a dry jump.
+Height may change arbitrarily between calls. -/
+inductive DryHistory (rom : ROM) : Int → Nat → Prop where
+  | jump (s : CPU) (dry : s.ram 0x704 = 0) (free : s.ram 0x1d ≠ 3)
+      (pressed : launch s.ram = true)
+      (entry : run rom (.before 0xb51c) (fun m ↦ decide
+        (verticalSpeed m = v ∧ (m 0x70a).toNat = g)) 80 0xb450 s = true) :
+      DryHistory rom v g
+  | update : DryHistory rom v g → Integrate rom y v z w f →
+      (0 ≤ v → f = g) → DryHistory rom w g
+
+theorem DryHistory.bounds (tree : JumpTree rom) (gravity : PlayerGravity rom)
+    (history : DryHistory rom v g) : -1280 ≤ v ∧ FallRange v g ∧ 96 ≤ g ∧ g ≤ 144 := by
+  induction history with
+  | @jump v g s dry free pressed entry =>
+    let test : LaunchTest := fun _ u f _ later ↦ decide
+      (256*NES.signedByte u.toFin + (f.toNat : Int) = v ∧ later.toNat = g)
+    have got := launch_model tree s dry free pressed test
+    change run rom (.before 0xb51c) (Selector.vertical test) 80 0xb450 s = true at entry
+    rw [got] at entry
+    cases h : launchClass (s.ram 0x700) <;> rw [h] at entry <;>
+      simp only [initBytes,test,decide_eq_true_eq] at entry <;>
+      obtain ⟨rfl,rfl⟩ := entry <;> unfold FallRange <;> decide
+  | @update v g y z w f _ step fixed ih =>
+    obtain ⟨p,q,low,high,rebased⟩ := step.rebase gravity
+    obtain ⟨lo,range,rate⟩ := ih
+    by_cases down : 0 ≤ v
+    · have eq := fixed down
+      subst f
+      have next := range.next gravity rebased high down rate
+      have := (rebased.descendAtFoot gravity high down (by unfold FallRange at range; omega)).2
+      exact ⟨by omega,next,rate⟩
+    have := (rebased.rise gravity low lo (by omega)).2
+    obtain ⟨s,_,_,bound,_⟩ := step
+    exact ⟨by omega,.inl (by omega),rate⟩
+
+#print axioms DryHistory.bounds
+
+def SeriesStart (rom : ROM) (v : Int) (g : Nat) :=
+  (FallRange v g ∧ ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom v g))) ∨
+  (JumpTree rom ∧ DryHistory rom v g)
+
+theorem SeriesStart.bounds (gravity : PlayerGravity rom) (start : SeriesStart rom v g)
+    (down : 0 ≤ v) : FallRange v g ∧ 96 ≤ g ∧ g ≤ 144 := by
+  rcases start with ⟨range,rate | ⟨tree,force,sel⟩⟩ | ⟨tree,history⟩
+  · exact ⟨range,rate⟩
+  · exact ⟨range,sel.rate tree force down⟩
+  exact (history.bounds tree gravity).2
+
 def RapidSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
-  ∃ y v : Nat → Int, ∃ g, FallRange (v 0) g ∧
-    ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom (v 0) g)) ∧
+  ∃ y v : Nat → Int, ∃ g, SeriesStart rom (v 0) g ∧
     (∀ k < 10, RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k)) ∧
     (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 →
       Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) g)
@@ -108,14 +156,11 @@ theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (gain : ∀ i, a+1 ≤ i → i < b → 33 ≤ x (i+1)-x i)
     (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) :
     RapidWindow rom x a b := by
-  obtain ⟨y,v,g,init,source,path,calls⟩ := path
+  obtain ⟨y,v,g,source,path,calls⟩ := path
   have band (k : Nat) (h : k < 10) : y k < 207*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 :=
     (path k h).foot motion wall loop column strip gate offset
       (gain (a+1+k) (by omega) (by omega)) (pixels k h).1 (pixels k h).2
-  have rate : 96 ≤ g ∧ g ≤ 144 := by
-    rcases source with bounds | ⟨tree,force,sel⟩
-    · exact bounds
-    exact sel.rate tree force (band 0 (by decide)).2.1
+  obtain ⟨init,rate⟩ := source.bounds gravity (band 0 (by decide)).2.1
   have range (k : Nat) (h : k ≤ 9) : FallRange (v k) g := by
     induction k with
     | zero => exact init
@@ -134,8 +179,7 @@ def LinkedStep (rom : ROM) (start stop y v z w : Int) :=
 
 def ContactSeries (rom : ROM) (x : Nat → Int) (a : Nat)
     (step : Int → Int → Int → Int → Nat → Prop) :=
-  ∃ y v z w : Nat → Int, ∃ g, FallRange (v 0) g ∧
-    ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom (v 0) g)) ∧
+  ∃ y v z w : Nat → Int, ∃ g, SeriesStart rom (v 0) g ∧
     (∀ k < 10, LinkedStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) (z k) (w k)) ∧
     (∀ k < 9, step (z k) (w k) (y (k+1)) (v (k+1)) g)
 
@@ -144,8 +188,8 @@ def FootSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
 
 theorem airContacts (code : Air.Code rom) (move : MotionCode rom)
     (path : ContactSeries rom x a (Air.Step rom)) : FootSeries rom x a := by
-  obtain ⟨y,v,z,w,g,init,source,paths,calls⟩ := path
-  exact ⟨y,v,z,w,g,init,source,paths,fun k h ↦ (calls k h).integrate code move⟩
+  obtain ⟨y,v,z,w,g,source,paths,calls⟩ := path
+  exact ⟨y,v,z,w,g,source,paths,fun k h ↦ (calls k h).integrate code move⟩
 
 #print axioms airContacts
 
@@ -158,7 +202,7 @@ theorem LinkedSeries.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (gain : ∀ k < 10, 33 ≤ x (a+1+k+1)-x (a+1+k))
     (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) :
     RapidSeries rom x a := by
-  obtain ⟨entry,code,suffix,y,v,z,w,g,init,source,paths,calls⟩ := path
+  obtain ⟨entry,code,suffix,y,v,z,w,g,source,paths,calls⟩ := path
   have fixed (k : Nat) (h : k < 10) :
       RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) ∧ z k = y k ∧ w k = v k := by
     have advance := gain k h
@@ -167,7 +211,7 @@ theorem LinkedSeries.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
       (paths k h) advance low high
     obtain ⟨sign,depth,pos,speed⟩ := foot.result entry code suffix wall
     exact ⟨.inr (.inr ⟨foot.height entry,sign,depth⟩),pos,speed⟩
-  refine ⟨y,v,g,init,source,fun k h ↦ (fixed k h).1,?_⟩
+  refine ⟨y,v,g,source,fun k h ↦ (fixed k h).1,?_⟩
   intro k h down _
   obtain ⟨_,pos,speed⟩ := fixed k (by omega)
   rw [← pos,← speed]

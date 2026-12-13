@@ -30,6 +30,26 @@ def Integrate (rom : ROM) (y v z w : Int) (g : Nat) :=
     gravityCall rom s (fun p f u r ↦ decide (256*p.toNat + (f.toNat : Int) = z ∧
       256*signedByte u.toFin + (r.toNat : Int) = w)) = true
 
+/-- Changing just the height byte does not change the velocity
+returned by gravity. Use a safe height to reason about speed alone. -/
+theorem Integrate.rebase (code : PlayerGravity rom) (step : Integrate rom y v z w g) :
+    ∃ p q, 1280 ≤ p ∧ p < 207*256 ∧ Integrate rom p v q w g := by
+  obtain ⟨s,rfl,rfl,rfl,seen⟩ := step
+  let t := s.store 0xce 100
+  let f := (arithmetic (t.ram 0x416) (t.ram 0x433) true false).1
+  refine ⟨packedY t.ram,256*(yAdder t.ram).toNat + (f.toNat : Int),?_,?_,
+    t,rfl,rfl,rfl,?_⟩
+  · change 1280 ≤ 256*(100 : Int) + (t.ram 0x416).toNat
+    omega
+  · change 256*(100 : Int) + (t.ram 0x416).toNat < 207*256
+    omega
+  rw [code] at seen ⊢
+  simp only [choose,ite_self,gravityResult,inv,equal,beq_self_eq_true,↓reduceIte] at seen ⊢
+  simp [t,f,CPU.store] at *
+  split at seen
+  · split <;> first | contradiction | exact seen.2
+  split at seen <;> repeat' first | assumption | contradiction | exact seen.2 | split
+
 private theorem high (u : Byte) (c : Bool)
     (lo : -5 ≤ signedByte u.toFin) (hi : signedByte u.toFin < 0) :
     let w := (arithmetic u 0 true c).1

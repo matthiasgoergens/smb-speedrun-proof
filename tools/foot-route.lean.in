@@ -68,3 +68,14 @@ theorem airCode : Air.Code rom := by
   · intro s test
     branch_refl
 #print axioms airCode
+
+theorem playerGravity : PlayerGravity rom := by
+  intro s test
+  branch_refl
+
+#print axioms playerGravity
+
+theorem historyBounds (v : Int) (g : Nat) (history : DryHistory rom v g) :
+    -1280 ≤ v ∧ FallRange v g ∧ 96 ≤ g ∧ g ≤ 144 :=
+  history.bounds jumpTree playerGravity
+#print axioms historyBounds
