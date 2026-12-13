@@ -379,6 +379,48 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
   · obtain ⟨_,pushes,_,duration,_⟩ := target
     omega
 
+/-- Once facing right at a positive speed within the prefix bound,
+a contender cannot turn away before move nine. Air calls are unrestricted. -/
+theorem rightPrefix (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
+    (calls : Calls rom x b v f air 8)
+    (positive : ∀ i, 3 ≤ i → i ≤ 9 → 256 ≤ v i)
+    (start : 2 ≤ j) (prefixBound : ∀ k ≤ j, v k ≤ low k)
+    (moving : 256 ≤ v j) (face : f j = 1) :
+    ∀ k ≤ 9, v k ≤ low k := by
+  suffices h : ∀ k ≤ 9, v k ≤ low k ∧ (j ≤ k → k ≤ 8 → f k = 1) from
+    fun k hk ↦ (h k hk).1
+  intro k
+  induction k with
+  | zero => exact fun _ ↦ ⟨prefixBound 0 (by omega),by omega⟩
+  | succ k ih =>
+    intro hk
+    by_cases early : k+1 ≤ j
+    · refine ⟨prefixBound _ early,?_⟩
+      intro late _
+      rwa [show k+1 = j by omega]
+    obtain ⟨bound,dir⟩ := ih (by omega)
+    have right := dir (by omega) (by omega)
+    have pos : 256 ≤ v k := by
+      by_cases eq : k = j
+      · rwa [eq]
+      · exact positive k (by omega) (by omega)
+    have small : v k < 2816 := by
+      unfold low at bound
+      repeat' split at bound
+      all_goals omega
+    have gain := (trace.step k (by omega)).right pos (by omega) right
+    constructor
+    · unfold low at bound ⊢
+      repeat' split at bound
+      all_goals repeat' split
+      all_goals omega
+    · intro _ h
+      apply Classical.byContradiction
+      intro away
+      have := (Call.details code (calls k h)).1 pos small right away
+      have := positive (k+1) (by omega) hk
+      omega
+
 /-- The exact opening needs only eight movement calls and a 21-move
 recovery trace. No extra room between recovery and braking is needed.
 This is a direct certificate for the global route proof. -/
@@ -389,15 +431,20 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
       640*((b-a-1 : Nat) : Int) ≤ x b - x (a+1) + 6080 →
-      466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-      ∃ v f air, Recovery.Trace x b 21 v f ∧ 0 ≤ v 0 ∧
-        Calls rom x b v f air 8 ∧ Contacts rom x b v air 2 8) :
+      ∃ v f air, Recovery.Trace x b 21 v f ∧ Calls rom x b v f air 8 ∧
+        ((∃ j, 2 ≤ j ∧ j ≤ 8 ∧ (∀ k ≤ j, v k ≤ low k) ∧ 256 ≤ v j ∧ f j = 1) ∨
+         (466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ 0 ≤ v 0 ∧ Contacts rom x b v air 2 8))) :
     FourTwo.Rooms ticks := by
   refine .inr (.inl ⟨count,x,path,?_⟩)
   intro one a b start finish candidate
   obtain ⟨duration,drift,fast⟩ := shortlist candidate opening
-  obtain ⟨left,right,v,f,air,trace,nonneg,calls,ceiling⟩ :=
+  obtain ⟨v,f,air,trace,calls,covering⟩ :=
     cover one a b start finish candidate.1 duration drift
+  have budget := candidate.2 s opening
+  rcases covering with ⟨j,start,_,bounds,moving,face⟩ | ⟨left,right,nonneg,ceiling⟩
+  · have := eightPrice trace candidate.1
+      (rightPrefix code trace calls (fast v f trace) start bounds moving face)
+    omega
   have g := grounded code impede direction jump stores scroll trace nonneg calls
     (by decide) candidate.1 left right (fun k lo hi ↦ fast v f trace (k+1) (by omega) (by omega))
     ceiling
@@ -406,7 +453,6 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
   have price := eightPrice trace candidate.1 (fun j hj ↦
     (prefixSpeed trace (by decide) first (n := 8)
       (fun k hk ↦ (data k hk).2 (g k hk)) (by decide) hj).1)
-  have := candidate.2 s opening
   omega
 
 /-- Sufficient local conditions for the 4-2 split. Only a contact
@@ -432,4 +478,5 @@ end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.underCeiling
 #print axioms Speedrun.Warps.Skid.AirContact.slow
 #print axioms Speedrun.Warps.Skid.reset
+#print axioms Speedrun.Warps.Skid.rightPrefix
 #print axioms Speedrun.Warps.Skid.openingRooms
