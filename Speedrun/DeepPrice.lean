@@ -47,7 +47,7 @@ theorem deepPrice (code : DriftCode rom) (room : Room x n count)
   have margin : 467*256 ≤ x (a+1) - slip x a b := by
     unfold slip
     by_cases small : (b:Int)-a-1 ≤ p-467 <;> omega
-  have len : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 255) := by unfold slip; omega
+  have len : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 383) := by unfold slip; omega
   refine ⟨deepGate candidate opening motion right len (by omega) margin,loss,?_⟩
   unfold slip
   intro large

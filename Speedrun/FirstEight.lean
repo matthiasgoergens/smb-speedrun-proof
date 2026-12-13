@@ -29,7 +29,7 @@ def FirstEight (rom : Selector.ROM) (x : Nat → Int) (n a b : Nat) :=
     463*256 ≤ x (a+1) ∧ x (a+1) < 471*256 ∧ PipeScroll.Entry x a b n ∧
     PipeScroll.RecoveryWindow rom x b ∧ ProbeSeries rom x a (a+1)
 
-private theorem noTightStart (code : DriftCode rom) (start : x 0 ≤ 40*256)
+theorem noTightStart (code : DriftCode rom) (start : x 0 ≤ 40*256)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
     (motion : MotionPrefix x a b) (left : 463*256 ≤ x (a+1)) (right : x (a+1) < 471*256)
     (probes : ProbeSeries rom x a (a+1)) : 224 ≤ slip x a b := by

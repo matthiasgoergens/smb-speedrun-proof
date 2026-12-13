@@ -5,7 +5,7 @@ open Skid FreezeSearch Offsets
 
 /-- Pair moves 1–3 with moves 8–10. A gain below 65 in each pair would
 cost at least 3 × 192 units of slip. -/
-private theorem pairedGains {x : Nat → Int} (long : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 255)) (loss : slip x a b < 528)
+private theorem pairedGains {x : Nat → Int} (long : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 383)) (loss : slip x a b < 528)
     (seg : ∀ p q, a+1 ≤ p → p ≤ q → q ≤ b → x q - x p ≤ 256*((q:Int)-p)) :
     ∃ i, a+1 ≤ i ∧ i ≤ a+3 ∧ i+7 < b ∧ 65 ≤ x (i+1)-x i ∧ 65 ≤ x (i+7+1)-x (i+7) := by
   apply Classical.byContradiction
@@ -43,7 +43,7 @@ def DeepPair (x : Nat → Int) (a b i : Nat) :=
 
 theorem deepGate (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (motion : FreezeSearch.MotionPrefix x a b) (right : x (a+1) < 469*256)
-    (long : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 255)) (loss : slip x a b < 528)
+    (long : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 383)) (loss : slip x a b < 528)
     (margin : 467*256 ≤ x (a+1) - slip x a b) :
     ∃ i, DeepPair x a b i := by
   have time := (Skid.shortlist candidate opening).1
