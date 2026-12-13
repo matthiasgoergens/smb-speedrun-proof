@@ -125,6 +125,21 @@ def helper (r : ROM) : Helper :=
 def OrdinaryOrCoin (es : List Event) :=
   ∀ a, Event.transfer a ∈ es → a = 0xdf4b ∨ a = 0xde05
 
+theorem contracts {r : ROM} {hs pcs : List Nat}
+    (calls : coverage r hs = true) (blocks : checked r pcs = true)
+    (jump : Head.SafeDispatch r) (normal : OrdinaryOrCoin es) :
+    Preserves (helper r) ∧ TailContract (helper r) es := by
+  constructor
+  · intro a b c ok effect
+    have ne : a ≠ 0xde05 := by intro eq; subst a; revert ok; decide
+    simp only [helper,ne,↓reduceIte] at effect
+    exact helper_preserves calls (head := Trace r 0xbced)
+      (fun _ _ => preserves blocks jump (.inl rfl)) a b c ok effect
+  · intro a tail
+    rcases normal a tail with wall | rfl
+    · exact .inl wall
+    · exact .inr (fun _ _ => preserves blocks jump (.inr rfl))
+
 theorem cap {r : ROM} (code : MotionCode r) (impede : ImpedeBlock r)
     {bg hs pcs : List Nat} (background : certificate r bg = true)
     (calls : coverage r hs = true) (blocks : checked r pcs = true)
@@ -142,15 +157,8 @@ theorem cap {r : ROM} (code : MotionCode r) (impede : ImpedeBlock r)
     coord n - coord s.ram ≤ 640 := by
   apply Background.cap code impede background air s x buttons filtered bounded table left
     entry _ path _ run
-  · intro a b c ok effect
-    have ne : a ≠ 0xde05 := by intro eq; subst a; revert ok; decide
-    simp only [helper,ne,↓reduceIte] at effect
-    exact helper_preserves calls (head := Trace r 0xbced)
-      (fun _ _ => preserves blocks jump (.inl rfl)) a b c ok effect
-  · intro a tail
-    rcases normal a tail with wall | rfl
-    · exact .inl wall
-    · exact .inr (fun _ _ => preserves blocks jump (.inr rfl))
+  · exact (contracts calls blocks jump normal).1
+  · exact (contracts calls blocks jump normal).2
 
 end Speedrun.Selector.BlockWrites
 

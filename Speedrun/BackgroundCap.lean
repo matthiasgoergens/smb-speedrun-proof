@@ -48,7 +48,7 @@ def Ordinary (es : List Event) :=
 def TailContract (helper : Helper) (es : List Event) :=
   ∀ a, Event.transfer a ∈ es → a = 0xdf4b ∨ ∀ m n, helper a m n → Same m n
 
-private theorem project {rom : ROM} {helper : Helper} (keep : Preserves helper)
+theorem project {rom : ROM} {helper : Helper} (keep : Preserves helper)
     (ok : Safe es) (normal : TailContract helper es) (run : Effects rom helper es m n) :
     Same m n ∨ ∃ t : CPU, Same m t.ram ∧ ∀ test : Int → Bool,
       check rom (fun r => test (coord r)) 36 0xdf4b t = test (coord n) := by
