@@ -1,7 +1,7 @@
 import Speedrun.DriftAverage
 
 namespace Speedrun.Warps.FreezeSearch
-open Offsets Skid Selector
+open Offsets Skid Selector NES
 
 /-- Observe at most sixteen updates after impact. No release
 direction, end velocity or distance bound is required. -/
@@ -14,6 +14,43 @@ theorem motionPrefix {v : Nat → Int} {f : Nat → Nat} (code : MotionCode rom)
       BurstCall rom (x i) (x (i+1)) (v i) (v (i+1)) (f i) (f (i+1))) :
     MotionPrefix x a b :=
   ⟨v,f,start,fun i lo hi ↦ (calls i lo (by omega) (by omega)).bound code wall⟩
+
+/-- Supply movement and right-wall observations for impact itself.
+A nonnegative incoming wall speed selects the backwards correction.
+The lower position margins exclude coordinate wrap. -/
+def Impact (rom : ROM) (before after z : Int) :=
+  ∃ (s t : CPU) (air : Bool) (reg : Byte) (buttons : Fin 4),
+    coord s.ram = before ∧ 640 ≤ before ∧
+    (s.ram 12 &&& s.ram 0x490).toNat = buttons.val ∧
+    (velocity s.ram).bounded false ∧
+    (∃ mode fast intro turn, limits s.ram = physics false mode fast intro turn) ∧
+    (∀ test : Int → Bool, motion rom air s reg (fun r _ ↦ test (coord r)) =
+      test (coord t.ram)) ∧
+    256 ≤ coord t.ram ∧ 0 ≤ (velocity t.ram).units ∧
+    check rom (fun m ↦ decide (coord m = after ∧ (velocity m).units = z))
+      36 0xdf4b (t.store 0 1) = true
+
+theorem Impact.bounds (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (hit : Impact rom before after z) : after-before ≤ 384 ∧ z ≤ 255 := by
+  obtain ⟨s,t,air,reg,buttons,rfl,left,filtered,bounded,table,same,margin,forward,seen⟩ := hit
+  have raw := same (fun p ↦ decide (p - coord s.ram ≤ 640))
+  have := of_decide_eq_true (raw.symm.trans
+    (motion_cap code air s reg buttons filtered bounded table left))
+  rw [right_wall wall t (fun p u _ ↦ decide (p = after ∧ u = z))] at seen
+  simp only [ite_eq_right (Int.not_lt.mpr forward),decide_eq_true_eq] at seen
+  omega
+
+theorem SeriesWith.bumpMotion {v : Nat → Int} {f : Nat → Nat}
+    (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (prev : SeriesWith x (MotionPrefix x) a u c)
+    (impact : Impact rom (x a) (x (a+1)) (v (a+1)))
+    (calls : ∀ i, a+1 ≤ i → i < b → i < a+17 →
+      BurstCall rom (x i) (x (i+1)) (v i) (v (i+1)) (f i) (f (i+1)))
+    (duration : a+2 ≤ b) (camera : w ≤ u - 1 + x (b+15)/256 - x (a+1)/256)
+    (trace : Recovery.Trace x b 21 r g) :
+    SeriesWith x (MotionPrefix x) (b+21) w (c+1) := by
+  obtain ⟨hit,slow⟩ := impact.bounds code wall
+  exact .bump prev hit (motionPrefix code wall slow calls) duration camera trace
 
 theorem MotionPrefix.budget (segment : MotionPrefix x a b)
     (cap : ∀ i < b, x (i+1) ≤ x i + 640)
@@ -69,3 +106,4 @@ theorem RoomWith.projectMotion (room : RoomWith x (MotionPrefix x) n count)
 end Speedrun.Warps.FreezeSearch
 #print axioms Speedrun.Warps.FreezeSearch.motionPrefix
 #print axioms Speedrun.Warps.FreezeSearch.RoomWith.projectMotion
+#print axioms Speedrun.Warps.FreezeSearch.SeriesWith.bumpMotion
