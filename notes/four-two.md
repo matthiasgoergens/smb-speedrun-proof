@@ -1975,6 +1975,81 @@ A fast jump already in progress at impact, a changed vertical
 speed outside the envelope or an uncovered collision still needs
 separate evidence.
 
+#### Seven resets on the final approach
+
+[ResetLimits](../Speedrun/ResetLimits.lean) starts from the last
+position below 469. Call its index r. If this is the initial
+post-impact position, the eight-reset bound already applies.
+Otherwise r ≥ 201 and at most fourteen moves remain. Even starting
+partway through an acceleration, a suffix of k moves with c large
+resets covers at most 80k + 176c + 16 subpixels.
+
+To see why, exclude the four-move exception as above. A gain
+above 64 with a positive exit speed must be the third positive
+speed in a row. It gains at most 96, and its predecessor at most
+64. Charge the pair 160. The extra 16 covers a suffix starting
+at the second member of a pair. Large resets cost 256 each.
+
+Six large resets in twelve moves cover at most 2,032 subpixels.
+Reaching 477 from below 469 takes more than 2,048. For thirteen
+or fourteen moves, release is on tick 214 or later, so the
+14,480 loss deadline requires X ≥ 122,480. Even fourteen moves
+with six large resets cover only 2,192, short of the required
+2,417. Thus at least seven resets occur from r onwards.
+
+Select three resets i ≤ m < j. The outer two are at least seven
+updates apart. From m onwards all exits are at or beyond 469,
+and j ≥ m + 6. The exit at m is below 479. The proof allows
+earlier reversals and does not assume consecutive resets.
+
+#### Fast jumps and skipped landings
+
+[FastSpan](../Speedrun/FastSpan.lean) uses only the fall from
+m to j. The middle and last probes have offsets 5–15. During
+this interval the player is between Y = 117 and 175. Any
+intermediate landing window is in the checked horizontal range
+469–482. Under the landing trace, the cartridge clears vertical
+speed there, incompatible with a continuing fall. Hence the
+trajectory must either stay in one row or skip a landing window.
+
+Seven intervals with gravity at least 135 travel too far for
+one row. For six, an initial speed of 132 suffices, since
+6 × 132 + 15 × 135 = 2,817 subpixels. In that case i < m,
+and a fast jump already descending at i has speed at least
+144 by m. [FastTrace](../Speedrun/FastTrace.lean) uses the sign
+branch at i only in this shorter case. The checks at m and j
+use the side and foot paths, with a direct offset observation
+permitted for the last probe beyond the checked side columns.
+
+A six-pixel step can skip the entire landing window. The
+[phase proof](../Speedrun/CoastPhase.lean) shows that the only
+speed above 1,280 is 1,288. A skip requires launch pixel 7
+modulo 8. The stronger `skipNeighbour` lemma works even then.
+The pre-step offset must be 4,088–4,095. Three steps earlier
+it was 1,088–1,095, and four steps later it is 256–263. Both
+are landing offsets. At least one neighbour falls within any
+seven-probe interval containing the step. Thus an isolated skip
+cannot save this uninterrupted jump, for any launch fraction.
+
+Run `uv run tools/check_fast_skip.py ROM` to check the NTSC
+gravity routine in py65. Each update uses the previous RAM
+output, with the gravity byte supplied externally. Tick zero is
+the launch update. Fractions range from 0 to 255 inclusive.
+
+| Launch Y | Holds | Calls | Six-pixel moves | Skips |
+| ---: | --- | ---: | ---: | ---: |
+| 176 | 1–32 | 248,832 | 16 | 0 |
+| 175 | 3 and 21 | 14,616 | 16 | 8 |
+| 167 | 3 and 21 | 14,616 | 16 | 8 |
+
+The skips at 175 use hold 3, fractions 8–15 and tick 20.
+Those at 167 use hold 21, fractions 168–175 and tick 33.
+Both neighbouring offsets matched in all 16 cases. These
+synthetic calls omit collisions and do not show that the
+exceptional launches are reachable. The global proof still
+needs coverage of the movement, tile and landing traces,
+including interruptions or relaunches inside the wall.
+
 #### Medium jumps with fractional launch height
 
 When the approach is unknown, `FloorSpan` can instead use two

@@ -148,6 +148,11 @@ resets and a check on a possible skid after four or five positive
 moves. The [timing argument](four-two.md#how-early-the-first-reset-must-happen)
 also rules out ordinary slow and medium approaches from the first
 reset alone when the jump history and collision branches are known.
+At least [seven resets on the final approach](four-two.md#seven-resets-on-the-final-approach)
+are required after the last visit below pixel 469. Under the
+collision and landing assumptions this also excludes uninterrupted
+[fast jumps](four-two.md#fast-jumps-and-skipped-landings), including
+six-pixel moves with a fractional launch height.
 The [ground alignment proof](four-two.md#deriving-ground-alignment-from-the-previous-landing)
 derives the height needed to exclude that skid from the previous
 ordinary landing and intervening writes. Shorter releases use the
