@@ -19,7 +19,7 @@ def LateRecoveryWith (x : Nat → Int) (a b n : Nat)
     (x n < 1348*256+384 → Entry x a b n) ∧
     ∃ v f, Recovery.Trace x b 21 v f ∧
       (6400 ≤ max (v 16) (v 17) →
-        (∀ j, 14 ≤ j → j < 19 → PadMotion.threshold j ≤ v j) →
+        (∀ j, 14 ≤ j → j < 20 → PadMotion.threshold j ≤ v j) →
         (∀ j, 14 ≤ j → j < 19 → x (b+j) < x (b+j+1)) →
         observe v f (probes (x n)) ∧
           (x n < 1349*256 → Recovery.Trace x b 24 v f))
@@ -36,7 +36,7 @@ theorem PadRecovery.project (code : PadMotion.Code rom)
   obtain ⟨entry,v,f,r,fast⟩ := obs final near
   refine ⟨entry,v,f,r,fun high band moving ↦ ?_⟩
   obtain ⟨samples,long⟩ := fast high band moving
-  exact ⟨samples.ofBand code band moving (by unfold probes; split <;> decide),long⟩
+  exact ⟨samples.ofBand code (fun i lo hi ↦ band i lo (by omega)) moving (by unfold probes; split <;> decide),long⟩
 
 theorem FullTail.lateRecovery (tail : FullTail rom x a b n) :
     LateRecovery rom x a b n := by
@@ -78,7 +78,7 @@ theorem LateRecovery.price (code : MotionCode rom) (room : FreezeSearch.Room x n
     omega
   by_cases high : 6400 ≤ max (v 16) (v 17)
   · by_cases cheap : lost x (b+21) < lost x b + 7520
-    · obtain ⟨⟨air,calls⟩,long⟩ := fast high (PadMotion.band r cheap) (PadMotion.progress r cheap)
+    · obtain ⟨⟨air,calls⟩,long⟩ := fast high (PadMotion.extendedBand r cheap) (PadMotion.progress r cheap)
       unfold probes at calls
       split at calls
       · have := sixteenPrice r (calls.sixteen code r (by decide) (by decide)).1

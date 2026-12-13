@@ -4,7 +4,7 @@ import Speedrun.RecoveryTail
 namespace Speedrun.Warps.Skid.PadMotion
 open Offsets
 
-/-- Necessary packed velocities on entry to recovery moves 15–19.
+/-- Necessary packed velocities on entry to recovery moves 15–20.
 Below any one of these thresholds, even a gain of 456 on every
 remaining move cannot keep the loss below 7520 subpixels. -/
 def threshold (j : Nat) : Int :=
@@ -13,18 +13,19 @@ def threshold (j : Nat) : Int :=
   | 15 => 5656
   | 16 => 5944
   | 17 => 6200
+  | 19 => 5344
   | _ => 6312
 
 private def stalled (j i : Nat) :=
   if i+1 < j then Recovery.limit i
   else min (Recovery.limit i) (threshold j - 1 + 456*((i:Int)+1-j))
 
-private theorem costs : ∀ j : Fin 19, 14 ≤ j.val →
+private theorem costs : ∀ j : Fin 20, 14 ≤ j.val →
     7520 ≤ deficit (stalled j.val) 21 ∧ 256 ≤ threshold j.val := by decide +kernel
 
-theorem band (r : Recovery.Trace x b 21 v f)
+theorem extendedBand (r : Recovery.Trace x b 21 v f)
     (cheap : lost x (b+21) < lost x b + 7520)
-    (j : Nat) (lo : 14 ≤ j) (hi : j < 19) : threshold j ≤ v j := by
+    (j : Nat) (lo : 14 ≤ j) (hi : j < 20) : threshold j ≤ v j := by
   apply Int.le_of_not_gt
   intro small
   have bounds : 7520 ≤ deficit (stalled j) 21 ∧ 256 ≤ threshold j := costs ⟨j,hi⟩ lo
@@ -49,6 +50,11 @@ theorem band (r : Recovery.Trace x b 21 v f)
     omega
   have := charge win
   omega
+
+theorem band (r : Recovery.Trace x b 21 v f)
+    (cheap : lost x (b+21) < lost x b + 7520)
+    (j : Nat) (lo : 14 ≤ j) (hi : j < 19) : threshold j ≤ v j :=
+  extendedBand r cheap j lo (by omega)
 
 /-- A skipped horizontal update or any other non-advancing move
 inside the observation window already costs the whole allowance. -/
