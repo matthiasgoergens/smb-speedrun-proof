@@ -140,7 +140,8 @@ open NES WorldStore
 tile, and match the transfer to the actual handler RAM. No page,
 horizontal coordinate or non-empty read is assumed. -/
 def Foot (rom : ROM) (t u : RAM) :=
-  ∃ s l r : CPU, s.ram = t ∧ FootBand (t 0xce).toNat ∧
+  ∃ s l r : CPU, s.ram = t ∧
+    (112 ≤ (t 0xce).toNat ∧ (t 0xce).toNat ≤ 180) ∧
     t 0xeb = 14 ∧
     (∀ test, leftFoot rom s test = test l) ∧ (∀ test, rightFoot rom l test = test r) ∧
     ∀ test : RAM → Bool, Skid.finish rom r l.a (fun w ↦ test w.ram) = test u
@@ -191,8 +192,9 @@ theorem Checked.classify (sites : Code rom) (tiles : Tiles rom) (pair : PairCode
   cases side with
   | false =>
     change Foot rom t u.ram at view
-    obtain ⟨s,l,r,rfl,band,size,first,second,done⟩ := view
-    have clear := tiles.underfoot hist page pixel lower upper size band first second
+    obtain ⟨s,l,r,rfl,height,size,first,second,done⟩ := view
+    obtain ⟨band,clear⟩ := tiles.band hist page pixel lower upper size height first second
+      (done (fun _ ↦ true))
     left
     rw [show coord n / 256 - 1 = coord s.ram / 256 by omega]
     exact ⟨s,l,r,_,band,page,pixel,size,by simp,clear,first,second,done (fun _ ↦ true)⟩

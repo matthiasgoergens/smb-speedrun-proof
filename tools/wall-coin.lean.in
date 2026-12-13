@@ -8,23 +8,41 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 60000000
 
 theorem tiles : Tiles Cartridge.read := by
-  refine ⟨WallCheck.layout,?_,?_⟩
+  refine ⟨WallCheck.layout,?_,?_,?_,?_⟩
   · rw [← MovementCode.sameImage]
     intro s p y lo hi low high
     have x : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 := by omega
-    have h : y = 165 ∨ y = 166 ∨ y = 167 ∨ y = 168 ∨ y = 169 ∨ y = 170 ∨
+    have h : y = 160 ∨ y = 161 ∨ y = 162 ∨ y = 163 ∨ y = 164 ∨
+        y = 165 ∨ y = 166 ∨ y = 167 ∨ y = 168 ∨ y = 169 ∨ y = 170 ∨
         y = 171 ∨ y = 172 ∨ y = 173 ∨ y = 174 ∨ y = 175 := by omega
     rcases x with rfl|rfl|rfl|rfl|rfl|rfl
-    all_goals rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+    all_goals rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+    all_goals branch_refl
+  · rw [← MovementCode.sameImage]
+    intro s p y lo hi low high
+    have x : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 := by omega
+    have h : y = 168 ∨ y = 169 ∨ y = 170 ∨ y = 171 ∨ y = 172 ∨ y = 173 ∨ y = 174 ∨
+        y = 175 ∨ y = 176 ∨ y = 177 ∨ y = 178 ∨ y = 179 ∨ y = 180 ∨ y = 181 ∨
+        y = 182 ∨ y = 183 := by omega
+    rcases x with rfl|rfl|rfl|rfl|rfl|rfl
+    all_goals rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+    all_goals branch_refl
+  · rw [← MovementCode.sameImage]
+    intro s p r k lo hi row off
+    have x : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 := by omega
+    have a : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 := by omega
+    have b : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+    rcases a with rfl|rfl|rfl|rfl|rfl
+    all_goals rcases b with rfl|rfl|rfl|rfl|rfl
+    all_goals rcases x with rfl|rfl|rfl|rfl|rfl|rfl
+    all_goals dsimp only
     all_goals branch_refl
   rw [← MovementCode.sameImage]
   intro s p y lo hi low high
   have x : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 := by omega
-  have h : y = 168 ∨ y = 169 ∨ y = 170 ∨ y = 171 ∨ y = 172 ∨ y = 173 ∨ y = 174 ∨
-      y = 175 ∨ y = 176 ∨ y = 177 ∨ y = 178 ∨ y = 179 ∨ y = 180 ∨ y = 181 ∨
-      y = 182 ∨ y = 183 := by omega
+  have h : y = 176 ∨ y = 177 ∨ y = 178 ∨ y = 179 ∨ y = 180 := by omega
   rcases x with rfl|rfl|rfl|rfl|rfl|rfl
-  all_goals rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases h with rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 
 #print axioms tiles
