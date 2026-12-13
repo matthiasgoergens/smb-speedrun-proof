@@ -16,7 +16,7 @@ theorem EqualMotion.stable (eq : EqualMotion m n) : Scroll.Stable m n :=
 /-- Link the horizontal result to the direction routine and follow
 scrolling, player sprites and background through their actual RAM
 boundaries. The rest of the tick must preserve the tracked fields. -/
-def Tick (rom : ROM) (s t : CPU) (guard : List Event → RAM → Prop) :=
+def Tick (rom : ROM) (s t : CPU) (guard : RAM → List Event → RAM → Prop) :=
   s.ram 14 ≠ 11 ∧ s.ram 14 ≠ 7 ∧ s.ram 0x74e ≠ 0 ∧
   s.ram 0x704 = 0 ∧ (s.ram 0x1d).toNat ≤ 2 ∧ s.ram 0x70e = 0 ∧
   ∃ (u r a h j dir : CPU) (reg : Byte) (before probe last : RAM) (es : List Event),
@@ -25,10 +25,10 @@ def Tick (rom : ROM) (s t : CPU) (guard : List Event → RAM → Prop) :=
        m 0x33 = dir.ram 0x33 ∧ m 0x700 = dir.ram 0x700)) = true ∧
     (∀ test, run rom (.call 0xb14c 0xaf93) test 7 0xb141 dir = test before) ∧
     Transit.Trace rom 0xb14c before probe true ∧ Collision rom probe last es ∧
-    guard es last ∧ EqualMotion last t.ram
+    guard probe es last ∧ EqualMotion last t.ram
 
 abbrev Active (rom : ROM) (s t : CPU) :=
-  Tick rom s t (fun es last ↦ ReachesWall es → ¬ PushMark last)
+  Tick rom s t (fun _ es last ↦ ReachesWall es → ¬ PushMark last)
 
 def stepFields (rom : ROM) (s t : CPU) :=
   Linked rom (coord s.ram) (coord t.ram) (velocity s.ram).units (velocity t.ram).units

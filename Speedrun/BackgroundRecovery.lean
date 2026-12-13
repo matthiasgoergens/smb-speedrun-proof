@@ -43,7 +43,7 @@ private theorem block (code : Index.Code rom bg hs pcs) (slot : Index.Slot m)
   exact ⟨cells (fun i field _ ↦ BlockWrites.preserves_cell code.blocks code.jump h.1 mem i field),
     h.2.2.2.2.2⟩
 
-private theorem ordinary (code : Index.Code rom bg hs pcs) (slot : Index.Slot m)
+theorem ordinary (code : Index.Code rom bg hs pcs) (slot : Index.Slot m)
     (ok : quiet e = true) (step : Index.action rom m n e) :
     EqualMotion m n ∧ Index.Slot n := by
   cases e with

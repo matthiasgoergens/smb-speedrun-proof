@@ -25,7 +25,7 @@ def RawMove (rom : ROM) (s t : CPU) (p z : Int) :=
 theorem Tick.preCollision (transit : Transit.Code rom) (pair : PairCode rom)
     (active : Tick rom s t predicate) : Directed rom t ∧
     ∃ (probe last : RAM) (es : List Event), RawMove rom s t (coord probe) (velocity probe).units ∧
-      Collision rom probe last es ∧ predicate es last ∧ EqualMotion last t.ram := by
+      Collision rom probe last es ∧ predicate probe es last ∧ EqualMotion last t.ram := by
   obtain ⟨engine,normal,land,dry,state,spring,u,r,a,h,j,dir,reg,before,probe,last,es,
     seen,turn,flow,collision,mark,tail⟩ := active
   have mid := flow.preserve transit
@@ -190,7 +190,7 @@ theorem RawMove.cap (code : Code rom) (mc : MotionCode rom) (raw : RawMove rom s
   unfold Velocity.units
   omega
 
-def ImpactMark (es : List Event) (last : RAM) :=
+def ImpactMark (_ : RAM) (es : List Event) (last : RAM) :=
   ReachesWall es ∧ last 0 = 255 ∧ last 0x57 = 0
 
 theorem WallExit.impact (wall : ImpedeBlock rom) (exit : WallExit rom m n)
@@ -243,10 +243,10 @@ theorem Tick.hit (code : Code rom) (transit : Transit.Code rom) (pair : PairCode
 
 theorem Tick.release (code : Code rom) (transit : Transit.Code rom) (pair : PairCode rom)
     (tick : Tick rom s t predicate) (input : Prepared rom s) (left : 640 ≤ coord s.ram)
-    (marked : ∀ es last, predicate es last → ReachesWall es ∧ PushMark last) :
+    (marked : ∀ probe es last, predicate probe es last → ReachesWall es ∧ PushMark last) :
     Release rom t := by
   obtain ⟨_,m,n,es,raw,collision,ok,tail⟩ := tick.preCollision transit pair
-  obtain ⟨wall,mark⟩ := marked es n ok
+  obtain ⟨wall,mark⟩ := marked m es n ok
   have bounded : (velocity s.ram).bounded false := by
     have range := input.2.1
     unfold Velocity.units at range
@@ -268,7 +268,7 @@ structure Segment (rom : ROM) (x : Nat → Int) (a b k : Nat) (frames : Nat → 
   bounded : (velocity (frames a).ram).bounded false
   impact : Tick rom (frames a) (frames (a+1)) ImpactMark
   drift : ∀ i, a+1 ≤ i → i < b → Tick rom (frames i) (frames (i+1))
-    (fun es last ↦ i+1 = b → ReachesWall es ∧ PushMark last)
+    (fun _ es last ↦ i+1 = b → ReachesWall es ∧ PushMark last)
   recovery : ∀ i, b ≤ i → i < b+k → Active rom (frames i) (frames (i+1)) ∨
     EqualMotion (frames i).ram (frames (i+1)).ram
 
@@ -314,7 +314,7 @@ theorem Segment.project (code : Code rom) (transit : Transit.Code rom) (pair : P
   · have last := (seg.drift (b-1) (by omega) (by omega)).release code transit pair
       (prepared _ (by omega) (by omega))
       (by rw [seg.position _ (by omega) (by omega)]; have := bounds (b-1) (by omega) (by omega); omega)
-      (fun _ _ h ↦ h (by omega))
+      (fun _ _ _ h ↦ h (by omega))
     rw [show b-1+1=b by omega] at last
     exact last
   · intro i hi
