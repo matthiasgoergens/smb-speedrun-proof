@@ -1,0 +1,31 @@
+open Speedrun.Warps.Skid
+
+theorem wallByteCode : WallByteCode rom :=
+  ⟨⟨scrollPCs, by decide +kernel⟩,
+   ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,by decide +kernel,helperChecked⟩,
+   ⟨headDispatch,blockPCs,blockChecked⟩,impedeBlock⟩
+
+-- Redirect STA $06ff at $af9a to each newly protected byte.
+example : Scroll.checked (fun p ↦ if p = 0xaf9b then 5 else
+    if p = 0xaf9c then 7 else rom p) scrollPCs = false := by decide +kernel
+example : Scroll.checked (fun p ↦ if p = 0xaf9b then 0 else
+    if p = 0xaf9c then 7 else rom p) scrollPCs = false := by decide +kernel
+
+theorem wallRemainder (m n : RAM) (path : WallBytes rom m n) :
+    (velocity m).units % 256 = (velocity n).units % 256 :=
+  path.remainder wallByteCode
+#print axioms wallRemainder
+
+theorem resetGround :
+    (Selector rom ∧ Animation rom ∧ DirectionBlock rom) ∧
+    ∀ v f, GroundSelection rom v f → 512 ≤ v 1 → 248 ≤ v 2 → v 2 ≤ 255 →
+      704 ≤ v 3 → f 3 ≠ 1 → False := by
+  refine ⟨⟨selector,animation,directionBlock⟩,?_⟩
+  intro v f path fast low slow high away
+  exact (path.reset motionCode fast low slow).incompatible motionCode high away
+#print axioms resetGround
+
+theorem resetAir (v : Nat → Int) (path : ResetSelection rom v)
+    (first : 512 ≤ v 1) (third : 704 ≤ v 3) : False :=
+  path.incompatible motionCode first third
+#print axioms resetAir

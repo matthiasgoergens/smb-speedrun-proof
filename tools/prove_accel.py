@@ -44,20 +44,14 @@ def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=
     if not marker:
         raise ValueError("missing end of movement proofs")
     if reset:
-        prefix = movement[:movement.index("open Speedrun.Selector.Background")]
+        prefix = movement[movement.index("open Speedrun.Selector"):movement.index("private theorem indexChecked")]
+        route = Path(__file__).with_name("foot-route.lean.in").read_text()
+        scroll = route[route.index("private def scrollPCs"):route.index("private def transitPCs")]
         selectors = movement[movement.index("-- Reduce concrete instructions"):]
-        proof = """
-open Speedrun.Warps.Skid in
-theorem resetGround :
-    (Selector rom ∧ Animation rom ∧ DirectionBlock rom) ∧
-    ∀ v f, GroundSelection rom v f → 512 ≤ v 1 → 248 ≤ v 2 → v 2 ≤ 255 →
-      704 ≤ v 3 → f 3 ≠ 1 → False := by
-  refine ⟨⟨selector,animation,directionBlock⟩,?_⟩
-  intro v f path fast low slow high away
-  exact (path.reset motionCode fast low slow).incompatible motionCode high away
-#print axioms resetGround
-"""
-        return ("import Speedrun.ResetDirection\n" + prefix + selectors + proof).replace(
+        proof = Path(__file__).with_name("reset.lean.in").read_text()
+        return ("import Lean\nimport Speedrun.LaunchBlock\nimport Speedrun.RecoveryCPU\n"
+                "import Speedrun.RapidReset\n"
+                + prefix + selectors + scroll + proof).replace(
             "__ROM__", "\n  ".join(lookup))
     wall_proofs = Path(__file__).with_name("walls.lean.in").read_text()
     pages = [int.from_bytes(prg[i:i+256], "little") for i in range(0, len(prg), 256)]
@@ -97,7 +91,7 @@ def main():
     parser.add_argument("rom", type=Path)
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--reset", action="store_true",
-                       help="check the grounded third move after a slow second recovery move")
+                       help="check both third moves and wall preservation after a slow second move")
     scope.add_argument("--drift-entry", action="store_true",
                        help="check empty probes at the wall crossing and above the top surface")
     scope.add_argument("--page-gate", action="store_true",
@@ -139,7 +133,8 @@ def main():
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
                     "bandCode", "clearFeet", "footBoundary", "rejectEightExample", "approachDeadlines", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode", "clearCode", "topGeometry", "lastProbeHeight", "excludeTopInterruption", "pairedRooms", "dropRooms")
         if args.reset:
-            required = ("animation", "selector", "directionBlock", "motionRecovery", "resetGround")
+            required = ("animation", "selector", "directionBlock", "motionRecovery", "wallRemainder",
+                        "resetGround", "resetAir")
         elif args.drift_entry:
             required = drift_checks
         elif args.page_gate:
