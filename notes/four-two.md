@@ -235,16 +235,16 @@ by 64 subpixels.
 [SkidJump](../Speedrun/SkidJump.lean) checks one geometry that
 blocks this escape. At $DCC1 take the small-player head probe at
 launch (Y = 172, vertical speed −4) or after the head hit
-(Y = 172–175, vertical speed 0–2). Assume rightward movement
-direction in both cases.
+(Y = 172–175, vertical speed 0–2).
 Set the used overhead block at $066E to $23, the two foot tiles
 at $067E and $067F to $52, the tile at $067D to zero and the
 spring flag to zero. The kernel checks positions 474–487 with
 arbitrary horizontal speed and force. On launch, the head hit
 changes vertical speed to +1. With nonnegative vertical speed
 the CPU skips that change, even when the head probe reads the
-lower row at Y = 174–175. All thirteen cases reach $DF4B via
-the foot collision and leave packed horizontal velocity ≤ 255.
+lower row at Y = 174–175. With rightward movement direction,
+all thirteen cases reach $DF4B via the foot collision and leave
+packed horizontal velocity ≤ 255.
 
 The theorem `column` derives this range for a potential escape
 from an impact ending at X in [466, 469). The required lead puts
@@ -263,8 +263,38 @@ Travel through move nine is at most 912 subpixels, keeping the
 later probes below 488 too.
 
 `underCeiling` applies this argument inductively to the first
-possible airborne escape. It assumes that a surviving positive
-speed byte means the probe and final horizontal pixels agree.
+possible airborne escape. `AirContact.slow` works backwards
+from a hypothetical positive speed byte on return.
+
+1. [The wall handler](../Speedrun/ImpedeKeep.lean) clears the
+   speed byte on either correction. A positive byte therefore
+   requires unchanged position and packed velocity at $DF4B.
+2. [The probe trace](../Speedrun/SkidProbe.lean) from $DCC1 to
+   $DF4B preserves those values. Lean checks the store addresses
+   on both outcomes of branches and in nested helper calls. This
+   uses the ordinary path with matched returns, no block-object
+   call at $BCED and no intervening external writes.
+3. The direction update at $B141 writes Right for a positive
+   speed byte, regardless of the old direction. From $B14C to
+   $DCC1 [the scroll and sprite proof](../Speedrun/SkidScroll.lean)
+   checks that direction is preserved and the speed byte is
+   preserved or cleared. It checks 266 instruction starts, with
+   the two-instruction screen-edge clamp at $B02A treated as one
+   step. Any entry directly at $B02C would need an independent
+   store check. The certificate rejects a nonzero clamp value
+   and a position store redirected to the direction byte.
+4. The final pixel thus determines the probe pixel, and the
+   selected side is Right. The checked collision then rules out
+   the positive speed byte.
+
+The coverage premise supplies the CPU states at those boundaries,
+the vertical and tile layout, a scroll trace, and both the
+instruction execution and memory trace through the probe. The
+scroll trace allows arbitrary branch outcomes and indexed
+writes within their addressing modes. It assumes normal stack
+behaviour and no external RAM changes. Deriving these traces
+from a complete frame remains open.
+
 The first three moves can still reset speed. Starting with move
 four, `noReset` makes a correction incompatible with the budget.
 Consequently `Ceiling` needs to cover air calls on moves one
@@ -294,6 +324,26 @@ probes, while all 13,608 nonnegative vertical speed cases still
 reach the correction. Removing the floor too sends all 14,742
 cases to the side probes. The controls stop at those probes and
 make no claim about the next collision.
+
+A separate py65 check starts at $B141 and runs through the return
+from $DC64, including scrolling, sprite bounds and the probe entry.
+It uses camera lead 112, timer 12, small Mario, both old directions
+and the same position, speed and vertical ranges. All 29,484 cases
+reach the expected probe and wall handler and return with speed
+byte zero and unchanged force. As a control, redirecting the
+direction store to $46 leaves a stale Left in $45. At X = 481 the
+positive speed byte 10 then survives. This control uses modified
+code only in the test CPU's memory.
+
+The unmodified X = 481 case with initial direction Left and
+speed byte 10 also supplies the branch choices for `scrollWitness`.
+The 278 program-counter values start at $B14C and end at $DCC1
+inside the call to $DC64. A model requiring every call to return
+before the trace ends would exclude that prefix. Lean checks the
+route against the cartridge and constructs an abstract trace
+with stores writing back their old values. This checks that the
+control flow is admitted. Actual store values remain unrestricted
+in the preservation theorem except at the checked speed clamp.
 
 ### Alternative slowdown tests
 

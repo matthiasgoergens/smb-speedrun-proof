@@ -30,7 +30,9 @@ def source(prg, *, skid=False):
                        (0xBB38, 0xBB96), (0xBBF8, 0xBC85), (0xDE05, 0xDE25), (0x9071, 0x907D),
                        (0x8080, 0x8082), (0x80C6, 0x80DE),
                        (0xAF6F, 0xAF93), (0x92B0, 0x92F7), (0x89E1, 0x8A39),
-                       (0x8808, 0x89C3), (0x93FC, 0x9BF6), (0xC787, 0xC7DF)):
+                       (0x8808, 0x89C3), (0x93FC, 0x9BF6), (0xC787, 0xC7DF),
+                       (0xAF93, 0xB04A), (0xB14F, 0xB15D), (0xE29C, 0xE2DE),
+                       (0xF12A, 0xF282)):
         code = list(prg[start - 0x8000:end - 0x8000])
         lookup.append(f"if {start} ≤ pc ∧ pc < {end} then (#{code} : Array Nat)[pc-{start}]! else")
     lookup.append("256")  # Invalid opcode outside the extracted ranges.
@@ -60,7 +62,8 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        required = ("motionRecovery", "leftPush", "directionBlock", "jumpCode", "skidJump", "skidSplit")
+        required = ("motionRecovery", "leftPush", "directionBlock", "scrollWitness",
+                    "jumpCode", "skidJump", "skidSplit")
         if not args.skid:
             required += (
                 "animation", "selector", "automaticPipe", "animationModel", "selectorModel",

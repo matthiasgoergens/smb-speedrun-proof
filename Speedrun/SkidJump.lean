@@ -1,6 +1,8 @@
 import Speedrun.SkidCPU
 import Speedrun.SkidReset
 import Speedrun.ImpedeKeep
+import Speedrun.SkidProbe
+import Speedrun.SkidScroll
 
 namespace Speedrun.Warps.Skid
 open Selector
@@ -146,17 +148,15 @@ structure Layout (t : CPU) (phase : Phase) : Prop where
   next : t.ram 0x67f = 0x52
   spring : t.ram 0x70e = 0
 
-/-- Between the direction update and probe entry retain only the
-movement direction and allow scrolling to clear the speed byte.
-The probe sequence must reach
-the wall handler with horizontal position and velocity intact.
-No particular wall side or change in position is specified. -/
+/-- Link the direction update to the probe through the scroll and
+sprite routines. Trace the probe instructions and their memory
+writes up to the wall handler. No wall side is specified. -/
 def AirContact (rom : ROM) (x v : Int) :=
-  ∃ (s t u : CPU) (phase : Phase), Layout t phase ∧
-    run rom (.call 0xb14c 0xaf93) (fun m ↦ decide
-      (m 0x45 = t.ram 0x45 ∧ (m 0x57 = t.ram 0x57 ∨ t.ram 0x57 = 0))) 7 0xb141 s = true ∧
+  ∃ (s t u : CPU) (phase : Phase) (m : RAM), Layout t phase ∧
+    (∀ test, run rom (.call 0xb14c 0xaf93) test 7 0xb141 s = test m) ∧
+    Scroll.Trace rom 0xb14c m t.ram ∧
     (∀ test, contact rom t test = test u) ∧
-    coord t.ram = coord u.ram ∧ velocity t.ram = velocity u.ram ∧
+    Background.ProbeTrace rom t.ram u.ram ∧
     ∀ test : Int → Int → Bool,
       check rom (fun m ↦ test (coord m) (velocity m).units) 36 0xdf4b u = test x v
 
@@ -209,15 +209,19 @@ theorem Layout.matchProbe (layout : Layout t phase) (right : t.ram 0x45 = 1)
   rw [← layout.index]
 
 theorem AirContact.slow (direction : DirectionBlock rom) (jump : JumpCode rom)
+    (stores : Background.ProbeCode rom) (scroll : Scroll.Code rom)
     (impede : ImpedeBlock rom) (air : AirContact rom x v)
     (lo : 474*256 ≤ x) (hi : x < 488*256) : v ≤ 255 := by
   apply Int.le_of_not_gt
   intro fast
-  obtain ⟨s,t,u,phase,layout,update,path,same,vel,exit⟩ := air
+  obtain ⟨s,t,u,phase,m,layout,update,between,path,writes,exit⟩ := air
+  obtain ⟨same,vel⟩ := writes.keep stores
   have out := exit (fun p w ↦ decide (p = x ∧ w = v))
   obtain ⟨atX,atV⟩ := retained impede u (x := x) (v := v) (by omega)
     (out.trans (decide_eq_true ⟨rfl,rfl⟩))
-  have right := positiveDirection direction s t update (by rw [vel,atV]; omega)
+  have right := positiveDirection direction s t (by
+    rw [update]
+    exact decide_eq_true (Scroll.stable scroll between)) (by rw [vel,atV]; omega)
   obtain ⟨pixel,low,high,eq⟩ := layout.matchProbe right (by omega) (by omega)
   have hit : bounce rom (embedded t pixel phase) (fun w ↦ decide (w = v)) = true := by
     rw [eq]
@@ -318,7 +322,8 @@ def Ceiling (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat
 
 /-- Direction and pixel are derived from the call trace and budget. -/
 theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
-    (direction : DirectionBlock rom) (jump : JumpCode rom) (seq : Sequence rom x b v f air)
+    (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
+    (scroll : Scroll.Code rom) (seq : Sequence rom x b v f air)
     (target : FreezeSearch.Target x a b)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (ceiling : Ceiling rom x b v air) :
@@ -350,7 +355,7 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
               (fun k hk ↦ (data k (by omega)).2 (ih k (by omega) (by omega)))
               (by decide) hj).1)
           rw [← Nat.add_assoc] at bounds
-          exact airCall.slow direction jump impede bounds.1 bounds.2
+          exact airCall.slow direction jump stores scroll impede bounds.1 bounds.2
         · omega
   · obtain ⟨_,pushes,_,duration,_⟩ := target
     omega
@@ -359,7 +364,8 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
 that meets the earlier frame rule's numerical requirements needs
 a movement sequence and a ceiling certificate. -/
 theorem ceilingSplit (code : MotionCode rom) (impede : ImpedeBlock rom)
-    (direction : DirectionBlock rom) (jump : JumpCode rom) (path : FourTwo.Search ticks count x)
+    (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
+    (scroll : Scroll.Code rom) (path : FourTwo.Search ticks count x)
     (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b →
@@ -370,7 +376,7 @@ theorem ceilingSplit (code : MotionCode rom) (impede : ImpedeBlock rom)
   refine FourTwo.split (.inr (.inl ⟨count,x,path,?_⟩)) card
   intro one a b start finish target
   obtain ⟨left,right,v,f,air,seq,ceiling⟩ := cover one a b start finish target
-  exact underCeiling code impede direction jump seq target left right ceiling
+  exact underCeiling code impede direction jump stores scroll seq target left right ceiling
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ceilingSplit
