@@ -5,12 +5,13 @@ import Speedrun.SkidJump
 namespace Speedrun.Warps.Skid
 open Selector NES
 
-/-- Small player at pixel 469 with the coin removed. Only overwrite
-the seven tiles of column 29 between the ceiling and the floor. -/
+/-- Small player at pixel 469. Clear the six empty tiles in column
+29 and require the coin gone only if the probes can reach its row. -/
 def sideSetup (s : CPU) (y : Nat) : CPU :=
   let t := ((s.store 0x6d 1).store 0x86 213).store 0xce (BitVec.ofNat 8 y)
   let a := (((t.store 0xeb 14).store 0x61d 0).store 0x62d 0).store 0x63d 0
-  (((a.store 0x64d 0).store 0x65d 0).store 0x66d 0).store 0x67d 0
+  let b := ((a.store 0x64d 0).store 0x65d 0).store 0x66d 0
+  if y < 168 then b else b.store 0x67d 0
 
 /-- From side-loop entry through both left probes, stopping on
 re-entry for the right probes. An earlier exit fails the test. -/

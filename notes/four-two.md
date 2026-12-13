@@ -667,8 +667,9 @@ then preserves the position and each wall correction is a whole
 pixel. The interval 2,032–2,048 collapses to exactly 2,048. Each
 of the eight pixels from the impact pixel through seven pixels
 beyond it must admit a rightward push. This argument permits
-backtracking and idle calls. It does not yet derive which wall
-contacts the vertical path and level tiles actually allow.
+backtracking and idle calls. Pixel j, counted from zero, must
+admit that push by drift move j + 5. Any later and the remaining
+moves cannot reach the endpoint.
 
 The `phase-result` rows of `tools/check_drift_force.py` prescribe
 impact at pixel 469 with a = 200. Cross fractions 112, 128, 144
@@ -678,6 +679,58 @@ fractions 128 or 144 and forces 248–255. The two fractions give
 losses 21,600 and 21,584 respectively. The test supplies the
 initial position, force, wall calls and landing times. It checks
 the opening budget without constructing the approach.
+
+### The first push at pixel 469
+
+[excludeCoast469](../Speedrun/CoastSide.lean) excludes the
+four-pixel schedule at 469 given linked drift, direction and
+collision traces. Only visits to the initial position in the
+first five drift moves need collision evidence. The proof has
+two parts.
+
+* The opening loss of at least 8,176 and the impact phase require
+  at least 368 subpixels of travel on the impact move. Even
+  allowing 256 from a correction leaves positive horizontal speed.
+  The direction routine at $B141 sets $45 to Right. On each of
+  the next five moves its zero speed byte preserves Right. This
+  uses continuity of $45 between calls, including up to the foot
+  transfer. It does not constrain facing at $33.
+* At $DD3D the foot branch copies $45 to the wall selector.
+  For a side collision start at $DD5E with small-player index 14,
+  pixel 469 and Y in 72–183. Assume $061D through $066D at stride
+  16 are empty. At Y ≥ 168 also require $067D empty. The kernel
+  runs both left probes for every such Y, leaving all other tiles
+  arbitrary. Both miss. On re-entry to $DD66 the selector is 1.
+  [SideRoute](../Speedrun/SideRoute.lean) checks the writes of the
+  second iteration and its helpers. At $DD97 the decrement to zero
+  forces a return. A wall call must therefore still have selector
+  1. With speed byte zero this pushes left.
+
+The contact model admits unchanged position or one wall call via
+these foot or side paths. The proof still requires that the paths,
+height at side-loop entry (after any landing adjustment), map and
+links between calls hold. It does not establish those conditions
+from room entry. In particular, a path embedded in the ceiling
+could leave the height interval.
+
+Run the independent collision test with the NTSC QuickNES core,
+World ROM and Maru movie used for the room replay.
+
+```sh
+nice ionice -c 3 uv run tools/check_coast_side.py CORE ROM MARU
+```
+
+The test takes frame 6783 of the main room and calls $DC64 in
+py65. It crosses pixels 469–476, both movement directions, vertical
+speed bytes 0 and 255 and all Y bytes on three maps. Each of the
+24,576 rows records map, pixel, direction, vertical speed, input Y
+and signed pixel change. With Right and the coin cleared, 0 of
+1,792 cases at Y 72–183 pushed right. Adding a solid tile at $065D
+produced 98 rightward pushes over the same cases. With the coin
+intact, 0 of 1,536 cases at Y 72–167 pushed right. Changing direction
+to Left at Y 126 with vertical speed zero produced a rightward push
+on both unmodified and coin-cleared maps. These are isolated calls
+with prescribed RAM. Their initial Y precedes foot processing.
 
 ### Matching direction at selector entry
 

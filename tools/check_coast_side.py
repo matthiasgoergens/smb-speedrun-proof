@@ -3,9 +3,10 @@
 # ///
 """Sweep isolated NTSC background collisions in the first 4-2 wall.
 
-Take the map from Maru's frame 6783 in QuickNES and remove the coin.
+Take the map from Maru's frame 6783 in QuickNES.
 Vary position, movement direction and vertical speed with horizontal
-speed byte zero. A second map adds a solid tile as a positive control.
+speed byte zero. Use the cleared map (0), an added
+solid tile (1) and the original map with the coin still present (2).
 The prescribed states need not be reachable by controller inputs.
 """
 
@@ -41,11 +42,12 @@ def snapshot(core, rom, maru):
     return ram
 
 
-def collision(cpu, ram, solid, x, direction, vy, y):
+def collision(cpu, ram, layout, x, direction, vy, y):
     m = cpu.memory
     m[:2048] = ram
-    m[0x67d] = 0
-    if solid:
+    if layout != 2:
+        m[0x67d] = 0
+    if layout == 1:
         m[0x65d] = 0x52
     m[0x86], m[0x45], m[0x9f], m[0xce], m[0x57] = x-256, direction, vy, y, 0
     cpu.pc, cpu.sp, cpu.x, cpu.p = 0xdc64, 0xfd, 0, cpu.UNUSED
@@ -69,14 +71,14 @@ def main():
     ram = snapshot(args.core, rom, args.maru)
     cpu = MPU()
     cpu.memory[0x8000:] = prg
-    for case in product((0, 1), range(469, 477), (1, 2), (0, 255), range(256)):
-        solid, x, direction, vy, y = case
+    for case in product((0, 1, 2), range(469, 477), (1, 2), (0, 255), range(256)):
+        layout, x, direction, vy, y = case
         dx = collision(cpu, ram, *case)
         print(*case, dx)
-        if not solid and direction == 1 and 72 <= y <= 183 and dx > 0:
+        if layout != 1 and direction == 1 and 72 <= y <= (183 if layout == 0 else 167) and dx > 0:
             raise ValueError(("rightward push", case, dx))
-        if (solid and direction == 1 and y == 144 or
-                not solid and direction == 2 and vy == 0 and y == 126) and dx != 1:
+        if (layout == 1 and direction == 1 and y == 144 or
+                layout != 1 and direction == 2 and vy == 0 and y == 126) and dx != 1:
             raise ValueError(("missing positive control", case, dx))
 
 
