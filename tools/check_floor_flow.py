@@ -109,6 +109,40 @@ def indirect(prg):
     print("floor restored", restored, file=sys.stderr)
 
 
+def saved_heads(prg):
+    # Carry row and column across omitted calls, and deliberately
+    # seed a floor byte in the saved slot regardless of tile type.
+    cpu = MPU(memory=[0]*32768 + list(prg))
+    m = cpu.memory
+    restored = []
+    for slot, col, y in product(range(2), range(32), range(14, 206)):
+        cpu.pc, cpu.a, cpu.x, cpu.sp = 0x9be1, col, 0, 0xfd
+        m[4], m[0xce], m[CELL] = 14, y, 0
+        cpu.stPushWord(0xe40a)
+        for _ in range(32):
+            if cpu.pc == 0xe41a:
+                break
+            cpu.step()
+        if cpu.pc != 0xe41a or cpu.sp != 0xfd:
+            raise ValueError(("head", slot, col, y))
+        cpu.pc, cpu.x = 0xbd02, slot
+        for _ in range(5):
+            cpu.step()
+        if cpu.pc != 0xbd0d:
+            raise ValueError(("save", slot, col, y))
+        m[0x3e8+slot] = TILE
+        cpu.pc = 0xbee2
+        for _ in range(9):
+            cpu.step()
+        hit = col == 29 and 190 <= y <= 205
+        if cpu.pc != 0xbef6 or m[CELL] != (TILE if hit else 0):
+            raise ValueError(("linked restore", slot, col, y, m[CELL]))
+        if hit:
+            restored.append((slot, col, y))
+        print("head", slot, col, y, m[0x3e4+slot], m[0x3e6+slot], m[CELL], sep="\t")
+    print("linked restores", len(restored), file=sys.stderr)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
@@ -118,3 +152,4 @@ if __name__ == "__main__":
         parser.error("expected the World NTSC PRG")
     absolute(image)
     indirect(image)
+    saved_heads(image)

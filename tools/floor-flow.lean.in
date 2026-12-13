@@ -1,6 +1,7 @@
-import Speedrun.FloorIndirect
+import Speedrun.FloorSave
 import WorldBytes
 import WallCheck
+import ContactImage
 
 open Speedrun Speedrun.Selector Speedrun.Warps Speedrun.Warps.WorldWrites
 open Speedrun.Warps.Skid Speedrun.Warps.Skid.PadMotion.Sites
@@ -59,3 +60,22 @@ theorem indirect : FloorFlow.IndirectCode Cartridge.read := by
   rcases slots with rfl|rfl <;> rfl
 
 #print axioms indirect
+
+unseal mask in
+theorem save : FloorFlow.SaveCode Cartridge.read := by
+  rw [← MovementCode.sameImage]
+  refine ⟨?_,?_,?_⟩
+  · intro s i hi
+    iterate 32
+      cases i
+      · branch_refl
+      rename_i i
+    omega
+  · intro s test
+    branch_refl
+  intro s x test small
+  have slots : x = 0 ∨ x = 1 :=
+    (show ∀ b : Byte, b.toNat < 2 → b = 0 ∨ b = 1 by decide +kernel) x small
+  rcases slots with rfl|rfl <;> rfl
+
+#print axioms save

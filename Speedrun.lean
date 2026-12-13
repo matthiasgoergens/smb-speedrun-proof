@@ -1,7 +1,7 @@
 import Speedrun.PageHistory
 import Speedrun.FallWitness
 import Speedrun.GapWrites
-import Speedrun.FloorIndirect
+import Speedrun.FloorSave
 import Speedrun.AirPad
 import Speedrun.WallCredit
 import Speedrun.RisingForce
