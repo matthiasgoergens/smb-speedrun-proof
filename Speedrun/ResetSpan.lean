@@ -1,3 +1,5 @@
+import Speedrun.ImpactJump
+import Speedrun.DriftAverage
 import Speedrun.ResetBrake
 import Speedrun.PipeReset
 
@@ -38,18 +40,20 @@ theorem FloorSpan.short (path : FloorSpan i j z) (gap : i+7 ≤ j)
 
 /-- Near 477 the fall must already be fast. One pixel deeper a
 medium-flight phase check suffices. At 479 no phase is needed. -/
-def ResetSpan (x v : Nat → Int) (a b : Nat) :=
+def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
   ∀ i j, a+1 ≤ i → j < b → LargeReset x v i → LargeReset x v j →
     477*256 ≤ x b → i+7 ≤ j →
     (478*256 ≤ x b → i+8 ≤ j) → (479*256 ≤ x b → i+9 ≤ j) →
-    FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j) ∨ FloorSpan i j (x b)
+    FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j) ∨
+      FloorSpan i j (x b) ∨ ResetLaunch rom x a i
 
-theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
+theorem ResetSpan.near (code : MotionCode rom) (init : x 0 ≤ 40*256)
+    (steps : BurstSteps x v f (a+1) b)
     (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
     (opening : Drop.Opening x s) (right : x (a+1) < 469*256)
     (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112)
     (quiet : ¬ FastFour x v (a+1) b)
-    (check : ResetSpan x v a b) : x b < 477*256 := by
+    (check : ResetSpan rom x v a b) : x b < 477*256 := by
   apply Int.lt_of_not_ge
   intro far
   obtain ⟨eight,nine,ten⟩ := steps.deep start candidate opening right deadline quiet
@@ -58,7 +62,7 @@ theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
     1 ≤ resetCount x v (a+1) (b-a-1))
   have := candidate.1.2.2.1
   rcases check i j lo (by omega) first last far (by omega) (by omega) (by omega) with
-    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | floor
+    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | floor | launch
   · obtain ⟨len,gravity,speed,late⟩ := bandSpan i j (by omega) rate down dist moves
     by_cases deep : 478*256 ≤ x b
     · have := late (by omega)
@@ -68,7 +72,11 @@ theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
     omega
   · have := pair.close
     omega
-  exact floor.short (by omega) (by omega)
+  · exact floor.short (by omega) (by omega)
+  have time := (shortlist candidate opening).1
+  have avg := steps.average start (by omega : a+1+(b-a-1) ≤ b) (by omega)
+  rw [show a+1+(b-a-1) = b by omega] at avg
+  exact launch.excluded code init opening candidate (by omega) lo (by omega)
 
 /-- No first-push index or bound on the number of pushes is supplied.
 The vertical checks concern only large resets, and the recovery
@@ -78,7 +86,7 @@ def ResetCoverage (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   ∃ v f, Recovery.Trace x b 21 v f ∧
     (x b < 477*256 → TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2)) ∧
     (477*256 ≤ x b → ∃ u g, u (a+1) ≤ (255 : Int) ∧ BurstSteps x u g (a+1) b ∧
-      ResetSpan x u a b ∧
+      ResetSpan rom x u a b ∧
       let tail := (∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air) ∨
         (PipeScroll.Entry x a b n ∧ PipeScroll.RecoveryWindow rom x b)
       (¬ FastFour x u (a+1) b ∧ (a = 200 → b = 213 → x b < 478*256 → tail)) ∨
@@ -109,13 +117,13 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
     obtain ⟨u,g,start,steps,check,options⟩ := deep far
     apply Int.not_lt.mpr far
     rcases options with ⟨quiet,extra⟩ | ⟨stop,entry,tail⟩
-    · apply check.near steps start candidate opening right _ quiet
+    · apply check.near code.movement room.start steps start candidate opening right _ quiet
       intro one two _ hi
       have := deadline (extra one two hi)
       omega
     have cost := deadline tail
     have quiet := entry.quiet code.movement code.wall loop column gate code.snap steps start stop candidate opening right far cost
-    exact check.near steps start candidate opening right (by intros; omega) quiet
+    exact check.near code.movement room.start steps start candidate opening right (by intros; omega) quiet
   obtain ⟨low,high,fast⟩ := secondByTrace candidate left recovery near
   rcases contact near with top | foot
   · have := top.slow side code.wall low high

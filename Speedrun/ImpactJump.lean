@@ -77,6 +77,19 @@ private theorem shortfall {k d : Nat} {base : Int}
     | step => rw [deficit]; omega
   omega
 
+private theorem ImpactRun.young {i : Nat} {speed : Byte} (code : MotionCode rom)
+    (run : ImpactRun rom x j a speed)
+    (lo : a+1 ≤ i) (deadline : lost x (a+1) - lost x j + 384*((i : Int)-a-1) ≤ 3232) :
+    (speed.toNat < 16 → i-j < 10) ∧ (speed.toNat < 25 → i-j < 12) := by
+  have order := run.time
+  have age (base : Int) (d : Nat) (row : base = 4095 ∧ d = 10 ∨ base = 6399 ∧ d = 12)
+      (low : (speed.toNat : Int)*256+255 ≤ base) : i-j < d := by
+    have := run.price code (base := base) (by omega) (by omega) low
+    have := shortfall (k := a-j+1) row (by omega)
+    omega
+  exact ⟨fun _ ↦ age 4095 10 (.inl ⟨rfl,rfl⟩) (by omega),
+    fun _ ↦ age 6399 12 (.inr ⟨rfl,rfl⟩) (by omega)⟩
+
 /-- At least eight gains are needed. Even allowing arbitrary reversals,
 the first of two gains separated by at least seven updates is too early for a
 slow or medium launch to have reached its apex. -/
@@ -96,13 +109,7 @@ theorem ImpactRun.early {speed : Byte} (code : MotionCode rom)
   have deadline : lost x (a+1) - lost x j + 384*((i : Int)-a-1) ≤ 3232 := by
     unfold lost at *
     omega
-  have age (base : Int) (d : Nat) (row : base = 4095 ∧ d = 10 ∨ base = 6399 ∧ d = 12)
-      (low : (speed.toNat : Int)*256+255 ≤ base) : i-j < d := by
-    have := ImpactRun.price code run (base := base) (by omega) (by omega) low
-    have := shortfall (k := a-j+1) row (by omega)
-    omega
-  exact ⟨i,lo,by omega,pos,adv,fun h ↦ age 4095 10 (.inl ⟨rfl,rfl⟩) (by omega),
-    fun h ↦ age 6399 12 (.inr ⟨rfl,rfl⟩) (by omega)⟩
+  exact ⟨i,lo,by omega,pos,adv,run.young code lo deadline⟩
 
 /-- Only the upper gravity envelope up to the necessary gain is
 needed. Allow any vertical origin and any hold pattern. -/
@@ -111,12 +118,11 @@ def DescentGain (x : Nat → Int) (j a b : Nat) (c : Class) :=
     ∃ v : Nat → Int, v 0 = World11.Jump.launch c ∧
       (∀ k < i-j, v (k+1) ≤ v k + gravity c k) ∧ 0 ≤ v (i-j)
 
-private theorem fastOfApex (speed : Byte) (v : Nat → Int) (age : Nat)
-    (slow : speed.toNat < 16 → age < 10) (medium : speed.toNat < 25 → age < 12)
-    (init : v 0 = World11.Jump.launch (launchClass speed))
-    (steps : ∀ k < age, v (k+1) ≤ v k + gravity (launchClass speed) k)
-    (fall : 0 ≤ v age) : launchClass speed = .fast := by
-  have bound (k : Nat) (le : k ≤ age) : v k ≤ (World11.Jump.envelope (launchClass speed) k).2 := by
+private theorem apexEnvelope (c : Class) (v : Nat → Int) (age : Nat)
+    (init : v 0 = World11.Jump.launch c)
+    (steps : ∀ k < age, v (k+1) ≤ v k + gravity c k)
+    (fall : 0 ≤ v age) : 0 ≤ (World11.Jump.envelope c age).2 := by
+  have bound (k : Nat) (le : k ≤ age) : v k ≤ (World11.Jump.envelope c k).2 := by
     induction k with
     | zero => simp [World11.Jump.envelope,init]
     | succ k ih =>
@@ -124,7 +130,14 @@ private theorem fastOfApex (speed : Byte) (v : Nat → Int) (age : Nat)
       have := steps k le
       simp only [World11.Jump.envelope]
       omega
-  have apex := Int.le_trans fall (bound age (by omega))
+  exact Int.le_trans fall (bound age (by omega))
+
+private theorem fastOfApex (speed : Byte) (v : Nat → Int) (age : Nat)
+    (slow : speed.toNat < 16 → age < 10) (medium : speed.toNat < 25 → age < 12)
+    (init : v 0 = World11.Jump.launch (launchClass speed))
+    (steps : ∀ k < age, v (k+1) ≤ v k + gravity (launchClass speed) k)
+    (fall : 0 ≤ v age) : launchClass speed = .fast := by
+  have apex := apexEnvelope _ v age init steps fall
   unfold launchClass at *
   split at apex
   · have neg : ∀ t : Fin 10, (World11.Jump.envelope .slow t.val).2 < 0 := by decide +kernel
@@ -134,6 +147,39 @@ private theorem fastOfApex (speed : Byte) (v : Nat → Int) (age : Nat)
     exact (Int.not_lt.mpr apex (neg ⟨age,medium (by assumption)⟩)).elim
   rename_i low mid
   simp only [low,mid,↓reduceIte]
+
+/-- The first of eight separated resets is descending. Allow a new
+jump after impact, or charge the approach via a linked impact run.
+No height, subsequent gravity or individual drift cap is needed. -/
+def ResetLaunch (rom : ROM) (x : Nat → Int) (a i : Nat) :=
+  ∃ (j : Nat) (speed : Byte) (v : Nat → Int),
+    (a ≤ j ∨ (ImpactRun rom x j a speed ∧ launchClass speed ≠ .fast)) ∧
+    v 0 = World11.Jump.launch (launchClass speed) ∧
+    (∀ k < i-j, v (k+1) ≤ v k + gravity (launchClass speed) k) ∧ 0 ≤ v (i-j)
+
+theorem ResetLaunch.excluded (code : MotionCode rom) (start : x 0 ≤ 40*256)
+    (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
+    (avg : x b - x (a+1) ≤ 256*((b : Int)-a-1)) (lo : a+1 ≤ i)
+    (early : i+8 ≤ b) (path : ResetLaunch rom x a i) : False := by
+  obtain ⟨j,speed,v,origin,init,steps,down⟩ := path
+  rcases origin with late | ⟨run,notFast⟩
+  · have time := (shortlist candidate opening).1
+    have neg : ∀ c : Class, ∀ t : Fin 9, (World11.Jump.envelope c t.val).2 < 0 := by
+      intro c
+      cases c <;> decide +kernel
+    exact (Int.not_lt.mpr (apexEnvelope _ v (i-j) init steps down))
+      (neg _ ⟨i-j,by omega⟩)
+  obtain ⟨target,upper,_,room⟩ := candidate
+  obtain ⟨_,_,_,_,_,_,_,_,u,f,trace,_⟩ := target
+  have recovery := (pairedRecovery trace).2
+  have order := run.time
+  have pre := mono room run.start (by omega)
+  have first := opening.cost
+  have deadline : lost x (a+1) - lost x j + 384*((i : Int)-a-1) ≤ 3232 := by
+    unfold lost at *
+    omega
+  obtain ⟨slow,medium⟩ := run.young code lo deadline
+  exact notFast (fastOfApex speed v (i-j) slow medium init steps down)
 
 theorem ImpactRun.fast {speed : Byte} (code : MotionCode rom)
     (run : ImpactRun rom x j a speed) (start : x 0 ≤ 40*256)
@@ -225,3 +271,4 @@ end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ImpactRun.fast
 #print axioms Speedrun.Warps.Skid.ImpactRun.rising
 #print axioms Speedrun.Warps.Skid.JumpCoverage.excluded
+#print axioms Speedrun.Warps.Skid.ResetLaunch.excluded
