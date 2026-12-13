@@ -1,3 +1,4 @@
+import Speedrun.ResetRetreat
 import Speedrun.FastTrace
 import Speedrun.ImpactJump
 import Speedrun.DriftAverage
@@ -69,36 +70,66 @@ def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
       ((∃ y u, FastPath rom x y u m j) ∨ FastTrace rom x i m j) ∨
       ResetLaunch rom x a i (ResetSign rom x i)
 
-theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side.Code rom)
+/-- Either account for two backwards wall corrections, or check the
+reset span through release or just up to the first exit from the strip. -/
+def ResetCheck (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
+  TwoBacks x v (a+1) b ∨ ResetSpan rom x v a b ∨
+    ∀ c, a+1 ≤ c → c ≤ b → (∀ t, a+1 ≤ t → t ≤ c → x t < 479*256) →
+      (c=b ∨ (c<b ∧ 479*256 ≤ x (c+1) ∧ 478*256 ≤ x c)) → ResetSpan rom x v a c
+
+theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom) (init : x 0 ≤ 40*256)
     (steps : BurstSteps x v f (a+1) b)
     (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
     (opening : Drop.Opening x s) (leftImpact : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112)
     (quiet : ¬ FastFour x v (a+1) b)
-    (check : ResetSpan rom x v a b) : x b < 477*256 := by
+    (check : ResetCheck rom x v a b) : x b < 477*256 := by
   apply Int.lt_of_not_ge
   intro far
   obtain ⟨eight,nine,ten⟩ := steps.deep start candidate opening right deadline quiet
   have time := (shortlist candidate opening).1
-  have many : 8 ≤ resetCount x v (a+1) (b-(a+1)) := by
-    rw [show b-(a+1)=b-a-1 by omega]
-    exact eight far
+  rcases check with backs | checks
+  · exact backs.excluded steps start candidate opening right far deadline quiet
+  obtain ⟨c,le,cover,reach,check⟩ : ∃ c, a+1 ≤ c ∧ c ≤ b ∧
+      (c=b ∨ (478*256 ≤ x c ∧ x c < 479*256 ∧ 9 ≤ resetCount x v (a+1) (c-(a+1)))) ∧
+      ResetSpan rom x v a c := by
+    rcases checks with full | clipped
+    · have := candidate.1.2.2.1
+      exact ⟨b,by omega,by omega,.inl rfl,full⟩
+    obtain ⟨c,l,h,bound,exitCase⟩ := steps.inside start candidate opening right quiet
+    refine ⟨c,l,h,?_,clipped c l h bound ?_⟩
+    · rcases exitCase with eq | ⟨_,_,xlo,count⟩
+      · exact .inl eq
+      exact .inr ⟨xlo,bound c l (Nat.le_refl _),count⟩
+    exact exitCase.imp id (fun h ↦ ⟨h.1,h.2.1,h.2.2.1⟩)
+  have counts : 477*256 ≤ x c ∧ 8 ≤ resetCount x v (a+1) (c-(a+1)) ∧
+      (478*256 ≤ x c → 9 ≤ resetCount x v (a+1) (c-(a+1))) ∧
+      (479*256 ≤ x c → 10 ≤ resetCount x v (a+1) (c-(a+1))) := by
+    rcases reach with eq | deep
+    · rw [eq,show b-(a+1)=b-a-1 by omega]
+      exact ⟨far,eight far,nine,ten⟩
+    omega
+  obtain ⟨farC,many,nineC,tenC⟩ := counts
+  have prefixSteps : BurstSteps x v f (a+1) c := fun t l h ↦ steps t l (by omega)
+  have prefixQuiet : ¬ FastFour x v (a+1) c := by
+    rintro ⟨t,l,h,gain,fast⟩
+    exact quiet ⟨t,l,by omega,gain,fast⟩
+  have remain := steps.interval start time quiet le cover (Nat.le_refl _)
   have clock := ((schedule candidate opening).2.2 leftImpact right).1
-  have cost : 640*(b : Int) - x b ≤ 14480 := by
+  have cost : 640*(c : Int) - x c ≤ 14480 := by
     obtain ⟨_,_,_,_,_,_,_,_,r,g,trace,_⟩ := candidate.1
     have := (pairedRecovery trace).2
     have := candidate.2.1
     unfold lost at *
     omega
   obtain ⟨i,m,j,lo,order,room,hi,spread,first,mid,last,inside,after⟩ :=
-    steps.threeResets start (by omega) quiet right (by omega) cost far many
-  rw [show b-(a+1)=b-a-1 by omega] at spread many
+    prefixSteps.threeResets start (by omega) prefixQuiet right (by omega) cost farC many
   obtain ⟨left,upper⟩ := steps.resetWindow start time right far lo (by omega) first
-  rcases check i m j lo order room hi first mid last inside after far (by omega) (by omega) (by omega) with
+  rcases check i m j lo order room hi first mid last inside after farC (by omega) (by omega) (by omega) with
     ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | phase | fast | launch
   · obtain ⟨len,gravity,speed,late⟩ := bandSpan i j (by omega) rate down dist moves
-    by_cases deep : 478*256 ≤ x b
+    by_cases deep : 478*256 ≤ x c
     · have := late (by omega)
       have := medium deep (by omega)
       omega
@@ -134,7 +165,7 @@ def ResetCoverage (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   ∃ v f, Recovery.Trace x b 21 v f ∧
     (x b < 477*256 → TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2)) ∧
     (477*256 ≤ x b → ∃ u g, u (a+1) ≤ (255 : Int) ∧ BurstSteps x u g (a+1) b ∧
-      ResetSpan rom x u a b ∧
+      ResetCheck rom x u a b ∧
       let tail := (∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air) ∨
         (PipeScroll.Entry x a b n ∧ PipeScroll.RecoveryWindow rom x b)
       (¬ FastFour x u (a+1) b ∧ (a = 200 → b = 213 → x b < 478*256 → tail)) ∨
