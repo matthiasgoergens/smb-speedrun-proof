@@ -20,13 +20,27 @@ def GateSpan (x : Nat → Int) (a b i j : Nat) :=
     0 < x (j+1)-x j ∧ 463*256 ≤ x (i+1) ∧ x (i+1) < 479*256 ∧
     ∀ t, i < t → t ≤ j → 469*256 ≤ x (t+1) ∧ x (t+1) < 483*256
 
+def ForwardSide (rom : ROM) (stop : Int) :=
+  ∃ raw s h, raw < stop ∧ 72 ≤ h ∧ h < 184 ∧
+    SidePass rom raw stop (sideColumn s (raw/256).toNat h)
+
+theorem ForwardSide.excluded (code : DriftCode rom)
+    (left : 463*256 ≤ stop) (right : stop < 479*256)
+    (side : ForwardSide rom stop) : False := by
+  obtain ⟨raw,s,h,advance,lo,hi,path⟩ := side
+  obtain ⟨pos,fail⟩ := path.left code.pair.wall code.loop advance
+  by_cases early : (raw/256).toNat < 474
+  · rw [code.column s _ h (by omega) early lo hi] at fail
+    contradiction
+  rw [code.strip s _ h (by omega) (by omega) lo hi] at fail
+  contradiction
+
 /-- For a small advance entering pixel 469 the ordinary branch
 includes the foot contact. For larger gains a speed cap suffices. -/
 def SpanEntry (rom : ROM) (start stop y v : Int) :=
   (33 ≤ stop-start ∧ RapidStep rom start stop y v) ∨
   (stop/256 = 469 ∧ OrdinaryEntry rom start stop) ∨
-  (∃ raw s h, raw < stop ∧ 72 ≤ h ∧ h < 184 ∧
-    SidePass rom raw stop (sideColumn s (raw/256).toNat h)) ∨
+  ForwardSide rom stop ∨
   (FootPass rom v ∧ OffsetPass rom y)
 
 theorem SpanEntry.band (code : DriftCode rom)
@@ -38,13 +52,7 @@ theorem SpanEntry.band (code : DriftCode rom)
       code.gate code.offset fast left right).2
   · have := ordinary.stopped code.pair code.entryFeet pixel
     omega
-  · obtain ⟨raw,s,h,advance,lo,hi,path⟩ := side
-    obtain ⟨pos,fail⟩ := path.left code.pair.wall code.loop advance
-    by_cases early : (raw/256).toNat < 474
-    · rw [code.column s _ h (by omega) early lo hi] at fail
-      contradiction
-    rw [code.strip s _ h (by omega) (by omega) lo hi] at fail
-    contradiction
+  · exact False.elim (side.excluded code left right)
   exact ⟨foot.down code.gate,offset.band code.offset⟩
 
 /-- Between separated advances, follow one uninterrupted descent.
