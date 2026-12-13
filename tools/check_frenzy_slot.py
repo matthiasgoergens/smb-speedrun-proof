@@ -16,7 +16,7 @@ from py65.devices.mpu6502 import MPU
 
 from check_castle_latch import LAND, setup
 from check_enemy_records import FALLBACK, FLAG, FRENZY, ID, OFFSET, PARSE, RETURN, verify
-from check_flame import CULL, DISPATCH, HARD, INIT, TIMER
+from check_flame import CULL, DISPATCH, ERASE, HARD, INIT, TIMER
 from prove_accel import PRG_DIGEST
 from replay import read_rom
 
@@ -129,6 +129,23 @@ def reloads(cpu):
     verify("existing Bowser", (m[TIMER], m[FRENZY], m[0x87], m[0xCF]), (0, 0, 98, 136))
 
 
+def alias(cpu):
+    # Force an erase after loading the first delay. Only slot 5 shares
+    # the frenzy timer. A second flame can then occupy slot 1.
+    for slot in range(6):
+        start(cpu, 0)
+        m = cpu.memory
+        m[FLAG+slot], m[ID+slot] = 1, 46
+        run(cpu, ERASE, slot, 4385)
+        verify(("erase", slot), (m[TIMER], m[FLAG+slot]), (0 if slot == 5 else 223, 0))
+        verify(("fallback", slot), run(cpu, DISPATCH, 1, 4385), [PARSE, FALLBACK, INIT])
+        verify(("second flame", slot), (m[FLAG+1], m[ID+1]), (int(slot == 5), 21))
+    start(cpu, 0)
+    m[TIMER] = 0
+    verify("slot 5 guard", run(cpu, DISPATCH, 5, 4416), [PARSE])
+    verify("slot 5 inactive", (m[FLAG+5], m[TIMER], m[OFFSET]), (0, 0, 53))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
@@ -138,6 +155,8 @@ def main():
         parser.error("expected World NTSC")
     cpu = MPU()
     cpu.memory[0x8000:] = prg
+    alias(cpu)
+    print("only erasing slot 5 clears the delay, empty slot 5 stalls at record 53")
     plants(cpu)
     reloads(cpu)
     print("8 plant checks, 16 delay loads and the existing Bowser control passed")
