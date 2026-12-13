@@ -3,7 +3,7 @@ import ContactImage
 import Speedrun.ContactTie
 import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
-import Speedrun.SecondSpan
+import Speedrun.WindowRun
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -136,6 +136,16 @@ theorem recorded :
     type_of% (recordedOptimal storeSound firstStore fourthStore drift) :=
   recordedOptimal storeSound firstStore fourthStore drift
 
+theorem windows :
+    type_of% (windowOptimal storeSound firstStore fourthStore drift feet) :=
+  windowOptimal storeSound firstStore fourthStore drift feet
+
+theorem rejectsWindow :
+    ¬ WindowRoom Cartridge.read OpenFourExample.pos 574 := by
+  intro room
+  have := (room.recorded drift feet).lower drift
+  omega
+
 theorem rejectsRecorded :
     ¬ RecordedRoom Cartridge.read OpenFourExample.pos 574 := by
   intro record
@@ -160,6 +170,8 @@ theorem rejectsSynthetic :
 #print axioms secondSpan
 #print axioms nextWindow
 #print axioms recorded
+#print axioms windows
+#print axioms rejectsWindow
 #print axioms rejectsRecorded
 #print axioms rapidDrift
 #print axioms rejectsSynthetic

@@ -151,6 +151,7 @@ def check_contact(directory):
            "ContactCode.uncovered", "ContactCode.earlierRooms", "ContactCode.retreat",
            "ContactCode.mediumOnly", "ContactCode.rapidDrift", "ContactCode.recorded",
            "ContactCode.eightClock", "ContactCode.secondSpan", "ContactCode.nextWindow",
+           "ContactCode.windows", "ContactCode.rejectsWindow",
            "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)
 
 

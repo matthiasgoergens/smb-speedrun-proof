@@ -68,13 +68,22 @@ theorem RecordedRoom.ofCoverage
 
 /-- World changes, detours, castle rooms and the roof timing retain
 the same assumptions as TimedRun. Only main-room evidence changes. -/
-def RecordedRun (rom : Selector.ROM) (step : Nat → Nat → Nat → Prop)
+def RunWithRoom (room : (Nat → Int) → Nat → Prop) (step : Nat → Nat → Nat → Prop)
     (ws es : List Nat) (axe : Nat) :=
   Log step 1 ws es ∧
   (ws ≠ target → Charge ws axe ∨ Aggregate.Walk ws axe 4587) ∧
   (ws = target → ∃ (d : Direct axe), ∃ x main roof rooms,
     Covered d ∧ Wall.Tunnel d.runOne ∧ CastlePath.Journey .start d.last rooms ∧
-    RecordedRoom rom x main ∧ (∃ y v t, Roof.Path y v t roof) ∧ main+roof ≤ d.runFour)
+    room x main ∧ (∃ y v t, Roof.Path y v t roof) ∧ main+roof ≤ d.runFour)
+
+theorem RunWithRoom.map (path : RunWithRoom p step ws es axe)
+    (f : ∀ x n, p x n → q x n) : RunWithRoom q step ws es axe := by
+  refine ⟨path.1,path.2.1,?_⟩
+  intro direct
+  obtain ⟨d,x,main,roof,rooms,c,t,j,r,e,total⟩ := path.2.2 direct
+  exact ⟨d,x,main,roof,rooms,c,t,j,f x main r,e,total⟩
+
+abbrev RecordedRun (rom : Selector.ROM) := RunWithRoom (RecordedRoom rom)
 
 theorem TimedRun.recorded (run : TimedRun rom step ws es axe) : RecordedRun rom step ws es axe := by
   refine ⟨run.1,run.2.1,?_⟩
