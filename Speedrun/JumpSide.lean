@@ -66,12 +66,11 @@ def JumpSide (rom : ROM) (raw w stop next : Int) (y : Nat) :=
     Side.Route rom 0xdd66 m u.ram ∧
     check rom (fun r ↦ decide (coord r = stop ∧ (velocity r).units = next)) 36 0xdf4b u = true
 
-theorem JumpSide.reset (wall : ImpedeBlock rom) (loop : Side.Code rom)
+theorem JumpSide.effect (wall : ImpedeBlock rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (strip : StripCode rom) (path : JumpSide rom raw w stop next y)
     (top : 72 ≤ y) (bottom : y < 184)
-    (pos : raw = x + 16*(w/256))
     (left : 462*256 ≤ raw) (right : raw < 478*256) :
-    stop ≤ raw ∧ (raw ≤ x+640 → stop ≤ x+384) ∧ (w ≤ 4095 → stop ≤ x-16) ∧ next ≤ 255 := by
+    (w < 0 ∧ stop = raw ∧ next = w) ∨ (0 ≤ w ∧ stop = raw-256 ∧ next = w%256) := by
   obtain ⟨s,u,m,rfl,rfl,seen,route,exit⟩ := path
   have first : leftPass rom (sideColumn s (coord u.ram/256).toNat y) (fun m ↦ m 0 == 1) = true := by
     by_cases early : (coord u.ram/256).toNat < 474
@@ -83,6 +82,15 @@ theorem JumpSide.reset (wall : ImpedeBlock rom) (loop : Side.Code rom)
   rw [sameStore u _ _ rightSide,exit] at result
   dsimp only at result
   split at result <;> simp only [eq_comm (a := true),decide_eq_true_eq] at result <;> omega
+
+theorem JumpSide.reset (wall : ImpedeBlock rom) (loop : Side.Code rom)
+    (column : ColumnCode rom) (strip : StripCode rom) (path : JumpSide rom raw w stop next y)
+    (top : 72 ≤ y) (bottom : y < 184)
+    (pos : raw = x + 16*(w/256))
+    (left : 462*256 ≤ raw) (right : raw < 478*256) :
+    stop ≤ raw ∧ (raw ≤ x+640 → stop ≤ x+384) ∧ (w ≤ 4095 → stop ≤ x-16) ∧ next ≤ 255 := by
+  have := path.effect wall loop column strip top bottom left right
+  omega
 
 theorem JumpSide.wide (wall : ImpedeBlock rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (strip : StripCode rom) (path : JumpSide rom raw w stop next y)
