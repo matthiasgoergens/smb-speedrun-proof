@@ -48,6 +48,9 @@ rules out a six-pixel floor crossing on a linked free flight.
 For a five-pixel crossing from floor height, the
 [preceding probe](notes/warps.md#can-the-previous-landing-be-skipped)
 rules out the push if the floor cannot reappear between calls.
+The [write audit](notes/warps.md#can-code-refill-an-empty-floor-cell)
+covers unlimited absolute writes under documented control flow
+and several indirect tile edits.
 The replay still assumes a renderer history, unclamped scrolling,
 probe evidence and links across omitted code.
 

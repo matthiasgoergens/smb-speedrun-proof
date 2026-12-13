@@ -696,8 +696,8 @@ combined units of unspent and lost scroll. For other writes,
 [FloorWrites](../Speedrun/FloorWrites.lean) checks every PRG
 offset for documented absolute stores, including indexed stores
 and RAM mirrors. Only $9D7B with X = 199 and $9D7F with X = 196
-could write the floor directly. These are possible decodes.
-We have not established that execution reaches either one.
+could directly store the accumulator into the floor cell. Both
+are excluded under the control-flow assumptions below.
 
 `StopCode.noRefill` excludes those two index combinations and
 allows at most five absolute read-modify-write hits on $068D.
@@ -720,6 +720,70 @@ Mario and cleared both speed bytes. All 140 rising floor cases
 and 1,120 empty controls retained airborne state. Seeds 56656
 and 56566 passed, and the default seed reproduced identical rows.
 These calls begin at the feet, after head processing.
+
+### Can code refill an empty floor cell?
+
+[FloorFlow](../Speedrun/FloorFlow.lean) gives a second proof with
+no limit on the number of writes and no restrictions on absolute
+store indices. It requires the [incoming-edge model](../Speedrun/DispatchPath.lean),
+documented instruction execution continuing to the next foot
+probe and normal interrupt returns. The ROM checks are in
+[the private template](../tools/floor-flow.lean.in). The cartridge
+itself stays local.
+
+The scan considers every PRG instruction start, including overlapping
+decodes, and every byte index for absolute writes to internal RAM.
+There are 23 candidate starts for $068D or a mirror.
+
+| Candidates | Reason they cannot make floor from zero |
+| ---: | --- |
+| 9 | No incoming edge, including both STA candidates |
+| 13 | ASL or LSR, each of which preserves zero |
+| 1 | DEC at $A410 cannot continue to the next probe |
+
+The last case matters. The dispatcher at $B04C reaches $A410
+with accumulator 82 or 210. The DEC is followed by TXA at $A413
+and LDX at $A414. The next opcode at $A417 is undocumented $33.
+This argument says nothing about runs that execute undocumented
+instructions or resume elsewhere after an interrupt.
+
+For indirect writes, the key property is that the floor byte $54
+contains the bit pattern 10101. Logical shifts cannot introduce
+that pattern. [FloorIndirect](../Speedrun/FloorIndirect.lean)
+checks the five immediate loads followed by indirect stores at
+$B9B5, $BD4B, $BE35, $DE20 and $E007. All write bytes without
+the pattern, even if the destination is the floor cell.
+
+The restore at $BEF4 uses saved data. In either block slot, with
+valid column and row offsets, only column 29 modulo 32 and row 11
+can address this cell. [FloorSave](../Speedrun/FloorSave.lean)
+links the column helper at $9BE1, the index-14 head row calculation
+at $E40B, the offset saves at $BD02 and the restore at $BEE2.
+For Y = 14–189 the saved row offset is at most 160 and the
+column offset is at most 223. Their sum cannot reach the required
+397. This works for any saved tile.
+
+`FlowCode.noRefill` needs a valid renderer history at each end.
+It still assumes the stated execution paths, the links across
+omitted code, preservation of saved offsets, and coverage of
+other indirect writes. In particular a restore from stale or
+corrupted slot data is outside the linked save proof.
+
+```sh
+nice ionice -c 3 uv run tools/check_floor_flow.py "$rom" > flow.tsv
+nice ionice -c 3 uv run tools/check_jump_engine.py "$rom" --verbose > jumps.txt
+```
+
+Forcing the 23 absolute operations in py65 confirms that the two
+STA instructions can write $54 if entered. None of 4,608 synthetic
+dispatcher calls entered the excluded set. Both $A410 controls
+reached $A417. The indirect checks include 15 immediate writes
+and 4,160 restores across both slots, all buffer positions and
+five saved bytes. Only the two slots with $54 at column 29, row
+11 restored floor. Another 12,288 linked cases deliberately save
+$54 regardless of the probed tile. The only 32 floor restores
+were in column 29 at Y = 190–205. These are isolated routine
+calls with no claim that a controller can set up those states.
 
 ### Testing the background and sprite paths
 
