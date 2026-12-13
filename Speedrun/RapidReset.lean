@@ -130,31 +130,46 @@ theorem EdgeReset.speeds (edge : EdgeReset x a b) (trace : Recovery.Trace x b 21
   rw [show b+2+13 = b+15 by omega]
   omega
 
-/-- The eleven- and twelve-move cases require different evidence.
-No information is requested beyond the existing recovery horizon. -/
+/-- Only demand drift classification if the second reset meets
+the timing and camera inequalities. The observation can apply
+at any column when the speed or exact probe position is supplied. -/
 def RapidReset (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
-  463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ RapidEvidence rom x a b ∧
-  (∃ v f, Recovery.Trace x b 21 v f ∧ (v 2 ≤ 255 ∨
-    (466*256 ≤ x (a+1) ∧ FeetContact rom (x (b+2)) (v 2))) ∧
-    (b = a+12 → GroundStart rom x b ∨ ResetSelection rom v ∨
-      ResetGround rom v f ∨ ¬ EdgeReset x a b)) ∧
-  (b = a+13 → PipeScroll.Entry x a b n ∨ (ClearFeet rom ∧ Approach rom x a))
+  ∃ v f, Recovery.Trace x b 21 v f ∧
+    (v 2 ≤ 255 ∨
+      (474*256 ≤ x (b+2) ∧ x (b+2) < 478*256 ∧ TopContact rom (x (b+2)) (v 2)) ∨
+      (((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256) ∨
+        (474*256 ≤ x (b+2) ∧ x (b+2) < 488*256)) ∧ FeetContact rom (x (b+2)) (v 2))) ∧
+    (SecondClock x a b n →
+      463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ RapidEvidence rom x a b ∧
+      (b = a+12 → GroundStart rom x b ∨ ResetSelection rom v ∨
+        ResetGround rom v f ∨ ¬ EdgeReset x a b) ∧
+      (b = a+13 → PipeScroll.Entry x a b n ∨ (ClearFeet rom ∧ Approach rom x a)))
 
-theorem RapidReset.excluded (code : PairCode rom) (loop : Side.Code rom)
+theorem RapidReset.excluded (code : PairCode rom) (side : TopCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom) (gravity : PlayerGravity rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576) (finish : b+21 ≤ n-6)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (budget : PipeBudget x a b n) (cover : RapidReset rom x a b n) : False := by
-  obtain ⟨left,right,evidence,⟨v,f,trace,reset,eleven⟩,twelve⟩ := cover
+    (budget : PipeBudget x a b n)
+    (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256)
+    (cover : RapidReset rom x a b n) : False := by
+  obtain ⟨v,f,trace,reset,check⟩ := cover
   have slow : v 2 ≤ 255 := by
-    rcases reset with slow | ⟨near,hit⟩
+    rcases reset with slow | ⟨lo,hi,top⟩ | ⟨range,hit⟩
     · exact slow
-    obtain ⟨_,_,_,_,_,_,_⟩ := (schedule candidate opening).2.2 near right
-    have move := charge (recovery_window trace (k := 2) (by decide) (by decide))
-    rw [show deficit Recovery.limit 2 = 1184 by decide] at move
-    unfold lost at move
-    exact hit.slow code.direction code.foot code.probe code.scroll code.head code.bump
-      code.wall (secondProgress candidate trace near) (by omega)
+    · exact top.slow side code.wall lo hi
+    apply hit.slow code.direction code.foot code.probe code.scroll code.head code.bump code.wall
+    · rcases range with ⟨near,_⟩ | pos
+      · exact secondProgress candidate trace near
+      exact pos.1
+    rcases range with ⟨near,right⟩ | pos
+    · obtain ⟨_,_,_,_,_,_,_⟩ := (schedule candidate opening).2.2 near right
+      have move := charge (recovery_window trace (k := 2) (by decide) (by decide))
+      rw [show deficit Recovery.limit 2 = 1184 by decide] at move
+      unfold lost at move
+      omega
+    exact pos.2
+  have clock := secondClock room short finish candidate opening budget camera trace slow
+  obtain ⟨left,right,evidence,eleven,twelve⟩ := check clock
   rcases rapidBoundary code loop column gate gravity candidate opening trace slow
     left right evidence with edge | ⟨time,_,near,_,slack,loss⟩
   · rcases eleven edge.1 with grounded | path | ground | miss
@@ -167,14 +182,7 @@ theorem RapidReset.excluded (code : PairCode rom) (loop : Side.Code rom)
       exact ground.incompatible code.movement third away
     exact miss edge
   rcases twelve time with entry | ⟨feet,approach⟩
-  · have still := entry.still room short candidate budget
-    have five : Window x (n-6) 5 stop := fun i h ↦ room.brake i (by omega)
-    have brake := charge five
-    have := room.room
-    rw [show deficit stop 5 = 1536 by decide, show n-6+5 = n-1 by omega] at brake
-    have tail := mono room.cap finish (by omega)
-    have pipe := room.pipe
-    unfold lost at loss tail brake
+  · have := (clock.stationary entry).2.2.2 time
     omega
   have cap := evidence.1.limit code.movement code.wall candidate opening
   have := (approach.loss code.movement code.wall feet cap (by omega)).2.1 near

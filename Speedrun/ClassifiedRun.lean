@@ -97,7 +97,7 @@ theorem classifiedMinimum (ok : Sound step)
   · have := (earlierCard d c t j p o fast).2.2.1
     exact rapid.excluded code loop column gate gravity room (by omega) candidate o
   · have := (earlierCard d c t j p o fast).2.2.1
-    exact reset.excluded code loop column gate gravity room (by omega) finish candidate o budget
+    exact reset.excluded code side loop column gate gravity room (by omega) finish candidate o budget camera
   · exact i hit
   · exact u second
   · have := (earlierCard d c t j p o fast).2.2.1

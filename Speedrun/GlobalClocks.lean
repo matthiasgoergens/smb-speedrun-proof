@@ -146,7 +146,7 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     fun cross ↦ cross.excluded code side floor candidate o,
     fun foot ↦ foot.excluded code room (by omega) candidate o,
     fun rapid ↦ rapid.excluded code loop column gate gravity room (by omega) candidate o,
-    fun reset ↦ reset.excluded code loop column gate gravity room (by omega) finish candidate o budget,
+    fun reset ↦ reset.excluded code side loop column gate gravity room (by omega) finish candidate o budget camera,
     i,u,v,fun pair ↦ pair.excluded code side brick loop column gate gravity room (by omega)
       finish candidate o budget,
     fun descent ↦ descent.excluded code side floor brick loop column gate gravity clear room
