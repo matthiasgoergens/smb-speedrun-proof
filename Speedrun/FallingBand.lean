@@ -55,7 +55,7 @@ theorem bandSpan {y v : Nat → Int} {g : Int} (i j : Nat) (gap : i+7 ≤ j)
     (rate : 96 ≤ g) (initial : 0 ≤ v i) (distance : y j - y i < 2816)
     (step : ∀ t, i ≤ t → t < j →
       y t + v t ≤ y (t+1) ∧ min 1024 (v t + g) ≤ v (t+1)) :
-    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15) := by
+    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15 ∧ 2688 ≤ y j - y i) := by
   have mono (t : Nat) (lo : i ≤ t) (hi : t ≤ j) : 0 ≤ v t ∧ y t ≤ y j := by
     have forward (r : Nat) (l : i ≤ r) (h : r ≤ j) : 0 ≤ v r ∧ (t ≤ r → y t ≤ y r) := by
       induction l with
@@ -80,7 +80,7 @@ theorem bandSpan {y v : Nat → Int} {g : Int} (i j : Nat) (gap : i+7 ≤ j)
   have s6 := step (i+6) (by omega) (by omega)
   simp only [Nat.add_assoc,Nat.reduceAdd] at s1 s2 s3 s4 s5 s6
   have end7 := (mono (i+7) (by omega) gap).2
-  have edge (longer : i+8 ≤ j) : j = i+8 ∧ g ≤ 100 ∧ v i ≤ 15 := by
+  have edge (longer : i+8 ≤ j) : j = i+8 ∧ g ≤ 100 ∧ v i ≤ 15 ∧ 2688 ≤ y j - y i := by
     have s7 := step (i+7) (by omega) longer
     simp only [Nat.add_assoc,Nat.reduceAdd] at s7
     have end8 := (mono (i+8) (by omega) longer).2
@@ -89,13 +89,13 @@ theorem bandSpan {y v : Nat → Int} {g : Int} (i j : Nat) (gap : i+7 ≤ j)
       simp only [Nat.add_assoc,Nat.reduceAdd] at s8
       have end9 := (mono (i+9) (by omega) nine).2
       omega
-    exact ⟨by omega,by omega,by omega⟩
+    exact ⟨by omega,by omega,by omega,by omega⟩
   exact ⟨by omega,by omega,by omega,by intro longer; exact (edge longer).2⟩
 
 private theorem spread (band : FallingBand x y v a b row g)
     (i j : Nat) (start : a+1 ≤ i) (gap : i+7 ≤ j) (finish : j < b)
     (one : x i < x (i+1)) (two : x j < x (j+1)) (rate : 96 ≤ g) :
-    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15) := by
+    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15 ∧ 2688 ≤ y j - y i) := by
   have step := band.fall i j start (by omega) finish one two
   obtain ⟨low,_,initial⟩ := band.band i start (by omega) one
   have high := (band.band j (by omega) finish two).2.1
@@ -120,7 +120,7 @@ theorem FallingBand.gain (band : FallingBand x y v a b row g)
     omega
   · intro high
     obtain ⟨i,j,lo,gap,hi,_,one,two⟩ := separated (k := 8) cap high time
-    obtain ⟨limit,speed⟩ := (spread band i j lo (by omega) hi one two rate).2.2.2 gap
+    obtain ⟨limit,speed,_⟩ := (spread band i j lo (by omega) hi one two rate).2.2.2 gap
     exact ⟨limit,i,lo,by omega,one,(band.band i lo (by omega) one).2.2,speed⟩
   intro high
   obtain ⟨i,j,lo,gap,hi,_,one,two⟩ := separated (k := 7) cap high time
@@ -154,6 +154,44 @@ theorem noFallingFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
   unfold slip at rows
   omega
 
+/-- Height and speed after h updates at the medium jump's initial
+gravity and m at the falling rate, starting on a 16-pixel boundary.
+Use this only at non-negative speeds below 16, before any speed cap. -/
+def MediumPhase (y v : Int) :=
+  ∃ h m : Nat, v = -1024 + 30*(h : Int) + 96*m ∧
+    y%4096 = (-1024*((h : Int)+m) + 15*h*((h : Int)-1) +
+      30*h*m + 48*m*((m : Int)-1))%4096
+
+theorem MediumPhase.miss (phase : MediumPhase y v) (lo : 0 ≤ v) (hi : v ≤ 15) :
+    y%4096 < 1280 ∨ 1408 ≤ y%4096 := by
+  obtain ⟨h,m,speed,height⟩ := phase
+  have checked : ∀ i : Fin 35, ∀ j : Fin 11,
+      let a : Int := i.val
+      let b : Int := j.val
+      let w := -1024 + 30*a + 96*b
+      let z := (-1024*(a+b) + 15*a*(a-1) + 30*a*b + 48*b*(b-1))%4096
+      0 ≤ w → w ≤ 15 → z < 1280 ∨ 1408 ≤ z := by decide +kernel
+  rw [height]
+  exact checked ⟨h,by omega⟩ ⟨m,by omega⟩ (by dsimp; omega) (by dsimp; omega)
+
+/-- A ninth advance needs the first probe within the lowest half
+pixel of the band. No ordinary aligned medium launch has that phase. -/
+theorem FallingBand.eight (band : FallingBand x y v a b row g)
+    (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
+    (time : a+1 ≤ b) (rate : 96 ≤ g)
+    (phase : g ≤ 100 → ∀ i, a+1 ≤ i → i+8 < b → x i < x (i+1) →
+      0 ≤ v i → v i ≤ 15 → MediumPhase (y i) (v i)) :
+    x b - x (a+1) ≤ 2048 := by
+  apply Int.le_of_not_gt
+  intro gain
+  obtain ⟨i,j,lo,gap,hi,_,one,two⟩ := separated (k := 8) cap gain time
+  obtain ⟨limit,slow,distance⟩ := (spread band i j lo (by omega) hi one two rate).2.2.2 gap
+  obtain ⟨bottom,_,initial⟩ := band.band i lo (by omega) one
+  have top := (band.band j (by omega) hi two).2.1
+  have := (phase limit i lo (by omega) one initial slow).miss initial slow
+  omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.fallingContender
 #print axioms Speedrun.Warps.Skid.noFallingFirstWall
+#print axioms Speedrun.Warps.Skid.FallingBand.eight
