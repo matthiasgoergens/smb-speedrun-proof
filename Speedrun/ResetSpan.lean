@@ -199,7 +199,7 @@ theorem Retreat.quiet (code : PairCode rom) (loop : Side.Code rom) (column : Col
   have charge (back : BackMove x v d) : ¬ FastFour x v (a+1) b := by
     have clock := (schedule candidate opening).2.1
     have loss := back.net steps start (by omega) budget (by unfold slip; omega) lo hi
-    exact steps.retreatQuiet start (by omega) budget lo hi back.1 loss
+    exact steps.retreatQuiet start (by omega) budget lo hi back.1 loss.1
   rcases hit with side | back | ⟨stop,drop⟩
   · exact charge (side.back code loop column)
   · exact charge back

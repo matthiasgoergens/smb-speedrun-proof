@@ -55,7 +55,7 @@ theorem BackMove.net (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255
     (time : b-(a+1) ≤ 15) (budget : slip x a b ≤ 927)
     (clock : 384*((b:Int)-a-1) + slip x a b ≤ 6048)
     (lo : a+1 ≤ d) (hi : d < b) (back : BackMove x v d) :
-    x (d+1) - x d ≤ -160 := by
+    x (d+1) - x d ≤ -160 ∧ (v d ≤ 255 ∨ 672 ≤ slip x a b) := by
   obtain ⟨p,left,right,low,above⟩ := lastBelow (z:=256) lo (by omega : v (a+1) < 256)
   have pre := steps.average start (by omega : a+1+(p-(a+1)) ≤ b) (by omega)
   rw [show a+1+(p-(a+1)) = p by omega] at pre
@@ -75,7 +75,14 @@ theorem BackMove.net (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255
   clear move
   by_cases early : k ≤ 2
   · unfold BurstSteps.ceiling at cap
-    omega
+    unfold slip
+    rcases (show k = 0 ∨ k = 1 ∨ k = 2 by omega) with h | h | h
+    · rw [show p = d by omega] at low
+      omega
+    · rw [h,show BurstSteps.distance 1 = 32 by decide] at run
+      omega
+    · rw [h,show BurstSteps.distance 2 = 96 by decide] at run
+      omega
   have table : ∀ n : Fin 15, 3 ≤ n.val →
       BurstSteps.distance n.val + 16*((BurstSteps.ceiling n.val+456)/256)-256 ≤
         256*((n.val:Int)+1) - (if n.val = 14 then 784 else 928) := by decide
