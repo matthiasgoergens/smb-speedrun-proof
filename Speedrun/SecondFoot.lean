@@ -1,3 +1,4 @@
+import Speedrun.TerminalFlight
 import Speedrun.EntryCrossing
 import Speedrun.WallApproach
 
@@ -103,6 +104,41 @@ theorem SecondFoot.forced (code : PairCode rom) (empty : ClearFeet rom)
   simp only [Nat.reduceAdd] at limit right
   exact ⟨rfl,by omega,by omega,by omega,fun t lo hi ↦ by have := slipAt cap lo hi; omega⟩
 
+/-- Only require flight evidence on moves gaining at least 209
+subpixels from the nine pixels preceding the solid left probe. -/
+def RapidFlight (x : Nat → Int) (a b : Nat) :=
+  ∃ c origin hold delay, origin ≤ 185 ∧ 1 ≤ hold ∧ hold ≤ 32 ∧
+    ∀ k ≤ 8, let i := a+1+k
+      i < b → 468*256 ≤ x i → x i < 477*256 → 209 ≤ x (i+1) - x i →
+      let f := World11.Descent.flight c origin hold (delay+k)
+      117*256 ≤ f.y ∧ 1280 ≤ f.y%4096 ∧ 0 ≤ f.v
+
+theorem SecondFoot.noFlight (code : PairCode rom) (empty : ClearFeet rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (feet : SecondFoot rom x a b) (cap : DriftCapAt x a b) (approach : Approach rom x a)
+    (flight : RapidFlight x a b) : False := by
+  obtain ⟨rfl,rfl,start,_,gain⟩ := feet.forced code empty room short candidate opening cap approach
+  have right : x 201 < 469*256 := feet.2.1
+  have strip (k : Nat) (time : k ≤ 8) :
+      468*256 ≤ x (201+k) ∧ x (201+k) < (469+(k : Int))*256 := by
+    induction k with
+    | zero => simp only [Nat.add_zero,Int.natCast_zero]; omega
+    | succ k ih =>
+      have := ih (by omega)
+      have := cap (201+k) (by omega) (by omega)
+      have := gain (201+k) (by omega) (by omega)
+      rw [← Nat.add_assoc]
+      omega
+  obtain ⟨c,origin,hold,delay,height,lo,hi,seen⟩ := flight
+  apply noNineProbes c origin hold delay height lo hi
+  intro k time
+  have := strip k time
+  exact seen k time (by omega) this.1 (by change x (201+k) < _; omega)
+    (gain (201+k) (by omega) (by omega))
+
+#print axioms SecondFoot.noFlight
+
 /-- Only the residual eleven-update schedule needs a further
 classification. A single ordinary move after a reset suffices. -/
 def FootExclusion (rom : ROM) (x : Nat → Int) (a b : Nat) :=
@@ -112,7 +148,7 @@ def FootExclusion (rom : ROM) (x : Nat → Int) (a b : Nat) :=
       DriftCapAt x a b ∧
         ((∃ t i v w face next air, a+1 ≤ t ∧ t < b ∧ v ≤ 255 ∧
             Call rom i (x t) (x (t+1)) v w face next air) ∨
-          ClearFeet rom ∧ Approach rom x a ∧ (a ≠ 200 ∨ 47 < slip x a b ∨ x 201 < 120016)))
+          ClearFeet rom ∧ Approach rom x a ∧ (a ≠ 200 ∨ 47 < slip x a b ∨ x 201 < 120016 ∨ RapidFlight x a b)))
 
 theorem FootExclusion.excluded (code : PairCode rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
@@ -131,7 +167,11 @@ theorem FootExclusion.excluded (code : PairCode rom)
     have := slipAt cap lo hi
     omega
   have := feet.forced code empty room short candidate opening cap approach
-  omega
+  rcases miss with wrong | cost | low | flight
+  · omega
+  · omega
+  · omega
+  exact feet.noFlight code empty room short candidate opening cap approach flight
 
 #print axioms SecondFoot.tight
 #print axioms SecondFoot.forced

@@ -105,6 +105,48 @@ theorem TerminalFall.ofJump (c : Class) (origin : Int) (hold delay : Nat)
   obtain ⟨holding,proof,_⟩ := medium origin hold (delay+(i-i))
   exact ⟨origin,holding,safeOrigin (.inl ⟨height,by omega⟩),proof⟩
 
+/-- Nine consecutive descending probes in the advancing offsets
+cannot occur above the normal floor. The integer step bound rules
+out jumping over all five landing offsets between probes. -/
+theorem noNineProbes (c : Class) (origin : Int) (hold delay : Nat)
+    (height : origin ≤ 185) (lo : 1 ≤ hold) (hi : hold ≤ 32)
+    (probes : ∀ k ≤ 8, let f := flight c origin hold (delay+k)
+      117*256 ≤ f.y ∧ 1280 ≤ f.y%4096 ∧ 0 ≤ f.v) : False := by
+  let q := fun k ↦ flight c origin hold (delay+k)
+  let row := (q 0).y/4096
+  have start : 117*256 ≤ (q 0).y ∧ 1280 ≤ (q 0).y%4096 ∧ 0 ≤ (q 0).v := probes 0 (by decide)
+  have next (k : Nat) : q (k+1) = step c (q k) := by
+    unfold q
+    rw [← Nat.add_assoc,flight]
+  have below (k : Nat) (time : k ≤ 8) : (q k).y < 4096*row + 4096 := by
+    induction k with
+    | zero => unfold row; omega
+    | succ k ih =>
+      have bound : ((q k).y+(q k).v)/256 ≤ (q k).y/256+5 :=
+        flightPixel c origin hold (delay+k) lo hi
+      have pos : (q (k+1)).y = (q k).y+(q k).v := by rw [next]; rfl
+      have band : 1280 ≤ (q (k+1)).y%4096 := (probes (k+1) time).2.1
+      have := ih (by omega)
+      omega
+  have limit := below 8 (by decide)
+  have bottom : 4096*row + 1280 ≤ (q 0).y := by unfold row; omega
+  have rate : 96 ≤ minimum c := by cases c <;> decide
+  obtain ⟨gravity,slow,distance⟩ := (bandSpan (y := fun i ↦ (q i).y)
+    (v := fun i ↦ (q i).v) 0 8 (by decide) rate start.2.2 (by omega)
+    (fun t _ h ↦ by
+      rw [next]
+      exact ⟨Int.le_refl _,(update c (q t) 1 (by omega)).2.2 (probes t (by omega)).2.2⟩)
+    ).2.2.2 (by decide)
+  have cls : c = .medium := by cases c <;> simp [minimum] at *
+  subst c
+  obtain ⟨_,proof,_⟩ := medium origin hold (delay+0)
+  have safe : SafeOrigin row origin := safeOrigin (.inl ⟨height,by unfold row; omega⟩)
+  have miss : (q 0).y < 4096*row + 1280 ∨ 4096*row + 1408 ≤ (q 0).y + 8*(q 0).v :=
+    proof.miss safe start.2.2 slow
+  omega
+
+#print axioms noNineProbes
+
 /-- The origin restriction matters in the vertical model alone.
 These nine phases all lie in the first advancing band. -/
 theorem ninthExamples :
