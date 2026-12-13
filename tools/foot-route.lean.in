@@ -61,8 +61,14 @@ theorem depthIndex (s : CPU) (x : Byte) :
   branch_refl
 #print axioms depthIndex
 
+theorem dispatchAir : Air.Dispatch rom := by
+  refine ⟨by decide +kernel,?_⟩
+  intro s drop test
+  cases drop <;> dsimp only [Bool.false_eq_true,↓reduceIte] <;> branch_refl
+#print axioms dispatchAir
+
 theorem airCode : Air.Code rom := by
-  refine ⟨?_,?_,?_⟩
+  refine ⟨dispatchAir,?_,?_,?_⟩
   · intro s post
     branch_refl
   · intro s post
@@ -167,24 +173,3 @@ example : ToFeet.relative (fun pc ↦ if pc = 0xf12d then 0x5e else rom pc)
 -- Reversing BPL sends zero speed to the head-hit logic.
 example (s : CPU) : ToFeet.rising (fun pc ↦ if pc = 0xdccd then 0x30 else rom pc)
     (s.store 0x9f 0) = true := by branch_refl
-
--- $B34E pushes $B350. The dispatcher pops that address and
--- looks up the destination using the movement state in A.
-private def movementDispatch (s : CPU) (test : Nat → Int × Int → Byte → Byte → Byte → Bool) :=
-  execute rom (.call 0xb34e 0x8e04) (fun t ↦
-    execute rom (.before 0x8e16) (fun u ↦
-      test ((u.ram 6).toNat + 256*(u.ram 7).toNat) (ToFeet.view u.ram)
-        (u.ram 0x70a) (u.ram 0x704) (u.ram 14))
-      16 0x8e04 t 0 [0x50,0xb3]) 10 0xb33e s 0 []
-
-example : rom 0x8e16 = 0x6c ∧ rom 0x8e17 = 6 ∧ rom 0x8e18 = 0 := by decide +kernel
-
-theorem dispatchAir (s : CPU) (drop : Bool)
-    (test : Nat → Int × Int → Byte → Byte → Byte → Bool) :
-    let state : Byte := if drop then 2 else 1
-    let target := if drop then 0xb36d else 0xb376
-    let ok := test target (ToFeet.view s.ram) (s.ram 0x70a) (s.ram 0x704) (s.ram 14)
-    movementDispatch (s.store 0x1d state) test =
-      choose (inv (equal (s.ram 0x70b) 0)) false (choose (equal state 3) ok ok) := by
-  cases drop <;> dsimp only [Bool.false_eq_true,↓reduceIte] <;> branch_refl
-#print axioms dispatchAir

@@ -14,7 +14,7 @@ def finish (m : RAM) (test : Test) (force : Byte) :=
   let ok := test (packedY m) (verticalSpeed m) force
   choose (inv (equal (m 0x747) 0)) ok (choose (inv (equal (m 0x70e) 0)) false ok)
 
-def Code (rom : ROM) :=
+def Selection (rom : ROM) :=
   (∀ (s : CPU) (post : RAM → Bool),
     run rom (.before 0xb3ac) post 20 0xb376 (s.store 0x704 0) =
       let m := (s.store 0x704 0).ram
@@ -63,7 +63,7 @@ def feed (rom : ROM) (drop : Bool) (s : CPU) (x : Byte) (test : Test) :=
     motion rom true {s with ram := m} x (fun n a ↦ resume rom {s with ram := n, a := a} test))
     20 (if drop then 0xb36d else 0xb376) (s.store 0x704 0)
 
-theorem descending (code : Code rom) (move : MotionCode rom) (drop : Bool) (s : CPU) (x : Byte)
+theorem descending (code : Selection rom) (move : MotionCode rom) (drop : Bool) (s : CPU) (x : Byte)
     (test : Test) (down : 0 ≤ verticalSpeed s.ram) (mode : s.ram 14 ≠ 11) :
     feed rom drop s x test = finish s.ram test (s.ram 0x70a) := by
   have sign (u : Byte) : 0 ≤ signedByte u.toFin → u.msb = false := by
@@ -80,11 +80,58 @@ theorem descending (code : Code rom) (move : MotionCode rom) (drop : Bool) (s : 
 
 #print axioms descending
 
+-- $B34E pushes $B350. The dispatcher pops that address and
+-- looks up the destination using the movement state in A.
+def dispatch (rom : ROM) (s : CPU) (test : Nat → Int × Int → Byte → Byte → Byte → Bool) :=
+  execute rom (.call 0xb34e 0x8e04) (fun t ↦
+    execute rom (.before 0x8e16) (fun u ↦
+      test ((u.ram 6).toNat + 256*(u.ram 7).toNat) (packedY u.ram,verticalSpeed u.ram)
+        (u.ram 0x70a) (u.ram 0x704) (u.ram 14))
+      16 0x8e04 t 0 [0x50,0xb3]) 10 0xb33e s 0 []
+
+def Dispatch (rom : ROM) :=
+  (rom 0x8e16 = 0x6c ∧ rom 0x8e17 = 6 ∧ rom 0x8e18 = 0) ∧
+  ∀ (s : CPU) (drop : Bool)
+    (test : Nat → Int × Int → Byte → Byte → Byte → Bool),
+    let state : Byte := if drop then 2 else 1
+    let target := if drop then 0xb36d else 0xb376
+    let ok := test target (packedY s.ram,verticalSpeed s.ram) (s.ram 0x70a) (s.ram 0x704) (s.ram 14)
+    dispatch rom (s.store 0x1d state) test =
+      choose (inv (equal (s.ram 0x70b) 0)) false (choose (equal state 3) ok ok)
+
+def Code (rom : ROM) := Dispatch rom ∧ Selection rom
+
+/-- Enter through the movement-state dispatcher with an active
+airborne state. Other registers can change at the jump boundary. -/
+def Arrival (rom : ROM) (s : CPU) (drop : Bool) (y v : Int) (g : Nat) :=
+  ∃ (u : CPU) (slot : Bool),
+    packedY u.ram = y ∧ verticalSpeed u.ram = v ∧ (u.ram 0x70a).toNat = g ∧
+    u.ram 14 ≠ 11 ∧ u.ram 0x704 = 0 ∧
+    dispatch rom (u.store 0x1d (if slot then 2 else 1)) (fun target pair rate dry mode ↦
+      decide (target = (if drop then 0xb36d else 0xb376) ∧
+        pair = (packedY s.ram,verticalSpeed s.ram) ∧ rate = s.ram 0x70a ∧
+        dry = s.ram 0x704 ∧ mode = s.ram 14)) = true
+
+def InputState (s : CPU) (y v : Int) (g : Nat) :=
+  packedY s.ram = y ∧ verticalSpeed s.ram = v ∧ (s.ram 0x70a).toNat = g ∧ s.ram 14 ≠ 11
+
+theorem Arrival.state (code : Dispatch rom) (entry : Arrival rom s drop y v g) : InputState s y v g := by
+  obtain ⟨u,slot,rfl,rfl,rfl,mode,_,run⟩ := entry
+  rw [code.2 u slot] at run
+  simp only [choose,ite_self] at run
+  split at run
+  · contradiction
+  obtain ⟨_,pair,rate,_,engine⟩ := of_decide_eq_true run
+  obtain ⟨pos,vel⟩ := Prod.mk.inj pair
+  exact ⟨pos.symm,vel.symm,congrArg BitVec.toNat rate.symm,engine ▸ mode⟩
+
+#print axioms Arrival.state
+
 /-- Only the four vertical bytes and selected rate pass into gravity.
 No input mask, speed limit or horizontal velocity hypothesis. -/
 def Step (rom : ROM) (y v z w : Int) (g : Nat) :=
-  ∃ (s t : CPU) (x : Byte) (drop : Bool), packedY s.ram = y ∧ verticalSpeed s.ram = v ∧
-    (s.ram 0x70a).toNat = g ∧ s.ram 14 ≠ 11 ∧
+  ∃ (s t : CPU) (x : Byte) (drop : Bool),
+    Arrival rom s drop y v g ∧
     feed rom drop s x (fun p q f ↦ decide (packedY t.ram = p ∧ verticalSpeed t.ram = q ∧
       t.ram 0x709 = f)) = true ∧
     gravityCall rom t (fun p f u r ↦ decide (256*p.toNat + (f.toNat : Int) = z ∧
@@ -92,8 +139,9 @@ def Step (rom : ROM) (y v z w : Int) (g : Nat) :=
 
 theorem Step.integrate (code : Code rom) (move : MotionCode rom)
     (step : Step rom y v z w g) (down : 0 ≤ v) : Integrate rom y v z w g := by
-  obtain ⟨s,t,x,drop,rfl,rfl,rfl,mode,run,call⟩ := step
-  rw [descending code move drop s x _ down mode] at run
+  obtain ⟨s,t,x,drop,entry,run,call⟩ := step
+  obtain ⟨rfl,rfl,rfl,mode⟩ := entry.state code.1
+  rw [descending code.2 move drop s x _ down mode] at run
   simp only [finish,choose] at run
   have result : packedY t.ram = packedY s.ram ∧ verticalSpeed t.ram = verticalSpeed s.ram ∧
       t.ram 0x709 = s.ram 0x70a := by
@@ -109,17 +157,18 @@ theorem Step.gravity (code : Code rom) (move : MotionCode rom)
     ∃ f, Integrate rom y v z w f ∧ (0 ≤ v → f = g) := by
   by_cases down : 0 ≤ v
   · exact ⟨g,step.integrate code move down,fun _ ↦ rfl⟩
-  obtain ⟨s,t,x,drop,rfl,rfl,rfl,_,run,call⟩ := step
+  obtain ⟨s,t,x,drop,entry,run,call⟩ := step
+  obtain ⟨rfl,rfl,rfl,_⟩ := entry.state code.1
   have kept (test : Test) (seen : feed rom drop s x test = true) :
       ∃ f, test (packedY s.ram) (verticalSpeed s.ram) f = true := by
     unfold feed at seen
-    have tail (u : CPU) : resume rom u test = after u.ram test := code.2.2 u test
+    have tail (u : CPU) : resume rom u test = after u.ram test := code.2.2.2 u test
     have ok (m : RAM) (h : after m test = true) :
         ∃ f, test (packedY m) (verticalSpeed m) f = true := by
       simp only [after,finish,choose] at h
       repeat' split at h
       all_goals first | contradiction | exact ⟨_,h⟩
-    cases drop <;> simp only [Bool.false_eq_true,↓reduceIte,code.1,code.2.1,tail,horizontal move,choose] at seen
+    cases drop <;> simp only [Bool.false_eq_true,↓reduceIte,code.2.1,code.2.2.1,tail,horizontal move,choose] at seen
     all_goals repeat' split at seen
     all_goals
       have result := ok _ seen
