@@ -38,5 +38,27 @@ theorem BackMove.retreat (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤
     omega
   omega
 
+/-- Count on opposite sides of the retreat separately. The end can
+be the release or the last exit before leaving the checked strip. -/
+theorem BurstSteps.splitCount (steps : BurstSteps x v f (a+1) c) (start : v (a+1) ≤ 255)
+    (time : c-(a+1) ≤ 15) (quiet : ¬ FastFour x v (a+1) c)
+    (initial : x (a+1) ≤ 640*(a:Int)-7792) (right : x (a+1) < 469*256)
+    (cost : 640*(c:Int)-x c ≤ 14480) (far : 477*256 ≤ x c)
+    (deadline : a = 200 → c = 213 → x c < 478*256 → 640*(c:Int)-x c ≤ 14112)
+    (lo : a+1 ≤ d) (hi : d < c) (stop : v (d+1) ≤ 255) (drop : x (d+1)-x d ≤ -160) :
+    let total := resetCount x v (a+1) (d-(a+1)) + resetCount x v (d+1) (c-(d+1))
+    9 ≤ total ∧ (478*256 ≤ x c → 10 ≤ total) ∧ (479*256 ≤ x c → 11 ≤ total) := by
+  have pre := steps.countBound start (by omega : a+1+(d-(a+1)) ≤ c) (by omega) quiet
+  rw [show a+1+(d-(a+1))=d by omega] at pre
+  have suffixSteps : BurstSteps x v f (d+1) c := fun t l h ↦ steps t (by omega) h
+  have suffixQuiet : ¬ FastFour x v (d+1) c := by
+    rintro ⟨t,l,h,gain,fast⟩
+    exact quiet ⟨t,by omega,h,gain,fast⟩
+  have post := suffixSteps.countBound stop (by omega : d+1+(c-(d+1)) ≤ c) (by omega) suffixQuiet
+  rw [show d+1+(c-(d+1))=c by omega] at post
+  dsimp only
+  refine ⟨?_,?_,?_⟩ <;> by_cases early : a ≤ 199 <;> by_cases late : c ≤ 213 <;> omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.BackMove.retreat
+#print axioms Speedrun.Warps.Skid.BurstSteps.splitCount
