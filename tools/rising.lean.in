@@ -150,6 +150,10 @@ theorem selectedRate (v : Int) (g : Nat) (sel : SelectedFall rom v g) (down : 0 
     96 ≤ g ∧ g ≤ 144 := sel.rate jumpTree forceCode down
 #print axioms selectedRate
 
+theorem selectedDryRate (v : Int) (g : Nat) (sel : SelectedFall rom v g) (down : 0 ≤ v) :
+    Heights.Rate g := sel.dryRate jumpTree forceCode down
+#print axioms selectedDryRate
+
 theorem rapidSeries (x : Nat → Int) (a b : Nat) :
     type_of% (RapidSeries.blocked (x := x) (a := a) (b := b)
       motionCode impedeBlock sideLoop columnCode stripCode footGate offsetCode playerGravity) :=

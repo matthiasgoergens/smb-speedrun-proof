@@ -1,3 +1,4 @@
+import Speedrun.ProbeHeight
 import Speedrun.RisingForce
 import Speedrun.RisingCoin
 
@@ -44,8 +45,9 @@ def SelectedFall (rom : ROM) (v : Int) (g : Nat) :=
     run rom (.before 0xb3ac) (fun m ↦ decide ((m 0x709).toNat = g))
       20 0xb376 (s.store 0x704 0) = true
 
-theorem SelectedFall.rate (tree : JumpTree rom) (force : ForceCode rom)
-    (sel : SelectedFall rom v g) (down : 0 ≤ v) : 96 ≤ g ∧ g ≤ 144 := by
+theorem SelectedFall.dryRate (tree : JumpTree rom) (force : ForceCode rom)
+    (sel : SelectedFall rom v g) (down : 0 ≤ v) : Heights.Rate g := by
+  unfold Heights.Rate
   obtain ⟨start,s,dry,free,pressed,entry,rfl,choice⟩ := sel
   have sign (u : Byte) : 0 ≤ signedByte u.toFin → u.msb = false := by
     revert u
@@ -62,5 +64,12 @@ theorem SelectedFall.rate (tree : JumpTree rom) (force : ForceCode rom)
     simp [initBytes,World11.Jump.gravity,beq_iff_eq] at limit <;>
     rw [← choice,← limit] <;> decide
 
+theorem SelectedFall.rate (tree : JumpTree rom) (force : ForceCode rom)
+    (sel : SelectedFall rom v g) (down : 0 ≤ v) : 96 ≤ g ∧ g ≤ 144 := by
+  have dry := sel.dryRate tree force down
+  unfold Heights.Rate at dry
+  omega
+
+#print axioms SelectedFall.dryRate
 #print axioms SelectedFall.rate
 end Speedrun.Warps.Skid
