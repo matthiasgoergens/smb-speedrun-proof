@@ -138,6 +138,28 @@ def SecondCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   ∃ v f air, Sequence rom x b v f air ∧
     (TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2))
 
+theorem SecondCoverage.excluded (code : PairCode rom) (side : TopCode rom)
+    (floor : BandCode rom) (index : Index.Code rom bg hs pcs)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (cover : SecondCoverage rom x a b) : False := by
+  obtain ⟨left,right,drift,v,f,air,seq,contact⟩ := cover
+  have release : x b < 477*256 := by
+    rcases drift with terminal | ⟨y,w,row,g,band,rate,calls⟩
+    · exact terminal.bound floor candidate opening right
+    have duration := candidate.1.2.2.1
+    have gain := band.eightOfMiss (fun i l h ↦ (calls i l h).1.cap code.movement index)
+      (by omega) rate (fun limit i l h advance down near ↦ by
+        obtain ⟨_,_,safe,flight⟩ := (calls i l (by omega)).2 limit h advance down near
+        exact flight.miss safe down near)
+    omega
+  obtain ⟨lo,hi,fast⟩ := secondBefore477 code.movement code.wall candidate left seq release
+  rcases contact with top | foot
+  · have := top.slow side code.wall lo hi
+    omega
+  have := foot.slow code.direction code.foot code.probe code.scroll code.head
+    code.bump code.wall lo (by omega)
+  omega
+
 theorem secondRooms (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
     (index : Index.Code rom bg hs pcs) (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
@@ -150,24 +172,8 @@ theorem secondRooms (code : PairCode rom) (side : TopCode rom) (floor : BandCode
   apply pairRooms code path opening
   intro one a b start endpt candidate
   rcases cover one a b start endpt candidate with
-    ⟨left,right,drift,v,f,air,seq,contact⟩ | other
-  · have release : x b < 477*256 := by
-      rcases drift with terminal | ⟨y,w,row,g,band,rate,calls⟩
-      · exact terminal.bound floor candidate opening right
-      have duration := candidate.1.2.2.1
-      have gain := band.eightOfMiss (fun i l h ↦ (calls i l h).1.cap code.movement index)
-        (by omega) rate (fun limit i l h advance down near ↦ by
-          obtain ⟨_,_,safe,flight⟩ := (calls i l (by omega)).2 limit h advance down near
-          exact flight.miss safe down near)
-      omega
-    obtain ⟨lo,hi,fast⟩ := secondBefore477 code.movement code.wall candidate left seq release
-    exfalso
-    rcases contact with top | foot
-    · have := top.slow side code.wall lo hi
-      omega
-    have := foot.slow code.direction code.foot code.probe code.scroll code.head
-      code.bump code.wall lo (by omega)
-    omega
+    second | other
+  · exact (second.excluded code side floor index candidate opening).elim
   exact other
 
 end Speedrun.Warps.Skid

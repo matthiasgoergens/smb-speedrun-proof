@@ -830,16 +830,20 @@ sequence reaches any of them with the required camera lead.
 [interruptedRooms](../Speedrun/InterruptedRooms.lean) accepts two
 additional ways of excluding a contender. The lower landing case
 uses the same 27 recovery calls as the required airborne pair. The
-top landing case ends at release.
+top landing case requires no detailed calls after release. Both
+retain the abstract 21-update recovery trace in `Contender`.
 
 In the same file, `AnyPercent.fasterUncovered` leaves the 4-2
 search open and keeps the other direct splits. With the opening
 trace and the stated code contracts, an axe before 17,865 requires
 one contact episode and a 4-2 split below 1,891. A single contender
-in that episode must evade all four tests, including both kinds of
-interrupted descent. This implication assumes neither an impact
-range nor a recovery sequence. A missing trace can itself prevent
-classification.
+must evade all four tests, including both kinds of interrupted
+descent. Its gain in whole pixels from impact through recovery move
+15 must be at least the pipe-entry X pixel minus 1,327. At pixel
+1,348 that costs 21 pixels, and overshooting the pipe by a pixel
+costs another pixel of gain. This implication assumes neither an
+impact range nor a detailed recovery sequence. A missing trace
+can itself prevent classification.
 
 **Lower landings.** At base Y = 144, 160 or 176, start with the
 ordinary landing trace. [LowerJump.lean](../Speedrun/LowerJump.lean)
@@ -904,7 +908,8 @@ negative, in which case there was no advance. `TopStep.ofMotion`
 derives the pre-correction bounds from a projected land movement
 call with bounded entry speed at most 3,895 in packed units.
 
-This contradiction needs no recovery moves after release. It still
+This contradiction needs no move-two contact or detailed recovery
+calls beyond the abstract recovery bound in the schedule. It still
 requires the specified impact, falling band, landing and jump
 model, map and slot conditions, and links between the projected
 code and the observed movement and final push. Coverage of all

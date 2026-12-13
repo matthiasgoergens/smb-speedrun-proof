@@ -6,7 +6,8 @@ open Selector
 
 /-- Attach observations to the same recovery sequence that supplies
 the speed bounds. Only a qualifying pair inside the wall needs a
-classification. A top relaunch needs no recovery sequence. -/
+classification. A top relaunch needs only the abstract
+21-update recovery bound already present in Contender. -/
 def Interrupted (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
   (TopInterruption rom x a b ∨
@@ -56,14 +57,16 @@ namespace Speedrun.Warps.AnyPercent
 open Skid
 
 /-- Keep the other direct splits but allow a 4-2 search with no
-coverage assumption and no recovery sequence. A faster axe requires
+coverage assumption or detailed recovery calls. A faster axe requires
 one and the same candidate to evade every room certificate. -/
 theorem fasterUncovered (code : PairCode rom) (side : TopCode rom)
     (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : TopGeometry rom)
     (d : Direct axe) (covered : Covered d) (tunnel : Wall.Tunnel d.runOne)
     (castle : CastleRoute d.last) (path : FourTwo.Search d.runFour count x)
     (opening : Drop.Opening x s) (improve : axe < 17865) :
-    count = 1 ∧ d.warpFour < 1891 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ d.runFour ∧
+    count = 1 ∧ d.warpFour < 1891 ∧ ∃ a b n, 50 ≤ a ∧
+      b+21 ≤ n-6 ∧ n+475 ≤ d.runFour ∧ FreezeSearch.Room x n count ∧
+      x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
       FourTwo.Contender x a b ∧ ¬ Interrupted rom x a b ∧
       ¬ SecondCoverage rom x a b ∧ ¬ PairCoverage rom x a b ∧
       ¬ FreezeSearch.Protected x b := by
@@ -73,18 +76,15 @@ theorem fasterUncovered (code : PairCode rom) (side : TopCode rom)
     obtain ⟨_,journey⟩ := castle
     have last : 2644 ≤ d.last := CastlePath.lower journey
     omega
-  refine ⟨(FourTwo.contender path d.toEight fast).1,fast,?_⟩
-  apply Classical.byContradiction
-  intro none
-  apply Nat.not_le_of_gt improve
-  apply direct_bound d covered tunnel _ castle
-  apply interruptedRooms code side floor brick clear path opening
-  intro _ a b start finish candidate
-  apply Classical.byContradiction
-  intro missed
-  exact none ⟨a,b,start,finish,candidate,fun h ↦ missed (.inl h),
-    fun h ↦ missed (.inr (.inl h)),fun h ↦ missed (.inr (.inr (.inl h))),
-    fun h ↦ missed (.inr (.inr (.inr h)))⟩
+  obtain ⟨one,a,b,n,start,finish,time,room,camera,candidate,unprotected⟩ :=
+    FourTwo.contenderCamera path d.toEight fast
+  obtain ⟨_,_,lo,hi⟩ := d.toEight
+  have short : n ≤ 576 := by omega
+  obtain ⟨_,_,_,index⟩ := code.bump.index
+  exact ⟨one,fast,a,b,n,start,finish,time,room,camera,candidate,
+    fun h ↦ h.excluded code side floor brick clear room short candidate opening,
+    fun h ↦ h.excluded code side floor index candidate opening,
+    fun h ↦ h.excluded code room short candidate opening,unprotected⟩
 
 end Speedrun.Warps.AnyPercent
 #print axioms Speedrun.Warps.AnyPercent.fasterUncovered

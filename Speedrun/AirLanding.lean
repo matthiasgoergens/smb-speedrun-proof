@@ -150,6 +150,15 @@ def PairCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
       (∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256) →
       PairContact rom x b v i
 
+theorem PairCoverage.excluded (code : PairCode rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (cover : PairCoverage rom x a b) : False := by
+  obtain ⟨left,right,v,f,air,r,calls,initial,late,contact⟩ := cover
+  obtain ⟨i,lo,hi,pair,bounds,miss⟩ :=
+    escapePair code room short candidate opening left right r calls initial late
+  exact miss (contact i lo hi pair bounds)
+
 theorem pairRooms (code : PairCode rom) (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
@@ -160,12 +169,10 @@ theorem pairRooms (code : PairCode rom) (path : FourTwo.Search ticks count x)
   refine .inr (.inl ⟨count,x,path,?_⟩)
   intro one a b start endpt candidate
   rcases cover one a b start endpt candidate with
-    ⟨left,right,v,f,air,r,calls,initial,late,contact⟩ | protectedPath
+    pair | protectedPath
   · obtain ⟨n,_,_,_,_,room,roof,time⟩ := path
     have := Roof.lower roof
-    obtain ⟨i,lo,hi,pair,bounds,miss⟩ :=
-      escapePair code room (by omega) candidate opening left right r calls initial late
-    exact False.elim (miss (contact i lo hi pair bounds))
+    exact (pair.excluded code room (by omega) candidate opening).elim
   exact protectedPath
 
 end Speedrun.Warps.Skid
