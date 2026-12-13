@@ -1,5 +1,5 @@
 import Speedrun.ClearCPU
-import Speedrun.TimerWrites
+import Speedrun.JumpEngine
 import Speedrun.Continue
 
 namespace Speedrun.Warps.WorldWrites
@@ -84,6 +84,7 @@ def lengthOK (op n : Nat) :=
   | _ => True
 
 inductive Incoming (ps : List Nat) : Nat → Prop where
+  | engine (jump : JumpEngine.Reaches ps dest) : Incoming ps dest
   | pair (read : fetch ps i = some w) : Incoming ps (w%65536)
   | branch (read : fetch ps i = some w) (op : w%32 = 16) :
       Incoming ps (branchTarget (0x8000+i) w)
@@ -93,11 +94,13 @@ inductive Incoming (ps : List Nat) : Nat → Prop where
 def targets (pc w : Nat) :=
   w%65536 != 0xa61d && (w%32 != 16 || branchTarget pc w != 0xa61d)
 
-theorem isolated (ok : auditPages targets 0x8000 ps = true)
+theorem isolated (calls : auditPages (JumpEngine.checkCall ps) 0x8000 ps = true)
+    (engine : JumpEngine.Engine (imageCode ps)) (ok : auditPages targets 0x8000 ps = true)
     (localBytes : fetch ps 0x261a = some 0x200f31 ∧
       fetch ps 0x261b = some 0x6e200f ∧ fetch ps 0x261c = some 0x666e20)
     (edge : Incoming ps pc) : pc ≠ 0xa61d := by
   cases edge with
+  | engine jump => exact JumpEngine.safe calls engine jump
   | pair read =>
     have h := verified ok read
     simp [targets] at h
@@ -187,9 +190,6 @@ structure Effects (rom prg : ROM) (source : Nat → Nat → Nat → Prop)
   copy : copySite pc = true → b = a
   gate : pc = 0x8493 → ∃ s, a.world ≠ 8 ∧
     (a.world = 36 → MinusExit rom s) ∧ endGame rom s a.id = true
-
-def imageCode (ps : List Nat) (pc : Nat) :=
-  ((fetch ps (pc-0x8000)).getD 256)%256
 
 def reset (ps : List Nat) (dest : Nat) (a : Account) (s : CPU) (x b : Byte) :=
   let u := s.store dest a.id

@@ -131,11 +131,12 @@ there is no incoming edge under three control-flow assumptions.
   $A61C a JSR would return to $A61F. None lands at $A61D.
 * Relative branches use a signed byte displacement from the next
   instruction. Lean checks every offset, even inside other code.
-* Other transfers take a consecutive little-endian address pair
-  from PRG or resume ordinary execution. The pair does not occur
-  anywhere in PRG. This covers direct jumps and calls, vectors and
-  table entries. It assumes normal returns and excludes arbitrary
-  destinations computed in RAM or supplied by a corrupted stack.
+* Other transfers resume ordinary execution, take a consecutive
+  little-endian pair from PRG, or use the [jump routine](#can-a-jump-table-read-wrap)
+  below. The pair for $A61D does not occur anywhere in PRG. This
+  covers direct jumps and calls, vectors and normal returns.
+  Untracked computed destinations and corrupted stacks remain
+  outside the argument.
 
 The py65 check takes every candidate branch and uses the disassembler
 for instruction lengths. Mutations introduced a forward branch, a
@@ -209,6 +210,64 @@ Both movies had six initial clears and two pipe stores. The fourth
 schedule saved byte 3 and restored it to both players. The fifth
 exchanged bytes 3 and 0 five times. These are checks of particular
 executions and share input prefixes.
+
+### Can a jump-table read wrap?
+
+Yes. [JumpEngine](../Speedrun/JumpEngine.lean) models calls to
+$8E04. Let P be the return word on the stack, the address of the
+JSR plus two. The routine pulls it into $04 and $05. With incoming
+accumulator A, the destination bytes come from
+
+* P + ((2A + 1) mod 256) for the low byte
+* P + ((2A + 2) mod 256) for the high byte.
+
+At A = 127 or 255 the two offsets are 255 and zero. Assuming that
+every destination is a consecutive PRG pair would lose behaviours.
+`WorldBytes.wrapped` proves that the call at $8234 with A = 127
+targets $8EA9 and that this pair never occurs in the PRG. This is
+an injected register value. Its reachability in play remains open.
+
+`WorldBytes.engine` runs the 12 instructions up to the indirect JMP
+with arbitrary registers, RAM and stack below the JSR word. It
+checks the JMP opcode and operand at $8E16 and reads the destination
+from $06 and $07. The proof assumes entry at $8E04 with both return
+bytes intact and no intervening changes. It checks table addresses
+are in PRG and considers every byte offset for the first read, even
+those excluded by doubling A. `WorldBytes.calls` scans every PRG
+offset for the JSR pattern. No dispatch can land directly at $A61D.
+Other jumps still need a covered incoming edge. In particular, this
+does not establish that all indirect jumps use the modelled routine.
+
+Run the synthetic test and use a fresh [QuickNES checkout](../tools/README.md)
+for the trace, separate from the world-write patch.
+
+```sh
+nice ionice -c 3 uv run tools/check_jump_engine.py "$rom"
+nice ionice -c 3 git -C "$traced" apply --unidiff-zero \
+  "$PWD/tools/quicknes-jump.patch"
+nice ionice -c 3 make -C "$traced" -j4
+nice ionice -c 3 uv run --no-project tools/check_jump_trace.py \
+  "$core" "$traced/quicknes_libretro.so" "$rom" "$happy" "$maru"
+```
+
+The py65 test executes the JSR through the JMP for all 18 callers
+and all 256 accumulator values. It varies SP with A. Of 4,608 calls,
+36 wrapped and 20 of those reached targets absent as consecutive
+pairs. There were 2,182 targets below PRG. The test stops at the
+jump. It detected mutations to the second INY and the JMP operand.
+
+| QuickNES schedule | Indirect jumps | Wrapped high byte |
+| --- | ---: | ---: |
+| HappyLee | 151365 | 0 |
+| Maru | 150438 | 0 |
+| Two players, generated | 16798 | 0 |
+| HappyLee opening, one player, continue | 84103 | 0 |
+| HappyLee opening, two players, continue | 90507 | 0 |
+
+All jumps in these five traces used $8E16. The checker verifies
+the caller, return bytes, stack pointer, final Y, saved pointer,
+destination and frame-end RAM against the stock core. Both scripts
+accept `--verbose` for individual observations.
 
 ### Can a continue or a player swap skip worlds?
 

@@ -33,8 +33,79 @@ set_option maxHeartbeats 24000000 in
 theorem edges : TimerWrites.auditPages targets 0x8000 TimerCode.image = true := by
   decide +kernel
 
+open JumpEngine
+
+def patch (data : ROM) (pc : Nat) :=
+  if 0x8e04 ≤ pc ∧ pc < 0x8e19 then (#ENGINE : Array Nat)[pc-0x8e04]!
+  else data pc
+
+theorem matched : patch (imageCode TimerCode.image) = imageCode TimerCode.image := by
+  have bytes : ∀ j : Fin 21, patch (imageCode TimerCode.image) (0x8e04+j.val) =
+      imageCode TimerCode.image (0x8e04+j.val) := by decide +kernel
+  funext pc
+  by_cases inside : 0x8e04 ≤ pc ∧ pc < 0x8e19
+  · have h := bytes ⟨pc-0x8e04,by omega⟩
+    dsimp only at h
+    rwa [show 0x8e04+(pc-0x8e04) = pc by omega] at h
+  simp [patch,inside]
+
+set_option maxHeartbeats 400000 in
+theorem generic (data : ROM) : Engine (patch data) := by
+  refine ⟨rfl,rfl,rfl,?_⟩
+  intro pc bound s x tail test
+  let r := patch data
+  let post := fun t : CPU => test ((t.ram 6).toNat + 256*(t.ram 7).toNat)
+  let y := inc (s.a <<< 1)
+  let lo := BitVec.ofNat 8 (pc+2)
+  let hi := BitVec.ofNat 8 ((pc+2)/256)
+  let a := {s with a := hi, carry := s.a.msb}
+  let t := ((a.store 4 lo).store 5 hi).ldy y
+  let u := ((t.lda (byte r pc y)).store 6 (byte r pc y)).ldy (inc y)
+  have first (f : Nat) : execute r (.before 0x8e16) post (f+7) 0x8e04 s x (stack pc tail) =
+      execute r (.before 0x8e16) post f 0x8e0d t x tail := by rfl
+  refine (first 6).trans ?_
+  refine Eq.trans (readPRG (caller := pc) r post 0x8e0d t x tail 5 rfl rfl (by decide) rfl bound) ?_
+  have second (f : Nat) : execute r (.before 0x8e16) post (f+2) (0x8e0d+2)
+      (t.lda (byte r pc t.y)) x tail =
+      execute r (.before 0x8e16) post f 0x8e12 u x tail := by rfl
+  refine (second 3).trans ?_
+  refine Eq.trans (readPRG (caller := pc) r post 0x8e12 u x tail 2 rfl rfl (by decide) rfl bound) ?_
+  rfl
+
+theorem engine : Engine (imageCode TimerCode.image) := by
+  rw [← matched]
+  exact generic _
+
+#print axioms engine
+
+set_option maxHeartbeats 30000000 in
+theorem calls : TimerWrites.auditPages (checkCall TimerCode.image) 0x8000 TimerCode.image = true := by
+  decide +kernel
+
+#print axioms calls
+
+set_option maxHeartbeats 12000000 in
+/-- The wrapped target of this synthetic call occurs nowhere as
+a consecutive little-endian pair in the PRG. -/
+theorem wrapped : Reaches TimerCode.image 0x8ea9 ∧
+    ∀ i w, TimerWrites.fetch TimerCode.image i = some w → w%65536 ≠ 0x8ea9 := by
+  constructor
+  · let s : CPU := ⟨fun _ => 0,127,0,false,false,false⟩
+    refine ⟨0x234,s,0,[],by decide +kernel,?_⟩
+    intro test
+    rw [engine.2.2.2 0x8234 (by unfold covers; decide +kernel)]
+    have value : JumpEngine.target (imageCode TimerCode.image) 0x8234 (inc (s.a <<< 1)) =
+        0x8ea9 := by unfold s; decide +kernel
+    exact congrArg test value
+  intro i w read
+  have absent : TimerWrites.auditPages (fun _ n => n%65536 != 0x8ea9)
+      0x8000 TimerCode.image = true := by decide +kernel
+  exact bne_iff_ne.mp (TimerWrites.verified absent read)
+
+#print axioms wrapped
+
 theorem isolatedData : Isolated TimerCode.image :=
-  fun _ => isolated edges (by decide +kernel)
+  fun _ => isolated calls engine edges (by decide +kernel)
 
 #print axioms isolatedData
 
