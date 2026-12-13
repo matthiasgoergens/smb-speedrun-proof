@@ -1,3 +1,4 @@
+import Speedrun.FallWitness
 import Speedrun.GapWrites
 import Speedrun.AirPad
 import Speedrun.WallCredit
