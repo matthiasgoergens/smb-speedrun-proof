@@ -110,6 +110,17 @@ def Model (step : Nat → Nat → Nat → Prop) (ws es : List Nat) (frames : Nat
   (ws ≠ target → Charge ws frames ∨ Aggregate.Walk ws frames 4587) ∧
   (ws = target → AnyPercent.Intervals AnyPercent.CastleRoute frames)
 
+theorem Log.targetEdges (ok : Sound step) (log : Log step 1 target es) :
+    ∃ a b, es = [a,b] ∧ 2816 ≤ a ∧ 768 ≤ b := by
+  unfold target at log
+  cases log with
+  | via one rest =>
+    cases rest with
+    | via four last =>
+      cases last with
+      | axe => exact ⟨_,_,rfl,(ok one).2.1 rfl rfl,(ok four).2.2 rfl rfl⟩
+      | via _ impossible => cases impossible
+
 theorem minimum (ok : Sound step) (model : Model step ws es frames) :
     17865 ≤ frames ∧ (frames = 17865 → ws = target ∧
       ∃ a b, es = [a,b] ∧ 2816 ≤ a ∧ 768 ≤ b) := by
@@ -117,14 +128,7 @@ theorem minimum (ok : Sound step) (model : Model step ws es frames) :
   by_cases order : ws = target
   · refine ⟨AnyPercent.intervals_optimal.2 _ (direct order),fun _ => ⟨order,?_⟩⟩
     subst ws
-    unfold target at log
-    cases log with
-    | via one rest =>
-      cases rest with
-      | via four last =>
-        cases last with
-        | axe => exact ⟨_,_,rfl,(ok one).2.1 rfl rfl,(ok four).2.2 rfl rfl⟩
-        | via _ impossible => cases impossible
+    exact log.targetEdges ok
   · rcases detour order with ⟨pixels,ticks,fixed,travel,time,bound⟩ | walk
     · have := Aggregate.adaptive (frames := frames)
         ⟨_,pixels,ticks,fixed,reprice ok log,travel,time,bound⟩ order
