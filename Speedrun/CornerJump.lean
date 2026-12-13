@@ -7,11 +7,10 @@ open Selector NES
 The input can change on each update. A single pickup can bypass the
 side check. If the head stops the rise, follow the landing branch
 or record the airborne output of the foot probe. -/
-def CornerStep (rom : ROM) (base k pickup : Nat) (x stop v next : Int)
+def CornerCall (height : Nat → Prop) (rom : ROM) (base k pickup : Nat) (x stop v next : Int)
     (out : LowerState) :=
   ∃ (raw w : Int) (h : Nat) (head : Byte),
-    JumpMotion rom x raw v w ∧ base ≤ h + 5*(k+1) ∧ h < base ∧
-    (k = 0 → NextAir rom base 0 h) ∧
+    JumpMotion rom x raw v w ∧ height h ∧
     (k = 0 → 472*256 ≤ raw → LowerHead rom (raw/256).toNat base h head) ∧
     (h < 128 → raw < 472*256 → ∃ s : CPU, (s.ram 0x9f).msb = true ∧
       emptyHead rom s (raw/256).toNat h (fun a ↦ a == head) = true) ∧
@@ -22,6 +21,11 @@ def CornerStep (rom : ROM) (base k pickup : Nat) (x stop v next : Int)
     (head.msb = false →
       (h%16 < 5 → Snapped rom h out.y out.mode) ∧
       (5 ≤ h%16 → out.y = h ∧ out.mode ≠ 0 ∧ out.vy = head))
+
+def CornerStep (rom : ROM) (base k pickup : Nat) (x stop v next : Int)
+    (out : LowerState) :=
+  CornerCall (fun h ↦ base ≤ h + 5*(k+1) ∧ h < base ∧ (k = 0 → NextAir rom base 0 h))
+    rom base k pickup x stop v next out
 
 def CornerJump (rom : ROM) (x : Nat → Int) (u : Nat → LowerState) (d b : Nat) :=
   (u d).mode = 0 ∧ x d ≤ 473*256 ∧ StripCode rom ∧ CornerCode rom ∧
@@ -40,32 +44,33 @@ structure Retreat (base k pickup : Nat) (origin x v : Int) : Prop where
 def Resumed (out : LowerState) :=
   out.belowTop ∨ (out.y = 128 ∧ out.mode = 0)
 
-set_option maxHeartbeats 800000 in
-theorem CornerStep.advance (code : PairCode rom) (brick : LowerHeadCode rom)
+theorem CornerCall.result {evidence : Nat → Prop} (code : PairCode rom) (brick : LowerHeadCode rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
     (corner : CornerCode rom) (row : base = 144 ∨ base = 160 ∨ base = 176)
-    (prior : Retreat base k pickup origin x v) (time : k < 4)
-    (start : origin ≤ 473*256) (left : 469*256 ≤ x)
-    (step : CornerStep rom base k pickup x stop v next out) :
-    Resumed out ∨ (out.vy.msb = true ∧ Retreat base (k+1) pickup origin stop next) := by
-  obtain ⟨raw,w,h,head,motion,bottom,high,jump,hit,empty,rise,fall⟩ := step
-  obtain ⟨slow,reset,bound,small⟩ := prior
-  obtain ⟨pos,gain,lo,hi⟩ := motion.bounds code.movement left (by split at bound <;> omega) slow
-  have edge : h < 128 → raw < 472*256 := by
-    intro above
-    obtain ⟨limit,back⟩ := small (by omega)
-    have := back (by omega)
-    omega
+    (height : ∀ h, evidence h → 124 ≤ h ∧ h < base ∧
+      (k = 0 → h+4 = base ∨ h+5 = base) ∧ (h < 128 → base = 144 ∧ k = 3))
+    (edge : base = 144 → k = 3 → v ≤ 255 ∧ x < 472*256-32)
+    (left : 469*256 ≤ x) (right : x < 476*256) (slow : v ≤ 3639)
+    (step : CornerCall evidence rom base k pickup x stop v next out) :
+    Resumed out ∨ (out.vy.msb = true ∧ (k = 0 → stop < 472*256) ∧
+      ((pickup = k ∧ base = 176 ∧ stop ≤ x + 16*((max v 0 + 456)/256) ∧
+        next ≤ max v 0 + 456) ∨ (stop ≤ x-16 ∧ next ≤ 255))) := by
+  obtain ⟨raw,w,h,head,motion,seen,hit,empty,rise,fall⟩ := step
+  obtain ⟨bottom,high,jump,aboveCond⟩ := height h seen
+  obtain ⟨pos,gain,lo,hi⟩ := motion.wide code.movement left right slow
   cases sign : head.msb with
   | false =>
     have low : 128 ≤ h := by
       apply Nat.le_of_not_gt
       intro above
-      have short := edge above
+      have short : raw < 472*256 := by
+        obtain ⟨baseEq,time⟩ := aboveCond above
+        have := edge baseEq time
+        omega
       have := cornerRise corner (by omega) (by omega) (by omega) above (empty above short)
       simp [sign] at this
     have cap : h ≤ 175 := by omega
-    clear row bound
+    clear row
     obtain ⟨snap,keep⟩ := fall sign
     left
     by_cases land : h%16 < 5
@@ -80,30 +85,47 @@ theorem CornerStep.advance (code : PairCode rom) (brick : LowerHeadCode rom)
       intro zero
       apply Int.lt_of_not_ge
       intro far
-      have height := (jump zero).height code.jump code.gravity (by omega)
+      have height := jump zero
       have := (hit zero far).stopped brick (by omega) (by omega) row height
       simp [sign] at this
-    have cap : h ≤ 175 ∧ 124 ≤ h := by omega
-    clear row
     obtain ⟨moving,coin|side⟩ := rise sign
     · obtain ⟨eq,coin,advance,retain⟩ := coin
-      have := reset (by omega)
-      right
-      refine ⟨moving,by omega,by omega,?_,by omega⟩
-      split at bound <;> split <;> omega
-    obtain ⟨push,retreat,clear⟩ :=
-      side.retreat code.wall loop column strip (by omega) (by omega) pos (by omega) lo hi
-    right
-    refine ⟨moving,by omega,fun _ ↦ clear,?_,?_⟩
-    · split at bound <;> split <;> omega
-    intro baseEq
-    refine ⟨clear,fun _ ↦ ?_⟩
-    by_cases zero : k = 0
-    · have := first zero
-      omega
-    have := (small baseEq).2 (by omega)
-    omega
+      exact .inr ⟨moving,by omega,.inl ⟨eq,by omega,by omega,by omega⟩⟩
+    obtain ⟨push,retreat,reset⟩ :=
+      side.wide code.wall loop column strip (by omega) (by omega) pos (by omega) lo hi
+    exact .inr ⟨moving,by omega,.inr ⟨retreat,reset⟩⟩
 
+set_option maxHeartbeats 800000 in
+theorem CornerStep.advance (code : PairCode rom) (brick : LowerHeadCode rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
+    (corner : CornerCode rom) (row : base = 144 ∨ base = 160 ∨ base = 176)
+    (prior : Retreat base k pickup origin x v) (time : k < 4)
+    (start : origin ≤ 473*256) (left : 469*256 ≤ x)
+    (step : CornerStep rom base k pickup x stop v next out) :
+    Resumed out ∨ (out.vy.msb = true ∧ Retreat base (k+1) pickup origin stop next) := by
+  obtain ⟨slow,reset,bound,small⟩ := prior
+  rcases step.result code brick loop column strip corner row
+      (fun h ⟨low,high,jump⟩ ↦ ⟨by omega,high,
+        fun eq ↦ (jump eq).height code.jump code.gravity (by omega),by omega⟩)
+      (fun eq t ↦ ⟨(small eq).1,by have := (small eq).2 (by omega); omega⟩)
+      left (by split at bound <;> omega) (by omega) with done | ⟨moving,first,coin|side⟩
+  · exact .inl done
+  · obtain ⟨eq,baseEq,advance,retain⟩ := coin
+    have := reset (by omega)
+    right
+    refine ⟨moving,by omega,by omega,?_,by omega⟩
+    split at bound <;> split <;> omega
+  obtain ⟨retreat,clear⟩ := side
+  right
+  refine ⟨moving,by omega,fun _ ↦ clear,?_,?_⟩
+  · split at bound <;> split <;> omega
+  intro baseEq
+  refine ⟨clear,fun _ ↦ ?_⟩
+  by_cases zero : k = 0
+  · have := first zero
+    omega
+  have := (small baseEq).2 (by omega)
+  omega
 
 /-- A fourth consecutive retreat would exceed the entire loss budget,
 even allowing one pickup. A shorter prefix cannot reach release. -/
