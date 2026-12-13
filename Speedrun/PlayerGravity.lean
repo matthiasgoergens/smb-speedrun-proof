@@ -94,21 +94,21 @@ theorem Integrate.rise (code : PlayerGravity rom) (step : Integrate rom y v z w 
 
 /-- The clamp tests both bytes of the velocity after adding gravity. -/
 theorem Integrate.descendExact (code : PlayerGravity rom) (step : Integrate rom y v z w g)
-    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 4096) :
+    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 8192) :
     z = y+v ∧ w = (if 1024 ≤ v+g ∧ 128 ≤ (v+g)%256 then 1024 else v+g) := by
   obtain ⟨s,rfl,rfl,rfl,seen⟩ := step
   have highByte (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 15) :
+      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 31) :
       ((arithmetic u 0 true c).1 - 4).msb = false → 4 ≤ signedByte u.toFin + (c.toNat : Int) := by
     revert u c
     decide +kernel
   have free (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 15) :
+      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 31) :
       ((arithmetic u 0 true c).1 - 4).msb = true → signedByte u.toFin + (c.toNat : Int) < 4 := by
     revert u c
     decide +kernel
   have speedByte (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 15) :
+      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 31) :
       (u.toNat : Int) = signedByte u.toFin ∧
       signedByte (arithmetic u 0 true c).1.toFin = signedByte u.toFin + (c.toNat : Int) := by
     revert u c
@@ -147,7 +147,7 @@ theorem Integrate.descendExact (code : PlayerGravity rom) (step : Integrate rom 
 /-- On a non-wrapping descent the only alternative to adding the
 selected gravity is resetting the packed speed to exactly 1024. -/
 theorem Integrate.descendAtFoot (code : PlayerGravity rom) (step : Integrate rom y v z w g)
-    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 4096) :
+    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 8192) :
     z = y+v ∧ ((w = v+g ∧ (w < 1024 ∨ w%256 < 128)) ∨ w = 1024 ∧ 1024 ≤ v+g) := by
   obtain ⟨pos,vel⟩ := step.descendExact code height down speed
   split at vel <;> omega

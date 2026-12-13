@@ -3,6 +3,7 @@ import Speedrun.AirFeed
 import Speedrun.FootEntry
 import Speedrun.WallTravel
 import Speedrun.VaryingProbes
+import Speedrun.ProbeHeight
 import Speedrun.SecondFoot
 import Speedrun.RapidGate
 
@@ -166,10 +167,49 @@ theorem SeriesStart.bounds (gravity : PlayerGravity rom) (start : SeriesStart ro
 def SeriesRates (rom : ROM) (v : Int) (g : Nat → Nat) :=
   SeriesStart rom v (g 0) ∧ ∀ k, 0 < k → k < 9 → 96 ≤ g k ∧ g k ≤ 144
 
+/-- Propagate only a loose speed bound until the end of the window.
+The exact clamp selects the matching branch in the height search. -/
+theorem Heights.ofCalls (gravity : PlayerGravity rom) {y v : Nat → Int} {g : Nat → Nat}
+    (band : ∀ k < 10, y k < 207*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096)
+    (cap : v 0 ≤ 4095) (rates : ∀ k < 9, Heights.Rate (g k))
+    (calls : ∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 → v k < 8192 →
+      Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) (g k)) :
+    y 0 ≤ 35348 := by
+  have exactStep (k : Nat) (h : k < 9) (limit : v k < 8192) := by
+    obtain ⟨high,down,inside⟩ := band k (by omega)
+    exact (calls k h down inside limit).descendExact gravity high down limit
+  have bound (k : Nat) (h : k ≤ 9) : v k ≤ 4095 + 144*(k : Int) := by
+    induction k with
+    | zero => simpa using cap
+    | succ k ih =>
+      have := ih (by omega)
+      have update := (exactStep k h (by omega)).2
+      have rate := rates k h
+      unfold Heights.Rate at rate
+      split at update <;> omega
+  apply Heights.upper (v := v) (g := g)
+    (fun k h ↦ ⟨(band k (by omega)).1,(band k (by omega)).2.2⟩)
+    (fun k h ↦ (band k (by omega)).2.1) cap
+  intro k h
+  have down := (band k (by omega)).2.1
+  obtain ⟨add,update⟩ := exactStep k h (by have := bound k (by omega); omega)
+  refine ⟨rates k h,add,?_⟩
+  unfold Heights.clamp
+  split at update <;> split <;> omega
+
+#print axioms Heights.ofCalls
+
+
+/-- Either control the initial speed by launch history or use
+the height bound with a speed below sixteen pixels per update. -/
+def SeriesEntry (rom : ROM) (y v : Int) (g : Nat → Nat) :=
+  SeriesRates rom v g ∨
+    (35348 < y ∧ v ≤ 4095 ∧ ∀ k < 9, Heights.Rate (g k))
+
 def RapidSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
-  ∃ y v : Nat → Int, ∃ g, SeriesRates rom (v 0) g ∧
+  ∃ y v : Nat → Int, ∃ g, SeriesEntry rom (y 0) (v 0) g ∧
     (∀ k < 10, RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k)) ∧
-    (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 → v k ≤ 1807 →
+    (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 → v k < 8192 →
       Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) (g k))
 
 theorem RapidSeries.blocked (motion : MotionCode rom) (wall : ImpedeBlock rom)
@@ -183,11 +223,13 @@ theorem RapidSeries.blocked (motion : MotionCode rom) (wall : ImpedeBlock rom)
   have band (k : Nat) (h : k < 10) : y k < 207*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096 :=
     (path k h).foot motion wall loop column strip gate offset
       (gain (a+1+k) (by omega) (by omega)) (pixels k h).1 (pixels k h).2
+  rcases source with source | ⟨low,cap,rates⟩
+  case inr => exact (Int.not_le.mpr low) (Heights.ofCalls gravity band cap rates calls)
   obtain ⟨init,rate⟩ := source.1.bounds gravity (band 0 (by decide)).2.1
   unfold FallRange at init
   have move (k : Nat) (h : k < 9) (cap : v k ≤ 1807) := by
     obtain ⟨hi,down,inside⟩ := band k (by omega)
-    exact (calls k h down inside cap).descendAtFoot gravity hi down (by omega)
+    exact (calls k h down inside (by omega)).descendAtFoot gravity hi down (by omega)
   apply varyingProbes (y := y) (v := v) (fun k h ↦ (band k (by omega)).2.2)
     (fun k h ↦ (band k (by omega)).2.1) (by omega)
   · intro high
@@ -211,12 +253,12 @@ def LinkedStep (rom : ROM) (start stop y v z w : Int) :=
 
 def ContactSeries (rom : ROM) (x : Nat → Int) (a : Nat)
     (step : Int → Int → Int → Int → Nat → Prop) :=
-  ∃ y v z w : Nat → Int, ∃ g, SeriesRates rom (v 0) g ∧
+  ∃ y v z w : Nat → Int, ∃ g, SeriesEntry rom (y 0) (v 0) g ∧
     (∀ k < 10, LinkedStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) (z k) (w k)) ∧
     (∀ k < 9, step (z k) (w k) (y (k+1)) (v (k+1)) (g k))
 
 def FootSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
-  ContactSeries rom x a (fun y v z w g ↦ 0 ≤ v → v ≤ 1807 → Integrate rom y v z w g)
+  ContactSeries rom x a (fun y v z w g ↦ 0 ≤ v → v < 8192 → Integrate rom y v z w g)
 
 theorem airContacts (code : Air.Code rom) (move : MotionCode rom)
     (path : ContactSeries rom x a (Air.Step rom)) : FootSeries rom x a := by
@@ -233,13 +275,12 @@ def ToFeet.Step (rom : ROM) (y v z w : Int) (g : Nat) :=
 
 theorem ToFeet.Step.integrate (code : ToFeet.Code rom) (air : Air.Code rom)
     (motion : MotionCode rom) (gravity : PlayerGravity rom)
-    (step : ToFeet.Step rom y v z w g) (down : 0 ≤ v) (range : v ≤ 1807) :
+    (step : ToFeet.Step rom y v z w g) (down : 0 ≤ v) (range : v < 8192) :
     Integrate rom y v z w g := by
   obtain ⟨m,n,call,path,rfl,rfl⟩ := step
   have update := call.integrate air motion down
   obtain ⟨_,_,_,hi,rebased⟩ := update.rebase gravity
-  have bound : v < 4096 := by omega
-  have speed := (rebased.descendAtFoot gravity hi down bound).2
+  have speed := (rebased.descendAtFoot gravity hi down range).2
   have kept := path.preserve code (by omega)
   obtain ⟨pos,vel⟩ := Prod.mk.inj kept
   rwa [← pos,← vel]

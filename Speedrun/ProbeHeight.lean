@@ -31,7 +31,7 @@ def audit : Nat → Nat → Bool
 
 set_option maxRecDepth 4096
 set_option maxHeartbeats 5000000
-theorem checked : audit 11 0 = true := by decide +kernel
+theorem checked : audit 12 0 = true := by decide +kernel
 
 theorem checkedAt (ok : audit h base = true)
     (lo : base ≤ v) (hi : v < base + 2^h) : bits 9 v >>> 2581 = 0 := by
@@ -84,14 +84,14 @@ theorem suffix {y v : Nat → Int} {g : Nat → Nat}
 
 theorem upper {y v : Nat → Int} {g : Nat → Nat}
     (band : ∀ i ≤ 9, y i < 207*256 ∧ 1280 ≤ y i%4096)
-    (down : ∀ i ≤ 9, 0 ≤ v i) (cap : v 0 ≤ 2047)
+    (down : ∀ i ≤ 9, 0 ≤ v i) (cap : v 0 ≤ 4095)
     (moves : ∀ i < 9, Rate (g i) ∧ y (i+1) = y i + v i ∧
       (v (i+1)).toNat = clamp ((v i).toNat + g i)) :
     y 0 ≤ 35348 := by
   apply Int.le_of_not_gt
   intro high
   have hit := suffix band down moves 9 0 rfl (by omega)
-  have clear := checkedAt (v := (v 0).toNat) checked (by omega) (by change _ < 2048; omega)
+  have clear := checkedAt (v := (v 0).toNat) checked (by omega) (by change _ < 4096; omega)
   have test := congrArg (fun a : Nat ↦ a.testBit (y 0-35349).toNat) clear
   simp only [Nat.testBit_shiftRight,show 2581+(y 0-35349).toNat = (y 0-32768).toNat by omega,
     hit] at test
