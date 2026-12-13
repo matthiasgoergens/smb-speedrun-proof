@@ -7,7 +7,7 @@ The preceding bus requires at most 1,051. Thus the reference cost of
 these routes. The proof gives up to twelve ticks of improvement over
 HappyLee's 588 + 476, all absorbed by the card.
 
-The model covers two ways of building a camera offset followed by a
+The model covers sequences of camera freezes followed by a
 down pipe to the warp room and a fall past the end of its roof.
 It also allows a late warp from the underground room as described
 below, along with two projections of the [vine route](#the-vine).
@@ -37,8 +37,9 @@ accounting if the net distance assumption fails.
 
 A fast arrival at the pipe can lead to the wrong room. The camera
 must stay far enough back to avoid parsing the next destination.
-The model assumes the resulting slowdowns directly. It does not
-derive them from a minimum camera offset.
+We can now charge a sequence of collisions using the lead required
+at entry. The original two slowdown tests remain sufficient on their
+own as well.
 
 [Offsets.lean](../Speedrun/Offsets.lean) counts lost displacement
 relative to 640 subpixels per tick. Start at or behind X = 40 and
@@ -50,7 +51,75 @@ envelope ending at packed speed 4095, allowing 456 more per tick
 backwards. The last update then gains less than one pixel. Those
 conditions bound displacement, including any collision pushes.
 
-In between, require one of these disjoint patterns at arbitrary times.
+### How far can the camera go?
+
+[PipeWindow](../Speedrun/PipeWindow.lean) models the first crossing
+of pixel 1,216 with at most three pixels of scroll per update.
+The [local ROM proof](../tools/warp-gate.lean.in) starts the enemy
+parser at $C144 with the underground pointer $A105, cursor 15, enemy
+page 5, World 4, destination (47, 0) and the inclusive right edge
+255 pixels ahead of the camera. Other RAM and incoming registers
+apart from the slot are arbitrary. For every slot from 0 to 5,
+Lean checks both outcomes.
+
+* At 1,216 the CPU reaches $C216 with the destination unchanged.
+* At 1,217, 1,218 or 1,219 the CPU reaches $C24D with destination
+  (66, 8). The record is at 1,520. At 1,217 the right edge plus
+  48 first reaches that position.
+
+The theorem `pipeBuild` links this to the movement proof. It assumes
+that a first crossing gets a parser call on that record in time and
+that the destination cannot subsequently be restored. In particular
+a delayed cursor or all slots being busy could invalidate the model.
+A retained destination then implies an origin of at most 1,216.
+Entry at X ≥ 1,348 needs a lead of at least **132 whole pixels**.
+
+### Paying for camera lead
+
+Start with at most 112 pixels of lead after the opening. Between
+episodes and during braking, allow the lead to recover to 112 or
+retain its previous value, whichever is greater. An impact advances
+at most 1.5 pixels and loses one pixel of lead. Allow k ≥ 1 updates
+gaining at most k pixels in total, then up to 15 recovery moves
+before scrolling resumes. The model bounds the net gain in lead
+using the difference of the two whole-pixel positions from just
+after impact through recovery move 15. It allows the camera to
+stay still over that entire interval.
+
+The following recovery envelopes are assumptions on displacement.
+The speed bounds apply cumulatively from the end of the pushes.
+
+* For k ≤ 6, grant speed 255 plus 456 per update for 21 updates.
+  The first 15 add at most 13.8125 pixels, worth at most 14 whole
+  pixels of lead. Even six pushes give at most 19 net pixels after
+  the impact. The episode costs at least 7,328 subpixels.
+* For any k, grant speed 304 plus 304 per update for 33 updates.
+  The first 15 add at most 9.5625 pixels. To gain 20 whole pixels
+  in one episode needs at least eleven pushes. Those cost at least
+  4,224 subpixels, the impact 256 and recovery 10,080.
+
+`Lead.cost` allows any number of disjoint episodes. Two cost at
+least 14,656 subpixels and a single sufficient episode costs at
+least **14,560**. This leaves a 336-subpixel shortfall at tick 576.
+The new 577-tick witness uses eleven pushes from ticks 202 to 212.
+The model still excludes some possibilities, especially fast
+recovery after seven or more pushes and overlapping recoveries.
+
+### Why the seventh push matters
+
+`FourTwo.seven_pushes` changes just the fast recovery limit from
+six to seven. Lean then admits a 569-tick main room. The impact
+on tick 201 costs 256 subpixels, the next seven moves advance a
+pixel each and recovery costs 6,688. The fractional position after
+impact lets 13.8125 pixels of recovery count as 14 whole pixels
+of lead. Pairing this with the 475-tick roof witness admits 1,870
+frames on the card, **21 earlier**. This is a counterexample to
+the relaxed movement bound. Controller feasibility, collision
+geometry and reaching the rest of the route remain open.
+
+### Alternative slowdown tests
+
+The following patterns can also be used without tracking the camera.
 
 * In 19 ticks gain at most 17 pixels. Then spend 21 ticks recovering
   from speed at most 255 with at most 456 additional units per tick.
@@ -127,6 +196,36 @@ The samples share prefixes and do not measure a success probability.
 | --- | ---: | ---: | ---: |
 | HappyLee | 10/65 | 20/65 | 0 |
 | Maru | 19/65 | 10/65 | 0 |
+
+In all 29 main exits the camera was at 1,216 with lead 132 and
+the expected cursor, pointer, page and right edge. HappyLee's
+original episode runs from 200 to 252 including recovery. Maru's
+run uses 200–223 and 368–391, reaching leads of 122 and 132.
+Two additional controls hold Right+B from tick 571. At tick 585
+for HappyLee and 581 for Maru the camera reaches 1,217 and the
+cursor goes from 15 to 18 as the destination changes to (66, 8).
+
+The same command searches for the relaxed witness from both
+first impacts. Hold any combination of A, B, Left and Right on
+ticks 202–208, then any combination on 209–223. Each `seven` row
+records both libretro masks, displacement in subpixels and the
+collision timer at the end of each block, then the final lead.
+None of the 256 pairs per movie reached 132 at tick 223. Leads
+ranged from 94 to 114 for HappyLee and 97 to 122 for Maru. These
+constant inputs leave arbitrary frame-by-frame changes and other
+impact states unexplored.
+
+The [warp check](warp-gate.md) generates the local Lean proof.
+For an independent CPU check run
+
+```sh
+nice ionice -c 3 uv run tools/check_enemy_records.py "$rom"
+```
+
+The 144 py65 cases cover all six slots at origins 1,213–1,220.
+Changing the enemy page to 6 keeps the record out of range.
+Changing only the world to World 3 reaches the transfer join
+above 1,216 but leaves the old destination intact.
 
 The remaining 101 main and 100 warp trials missed the respective
 criteria. Lean checked both unedited openings, 64 updates in total.

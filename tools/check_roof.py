@@ -4,7 +4,7 @@ import argparse
 from collections import Counter, deque
 from contextlib import closing
 import ctypes as c
-from itertools import islice
+from itertools import islice, product
 from pathlib import Path
 import random
 import sys
@@ -131,6 +131,20 @@ def main_room(rows):
     return "offset", n, hits
 
 
+def push_sweep(movie, restore, pads, rows):
+    """Test the seven-push relaxation from each unedited first impact."""
+    observed = Counter()
+    for push, release in product(PADS, repeat=2):
+        restore(pads[:21]+[(push, 0)]*7+[(release, 0)]*15)
+        if rows[201][7] != 16 or rows[201][0]//256-rows[201][6] != 111:
+            raise ValueError("missing impact")
+        lead = rows[223][0]//256-rows[223][6]
+        observed[lead] += 1
+        print(movie.name, "seven", push, release, rows[208][0]-rows[201][0],
+              rows[208][7], rows[223][0]-rows[208][0], rows[223][7], lead)
+    print(movie.name, "seven", sorted(observed.items()), file=sys.stderr)
+
+
 def run(core_path, path, rom, movie, start, output):
     roof = output is not None
     observe = project if roof else main_project
@@ -174,9 +188,18 @@ def run(core_path, path, rom, movie, start, output):
         saved = c.create_string_buffer(size)
         if not size or not core.retro_serialize(saved, size):
             raise ValueError("save failed")
-        for seed in range(-1 if roof else -2, 64):
+
+        def restore(suffix):
             if not core.retro_unserialize(saved, size) or observe(ram) != expected[fork]:
                 raise ValueError("restore failed")
+            pending.extend(suffix)
+            del rows[fork+1:]
+            for _ in suffix:
+                next(frames)
+            if len(rows) != fork+1+len(suffix):
+                raise ValueError("frame count mismatch")
+
+        for seed in range(-1 if roof else -2, 64):
             suffix = pads[root:]
             edit = ()
             if seed == -2:
@@ -197,10 +220,7 @@ def run(core_path, path, rom, movie, start, output):
                     mask ^= 128
                 suffix[j:j+length] = [(mask, 0)]*length
                 edit = tick, length, mask
-            pending.extend(suffix)
-            del rows[fork+1:]
-            for _ in suffix:
-                next(frames)
+            restore(suffix)
             if len(rows) != end+1 or (seed == -1 and rows != expected):
                 raise ValueError("replay divergence")
             if seed == -2:
@@ -216,6 +236,8 @@ def run(core_path, path, rom, movie, start, output):
             print(movie.name, start, seed, *edit, *result)
             if seed == -1 and result[0] != "exit":
                 raise ValueError(result)
+        if not roof:
+            push_sweep(movie, restore, pads[root:], rows)
     print(movie.name, start, counts, file=sys.stderr)
     return counts["exit"] + counts["miss"] == 65
 
