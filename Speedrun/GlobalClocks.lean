@@ -87,7 +87,7 @@ def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
   let k := (b : Int)-a-1
   ¬ ArcCoverage rom x a b ∧ ¬ ClearRise rom x a b ∧ ¬ RiseCoverage rom x a b ∧
   ¬ JumpCoverage rom x a b ∧
-  ¬ ResetCoverage rom x a b ∧ ¬ ShortPush rom x a b ∧ ¬ EntryCrossing rom x a b ∧ ¬ FootExclusion rom x a b ∧
+  ¬ ResetCoverage rom x a b n ∧ ¬ ShortPush rom x a b ∧ ¬ EntryCrossing rom x a b ∧ ¬ FootExclusion rom x a b ∧
   ¬ RapidCoverage rom x a b ∧ ¬ RapidReset rom x a b n ∧
   ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
   ¬ PairCoverage rom x a b ∧ ¬ PairTrace rom x a b n ∧
@@ -141,7 +141,7 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     fun arc ↦ blocked (arc.clear code.jump gravity gate coin),blocked,
     fun rise ↦ rise.excluded code.movement room.start o candidate,
     fun jump ↦ jump.excluded code.movement floor room.start o candidate,
-    fun resets ↦ resets.excluded code side room (by omega) candidate o,
+    fun resets ↦ resets.excluded code side room (by omega) candidate o finish budget camera,
     fun pushes => pushes.excluded code side room (by omega) candidate o,
     fun cross ↦ cross.excluded code side floor candidate o,
     fun foot ↦ foot.excluded code room (by omega) candidate o,

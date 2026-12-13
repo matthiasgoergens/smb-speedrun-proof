@@ -1,5 +1,5 @@
 import Speedrun.ResetBrake
-import Speedrun.EntryCrossing
+import Speedrun.PipeReset
 
 namespace Speedrun.Warps.Skid
 open Selector Offsets
@@ -49,26 +49,35 @@ theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
 /-- No first-push index or bound on the number of pushes is supplied.
 The vertical checks concern only large resets, and the recovery
 probe is needed only when the release is short. -/
-def ResetCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+def ResetCoverage (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
   ∃ v f, Recovery.Trace x b 21 v f ∧
     (x b < 477*256 → TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2)) ∧
     (477*256 ≤ x b → ∃ u g, u (a+1) ≤ (255 : Int) ∧ BurstSteps x u g (a+1) b ∧
       ResetSpan x u a b ∧
-      let tail := ∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air
+      let tail := (∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air) ∨
+        (PipeScroll.Entry x a b n ∧ PipeScroll.RecoveryWindow rom x b)
       (¬ FastFour x u (a+1) b ∧ (a = 200 → b = 213 → x b < 478*256 → tail)) ∨
       (u b ≤ 255 ∧ BrakeAtReset rom x u (a+1) b ∧ tail))
 
 theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (cover : ResetCoverage rom x a b) : False := by
+    (finish : b+21 ≤ n-6) (budget : PipeBudget x a b n)
+    (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256)
+    (cover : ResetCoverage rom x a b n) : False := by
   obtain ⟨left,right,v,f,recovery,contact,deep⟩ := cover
   have early := ((schedule candidate opening).2.2 left right).2.2.2.1
-  have deadline (tail : ∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air) :
+  have deadline (tail : (∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air) ∨
+      (PipeScroll.Entry x a b n ∧ PipeScroll.RecoveryWindow rom x b)) :
       lost x b ≤ 14096 := by
-    obtain ⟨_,_,_,trace,calls⟩ := tail
-    exact (tailDeadline code.movement room short early trace calls).1
+    rcases tail with ⟨_,_,_,trace,calls⟩ | ⟨entry,window⟩
+    · exact (tailDeadline code.movement room short early trace calls).1
+    have still := entry.still room short candidate budget
+    have bound := (PipeScroll.limits code.movement room short finish candidate opening
+      budget camera still window).2.1
+    have := room.pipe
+    omega
   have near : x b < 477*256 := by
     apply Int.lt_of_not_ge
     intro far
