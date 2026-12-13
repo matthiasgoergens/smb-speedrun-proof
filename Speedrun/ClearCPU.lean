@@ -245,9 +245,9 @@ private theorem runPages (f x y : Nat) (hx : x < 8) (hy : y < 256)
     · simp [put,lo]
     · simp [put,Nat.mod_eq_of_lt (show x+1 < 256 by omega)]
 
-private theorem beginClear (f : Nat) (s : CPU) (x : Byte) (y : s.y = 75) :
+private theorem beginClear (f : Nat) (s : CPU) (x : Byte) (j : Nat) (y : s.y = BitVec.ofNat 8 j) :
     go r post (f+3) 0x90cc s x =
-    go r post f 0x90d2 (state (put s.ram 6 0) 75 true s.carry false) 7 := by
+    go r post f 0x90d2 (state (put s.ram 6 0) j true s.carry false) 7 := by
   simp only [loop,Bool.and_eq_true,beq_iff_eq] at code
   have first := code.1.1.1.1.1.1.1.1.1.1.1.1
   obtain ⟨⟨ldx,lda⟩,sta⟩ := first
@@ -262,6 +262,30 @@ private theorem beginClear (f : Nat) (s : CPU) (x : Byte) (y : s.y = 75) :
   subst y
   rfl
 
+def count (y : Byte) := 1 + ticks 8 (y.toNat+1) + 3
+
+/-- Execute the clear with any incoming Y. This includes the cold
+start, title reset and a room change. -/
+theorem arbitraryY (s : CPU) (x : Byte) :
+    execute r (.rtsX 255) post (count s.y) 0x90cc s x [] =
+      post ⟨pages 8 (s.y.toNat+1) (put s.ram 6 0),0,255,false,true,true⟩ := by
+  have start := beginClear code post (1 + ticks 8 (s.y.toNat+1)) s x s.y.toNat (by simp)
+  have finish := runPages code post 1 7 s.y.toNat (by decide) s.y.isLt
+    (put s.ram 6 0) true s.carry false rfl
+  refine (start.trans finish).trans ?_
+  simp only [loop,Bool.and_eq_true,beq_iff_eq] at code
+  unfold go
+  rw [execute,code.2]
+  rfl
+
+omit code in
+theorem pageSeven (m : RAM) (y : Byte) (j : Nat) (high : 0x700 ≤ j) :
+    pages 8 (y.toNat+1) (put m 6 0) j =
+      if j ≤ 0x700+y.toNat then 0 else m j := by
+  rw [fast_eq _ _ _ (by decide) y.isLt (by rfl)]
+  simp only [fast,block,put]
+  grind
+
 /-- The modelled register and memory result just before the return.
 X is checked separately by the interpreter's rtsX exit. -/
 def result (m : RAM) : CPU := ⟨clear m,0,255,false,true,true⟩
@@ -270,7 +294,7 @@ def result (m : RAM) : CPU := ⟨clear m,0,255,false,true,true⟩
 theorem atReturn (f : Nat) (s : CPU) (x : Byte) (y : s.y = 75) :
     execute r (.rtsX 255) post (f+11587) 0x90cc s x [] =
       execute r (.rtsX 255) post f 0x90e6 (result s.ram) 255 [] := by
-  have start := beginClear code post (f + ticks 8 76) s x y
+  have start := beginClear code post (f + ticks 8 76) s x 75 y
   have finish := runPages code post f 7 75 (by decide) (by decide)
     (put s.ram 6 0) true s.carry false rfl
   exact start.trans finish
