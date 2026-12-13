@@ -18,12 +18,14 @@ private def pos (y : Nat → Int) (p d : Int) (i : Nat) : Int :=
 /-- The ordinary room, camera, motion and recovery constraints permit
 both sides of the 624-unit guard. One unit below it, detailed recovery
 evidence would contradict the release position. -/
-theorem boundary (code : DriftCode rom) (feet : ClearFeet rom) (p d : Int)
+theorem boundary (code : DriftCode rom) (feet : ClearFeet rom)
+    (pads : PadMotion.Code rom) (p d : Int)
     (phase : 0 ≤ p ∧ p ≤ 15) (shift : 0 ≤ d ∧ d ≤ 16) :
     ∃ x, Room x 576 1 ∧ Drop.Opening x Drop.play ∧ MotionPrefix x 200 213 ∧
       FourTwo.Contender x 200 213 ∧ PipeBudget x 200 213 576 ∧
       x 576 = 1348*256+624-d ∧ slip x 200 213 = 671+d-p ∧
       (p = 15 → d%16 = 0 → ∀ i, x i%16 = 0) ∧
+      (¬ ∃ u g, Recovery.Trace x 213 21 u g ∧ PadMotion.Samples rom x 213 u g 16) ∧
       (ReleaseCheck rom x 200 213 576 ↔ d = 0) ∧
       (d = 0 → FirstWallRange x 200 213 ∧ (∃ i j, LastPair x 200 213 i j) ∧
         ¬ LastCheck rom x 200 213) := by
@@ -149,7 +151,11 @@ theorem boundary (code : DriftCode rom) (feet : ClearFeet rom) (p d : Int)
       have all : ∀ j : Fin 51, (Drop.play j.val).x%16 = 0 := by decide +kernel
       exact all ⟨i,by omega⟩
     repeat' first | omega | split
-  refine ⟨x,room,opening,motion,candidate,budget,pipe,by unfold slip; omega,grid,releaseCheck,?_⟩
+  refine ⟨x,room,opening,motion,candidate,budget,pipe,by unfold slip; omega,grid,?_,releaseCheck,?_⟩
+  · rintro ⟨u,g,recovery,calls⟩
+    have := calls.price pads code.pair.movement recovery
+    unfold lost at this
+    omega
   intro exactLimit
   have window := firstWallRange code feet room opening candidate motion budget
     (by decide) (by omega) (by omega) (by omega) (releaseCheck.mpr exactLimit)
