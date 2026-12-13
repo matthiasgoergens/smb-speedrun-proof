@@ -260,22 +260,25 @@ theorem Tick.release (code : Code rom) (transit : Transit.Code rom) (pair : Pair
 #print axioms Tick.hit
 #print axioms Tick.release
 
+abbrev DriftGuard := Nat → RAM → List Event → RAM → Prop
+
 /-- Absolute pad-entry states for one recorded impact and recovery.
 The last drift tick must itself produce the recovery push. -/
-structure Segment (rom : ROM) (x : Nat → Int) (a b k : Nat) (frames : Nat → CPU) : Prop where
+structure Segment (rom : ROM) (x : Nat → Int) (a b k : Nat) (frames : Nat → CPU)
+    (driftGuard : DriftGuard := fun _ _ _ _ ↦ True) : Prop where
   duration : a+2 ≤ b
   position : ∀ i, a ≤ i → i ≤ b+k → coord (frames i).ram = x i
   bounded : (velocity (frames a).ram).bounded false
   impact : Tick rom (frames a) (frames (a+1)) ImpactMark
   drift : ∀ i, a+1 ≤ i → i < b → Tick rom (frames i) (frames (i+1))
-    (fun _ es last ↦ i+1 = b → ReachesWall es ∧ PushMark last)
+    (fun m es last ↦ (i+1 = b → ReachesWall es ∧ PushMark last) ∧ driftGuard i m es last)
   recovery : ∀ i, b ≤ i → i < b+k → Active rom (frames i) (frames (i+1)) ∨
     EqualMotion (frames i).ram (frames (i+1)).ram
 
 def shiftFrames (frames : Nat → CPU) (b i : Nat) := frames (b+i)
 
 theorem Segment.driftData (code : Code rom) (transit : Transit.Code rom) (pair : PairCode rom)
-    (seg : Segment rom x a b k frames)
+    (seg : Segment rom x a b k frames driftGuard)
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256) :
     x (a+1) - x a ≤ 384 ∧ speeds frames (a+1) ≤ 255 ∧
     (∀ i, a+1 ≤ i → i ≤ b → Prepared rom (frames i)) ∧
@@ -304,7 +307,7 @@ theorem Segment.driftData (code : Code rom) (transit : Transit.Code rom) (pair :
     exact step
 
 theorem Segment.project (code : Code rom) (transit : Transit.Code rom) (pair : PairCode rom)
-    (seg : Segment rom x a b k frames)
+    (seg : Segment rom x a b k frames driftGuard)
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256) :
     x (a+1) - x a ≤ 384 ∧ FreezeSearch.MotionPrefix x a b ∧
     Replay rom x b k (shiftFrames frames b) := by
@@ -314,7 +317,7 @@ theorem Segment.project (code : Code rom) (transit : Transit.Code rom) (pair : P
   · have last := (seg.drift (b-1) (by omega) (by omega)).release code transit pair
       (prepared _ (by omega) (by omega))
       (by rw [seg.position _ (by omega) (by omega)]; have := bounds (b-1) (by omega) (by omega); omega)
-      (fun _ _ _ h ↦ h (by omega))
+      (fun _ _ _ h ↦ h.1 (by omega))
     rw [show b-1+1=b by omega] at last
     exact last
   · intro i hi

@@ -9,14 +9,16 @@ theorem Tick.forwardReset (code : Code rom) (transit : Transit.Code rom) (pair :
     (tick : Tick rom s t predicate) (input : Prepared rom s)
     (left : 640 ≤ coord s.ram) (right : coord t.ram < 16777216-256)
     (low : (velocity s.ram).units ≤ 3895) (slow : (velocity t.ram).units ≤ 255)
-    (advance : coord s.ram < coord t.ram) : Release rom t := by
-  obtain ⟨_,m,n,es,raw,collision,_,tail⟩ := tick.preCollision transit pair
+    (advance : coord s.ram < coord t.ram) :
+    ∃ m n es, Collision rom m n es ∧ predicate m es n ∧ ReachesWall es ∧ PushMark n ∧
+      -40 ≤ signedByte (velocity m).speed ∧ coord n = coord t.ram := by
+  obtain ⟨_,m,n,es,raw,collision,guard,tail⟩ := tick.preCollision transit pair
   obtain ⟨out,gain,dist,_⟩ :=
     (raw.update pair.movement input.1).travel code pair.movement left input.2
   by_cases marked : ReachesWall es ∧ PushMark n
   · have range := out.1
     unfold Velocity.units at range
-    exact ⟨m,n,es,collision,marked.1,marked.2,by omega,tail.pos,congrArg Velocity.units tail.speed⟩
+    exact ⟨m,n,es,collision,guard,marked.1,marked.2,by omega,tail.pos⟩
   have contact := (collision.released pair (fun h p ↦ marked ⟨h,p⟩)).1
   rw [tail.pos,tail.speed] at contact
   have := contact.result pair.wall right
@@ -82,19 +84,21 @@ theorem FootTransfer.tile (empty : EmptyFeet rom) (transfer : FootTransfer rom p
 
 /-- Test geometry only on advancing marked resets. The foot probe
 precedes the one-pixel push, so use the column just left of the exit. -/
-def PushGeometry (rom : ROM) (x : Nat → Int) (a : Nat) (frames : Nat → CPU) :=
+def PushGeometry (rom : ROM) (x : Nat → Int) (a : Nat) (driftGuard : DriftGuard) :=
   ∀ i < 6, let j := a+1+i
-    x j < 468*256 → x j < x (j+1) → Release rom (frames (j+1)) →
+    x j < 468*256 → x j < x (j+1) → 463*256 ≤ x (j+1) → x (j+1) < 479*256 →
+    ∀ m n es, Collision rom m n es → driftGuard j m es n → ReachesWall es → PushMark n →
+    -40 ≤ signedByte (velocity m).speed → coord n = x (j+1) →
     FootTransfer rom (x (j+1)/256-1).toNat ∨
       ForwardSide rom (x (j+1))
 
 theorem Segment.approach (code : Code rom) (transit : Transit.Code rom)
     (drift : DriftCode rom) (feet : ClearFeet rom) (empty : EmptyFeet rom)
-    (seg : Segment rom x a b k frames)
+    (seg : Segment rom x a b k frames driftGuard)
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256)
     (near : 466*256 ≤ x (a+1)) (candidate : FourTwo.Contender x a b)
     (budget : PipeBudget x a b n) (pipe : 1348*256 ≤ x n) (early : n ≤ 576)
-    (geo : PushGeometry rom x a frames) : Skid.Approach rom x a := by
+    (geo : PushGeometry rom x a driftGuard) : Skid.Approach rom x a := by
   obtain ⟨_,slow,ready,steps⟩ := seg.driftData code transit drift.pair bounds
   have duration := candidate.1.2.2.1
   refine ⟨fun i ↦ speeds frames (a+1+i), slow, ?_⟩
@@ -117,7 +121,9 @@ theorem Segment.approach (code : Code rom) (transit : Transit.Code rom)
     (by rw [start]; have := bounds j (by omega) (by omega); omega)
     (by rw [stop]; omega)
     (show speeds frames (a+1+i) ≤ 3895 by omega) reset (by rw [start,stop]; exact advance)
-  rcases geo i hi before advance release with transfer | side
+  obtain ⟨m,n,es,collision,guard,hit,push,range,exit⟩ := release
+  rcases geo i hi before advance left right m n es collision guard.2 hit push range
+    (exit.trans stop) with transfer | side
   · obtain ⟨t,y,band,touch⟩ := transfer.tile empty
     have cap := steps.early (Nat.le_refl _) slow lt (k := i) (by omega)
     have lower : 463*256 ≤ x (a+1+i+1) := left
