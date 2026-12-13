@@ -61,6 +61,7 @@ def ResetCoverage (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
       (u b ≤ 255 ∧ BrakeAtReset rom x u (a+1) b ∧ tail))
 
 theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (finish : b+21 ≤ n-6) (budget : PipeBudget x a b n)
@@ -89,7 +90,7 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
       have := deadline (extra one two hi)
       omega
     have cost := deadline tail
-    have quiet := entry.quiet code.movement code.wall steps start stop candidate opening right far cost
+    have quiet := entry.quiet code.movement code.wall loop column gate steps start stop candidate opening right far cost
     exact check.near steps start candidate opening right (by intros; omega) quiet
   obtain ⟨low,high,fast⟩ := secondByTrace candidate left recovery near
   rcases contact near with top | foot

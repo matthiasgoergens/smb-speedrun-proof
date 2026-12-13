@@ -1,5 +1,5 @@
 import Speedrun.DriftCount
-import Speedrun.PushWindow
+import Speedrun.RapidWindow
 
 namespace Speedrun.Warps.Skid
 open Selector Offsets NES World11.Accel
@@ -8,14 +8,14 @@ open Selector Offsets NES World11.Accel
 byte five through ten cannot gain over 64 and clear its speed.
 The backward correction would consume the whole raw move. -/
 theorem noSkidEntry (code : MotionCode rom) (wall : ImpedeBlock rom)
-    (call : BurstCall rom x y v z face next False True)
+    (call : BurstCall rom x y v z face next False (fun f pad ↦ f.base pad = f.velocity))
     (large : x+64 < y) (low : z ≤ 255) (lo : 1280 ≤ v) (hi : v < 2816) :
     PushEntry rom v := by
   obtain ⟨s,reg,f,pad,buttons,raw,w,ready,rfl,rfl,speed,faceEq,input,filtered,spring,
     start,margin,land,table,observed,exit,_,keep⟩ := call
   have bounded := f.base_bounded pad ready
   rw [← speed] at bounded
-  have same := speed.trans (keep trivial)
+  have same := speed.trans keep
   refine ⟨s,reg,buttons,pad.air,by rw [same],bounded,filtered,land,?_⟩
   obtain ⟨u,step,_,_,result⟩ :=
     motion_recovery code s reg f pad ready speed faceEq input buttons filtered spring land table
@@ -35,17 +35,47 @@ def BurstClock (x : Nat → Int) (l b : Nat) :=
   l = 201 ∧ ((b = 212 ∧ 122112 ≤ x b ∧ x b ≤ 122159) ∨
     (b = 213 ∧ 122224 ≤ x b ∧ x b ≤ 122415))
 
+/-- On a grounded horizontal update the subsequent probe is
+aligned with the floor or still rising. Airborne updates have
+no restriction on probe height or vertical velocity. -/
+def SkidProbe (rom : ROM) (x y v z : Int) :=
+  StripCode rom ∧ OffsetCode rom ∧ ∃ height vy face next,
+    RapidStep rom x y height vy ∧
+    BurstCall rom x y v z face next False
+      (fun _ pad ↦ pad.air = false → height % 4096 < 1280 ∨ vy < 0)
+
+theorem SkidProbe.entry (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
+    (probe : SkidProbe rom x y v z)
+    (left : 463*256 ≤ y) (right : y < 479*256)
+    (large : x+64 < y) (low : z ≤ 255) (lo : 1280 ≤ v) (hi : v < 2816) :
+    PushEntry rom v := by
+  obtain ⟨strip,offset,h,vy,face,next,path,call⟩ := probe
+  obtain ⟨_,down,band⟩ := path.foot code wall loop column strip gate offset (by omega) left right
+  apply noSkidEntry (face := face) (next := next) code wall _ large low lo hi
+  obtain ⟨s,reg,f,pad,buttons,raw,w,ready,start,d,speed,faceEq,input,filtered,spring,
+    pos,margin,land,table,observed,exit,release,ground⟩ := call
+  refine ⟨s,reg,f,pad,buttons,raw,w,ready,start,d,speed,faceEq,input,filtered,spring,
+    pos,margin,land,table,observed,exit,release,?_⟩
+  have air : pad.air = true := by
+    cases eq : pad.air with
+    | false => have := ground eq; omega
+    | true => rfl
+  simp [Frame.base,Frame.skid,air]
+
 /-- Only a large reset immediately following at least four
 positive speed bytes needs the no-skid entry observation. -/
 def BrakeAtReset (rom : ROM) (x v : Nat → Int) (l b : Nat) :=
   BurstClock x l b → ∀ i j, l ≤ i → j < b → v i ≤ 255 → LargeReset x v j →
     (∀ t, i < t → t ≤ j → 256 ≤ v t) →
+    463*256 ≤ x (j+1) → x (j+1) < 479*256 →
     (j = i+4 ∨ j = i+5) → 1280 ≤ v j → v j ≤ 2415 →
     (lost x b ≤ 14000 → j = i+4 ∧ v j ≤ 1999 ∧ 161 ≤ x (j+1)-x j) →
-      PushEntry rom (v j) ∨ ∃ face next,
-        BurstCall rom (x j) (x (j+1)) (v j) (v (j+1)) face next False True
+      PushEntry rom (v j) ∨ SkidProbe rom (x j) (x (j+1)) (v j) (v (j+1)) ∨ ∃ face next,
+        BurstCall rom (x j) (x (j+1)) (v j) (v (j+1)) face next False (fun f pad ↦ f.base pad = f.velocity)
 
 theorem BrakeAtReset.quiet (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
     (entry : BrakeAtReset rom x v (a+1) b)
     (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255) (stop : v b ≤ 255)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
@@ -136,11 +166,17 @@ theorem BrakeAtReset.quiet (motion : MotionCode rom) (wall : ImpedeBlock rom)
   have low : v j < 1280 := by
     apply Int.lt_of_not_ge
     intro speed
+    have left : 463*256 ≤ x (j+1) := by unfold BurstClock at clock; omega
+    have right : x (j+1) < 479*256 := by
+      have := travel (i+4) (j+1) (by omega) (by omega) (by omega)
+      unfold BurstClock at clock
+      omega
     have proof := entry clock i j first (by omega) (by omega) ⟨reset,high⟩ retained
-      length speed (by omega) pipe
+      left right length speed (by omega) pipe
     have push : PushEntry rom (v j) := by
-      rcases proof with direct | ⟨_,_,call⟩
+      rcases proof with direct | probe | ⟨_,_,call⟩
       · exact direct
+      · exact probe.entry motion wall loop column gate left right high reset speed (by omega)
       exact noSkidEntry motion wall call high reset speed (by omega)
     have := push.slow motion
     omega

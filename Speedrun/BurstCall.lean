@@ -12,7 +12,7 @@ def BurstExit (rom : ROM) (raw w y z : Int) :=
 
 /-- Land movement on an arbitrary ground or airborne update. -/
 def BurstCall (rom : ROM) (x y v z : Int) (face next : Nat) (release : Prop := False)
-    (keep : Prop := False) :=
+    (observe : Frame → Input → Prop := fun _ _ ↦ True) :=
   ∃ (s : CPU) (reg : Byte) (f : Frame) (pad : Input) (buttons : Fin 4) (raw w : Int),
     f.Ready ∧ f.velocity.units = v ∧ f.face = face ∧
     velocity s.ram = f.base pad ∧ (s.ram 0x33).toNat = face ∧
@@ -23,7 +23,7 @@ def BurstCall (rom : ROM) (x y v z : Int) (face next : Nat) (release : Prop := F
     motion rom pad.air s reg (fun r _ ↦ decide
       ((r 0x33).toNat = next ∧ coord r = raw ∧ (velocity r).units = w)) = true ∧
     BurstExit rom raw w y z ∧ (release → 256 ≤ raw ∧ raw < y) ∧
-    (keep → f.base pad = f.velocity)
+    observe f pad
 
 theorem BurstExit.cases (wall : ImpedeBlock rom) (exit : BurstExit rom raw w y z)
     (lo : -10240 ≤ w) :

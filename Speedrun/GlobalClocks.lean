@@ -141,7 +141,7 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     fun arc ↦ blocked (arc.clear code.jump gravity gate coin),blocked,
     fun rise ↦ rise.excluded code.movement room.start o candidate,
     fun jump ↦ jump.excluded code.movement floor room.start o candidate,
-    fun resets ↦ resets.excluded code side room (by omega) candidate o finish budget camera,
+    fun resets ↦ resets.excluded code side loop column gate room (by omega) candidate o finish budget camera,
     fun pushes => pushes.excluded code side room (by omega) candidate o,
     fun cross ↦ cross.excluded code side floor candidate o,
     fun foot ↦ foot.excluded code room (by omega) candidate o,
