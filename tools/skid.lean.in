@@ -1,6 +1,17 @@
 section
 open Speedrun.Warps.Skid
 
+set_option maxHeartbeats 12000000 in
+theorem pickupCode : PickupCode rom := by
+  intro s pixel y test lo hi top bottom
+  have x : pixel = 464 ∨ pixel = 465 ∨ pixel = 466 ∨ pixel = 467 ∨
+      pixel = 468 ∨ pixel = 469 ∨ pixel = 470 ∨ pixel = 471 := by omega
+  have h : y = 160 ∨ y = 161 ∨ y = 162 ∨ y = 163 ∨ y = 164 := by omega
+  rcases x with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases h with rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms pickupCode
+
 theorem gravityCode : GravityCode rom := by
   intro s test
   branch_refl
@@ -73,11 +84,11 @@ theorem sideCode : SideCode rom := by
     branch_refl
 #print axioms sideCode
 
-private theorem heightCode : HeightCode rom := ⟨gravityCode,ceilingCode,floorCode⟩
+private theorem heightCode : HeightCode rom := ⟨gravityCode,ceilingCode,floorCode,pickupCode⟩
 
-theorem height200 {x n count b s v f air d y w} :
+theorem height200 {x n count b s v f air d y w coin} :
     type_of% (excludeHeight200 (x := x) (n := n) (count := count) (b := b)
-      (s := s) (v := v) (f := f) (air := air) (d := d) (y := y) (w := w)
+      (s := s) (v := v) (f := f) (air := air) (d := d) (y := y) (w := w) (coin := coin)
       motionCode impedeBlock selector sideCode directionBlock heightCode) :=
   excludeHeight200 motionCode impedeBlock selector sideCode directionBlock heightCode
 #print axioms height200

@@ -63,6 +63,13 @@ def main():
         if x == 467 and y == 170 and out[0] != (0 if coin else -1):
             raise ValueError(("coin", case, out))
 
+    for case in product(range(464, 472), range(160, 165), (0, 255), (0, 40), (0, 194)):
+        x, y, vy, speed, coin = case
+        out = background(cpu, ram, *case, 82)
+        print("pickup", *case, *out, m[0x67d])
+        if m[0x67d] or (coin and out[:2] != (0, y)):
+            raise ValueError(("pickup", case, out, m[0x67d]))
+
     for case in product(range(464, 472), (*range(73, 78), *range(176, 181)),
                         (0, 255), (0,), (0, 194), (82, 35, 0), (0, 1), (0, 1)):
         dx, end, after, tile = background(cpu, ram, *case)

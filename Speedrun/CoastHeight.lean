@@ -1,3 +1,4 @@
+import Speedrun.CoastCoin
 import Speedrun.CoastCeiling
 import Speedrun.CoastFloor
 import Speedrun.CoastGravity
@@ -10,33 +11,40 @@ structure HeightCode (rom : ROM) : Prop where
   gravity : GravityCode rom
   ceiling : CeilingCode rom
   floor : FloorCode rom
+  coin : PickupCode rom
 
 /-- Y after collision and the packed velocity of the next move. -/
-def InPassage (y : Nat) (v : Int) :=
-  73 ≤ y ∧ y ≤ 176 ∧ (y ≤ 77 → 0 ≤ v) ∧ (y = 176 → v ≤ 0)
+def InPassage (y : Nat) (v : Int) (coin : Bool) :=
+  73 ≤ y ∧ y ≤ 176 ∧ (y ≤ 77 → 0 ≤ v) ∧ (y = 176 → v ≤ 0) ∧ (160 ≤ y → coin = false)
 
 /-- Distinguish Y before the foot probes from Y after any snap.
-The floor hypothesis needs the coin out of the head probe. Exclude
+Only require the floor trace if the coin is already gone. Exclude
 new launches after ceiling hits and downward motion from support. -/
-structure HeightStep (rom : ROM) (pixel y z : Nat) (v w : Int) : Prop where
+structure HeightStep (rom : ROM) (pixel y z : Nat) (v w : Int) (coin next : Bool) : Prop where
   speed : -1280 ≤ v ∧ v ≤ 1280
   move : ∃ raw, VerticalMove rom y raw v ∧
     (z = raw ∨ (z = raw / 16 * 16 ∧ raw % 16 ≤ 4)) ∧
     (73 ≤ raw → raw ≤ 77 → ∃ b, CeilingContact rom pixel raw b ∧
       (b.msb = false → 0 ≤ w)) ∧
-    (176 ≤ raw → raw ≤ 180 → 0 < v → FloorLanding rom pixel raw z)
+    CoinStep rom pixel raw coin next ∧
+    (coin = false → 176 ≤ raw → raw ≤ 180 → 0 < v → FloorLanding rom pixel raw z)
   support : z = 176 → w ≤ 0
 
-theorem HeightStep.preserve (code : HeightCode rom) (step : HeightStep rom pixel y z v w)
-    (lo : 464 ≤ pixel) (hi : pixel ≤ 471) (prev : InPassage y v) : InPassage z w := by
-  obtain ⟨low,high,up,down⟩ := prev
-  obtain ⟨⟨minV,maxV⟩,⟨raw,motion,snap,head,floor⟩,support⟩ := step
+theorem HeightStep.preserve (code : HeightCode rom) (step : HeightStep rom pixel y z v w coin next)
+    (lo : 464 ≤ pixel) (hi : pixel ≤ 471) (prev : InPassage y v coin) : InPassage z w next := by
+  obtain ⟨low,high,up,down,clear⟩ := prev
+  obtain ⟨⟨minV,maxV⟩,⟨raw,motion,snap,head,pick,floor⟩,support⟩ := step
   obtain ⟨_,_,_,_⟩ := motion.bounds code.gravity low high minV maxV
   have bounds : 73 ≤ raw ∧ raw ≤ 180 := by omega
   have landing : 176 < raw → z = 176 := by
     intro h
-    exact (floor (by omega) bounds.2 (by omega)).snap code.floor lo hi (by omega) bounds.2
-  refine ⟨by omega,by omega,?_,support⟩
+    exact (floor (clear (by omega)) (by omega) bounds.2 (by omega)).snap code.floor lo hi (by omega) bounds.2
+  have gone : 160 ≤ z → next = false := by
+    intro deep
+    by_cases near : 160 ≤ y
+    · exact pick.1 (clear near)
+    exact pick.clear code.coin lo hi (by omega) (by omega)
+  refine ⟨by omega,by omega,?_,support,gone⟩
   intro near
   obtain ⟨b,contact,next⟩ := head bounds.1 (by omega)
   exact next (contact.stopped code.ceiling lo hi bounds.1 (by omega))
@@ -46,12 +54,12 @@ drift the probes see the position before the wall correction. -/
 def probePosition (x : Nat → Int) (j : Nat) :=
   if j < 3 then x (199+j) else x (201+(j-3))
 
-structure Passage (rom : ROM) (x : Nat → Int) (y : Nat → Nat) (w : Nat → Int) : Prop where
-  entry : InPassage (y 0) (w 0)
+structure Passage (rom : ROM) (x : Nat → Int) (y : Nat → Nat) (w : Nat → Int) (coin : Nat → Bool) : Prop where
+  entry : InPassage (y 0) (w 0) (coin 0)
   step : ∀ j < 8, ∃ pixel : Nat, (if j < 3 then
       (probePosition x j)/256 - 1 ≤ (pixel : Int) ∧ (pixel : Int) ≤ (probePosition x j)/256 + 1
     else (pixel : Int) = (probePosition x j)/256) ∧
-    HeightStep rom pixel (y j) (y (j+1)) (w j) (w (j+1))
+    HeightStep rom pixel (y j) (y (j+1)) (w j) (w (j+1)) (coin j) (coin (j+1))
 
 private theorem excursion (p : Nat → Int) (n : Nat) (early : n ≤ 4)
     (back : p n = p 0) (hit : p 0 / 256 = 469)
@@ -83,12 +91,12 @@ private theorem excursion (p : Nat → Int) (n : Nat) (early : n ≤ 4)
   have := out j hj
   omega
 
-theorem Passage.height (code : HeightCode rom) (trace : Passage rom x y w)
+theorem Passage.height (code : HeightCode rom) (trace : Passage rom x y w coin)
     (opening : Drop.Opening x s) (start : x 0 ≤ 40*256)
     (candidate : FourTwo.Contender x 200 b) (schedule : FourSlip x 200 b)
     (early : n ≤ 4) (back : x (201+n) = x 201)
     (step : ∀ i < n, x (201+i+1) = x (201+i) ∨ x (201+i+1) = (x (201+i)-256)%16777216 ∨
-      x (201+i+1) = (x (201+i)+256)%16777216) : InPassage (y (4+n)) (w (4+n)) := by
+      x (201+i+1) = (x (201+i)+256)%16777216) : InPassage (y (4+n)) (w (4+n)) (coin (4+n)) := by
   have hit : x 201 / 256 = 469 := by simpa using schedule.pixel
   have path := excursion (fun i ↦ x (201+i)) n early back hit step
   have clock := schedule.clock
@@ -101,7 +109,7 @@ theorem Passage.height (code : HeightCode rom) (trace : Passage rom x y w)
   unfold lost at *
   have range (j : Nat) (h : j < 4+n) :
       ∃ pixel : Nat, 464 ≤ pixel ∧ pixel ≤ 471 ∧
-        HeightStep rom pixel (y j) (y (j+1)) (w j) (w (j+1)) := by
+        HeightStep rom pixel (y j) (y (j+1)) (w j) (w (j+1)) (coin j) (coin (j+1)) := by
     obtain ⟨p,link,move⟩ := trace.step j (by omega)
     refine ⟨p,?_,?_,move⟩
     all_goals
@@ -112,7 +120,7 @@ theorem Passage.height (code : HeightCode rom) (trace : Passage rom x y w)
       · have := path (j-3) (by omega)
         simp [first] at link
         omega
-  suffices ∀ i ≤ 4+n, InPassage (y i) (w i) from this _ (Nat.le_refl _)
+  suffices ∀ i ≤ 4+n, InPassage (y i) (w i) (coin i) from this _ (Nat.le_refl _)
   intro i hi
   induction i with
   | zero => exact trace.entry
@@ -133,8 +141,9 @@ theorem excludeHeight200 (code : MotionCode rom) (wall : ImpedeBlock rom)
     (moves : ∀ i < 12, DriftMotion rom (u i) (u (i+1)) (saved i) (saved (i+1)) (fly i) (raw i))
     (pos : ∀ i < 12, DriftPosition rom (x (201+i)) (x (201+i+1)) (u i) (fly i) (raw i))
     (release : AirSelection rom (saved 12) (v 1))
-    (trace : DirectionTrace rom x 200 d u fly raw) (path : Passage rom x y w)
+    (trace : DirectionTrace rom x 200 d u fly raw) (path : Passage rom x y w coin)
     (contacts : ∀ i ≤ 4, x (201+i) = x 201 →
+      (168 ≤ y (4+i) → coin (4+i) = false) →
       ContactAt rom (x (201+i)) (x (201+i+1)) (d (i+1)) (y (4+i))) : False := by
   have duration : b-200-1 ≤ 17 := candidate.1.2.2.2.1
   have finish : b ≤ 525 := by omega
@@ -154,7 +163,7 @@ theorem excludeHeight200 (code : MotionCode rom) (wall : ImpedeBlock rom)
     rw [air,neutral,same j (by omega)] at call
     exact call.coast code wall initial.1 initial.2)
   exact ⟨_,Nat.le_trans (by decide : 72 ≤ 73) valid.1,
-    Nat.le_trans valid.2.1 (by decide),contacts i early back⟩
+    Nat.le_trans valid.2.1 (by decide),contacts i early back (fun h ↦ valid.2.2.2.2 (by omega))⟩
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.HeightStep.preserve

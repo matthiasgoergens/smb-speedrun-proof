@@ -4,6 +4,7 @@ import Speedrun.CoastGravity
 import Speedrun.CoastFloor
 import Speedrun.CoastCeiling
 import Speedrun.CoastHeight
+import Speedrun.CoastCoin
 import Speedrun.TurnBack
 import Speedrun.WorldWrites
 import Speedrun.Lookahead
