@@ -173,6 +173,15 @@ The horizontal model also takes the ground and air schedule as
 input. It does not establish a vertical trajectory or controller
 sequence through the wall.
 
+A separate failure at **update 574** is independent of those
+pushes. `OpenFourExample.failsPipe` computes X = 345,072 at 573,
+16 subpixels short of pixel 1,348. The last movement crosses the
+pixel. The recovery supplied only 21 whole pixels, so the camera
+must already be at 1,216 on entry. Even the first vertical call
+would scroll it to 1,217 under the
+[cartridge conditions](#deriving-the-scroll-increment-from-the-cartridge).
+The synthetic example therefore cannot supply that trace.
+
 ### Charging the approach to the first solid column
 
 After impact assume packed speed at most 255. For up to six
@@ -1894,6 +1903,42 @@ requires n ≥ 576 + h. At n = 573 + h an impact below 469 must
 therefore hit pixel 468 on move 201. The remaining possibilities
 are k = 8 + h with slip at most 207 or k = 9 + h with slip at
 most 47 and impact X at least 120,016 subpixels.
+
+### Ruling out a second recovery reset
+
+[PipeReset](../Speedrun/PipeReset.lean) now covers a reset on the
+second move without any description of the preceding drift
+collisions. Supply either the stationary pipe pixel directly or
+the cartridge trace above. Assume a 21-move recovery trace with
+packed speed at most 255 after the second move. Then the first
+two moves advance by at most 32 subpixels in total, and the
+camera requires at least eleven whole pixels during drift.
+
+For such a gain, `SecondSlow` also requires the recovery trace
+through move 26 and the five late motion calls relative to the
+reset. Assume move 26 finishes before the six braking moves.
+The table gives minimum losses in subpixels relative to 640 per
+update. The last line charges the full final update because the
+pipe pixel must already be reached before it.
+
+| Interval | Loss |
+| --- | ---: |
+| Opening through pre-impact, including initial X credit | 8,176 |
+| Impact | 256 |
+| At least eleven drift moves | 4,224 |
+| First two recovery moves | 1,248 |
+| Following 24 recovery moves | 7,520 |
+| First five braking moves | 1,536 |
+| Final update | 640 |
+| **Total** | **23,600** |
+
+The 576-tick budget is 23,552, a shortfall of **48 subpixels**.
+Under these assumptions `classifiedMinimum` can accept this case
+at any impact location. For `SecondFoot` the existing foot checks
+and first-wall timing supply the reset and room-length conditions.
+The other classification options remain available without the pipe
+trace. An unrestricted earlier run still has to evade all applicable
+certificates.
 
 ### Pipe scroll checks
 

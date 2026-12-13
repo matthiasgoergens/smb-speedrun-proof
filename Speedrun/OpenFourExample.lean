@@ -1,4 +1,5 @@
 import Speedrun.WallApproach
+import Speedrun.PipeScroll
 
 namespace Speedrun.Warps.OpenFourExample
 open Offsets World11.Accel
@@ -71,6 +72,26 @@ theorem room : FreezeSearch.Room pos 574 1 := by
 
 theorem search : FourTwo.Search 1049 1 pos :=
   ⟨574,475,_,_,_,room,Roof.witness,by decide⟩
+
+/-- The final brake starts 16 subpixels short of the pipe pixel.
+Even if all eight synthetic pushes were possible, the first vertical
+pipe call would scroll the camera beyond the last safe origin. -/
+theorem failsPipe (code : Skid.PipeScroll.Code scroll) (move : Skid.PipeScroll.Motion scroll)
+    (gate : PipeWindow.Crosses parser) :
+    ¬ Skid.PipeScroll.Trace scroll parser pos 199 208 574 q := by
+  intro path
+  have previous : pos (574-1) = 345072 := by decide +kernel
+  have cross : pos (574-1) / 256 < pos 574 / 256 := by
+    have := room.pipe
+    omega
+  have lead : pos (208+15)/256 - pos (199+1)/256 = 21 := by decide +kernel
+  have last := room.pipe
+  have entry := path.entry
+  obtain ⟨kept,_,dist⟩ := Skid.PipeScroll.steps code move gate room path cross 1 (by decide)
+  have := PipeWindow.bound gate kept
+  omega
+
+#print axioms failsPipe
 
 /-- Change the 4-2 movement and card, leaving the castle time open. -/
 def ending (lastTicks : Nat) : Direct (15200 + lastTicks) where

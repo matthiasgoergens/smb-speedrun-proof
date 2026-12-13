@@ -101,6 +101,15 @@ that meets the timing, camera and pipe tests. Different candidates
 may use different certificates. This imposes no greedy choice at
 the level boundaries.
 
+The [pipe certificate](four-two.md#ruling-out-a-second-recovery-reset)
+covers a second recovery reset using the final pipe pixel and
+recovery timing. This avoids classifying the intervening drift
+contacts for those cases. The same pixel observation with the
+shorter recovery window excludes a 572-tick main room, a drift
+of fifteen or more moves, or a shortfall of at least 976 subpixels
+during drift. The supplied 17,844-frame example also fails an
+[independent pipe check](four-two.md#an-earlier-card-in-the-relaxation).
+
 `classifiedMinimum` proves a lower bound of 17,865 frames to axe
 contact and forces 1 → 4 → 8 for equality. `classifiedAttainable`
 uses the interval witness and two allowed stores. The proof assumes
