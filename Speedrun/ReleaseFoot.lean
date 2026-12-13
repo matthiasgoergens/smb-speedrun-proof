@@ -56,11 +56,15 @@ def ReleaseFoot (rom : ROM) (x v : Int) (state : LowerState) :=
     ((s.ram 0xce).toNat < 112 → ∃ base p,
       coord s.ram / 256 = (p : Nat) ∧ s = clearSetup base p (s.ram 0xce).toNat)
 
-theorem ReleaseFoot.result (code : PairCode rom) (checks : ReleaseCode rom)
-    (gate : FootGate rom) (clear : TopGeometry rom) (path : ReleaseFoot rom x v state) :
-    474*256 ≤ x → x < 484*256 →
+/-- Empty probes at the raw pixel beneath the advancing foot. -/
+def EmptyApproach (rom : ROM) (x : Int) :=
+  ∀ s p y test, x = (p : Nat)*256 + (x%256) + 256 → 75 ≤ y → y < 112 →
+    clearPath rom (clearSetup s p y) test = test (coord (clearSetup s p y).ram)
+
+theorem ReleaseFoot.atPixel (code : PairCode rom) (checks : ReleaseCode rom)
+    (gate : FootGate rom) (clear : EmptyApproach rom x) (path : ReleaseFoot rom x v state)
+    (right : x < 484*256) :
     FootBand state.y ∧ state.mode ≠ 0 ∧ state.vy.msb = false ∧ 0 ≤ v ∧ v ≤ 255 := by
-  intro left right
   obtain ⟨s,t,u,start,saved,m,out,pair,ret,mode,route,exit,rfl,rfl,advance,
     height,vy,kind,⟨before,speed,frac,lo,hi,support,bound,move⟩,probes,range,seen,empty⟩ := path
   have returned := correctedExit code.wall u out exit (by omega)
@@ -91,8 +95,7 @@ theorem ReleaseFoot.result (code : PairCode rom) (checks : ReleaseCode rom)
     have raw : clearPath rom (clearSetup base p (s.ram 0xce).toNat)
         (fun z ↦ decide (z ≠ coord out)) = false :=
       congrArg (fun t ↦ clearPath rom t (fun z ↦ decide (z ≠ coord out))) setup.symm |>.trans seen
-    rw [clear.feet base p _ _ (by omega) (by omega) (by omega) (by omega),
-        ite_eq_left early,← setup] at raw
+    rw [clear base p _ _ (by omega) (by omega) early,← setup] at raw
     exact (decide_eq_false_iff_not.mp raw) (by omega)
   have nonneg : ∀ b : Byte, 0 ≤ signedByte b.toFin → b.msb = false := by decide
   refine ⟨?_,?_,?_,returned.2⟩
@@ -107,6 +110,15 @@ theorem ReleaseFoot.result (code : PairCode rom) (checks : ReleaseCode rom)
   rw [vy]
   unfold verticalSpeed at down
   exact nonneg _ (by omega)
+
+theorem ReleaseFoot.result (code : PairCode rom) (checks : ReleaseCode rom)
+    (gate : FootGate rom) (clear : TopGeometry rom) (path : ReleaseFoot rom x v state) :
+    474*256 ≤ x → x < 484*256 →
+    FootBand state.y ∧ state.mode ≠ 0 ∧ state.vy.msb = false ∧ 0 ≤ v ∧ v ≤ 255 := by
+  intro left right
+  refine path.atPixel code checks gate ?_ right
+  intro s p y test pos lo hi
+  rw [clear.feet s p y test (by omega) (by omega) (by omega) (by omega),ite_eq_left hi]
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ReleaseFoot.result
