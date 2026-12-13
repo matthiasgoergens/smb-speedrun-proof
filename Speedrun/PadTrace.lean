@@ -88,4 +88,150 @@ theorem play_weaker (code : MotionCode rom) (s t u r a h : CPU) (reg : Byte)
   exact run_mono _ _ _ _ (fun _ ↦ weaker code _ _ _ imp) _ _ _ seen
 
 #print axioms loose
+
+def outcome (x y w : Int) (next : Nat) (saved : Byte) : MoveTest :=
+  fun m _ ↦ decide ((m 0x33).toNat = next ∧
+    ((coord m = y ∧ (velocity m).units = w ∧ m 0x700 = saved) ∨
+      (y ≤ x ∧ 0 ≤ w ∧ w ≤ 255)))
+
+def Update (rom : ROM) (x y v w : Int) (face next : Nat) (old saved : Byte) :=
+  ∃ (s t u r a h dir : CPU) (reg : Byte),
+    s.ram 14 ≠ 11 ∧ s.ram 14 ≠ 7 ∧ s.ram 0x74e ≠ 0 ∧
+    s.ram 0x704 = 0 ∧ (s.ram 0x1d).toNat ≤ 2 ∧ s.ram 0x70e = 0 ∧
+    coord s.ram = x ∧ (velocity s.ram).units = v ∧
+    (s.ram 0x33).toNat = face ∧ s.ram 0x700 = old ∧
+    (256 ≤ v → run rom (.call 0xb14c 0xaf93) (fun m ↦ decide
+      (m 0x45 = s.ram 0x45 ∧ (m 0x57 = s.ram 0x57 ∨ s.ram 0x57 = 0))) 7 0xb141 dir = true) ∧
+    play rom s t u r a h reg (outcome x y w next saved) = true
+
+def Consistent (v : Int) (old : Byte) :=
+  (-10240 ≤ v ∧ v ≤ 10495) ∧ (256 ≤ v → old.toNat = (v/256).natAbs)
+
+theorem Update.travel (code : Code rom) (motionCode : MotionCode rom)
+    (call : Update rom x y v w face next old saved)
+    (left : 640 ≤ x) (input : Consistent v old) :
+    Consistent w saved ∧ w ≤ max v 0 + 456 ∧ y - x ≤ max 0 (16*(w/256)) ∧
+    (256 ≤ w → Prior rom v w old saved) := by
+  obtain ⟨s,t,u,r,a,h,_,reg,engine,normal,land,dry,state,spring,pos,speed,_,cache,_,seen⟩ := call
+  have free : s.ram 0x1d ≠ 3 := by intro bad; rw [bad] at state; contradiction
+  obtain ⟨m,air,vel,⟨p,fast,turn,ok,table⟩,raw,prev,gate,start,result⟩ :=
+    loose code s t u r a h reg engine normal land dry free seen
+  let buttons : Fin 4 := ⟨(m 12 &&& m 0x490).toNat,by
+    rw [BitVec.toNat_and]; exact Nat.lt_of_le_of_lt Nat.and_le_left raw⟩
+  have base : (velocity m).units = v ∨ (velocity m).units = 0 := by
+    rcases vel with e|e <;> rw [e]
+    · exact .inl speed
+    exact .inr rfl
+  have bounds := input.1
+  have bounded : (velocity m).bounded false := by
+    unfold Velocity.units at base
+    unfold Velocity.bounded speedLimit
+    simp
+    omega
+  obtain ⟨right,final⟩ := nextSpeed_bounded air {h with ram := m} buttons bounded
+    ⟨p,fast,false,turn,table⟩
+  have prior (positive : 256 ≤ w) : Prior rom v w old saved := by
+    refine ⟨{h with ram := m},reg,air,buttons,base,prev.trans cache,right,rfl,?_⟩
+    apply weaker motionCode _ _ _ _ result
+    intro z b
+    simp only [outcome,decide_eq_true_eq]
+    grind
+  have matchCache (positive : 256 ≤ w) : saved.toNat = (w/256).natAbs := by
+    rcases (prior positive).result motionCode positive with eq | ⟨same,keep⟩
+    · exact eq
+    rw [keep,same]
+    exact input.2 (by omega)
+  have obs : motion rom air {h with ram := m} reg (fun z _ ↦ decide
+      ((coord z = y ∧ (velocity z).units = w) ∨ (y ≤ x ∧ 0 ≤ w ∧ w ≤ 255))) = true := by
+    apply weaker motionCode _ _ _ _ result
+    intro z b
+    simp only [outcome,decide_eq_true_eq]
+    grind
+  let z := nextSpeed m air buttons
+  have gain : z.units ≤ max v 0 + 456 := by
+    unfold z nextSpeed
+    split
+    · omega
+    rw [table]
+    have := (friction_change _ p fast turn buttons ok bounded).gain
+    have adder : (physics false p fast false turn).adder ≤ 456 := by
+      cases p <;> cases fast <;> cases turn <;> decide
+    omega
+  have range : -10240 ≤ z.units ∧ z.units ≤ 10495 := by
+    change z.bounded false at final
+    unfold Velocity.bounded speedLimit at final
+    simp at final
+    unfold Velocity.units
+    omega
+  have units : z.units / 256 = signedByte z.speed := by unfold Velocity.units; omega
+  have dist := ((position m).move_correct z.speed).1
+  rw [HorizontalPosition.integrate_units,← units] at dist
+  unfold coord at obs start pos
+  rw [motion_result motionCode air _ reg buttons rfl right
+    (fun q u ↦ decide ((q.position.units = y ∧ u.units = w) ∨
+      (y ≤ x ∧ 0 ≤ w ∧ w ≤ 255))),decide_eq_true_eq] at obs
+  simp only [gate,spring,PlayerX.playerMove,show (0 : Byte).toFin = 0 by rfl,↓reduceIte,
+    ← show z = nextSpeed m air buttons from rfl,dist,start,pos] at obs
+  exact ⟨⟨by omega,matchCache⟩,by omega,by omega,prior⟩
+
+
+theorem Update.observed (mc : MotionCode rom) (direction : DirectionBlock rom)
+    (call : Update rom x y v w face next old saved) (left : 128*256 ≤ x)
+    (input : Consistent v old) (positive : 256 ≤ v) : Observed rom x y v w face next := by
+  obtain ⟨s,t,u,r,a,h,dir,reg,engine,normal,land,dry,state,spring,pos,speed,face,
+    cache,turn,seen⟩ := call
+  let frame : Frame := ⟨coord s.ram,velocity s.ram,(s.ram 0x33).toNat,(s.ram 0x45).toNat,
+    (s.ram 0x703).toNat,(s.ram 0x783).toNat+1,false⟩
+  have right := positiveDirection direction dir s (turn positive) (by omega)
+  refine ⟨s,t,u,r,a,h,reg,frame,?_,?_,rfl,speed,face,spring,pos,left,?_⟩
+  · refine ⟨⟨?_,rfl,rfl,rfl⟩,engine,normal,land,dry,?_,rfl⟩
+    · change (s.ram 0x700).toNat = ((velocity s.ram).units/256).natAbs
+      rw [cache,speed,input.2 positive]
+    intro bad
+    rw [bad] at state
+    contradiction
+  · refine ⟨?_,fun _ ↦ congrArg BitVec.toNat right⟩
+    change (velocity s.ram).bounded false
+    have upper := input.1
+    unfold Velocity.units at speed
+    unfold Velocity.bounded speedLimit
+    simp
+    omega
+  apply play_weaker mc _ _ _ _ _ _ _ _ seen
+  intro m b
+  simp only [outcome,decide_eq_true_eq]
+  grind
+
+/-- A post-push sequence. Only position, packed velocity, facing and the
+saved speed byte connect successive updates. -/
+structure Chain (rom : ROM) (x : Nat → Int) (b n : Nat) (v : Nat → Int)
+    (f : Nat → Nat) (cache : Nat → Byte) : Prop where
+  start : 0 ≤ v 0 ∧ v 0 ≤ 255
+  left : ∀ j < n, 128*256 ≤ x (b+j)
+  calls : ∀ j < n, Update rom (x (b+j)) (x (b+j+1)) (v j) (v (j+1))
+    (f j) (f (j+1)) (cache j) (cache (j+1))
+
+theorem Chain.consistent (code : Code rom) (mc : MotionCode rom)
+    (c : Chain rom x b n v f cache) (hi : j ≤ n) : Consistent (v j) (cache j) := by
+  induction j with
+  | zero => have := c.start; exact ⟨by omega,by omega⟩
+  | succ i ih =>
+    have := c.left i hi
+    exact ((c.calls i hi).travel code mc (by omega) (ih (by omega))).1
+
+theorem Chain.trace (code : Code rom) (pair : PairCode rom)
+    (c : Chain rom x b n v f cache) (len : k ≤ n) : Recovery.Trace x b k v f := by
+  have data (j : Nat) (hi : j < k) :=
+    (c.calls j (by omega)).travel code pair.movement
+      (by have := c.left j (by omega); omega) (c.consistent code pair.movement (by omega))
+  refine ⟨c.start.2,?_,fun j hi ↦ (data j hi).2.2.1⟩
+  intro j hi
+  by_cases positive : 256 ≤ v j
+  · have obs := (c.calls j (by omega)).observed pair.movement pair.direction
+      (c.left j (by omega)) (c.consistent code pair.movement (by omega)) positive
+    obtain ⟨_,call⟩ := obs.call code (i := 1) (by decide)
+    exact (call.bounds pair.movement).1
+  exact ⟨(data j hi).2.1,by omega,by omega⟩
+
+#print axioms Chain.trace
 end Speedrun.Warps.Skid.PadMotion
