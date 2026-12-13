@@ -1,3 +1,4 @@
+import Speedrun.RisingForce
 import Speedrun.RisingCoin
 import Speedrun.CoastColumns
 import Speedrun.CoastSide

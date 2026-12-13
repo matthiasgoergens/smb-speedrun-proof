@@ -3,6 +3,20 @@ theorem playerGravity : PlayerGravity rom := by
   branch_refl
 #print axioms playerGravity
 
+theorem forceCode : ForceCode rom := by
+  intro s test
+  branch_refl
+#print axioms forceCode
+
+theorem coinExit (s : CPU) (p : Nat) (lo : 462 ≤ p) (hi : p < 474) :
+    leftFoot rom (coinEntry s p) (fun t ↦
+      execute rom (.before 0xde05) (fun _ ↦ true) 3 0xdd04 t 0 []) = true := by
+  have pixels : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 ∨
+      p = 468 ∨ p = 469 ∨ p = 470 ∨ p = 471 ∨ p = 472 ∨ p = 473 := by omega
+  rcases pixels with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms coinExit
+
 theorem coinGate : CoinGate rom := by
   intro s p lo hi
   have pixels : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 ∨
