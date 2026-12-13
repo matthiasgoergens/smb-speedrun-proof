@@ -19,7 +19,7 @@ structure FallingBand (x y v : Nat → Int) (a b : Nat) (row g : Int) : Prop whe
 least k ticks apart. Neutral and backward moves are unrestricted. -/
 theorem separated {x : Nat → Int} {a b k : Nat} (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ (256 : Int))
     (gain : 256*(k : Int) < x b - x (a+1)) (time : a+1 ≤ b) :
-    ∃ i j, a+1 ≤ i ∧ i+k ≤ j ∧ j < b ∧ x i < x (i+1) ∧ x j < x (j+1) := by
+    ∃ i j, a+1 ≤ i ∧ i+k ≤ j ∧ j < b ∧ x i ≤ x (a+1) ∧ x i < x (i+1) ∧ x j < x (j+1) := by
   have start : ∃ i, a+1 ≤ i ∧ i < b ∧ x i ≤ x (a+1) ∧ x i < x (i+1) := by
     apply Classical.byContradiction
     intro none
@@ -44,7 +44,7 @@ theorem separated {x : Nat → Int} {a b k : Nat} (cap : ∀ i, a+1 ≤ i → i 
       have := ih (by omega)
       by_cases after : i+k ≤ t
       · have : x (t+1) ≤ x t :=
-          Int.le_of_not_gt (fun rise ↦ none ⟨i,t,lo,after,h,adv,rise⟩)
+          Int.le_of_not_gt (fun rise ↦ none ⟨i,t,lo,after,h,pos,adv,rise⟩)
         omega
       have := cap t (by omega) h
       omega
@@ -115,15 +115,15 @@ theorem FallingBand.gain (band : FallingBand x y v a b row g)
   refine ⟨?_,?_,?_⟩
   · apply Int.le_of_not_gt
     intro high
-    obtain ⟨i,j,lo,gap,hi,one,two⟩ := separated (k := 9) cap high time
+    obtain ⟨i,j,lo,gap,hi,_,one,two⟩ := separated (k := 9) cap high time
     have := (spread band i j lo (by omega) hi one two rate).1
     omega
   · intro high
-    obtain ⟨i,j,lo,gap,hi,one,two⟩ := separated (k := 8) cap high time
+    obtain ⟨i,j,lo,gap,hi,_,one,two⟩ := separated (k := 8) cap high time
     obtain ⟨limit,speed⟩ := (spread band i j lo (by omega) hi one two rate).2.2.2 gap
     exact ⟨limit,i,lo,by omega,one,(band.band i lo (by omega) one).2.2,speed⟩
   intro high
-  obtain ⟨i,j,lo,gap,hi,one,two⟩ := separated (k := 7) cap high time
+  obtain ⟨i,j,lo,gap,hi,_,one,two⟩ := separated (k := 7) cap high time
   obtain ⟨_,limit,speed,_⟩ := spread band i j lo gap hi one two rate
   exact ⟨limit,i,lo,by omega,one,(band.band i lo (by omega) one).2.2,speed⟩
 

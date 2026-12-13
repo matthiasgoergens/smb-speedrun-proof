@@ -87,11 +87,12 @@ theorem landingBetween (code : MotionCode rom) (index : Index.Code rom bg hs pcs
     (push : ∀ i, a+1 ≤ i → i < b → x i < x (i+1) →
       let s := (launch hold).after (delay + (i-(a+1)))
       0 ≤ s.v ∧ 1280 ≤ (256*offset+s.y)%4096) :
-    ∃ i t j, a+1 ≤ i ∧ i < t ∧ t < j ∧ j < b ∧ x i < x (i+1) ∧ x j < x (j+1) ∧
+    ∃ i t j, a+1 ≤ i ∧ i < t ∧ t < j ∧ j < b ∧ x i ≤ x (a+1) ∧ t ≤ i+7 ∧
+      x i < x (i+1) ∧ x j < x (j+1) ∧
       x (t+1) ≤ x t ∧
       (256*offset + ((launch hold).after (delay+(t-(a+1)))).y)%4096 < 1280 := by
   obtain ⟨_,_,duration,_,travel,_⟩ := candidate.1
-  obtain ⟨i,j,start,gap,finish,one,two⟩ :=
+  obtain ⟨i,j,start,gap,finish,pos,one,two⟩ :=
     separated (a := a) (b := b) (x := x) (k := 7)
       (fun k l h ↦ (calls k l h).cap code index) (by omega) (by omega)
   obtain ⟨down,inside⟩ := push i start (by omega) one
@@ -106,7 +107,7 @@ theorem landingBetween (code : MotionCode rom) (index : Index.Code rom bg hs pcs
     rw [show t-(a+1) = k by unfold t; omega] at missed
     omega
   have ne : t ≠ j := by intro eq; rw [eq] at stuck; omega
-  refine ⟨i,t,j,start,limits.1,by omega,finish,one,two,stuck,?_⟩
+  refine ⟨i,t,j,start,limits.1,by omega,finish,pos,by unfold t; omega,one,two,stuck,?_⟩
   rwa [show t-(a+1) = k by unfold t; omega]
 
 /-- By move eight a descending fast jump travels at least 1008
@@ -227,7 +228,7 @@ theorem flightFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
         (256*offset + ((launch hold).after (delay+(t-(a+1)))).y)%4096 < 1280 ∧
         (466*256 ≤ x (a+1) → x (a+1) < 469*256 → 468*256 ≤ x t ∧ x t < 476*256) ∧
         ∀ i, a+1 ≤ i → i < b → i ≠ t → 145 ≤ x (i+1) - x i := by
-  obtain ⟨p,t,q,hp,pt,tq,hq,_,_,stuck,window⟩ :=
+  obtain ⟨p,t,q,hp,pt,tq,hq,_,_,_,_,stuck,window⟩ :=
     landingBetween code index candidate calls lo hi delay offset push
   obtain ⟨clock,low,high,others,rest⟩ :=
     pauseBounds code wall index room short endpt candidate opening seq hit calls
