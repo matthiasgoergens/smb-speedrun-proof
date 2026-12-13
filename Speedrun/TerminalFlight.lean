@@ -157,7 +157,40 @@ theorem ninthExamples :
               117*256 ≤ b.y ∧ b.y < 128*256 ∧ 0 ≤ b.v)) = true := by
   decide +kernel
 
+/-- The speed and hold evolution of a medium jump are independent
+of the launch fraction. Add that fraction to each height. -/
+def EightProbes (levels v frac : Int) (hold first : Nat) :=
+  (flight .medium (112+16*levels) hold first).v = v ∧
+  ∀ j : Fin 8, let s := flight .medium (112+16*levels) hold (first+j.val)
+              117*256 ≤ s.y+frac ∧ s.y+frac < 128*256 ∧ 0 ≤ s.v
+
+private theorem betweenProbes (left : EightProbes levels v l hold first)
+    (right : EightProbes levels v r hold first) (lo : l ≤ frac) (hi : frac ≤ r) :
+    EightProbes levels v frac hold first := by
+  refine ⟨left.1,fun j ↦ ?_⟩
+  have a := left.2 j
+  have b := right.2 j
+  dsimp only at a b ⊢
+  omega
+
+/-- Every remaining phase really permits eight probes in the first
+wall band in the vertical model, for every stated launch fraction. -/
+theorem EightPhase.realised (hit : EightPhase levels v frac) (lo : 0 ≤ frac) (hi : frac < 256) :
+    ∃ hold first, 1 ≤ hold ∧ hold ≤ 32 ∧ EightProbes levels v frac hold first := by
+  rcases hit with ⟨rfl,rfl,h⟩ | ⟨rfl,rfl,h⟩ | ⟨rfl,rfl,h⟩ | ⟨rfl,rfl,h⟩ | ⟨rfl,rfl,h⟩
+  · refine ⟨1,12,by decide,by decide,betweenProbes ?_ ?_ lo h⟩
+    all_goals unfold EightProbes; decide +kernel
+  · refine ⟨8,17,by decide,by decide,betweenProbes ?_ ?_ lo h⟩
+    all_goals unfold EightProbes; decide +kernel
+  · refine ⟨16,22,by decide,by decide,betweenProbes ?_ ?_ lo h⟩
+    all_goals unfold EightProbes; decide +kernel
+  · refine ⟨17,23,by decide,by decide,betweenProbes ?_ ?_ lo h⟩
+    all_goals unfold EightProbes; decide +kernel
+  · refine ⟨18,24,by decide,by decide,betweenProbes ?_ ?_ h (by omega : frac ≤ 255)⟩
+    all_goals unfold EightProbes; decide +kernel
+
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.EightPhase.realised
 #print axioms Speedrun.Warps.Skid.flightPixel
 #print axioms Speedrun.Warps.Skid.TerminalFall.ofJump
 #print axioms Speedrun.Warps.Skid.ninthExamples
