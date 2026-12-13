@@ -173,16 +173,21 @@ theorem afterFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
 /-- Assume no timer reload between the area reset and the flame.
 The supplied delay index and difficulty may be arbitrary. -/
 def second (c : Context) (x : Nat → Int) (u t : Nat) (test : Byte → Bool) :=
-  reset (c.ram 0) fun v =>
-    if v == 0 then setTimer (c.ram u) c.table c.hard (fun w => after c x u t w test)
-    else after c x u t v test
+  let v := (c.ram u).ram 0x78f
+  if v == 0 then setTimer (c.ram u) c.table c.hard (fun w => after c x u t w test)
+  else after c x u t v test
 
 theorem secondFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
-    (b : Front.First x 4672 t) (test : Byte → Bool) :
+    (b : Front.First x 4672 t)
+    (start : ∀ test, reset (c.ram 0) test = test ((c.ram u).ram 0x78f))
+    (test : Byte → Bool) :
     second c x u t test = test 0 := by
   have gap := (Front.windows p a b).2.2.1
   unfold second
-  rw [fresh,ite_eq_left (by decide),delay]
+  have eq := start (fun v => v == 0)
+  rw [fresh] at eq
+  have zero : (c.ram u).ram 0x78f = 0 := eq_of_beq eq.symm
+  rw [zero,ite_eq_left (by decide),delay]
   apply afterFree c p a b
   simp only [BitVec.toNat_ofNat]
   split <;> split <;> omega

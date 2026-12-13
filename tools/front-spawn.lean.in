@@ -1,5 +1,6 @@
 import CastleCode
 import FlameCode
+import VacancyCode
 import Speedrun.Front
 
 open Speedrun.Selector Speedrun.Warps CastleCode
@@ -85,10 +86,12 @@ structure Visits (x : Nat → Int) (u t : Nat) (a b : Fin 6 → CPU) : Prop wher
   pace : Front.Pace x
   earlier : Front.First x 4640 u
   later : Front.First x 4672 t
-  free : vacant (a 0) 0
   ready : mask ((a 0).ram 0x71f) 7 ≠ 7
-  trace : ∃ states, ∀ test, track x u t (a 0) states test = test ((b 0).ram 0x0f)
-  next : vacant (b 1) 1
+  trace : ∃ c : VacancyCode.Context,
+    (∀ test, VacancyCode.before c x u 0 test = test ((a 0).ram 0x0f)) ∧
+    (∀ test, VacancyCode.reset (c.ram 0) test = test ((c.ram u).ram 0x78f)) ∧
+    (∀ test, track x u t (a 0) c.ram test = test ((b 0).ram 0x0f)) ∧
+    (∀ test, VacancyCode.second c x u t test = test ((b 1).ram 0x10))
   enabled : mask ((b 1).ram 0x71f) 7 ≠ 7
 
 theorem allocation (v : Visits x u t a b) :
@@ -96,14 +99,20 @@ theorem allocation (v : Visits x u t a b) :
     ∀ test, launch (start (b 1) 53 0 1 (Front.right x t)) 1 test =
       test 1 45 4720 128 := by
   obtain ⟨_,_,_,_,_,l,r⟩ := Front.windows v.pace v.earlier v.later
-  obtain ⟨states,trace⟩ := v.trace
+  obtain ⟨c,start,reset,trace,finish⟩ := v.trace
+  have first := start (fun f => f == 0)
+  have second := finish (fun f => f == 0)
+  rw [VacancyCode.beforeFree c v.pace v.earlier v.later] at first
+  rw [VacancyCode.secondFree c v.pace v.earlier v.later reset] at second
+  have free : vacant (a 0) 0 := eq_of_beq first.symm
+  have next : vacant (b 1) 1 := eq_of_beq second.symm
   have held := trace (fun f => f == 1)
   rw [tracked v.pace v.earlier v.later] at held
   have flag : (b 0).ram 0x0f = 1 := eq_of_beq held.symm
   have skip := busy (b 0) (by rw [flag]; decide)
   refine ⟨?_,?_,bowser _ _ l r⟩
-  · simp [order,List.find?,freeVisit _ _ v.free v.ready]
-  · simp [order,List.find?,skip,freeVisit _ _ v.next v.enabled]
+  · simp [order,List.find?,freeVisit _ _ free v.ready]
+  · simp [order,List.find?,skip,freeVisit _ _ next v.enabled]
 
 #print axioms allocation
 
@@ -160,9 +169,11 @@ theorem attainable : rule 168 17 := by
   let a := fun (_ : Fin 6) => empty
   let b := fun (_ : Fin 6) => empty.store 0x0f 1
   have v : Visits x 155 168 a b := by
-    refine ⟨p,early,late,rfl,?_,?_,rfl,?_⟩
+    refine ⟨p,early,late,?_,?_,?_⟩
     · decide +kernel
-    · exact ⟨fun _ => empty,tracked p early late _ _⟩
+    · exact ⟨VacancyCode.sample,VacancyCode.beforeFree _ p early late 0,
+        VacancyCode.fresh _,tracked p early late _ _,VacancyCode.secondFree _ p early late
+          (VacancyCode.fresh _)⟩
     · decide +kernel
   obtain ⟨s,clock,read⟩ := RandomClock.attainable
   refine ⟨x,155,a,b,1,s,v,?_,clock,read⟩

@@ -190,7 +190,13 @@ def camera_controls(room, rows, edges):
 def final_events(records, *, complete=True):
     """Check the first front-enemy spawn. Short trials may never reach it."""
     events = []
-    for i, (cursor, page, latch, active, flags, ids) in enumerate(records):
+    for i, (cursor, page, latch, active, flags, ids, timer, frenzy, pair) in enumerate(records):
+        if cursor in (49, 51) and (timer or frenzy):
+            raise ValueError(("premature frenzy", i, cursor, timer, frenzy))
+        if cursor in (49, 51):
+            for slot in (0, 1):
+                if flags[slot] and (ids[slot], pair[slot]) != (13, 4152+112*slot):
+                    raise ValueError(("unexpected occupant", i, slot, flags, ids, pair))
         if not events or cursor != events[-1][1]:
             events.append((i, cursor, page, latch))
         if len(events) >= 3 and not active and cursor == 53:
@@ -205,7 +211,14 @@ def final_events(records, *, complete=True):
             u = events[2][0]
             if records[u-1][4][0] or records[i-1][4][1]:
                 raise ValueError(("occupied before spawn", u, i, records[u-1], records[i-1]))
-            return events, active, ("flame ticks", i-u)
+            delays = [row[6] for row in records[u:i+1]]
+            if delays != list(range(207, 207-len(delays), -1)):
+                raise ValueError(("flame countdown", u, i, delays))
+            if any(row[4][1] or row[7] != 21 for row in records[u:i]):
+                raise ValueError(("slot 1 before Bowser", u, i))
+            empty = [next(j for j, row in enumerate(records) if not row[4][slot])
+                     for slot in (0, 1)]
+            return events, active, ("flame ticks", i-u), ("empty", empty), ("timer", delays)
     if complete:
         raise ValueError(("missing front enemy", events))
     return events, []
@@ -239,7 +252,9 @@ def run(core_path, path, rom, movie, index, room, output):
             if room == 5:
                 active = [(j, 256*view[0x6E+j]+view[0x87+j]) for j in range(6)
                           if view[15+j] == 1 and view[22+j] == 45]
-                records.append((*view[0x739:0x73C], active, tuple(view[15:21]), tuple(view[22:28])))
+                pair = tuple(256*view[0x6E+j]+view[0x87+j] for j in (0, 1))
+                records.append((*view[0x739:0x73C], active, tuple(view[15:21]),
+                                tuple(view[22:28]), view[0x78F], view[0x6CB], pair))
 
     for _ in replay(core_path, path, rom, pads, after_frame=capture):
         pass
