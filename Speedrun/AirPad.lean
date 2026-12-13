@@ -1,4 +1,4 @@
-import Speedrun.AirFeed
+import Speedrun.RapidWindow
 import Speedrun.JumpGate
 
 namespace Speedrun.Warps.Skid.Air
@@ -89,4 +89,32 @@ theorem PadRun.arrival (code : PadCode rom) (path : PadRun rom s u slot)
   rwa [eq]
 
 #print axioms PadRun.arrival
+
+/-- Start with a dry airborne state at the saved pad and finish
+at the next foot entry. Project only the fields each link uses. -/
+def PadStep (rom : ROM) (y v z w : Int) (g : Nat) :=
+  ∃ (s u t b : CPU) (slot drop : Bool) (x : Byte) (m n : RAM),
+    packedY s.ram = y ∧ verticalSpeed s.ram = v ∧ (s.ram 0x70a).toNat = g ∧
+    s.ram 14 ≠ 11 ∧ s.ram 0x74e ≠ 0 ∧ PadRun rom s u slot ∧
+    dispatch rom u (fun target pair rate dry engine ↦
+      decide (target = (if drop then 0xb36d else 0xb376) ∧
+        pair = (packedY t.ram,verticalSpeed t.ram) ∧ rate = t.ram 0x70a ∧
+        dry = t.ram 0x704 ∧ engine = t.ram 14)) = true ∧
+    feed rom drop t x (fun p q f ↦ decide (packedY b.ram = p ∧ verticalSpeed b.ram = q ∧
+      b.ram 0x709 = f)) = true ∧
+    gravityCall rom b (fun p f a r ↦ decide (256*p.toNat + (f.toNat : Int) = packedY m ∧
+      256*NES.signedByte a.toFin + (r.toNat : Int) = verticalSpeed m)) = true ∧
+    ToFeet.Path rom 0xb12e m n ∧ packedY n = z ∧ verticalSpeed n = w
+
+theorem PadStep.project (code : PadCode rom) (path : PadStep rom y v z w g) :
+    ToFeet.Step rom y v z w g := by
+  obtain ⟨s,u,t,b,slot,drop,x,m,n,rfl,rfl,rfl,mode,land,pad,jump,run,call,tail⟩ := path
+  exact ⟨m,n,⟨t,b,x,drop,pad.arrival code mode land t drop jump,run,call⟩,tail⟩
+
+theorem padContacts (code : PadCode rom) (path : ContactSeries rom x a (PadStep rom)) :
+    ContactSeries rom x a (ToFeet.Step rom) := by
+  obtain ⟨y,v,z,w,g,source,paths,calls⟩ := path
+  exact ⟨y,v,z,w,g,source,paths,fun k h ↦ (calls k h).project code⟩
+
+#print axioms padContacts
 end Speedrun.Warps.Skid.Air

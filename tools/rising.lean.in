@@ -183,3 +183,10 @@ theorem postMovementWindow (x : Nat → Int) (a : Nat)
   linkedFootWindow x a (transitContacts transitCode airCode motionCode playerGravity path)
     gain pixels
 #print axioms postMovementWindow
+
+theorem padWindow (x : Nat → Int) (a : Nat)
+    (path : ContactSeries rom x a (Air.PadStep rom))
+    (gain : ∀ k < 10, 33 ≤ x (a+1+k+1) - x (a+1+k))
+    (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False :=
+  postMovementWindow x a (Air.padContacts airPad path) gain pixels
+#print axioms padWindow
