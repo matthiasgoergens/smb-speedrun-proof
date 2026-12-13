@@ -28,7 +28,9 @@ explanation only for the impact recorded in an early 4-2 run.
 The [first-wall proof](notes/warps.md#how-can-one-check-cover-every-early-clock)
 rules out an early 4-2 shortcut at pixels 466–468 under local
 approach, recovery and collision assumptions. It covers both
-release ticks 212 and 213.
+release ticks 212 and 213. For tick 213,
+[one selected movement call](notes/warps.md#which-calls-matter-at-release-tick-213)
+rules out an entire family of synthetic shortcuts.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final

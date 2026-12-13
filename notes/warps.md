@@ -287,9 +287,9 @@ depends on the release tick.
 * At tick 213, [LateRecovery](../Speedrun/LateRecovery.lean)
   needs extra observations only at 576 main ticks and less than
   624 subpixels past pixel 1348. Check pipe entry below 384
-  subpixels of overshoot. Check five motion calls if the speed
-  byte reaches 25 on move 16 or 17. Only in that fast case, and
-  only at pipe pixel 1348, extend recovery to 24 moves.
+  subpixels of overshoot. The fast case below needs one or four
+  movement calls. Only in that case, and only at pipe pixel 1348,
+  extend recovery to 24 moves.
 * At tick 214, check pipe entry only if impact was by tick 200,
   the room took 576 ticks and overshoot was under 240 subpixels.
 * From tick 215, the basic 21-move trace suffices.
@@ -318,6 +318,60 @@ excludes the synthetic 574-tick example. The 588-tick witness
 never triggers the early checks. Deriving the observations from
 arbitrary cartridge play remains open.
 
+### Which calls matter at release tick 213?
+
+A recovery that loses at least 7,520 subpixels in the first 21
+moves already costs too much to evade the release bound.
+[RecoveryBand](../Speedrun/RecoveryBand.lean) proves that a cheaper
+recovery must advance on every move from 15 through 19. The
+respective incoming packed speeds must be at least 5,344, 5,656,
+5,944, 6,200 and 6,312. The speed byte must reach 25 on move 16
+or 17 by [cappedPrice](../Speedrun/WalkCap.lean).
+
+In that fast case, [check move 15 or 16](../Speedrun/RecoveryTail.lean).
+If move 15 ends at speed byte 25 or above while facing away from
+Right, check that move. It would have crossed the walking cap
+without turning Right. Otherwise check move 16. A right-facing
+acceleration adds at most 228 units, and a speed below 6,400
+can gain at most 456. Either way, speed after move 16 is bounded
+by 6,855, giving at least 7,216 subpixels of recovery loss.
+For overshoot below 544 subpixels, also check moves 17–19 if
+move 16 ends facing Right.
+
+[RawRecovery](../Speedrun/RawRecovery.lean) derives those calls
+from the pad-entry RAM and the ROM fragments. The recent history
+only needs to explain how the current speed was attained. Even
+four moves earlier, the speed bound was below the required
+threshold. [RecoveryCache](../Speedrun/RecoveryCache.lean) follows
+neutral coasting back to a friction call, which writes the saved
+magnitude. The direction update sets Right for positive speed.
+
+[PadMotion](../Speedrun/PadMotion.lean) runs the input split, jump
+gate, selector, movement dispatch, ground animation when applicable,
+friction and horizontal integration. [SharedExit](../Speedrun/SharedExit.lean)
+proves that a contract and its continuation see the same CPU exit.
+The saved pad and collision mask are unrestricted. The proof still
+needs ordinary dry movement, linked RAM fields across the omitted
+instructions, a recovery trace and the observed collision outcome.
+`ContactCode.padDispatch` proves that at the dispatcher entry,
+for states 0, 1 and 2, the NTSC movement path runs exactly when
+`$070B` is zero. If a skipped update leaves X unchanged, the
+progress bound already rules out a cheap recovery.
+
+Run `uv run tools/check_pad_motion.py "$rom" > pad-motion.tsv` after
+`lake build` for the [py65 comparison](../tools/check_pad_motion.py).
+It compares the Lean fragments to continuous execution from `$B0E9`
+to `$B141` before collision. The original 12,288 synthetic cases
+cover every saved pad, four masks, three movement states, two
+facings and both previous A-button states. The original timer
+choice was tied to speed. The second pass varies it separately.
+These passes overlap. All 24,576 comparisons and three active
+controls matched position, packed speed and facing. Increasing the
+expected speed by one unit failed every active comparison. Six
+controls with `$070B` set to 1 or 255 left position and speed unchanged
+in py65 and failed the active dispatch check in Lean. These tests
+do not establish reachability from power-on.
+
 ### Does the late recovery check exclude anything?
 
 [RecoveryBoundary](../Speedrun/RecoveryBoundary.lean) constructs
@@ -338,8 +392,11 @@ The last two examples keep every position on the 1/16-pixel grid.
 In particular, the need for recovery evidence persists on that
 grid. The construction joins independent movement segments and
 does not show that a controller can produce any row.
-`ContactCode.recoveryBoundary` checks the family against the
-NTSC contracts.
+`ContactCode.recoveryBoundary` also applies the selected movement
+check to every member of the family, including rows where overshoot
+would normally exempt it. All recoveries lose exactly 7,136
+subpixels. The one selected call forces at least 7,216, so none
+can match the ROM fragments under the stated entry conditions.
 
 ### Which contacts still matter for the global minimum?
 
