@@ -5,22 +5,30 @@ open Skid FreezeSearch Offsets
 
 /-- Pair moves 1–3 with moves 8–10. A gain below 65 in each pair would
 cost at least 3 × 192 units of slip. -/
-private theorem pairedGains {x : Nat → Int} (long : a+11 ≤ b) (loss : slip x a b < 528)
+private theorem pairedGains {x : Nat → Int} (long : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 255)) (loss : slip x a b < 528)
     (seg : ∀ p q, a+1 ≤ p → p ≤ q → q ≤ b → x q - x p ≤ 256*((q:Int)-p)) :
-    ∃ i, a+1 ≤ i ∧ i ≤ a+3 ∧ 65 ≤ x (i+1)-x i ∧ 65 ≤ x (i+7+1)-x (i+7) := by
+    ∃ i, a+1 ≤ i ∧ i ≤ a+3 ∧ i+7 < b ∧ 65 ≤ x (i+1)-x i ∧ 65 ≤ x (i+7+1)-x (i+7) := by
   apply Classical.byContradiction
   intro missing
-  have pair (i : Nat) (lo : a+1 ≤ i) (hi : i ≤ a+3) :
+  have len : a+10 ≤ b := by omega
+  have pair (i : Nat) (lo : a+1 ≤ i) (hi : i ≤ a+3) (endpt : i+7 < b) :
       x (i+1)-x i + (x (i+7+1)-x (i+7)) ≤ 320 := by
     have := seg i (i+1) lo (by omega) (by omega)
     have := seg (i+7) (i+7+1) (by omega) (by omega) (by omega)
     by_cases h : 65 ≤ x (i+1)-x i
-    · have bad : ¬65 ≤ x (i+7+1)-x (i+7) := fun k => missing ⟨i,lo,hi,h,k⟩
+    · have bad : ¬65 ≤ x (i+7+1)-x (i+7) := fun k => missing ⟨i,lo,hi,endpt,h,k⟩
       omega
     omega
-  have h1 := pair (a+1) (by omega) (by omega)
-  have h2 := pair (a+2) (by omega) (by omega)
-  have h3 := pair (a+3) (by omega) (by omega)
+  have h1 := pair (a+1) (by omega) (by omega) (by omega)
+  have h2 := pair (a+2) (by omega) (by omega) (by omega)
+  rcases long with long | ⟨short,tight⟩
+  case inr =>
+    have := seg (a+3) (a+8) (by omega) (by omega) (by omega)
+    simp only [Nat.add_assoc, Nat.reduceAdd] at h1 h2
+    rw [← short] at tight
+    unfold slip at tight
+    omega
+  have h3 := pair (a+3) (by omega) (by omega) (by omega)
   simp only [Nat.add_assoc, Nat.reduceAdd] at h1 h2 h3
   have := seg (a+4) (a+8) (by omega) (by omega) (by omega)
   have := seg (a+11) b (by omega) long (by omega)
@@ -30,12 +38,12 @@ private theorem pairedGains {x : Nat → Int} (long : a+11 ≤ b) (loss : slip x
 /-- Only three pairs need consideration. Both gains exceed the
 ordinary movement bound even without a preceding rapid move. -/
 def DeepPair (x : Nat → Int) (a b i : Nat) :=
-  a+1 ≤ i ∧ i ≤ a+3 ∧ 65 ≤ x (i+1)-x i ∧ 65 ≤ x (i+7+1)-x (i+7) ∧
+  a+1 ≤ i ∧ i ≤ a+3 ∧ i+7 < b ∧ 65 ≤ x (i+1)-x i ∧ 65 ≤ x (i+7+1)-x (i+7) ∧
     RestartGate x a b i (i+7)
 
 theorem deepGate (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (motion : FreezeSearch.MotionPrefix x a b) (right : x (a+1) < 469*256)
-    (long : a+11 ≤ b) (loss : slip x a b < 528)
+    (long : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 255)) (loss : slip x a b < 528)
     (margin : 467*256 ≤ x (a+1) - slip x a b) :
     ∃ i, DeepPair x a b i := by
   have time := (Skid.shortlist candidate opening).1
@@ -48,12 +56,12 @@ theorem deepGate (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x
     omega
   have seg (p q : Nat) (lo : a+1 ≤ p) (mid : p ≤ q) (hi : q ≤ b) :=
     steps.interval slow (by omega) quiet lo mid hi
-  obtain ⟨i,lo,hi,first,last⟩ := pairedGains long loss seg
+  obtain ⟨i,lo,hi,endpt,first,last⟩ := pairedGains long loss seg
   unfold slip at margin
   have := seg (a+1) (i+1) (by omega) (by omega) (by omega)
   have := seg (i+1) b (by omega) (by omega) (by omega)
   have := seg (a+1) (i+7+1) (by omega) (by omega) (by omega)
-  refine ⟨i,lo,hi,first,last,⟨lo,by omega,by omega,.inl (by omega),by omega,by omega,by omega,?_⟩,
+  refine ⟨i,lo,hi,endpt,first,last,⟨lo,by omega,by omega,.inl (by omega),by omega,by omega,by omega,?_⟩,
     by omega,by omega,loss,by omega,.inl ⟨by omega,.inl last⟩⟩
   intro t lt le
   have := seg (a+1) (t+1) (by omega) (by omega) (by omega)

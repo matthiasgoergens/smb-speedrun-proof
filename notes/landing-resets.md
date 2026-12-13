@@ -197,20 +197,22 @@ It cannot establish which synthetic states are reachable.
 
 [deepPrice](../Speedrun/DeepPrice.lean) considers a main room of at
 most 576 ticks, an impact in [466, 469), and release at or beyond
-pixel 479. Pixel 478 suffices if the room takes at most 575 ticks
-or Mario enters the pipe at pixel 1349 or beyond. The argument
+pixel 479. Pixel 478 suffices if Mario enters the pipe at pixel
+1349 or beyond. At 575 ticks or fewer, pixel 477 suffices. The argument
 assumes the opening, impact, movement, approach and pipe recovery
 conditions in the theorem.
 
 The drift loses at most 511 subpixels against one pixel per move.
 Among the first ten moves, pair 1 with 8, 2 with 9 and 3 with 10.
 At least one pair has both gains above 64 subpixels, since three
-misses would cost at least 576. [deepGate](../Speedrun/DeepGate.lean)
+misses would cost at least 576. For a nine-move drift the loss
+is at most 255, so the first two pairs suffice. [deepGate](../Speedrun/DeepGate.lean)
 also checks the horizontal range for the intervening probes.
 
-If the loss exceeds 463, the room must take 576 ticks. Impact
+If the loss exceeds 463, the room must take 576 ticks or use
+the 477 cutoff at 575 ticks. Impact
 occurs at tick 200 and ends in the final 48 subpixels of pixel
-468. Release occurs at tick 212 for the 478 cutoff or 213 for
-479, in the first 48 subpixels of the cutoff pixel. These are
+468. Release occurs at tick 211, 212 or 213 respectively for
+cutoffs 477, 478 or 479, in the first 48 subpixels of the cutoff pixel. These are
 necessary conditions. The proof leaves the collision outcome
 and shallower releases open.

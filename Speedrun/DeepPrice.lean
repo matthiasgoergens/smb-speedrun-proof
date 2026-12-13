@@ -6,16 +6,17 @@ namespace Speedrun.Warps.WorldStore
 open Skid FreezeSearch Offsets
 
 /-- At the last room clock and leftmost pipe pixel, require release
-at 479. An earlier clock or a later pixel allows 478. -/
+at 479. An earlier clock allows 477 and a later pixel allows 478. -/
 theorem deepPrice (code : DriftCode rom) (room : Room x n count)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
     (motion : MotionPrefix x a b) (left : 466*256 ≤ x (a+1)) (right : x (a+1)<469*256)
-    (cut : p = (479:Int) ∨ p = 478 ∧ (n ≤ 575 ∨ 1349 ≤ x n/256))
+    (cut : p = (479:Int) ∨ (p = 478 ∧ (n ≤ 575 ∨ 1349 ≤ x n/256)) ∨
+      (p = 477 ∧ n ≤ 575))
     (far : p*256 ≤ x b) (budget : PipeBudget x a b n) (short : n ≤ 576)
     (feet : ClearFeet rom) (approach : x (a+1)<468*256 → Approach rom x a)
     (tail : PipeScroll.FullTail rom x a b n) :
     (∃ i, DeepPair x a b i) ∧ slip x a b ≤ 511 ∧
-      (464 ≤ slip x a b → a = 200 ∧ n = 576 ∧ (b:Int) = p-266 ∧
+      (464 ≤ slip x a b → a = 200 ∧ (n = 576 ∨ (n = 575 ∧ p = 477)) ∧ (b:Int) = p-266 ∧
         468*256+208 ≤ x (a+1) ∧ x b < p*256+48) := by
   have early := ((schedule candidate opening).2.2 left right).2.2.2.1
   have pre := candidate.2.2.1 s opening
@@ -26,12 +27,12 @@ theorem deepPrice (code : DriftCode rom) (room : Room x n count)
   have travel := mono room.cap (Nat.zero_le n) (Nat.le_refl n)
   have cost := tail.price code.pair.movement room short candidate budget (by unfold lost at travel; omega)
   unfold lost at pre cost
-  have long : a+11 ≤ b := by omega
+  have long : a+10 ≤ b := by omega
   have loss : slip x a b ≤ 511 := by
     unfold slip
     by_cases small : (b:Int)-a-1 ≤ p-467
     · omega
-    by_cases first : a ≤ 199 <;> by_cases len : b ≤ a+13 <;> omega
+    by_cases first : a ≤ 199 <;> by_cases len : (b:Int)-a-1 ≤ p-466 <;> omega
   have later : 200 ≤ a := by
     apply Nat.le_of_not_gt
     intro first
@@ -46,7 +47,8 @@ theorem deepPrice (code : DriftCode rom) (room : Room x n count)
   have margin : 467*256 ≤ x (a+1) - slip x a b := by
     unfold slip
     by_cases small : (b:Int)-a-1 ≤ p-467 <;> omega
-  refine ⟨deepGate candidate opening motion right long (by omega) margin,loss,?_⟩
+  have len : a+11 ≤ b ∨ (a+10 = b ∧ slip x a b ≤ 255) := by unfold slip; omega
+  refine ⟨deepGate candidate opening motion right len (by omega) margin,loss,?_⟩
   unfold slip
   intro large
   by_cases small : (b:Int)-a-1 ≤ p-467 <;> omega
