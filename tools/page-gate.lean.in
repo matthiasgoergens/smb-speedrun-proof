@@ -1,0 +1,28 @@
+theorem pageCode : PageGate.Code rom := by
+  constructor
+  · intro s test
+    branch_refl
+  · intro s
+    branch_refl
+#print axioms pageCode
+
+theorem noPageWrap (y v : Int) (pass : PageGate.Pass rom y v) (down : 0 ≤ v) :
+    y + v < 65536 := pass.within pageCode down
+#print axioms noPageWrap
+
+theorem uncappedHeight (y v : Nat → Int) (g : Nat → Nat)
+    (band : ∀ k < 10, y k < 207*256 ∧ 0 ≤ v k ∧ 1280 ≤ y k%4096)
+    (rates : ∀ k < 9, Heights.Rate (g k))
+    (calls : ∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 → v k < 8192 →
+      Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) (g k))
+    (fast : ∀ k < 9, 8192 ≤ v k →
+      PageGate.Step rom (y k) (v k) (y (k+1)) (v (k+1)) (g k)) :
+    y 0 ≤ 35348 :=
+  PageGate.upper playerGravity band rates calls ⟨pageCode,fast⟩
+#print axioms uncappedHeight
+
+-- The very first wrap from the synthetic path cannot reach the gate.
+example : ¬ PageGate.Pass rom 52991 15903 := by
+  intro pass
+  have := noPageWrap _ _ pass (by decide)
+  omega
