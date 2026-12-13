@@ -65,6 +65,14 @@ def main():
             peaks[moving] = max(peaks.get(moving, 0), observed[1])
     if peaks != {2: 483, 1: 711}:
         raise ValueError(("missing extrema", peaks))
+    # Isolate the 199→213 schedule row's 696 threshold. Keep the
+    # direction mismatch and unmasked Right fixed across the boundary.
+    for saved, hot, force in product(range(256), (0, 1), (239, 240)):
+        fixture = force, 1, 3, saved, hot, 1
+        observed = release(cpu, *fixture)
+        print("cutoff", *fixture, *observed)
+        if (observed[1] >= 696) != (saved >= 25 and force >= 240):
+            raise ValueError(("release threshold", fixture, observed))
     print("matched", peaks[2], "mismatched", peaks[1], file=sys.stderr)
 
 

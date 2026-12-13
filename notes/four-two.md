@@ -249,14 +249,17 @@ required call boundaries. It does not prove every real recovery
 can be decomposed this way.
 
 [Skid.noReset](../Speedrun/SkidReset.lean) rules out any packed
-speed ≤ 255 on recovery moves four through nine. This holds for
+speed ≤ 255 on recovery moves four through fourteen. This holds for
 every candidate, independently of the wall geometry. Split the
 movement bound at the slow move and start a fresh recovery from
-there. The loss by move fifteen is at least 7,552 subpixels,
+there. For moves four to twelve, the loss by move fifteen is
+at least 7,552 subpixels,
 forcing thirteen drift ticks to attain the required lead. By
 move 21 the recovery alone costs at least 9,040. Adding 256 for
 impact and 13 × 384 for drift gives 14,288, exceeding the budget
-by 64 subpixels.
+by 64 subpixels. For a reset on moves thirteen or fourteen the
+bounds are 7,040 and 10,096. Even eleven drift ticks put the cost
+at 14,576. The stronger opening also excludes a reset on move three.
 
 ### Shorter recovery proof with the exact opening
 
@@ -417,6 +420,73 @@ The first table can be stale and the running flag can be restored
 between calls. This says nothing about the reachability of that
 state sequence from power-on.
 
+### Seven airborne moves with a continuous running flag
+
+[Linked.step](../Speedrun/HeatCPU.lean) connects the table selected
+at $B51C to horizontal movement. Ground movement first runs the
+animation routine at $B58F. Air movement carries the speed and
+running byte straight through to friction. The ROM proof checks
+that horizontal movement preserves $0703. For a positive speed
+byte below 25, a cleared running flag stays clear. Turning from
+any other facing to Right clears it. With a clear flag, a move
+ending away from Right gains at most 304, or 152 from Right.
+
+This adds assumptions about the trace. The selector and animation
+must see consistent fields, including the saved magnitude. The
+movement call must see the selected table and the corresponding
+input, velocity and running flag. Between its return and the
+next selector the zero versus nonzero status of $0703 must persist.
+The proof does not yet cover all intervening code.
+
+[flightSeven](../Speedrun/FlightHeat.lean) needs these links on
+moves six through fourteen. If the flag is clear after move seven
+and the speed facing away is at most 3,095, the next seven moves
+cannot make up the loss. The proof also allows higher speeds
+facing Right. The limits are 3,056 travel in fifteen moves and
+7,648 loss in 21. Coasting on move seven at speed at most 2,791
+also fails, by [seventhCoast](../Speedrun/FlightCoast.lean).
+Together these force two more airborne moves ending away from
+Right, with the flag set before each. The grounded witness above
+clears the flag and cannot satisfy these links.
+
+[hotFlight](../Speedrun/HotFlight.lean) extends the links back to
+move two. Once clear, the flag could never be set again in time.
+The speed bounds force an increase on each move. With the flag
+set and facing away, the only possible gain is **416 on every
+move from two to seven**. This leaves the first selector free to
+use a stale magnitude.
+
+The route certificate also accepts a collision on any of moves
+three through eight, or on either earlier move under the urgent
+timing condition. [firstEight](../Speedrun/RecoveryPairs.lean)
+limits total travel to four pixels through each of these moves.
+For impact pixels 466–468, the position stays inside the proved
+collision range of 474–487 at the chosen move.
+
+### The tick 199 impact and tick 213 release
+
+For the middle row of the four-pixel shortfall table, release
+position is at most 121,872. The loss at release is at least
+14,448, leaving at most 7,168 for recovery. This makes the
+five-move proof applicable without any running flag assumptions.
+
+[narrowRelease](../Speedrun/ReleasePrice.lean) assumes only the
+recovery trace, the contender conditions, this position bound
+and facing away on move three. If the first packed speed is at
+most 695, facing away on move three loses one speed byte. On
+move eleven, facing away costs another byte, while facing Right
+limits the next gain to 228 and costs a byte on move thirteen.
+Either way recovery costs at least 7,184, missing by 16.
+Consequently the first speed is at least **696** and the
+incoming force is at least **240**.
+
+With the airborne selector and its table carried into movement,
+`AirSelection.high` forces $0700 to be at least 25. A smaller
+saved magnitude would give at most 255 + 416 = 671 even with
+the running flag set. The speed byte itself is zero at release.
+Ruling out this stale value or the high force on all such
+approaches would close this row. The other two rows remain.
+
 ### Matching direction at selector entry
 
 [Matched.slow](../Speedrun/MatchedRelease.lean) checks the land
@@ -433,7 +503,7 @@ table at motion entry. A wall push alone cannot establish either
 condition. At zero speed the direction update can retain a previous
 value. Simultaneous Left and Right can also set facing to 3.
 
-The following independent CPU check exercises 24,576 cases. It
+The following independent CPU check starts with 24,576 cases. It
 pairs movement Left and Right with facing Left, crossing every
 force byte, direction command and collision mask with saved
 magnitudes 0, 24 and 25 and respective running flags 0, 1 and 0.
@@ -448,6 +518,12 @@ stack pointer. With saved magnitude 25 and force 255, unmasked
 Right reached 483 when matched and 711 when mismatched. This
 attains both local bounds. Whether these inputs and stale fields
 can occur together on an eligible release remains open.
+
+The additional 1,024 `cutoff` rows hold mismatched directions
+and unmasked Right fixed. Across all 256 saved magnitudes with
+running byte 0 or 1 and force 239 or 240, the result reached 696
+exactly when the saved magnitude was at least 25 and force was
+240. These are isolated calls with deliberately chosen RAM.
 
 ### A jump under the used block
 
@@ -870,6 +946,22 @@ eligible traces crossed neither threshold. Of those, 134 still
 satisfied the five-move predictions, illustrating that the
 conditions are only necessary. State bytes at frame boundaries
 can hide a landing and are recorded separately.
+
+The `early-heat` and `heat` rows cover moves two through fourteen
+for all 771 variations, including fresh pushes. Of 10,023 frame
+transitions, 3,906 were outside speed bytes 1–24. The other 6,117
+had matching saved magnitudes and movement direction Right.
+All passed the flag and gain checks. The flag stayed set 5,096
+times, stayed clear 833 times and cleared 188 times, including
+all 179 turns to Right starting with the flag set. Four clear-flag
+moves reached the 304 bound and one reached 152 from Right.
+
+The `seventh` and `hot-flight` rows check the numerical consequences
+on the same 515 eligible traces as `flight`. Both original Maru
+recoveries had six consecutive gains of 416 and reached 3,016
+and 3,092 respectively on move seven. Another 66 traces met
+the numerical conditions without crossing either threshold.
+These checks use frame boundaries as proxies for call entries.
 
 The `fast-pattern` rows retain the speed and facing tests of
 `FastAir` and report the player state on either side of the call.
