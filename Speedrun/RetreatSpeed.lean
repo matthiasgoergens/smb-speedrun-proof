@@ -115,6 +115,99 @@ theorem ApproachCache.high (code : MotionCode rom) (start : x 0 ≤ 40*256)
     rw [Nat.succ_eq_add_one,← eq]
     exact ih (by omega)
 
+/-- Follow the cached speed into a dry jump. Link only the saved fall
+rate to the first of the nine large resets. -/
+def RetreatLaunch (rom : ROM) (x y u : Nat → Int) :=
+  ∃ (s : CPU) (g : Byte), ApproachCache rom x (s.ram 0x700) ∧
+    s.ram 0x704 = 0 ∧ s.ram 0x1d ≠ 3 ∧ Selector.launch s.ram = true ∧
+    run rom (.before 0xb51c) (fun m ↦ m 0x70a == g) 80 0xb450 s = true ∧
+    Air.Step rom (y 203) (u 203) (y 204) (u 204) g.toNat
+
+theorem RetreatLaunch.speed (code : PairCode rom) (air : Air.Code rom)
+    (gravity : PlayerGravity rom) (start : x 0 ≤ 40*256) (opening : Drop.Opening x s)
+    (candidate : FourTwo.Contender x 200 b) (edge : 120000 ≤ x 201)
+    (down : 0 ≤ u 203) (next : 0 ≤ u 204)
+    (path : RetreatLaunch rom x y u) : 144 ≤ u 204 := by
+  obtain ⟨cpu,g,cache,dry,free,pressed,seen,step⟩ := path
+  have high := cache.high code.movement start opening candidate edge
+  have fast : launchClass (cpu.ram 0x700) = .fast := by
+    unfold launchClass
+    simp only [BitVec.lt_def,show (16 : Byte).toNat = 16 by rfl,
+      show (25 : Byte).toNat = 25 by rfl]
+    split <;> first | rfl | omega | split <;> first | rfl | omega
+  let test : LaunchTest := fun _ _ _ _ saved ↦ saved == g
+  have launch := launch_model code.jump cpu dry free pressed test
+  change run rom (.before 0xb51c) (Selector.vertical test) 80 0xb450 cpu = true at seen
+  rw [launch,fast] at seen
+  have force : g = 144 := (beq_iff_eq.mp (show (144 : Byte) == g from seen)).symm
+  have bound := (step.integrate air code.movement down).afterWrap gravity down next
+  rw [force,show (144 : Byte).toNat = 144 by rfl] at bound
+  split at bound <;> omega
+
+/-- The first gravity call alone suffices. Even granting the weakest
+permitted gravity for all seven later moves, the last probe is too low. -/
+theorem RetreatBand.noFast (band : RetreatBand x v y u 201 212 row)
+    (resets : ∀ t, 203 ≤ t → t ≤ 211 → LargeReset x v t)
+    (fast : 0 ≤ u 203 → 0 ≤ u 204 → 144 ≤ u 204) : False := by
+  obtain ⟨low,high,down,steps⟩ := band.span 203 211 (by decide) (by decide) (by decide)
+    (resets 203 (by decide) (by decide)) (resets 211 (by decide) (by decide))
+  obtain ⟨advance,gain⟩ := steps 203 (by decide) (by decide)
+  simp only [Nat.reduceAdd] at advance gain
+  have speed := fast down (by omega)
+  have distance := fallTravel.bound (by decide : 204+7 ≤ 211) (by decide : (0:Int) ≤ 144)
+    speed (fun t l h ↦ steps t (by omega) h)
+  rw [show fallTravel 7 144 = 3024 by decide] at distance
+  omega
+
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.RetreatLaunch.speed
+#print axioms Speedrun.Warps.Skid.RetreatBand.noFast
 #print axioms Speedrun.Warps.Skid.ApproachCache.high
 #print axioms Speedrun.Warps.Skid.ApproachMove.refresh
+
+namespace Speedrun.Warps.WorldStore
+open Skid
+
+/-- A single side retreat under the early-room budget. Only the
+otherwise surviving schedule needs evidence about the launch. -/
+def FallingRetreat (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
+  466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ 477*256 ≤ x b ∧
+  PipeScroll.FullTail rom x a b n ∧
+  ∃ v f d y u row, v (a+1) ≤ (255 : Int) ∧ BurstSteps x v f (a+1) b ∧
+    a+1 ≤ d ∧ d < b ∧ SideRetreat rom x v d ∧ RetreatBand x v y u (a+1) b row ∧
+    (a = 200 → b = 212 → n = 576 → d = 202 → 120000 ≤ x 201 →
+      (∀ t, 203 ≤ t → t ≤ 211 → LargeReset x v t) → RetreatLaunch rom x y u)
+
+theorem FallingRetreat.excluded (code : ContactCode rom) (air : Air.Code rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (budget : PipeBudget x a b n)
+    (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256)
+    (route : FallingRetreat rom x a b n) : False := by
+  obtain ⟨left,right,far,tail,v,f,d,y,u,row,start,steps,lo,hi,side,band,path⟩ := route
+  obtain ⟨rfl,rfl,rfl,rfl,edge,_,_,_,_,_,_,_,resets,_⟩ :=
+    retreatNecessary code room short candidate opening budget camera left right far
+      steps start tail lo hi side band
+  have launch := path rfl rfl rfl rfl edge resets
+  exact band.noFast resets (fun down next ↦ launch.speed code.pair air code.gravity
+    room.start opening candidate edge down next)
+
+/-- The unclassified search keeps every off-route alternative. Any
+faster projection has a main-room contender evading both the original
+contact checks and the cache and gravity argument. -/
+theorem globalRetreat (ok : Sound step) (code : ContactCode rom) (air : Air.Code rom)
+    (feet : ClearFeet rom) (run : SearchRun step ws es axe) (fast : axe < 17865) :
+    ws = target ∧ 17844 ≤ axe ∧ ∃ (d : Direct axe), ∃ x a b n,
+      FastClocks d ∧ FourTwo.Search d.runFour 1 x ∧ FreezeSearch.Room x n 1 ∧
+      n+475 ≤ d.runFour ∧ d.runFour ≤ 1051 ∧ FourTwo.Contender x a b ∧
+      PipeBudget x a b n ∧ Outstanding rom x a b n ∧ ¬ FallingRetreat rom x a b n := by
+  obtain ⟨route,_,low,d,x,s,a,b,n,_,_,_,clock,_,hi,search,opening,_,_,time,room,
+    camera,candidate,budget,_,_,_,_,gap⟩ :=
+    globalContact ok run fast code.pair code.side code.floor code.brick code.clear feet
+      code.gate code.loop code.column code.gravity code.coin
+  exact ⟨route,low,d,x,a,b,n,clock,search,room,time,hi,candidate,budget,gap,
+    fun path ↦ path.excluded code air room (by omega) candidate opening budget camera⟩
+
+end Speedrun.Warps.WorldStore
+#print axioms Speedrun.Warps.WorldStore.FallingRetreat.excluded
+#print axioms Speedrun.Warps.WorldStore.globalRetreat
