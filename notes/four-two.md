@@ -732,6 +732,84 @@ to Left at Y 126 with vertical speed zero produced a rightward push
 on both unmodified and coin-cleared maps. These are isolated calls
 with prescribed RAM. Their initial Y precedes foot processing.
 
+### Bounding height through the approach
+
+[excludeHeight200](../Speedrun/CoastHeight.lean) starts at tick 198.
+With the exact opening and the four-pixel loss, a = 200 forces
+the impact to end on pixel 469. On ticks 199–201 the approach
+budget and at most one pixel of correction put the probes in
+464–471. A return to the impact position within four drift moves
+can stray at most two pixels, since each step moves at most one
+pixel and each outbound step needs a return step. Thus all probes
+up to and including the required first push fit in 464–471.
+
+For those calls the proof maintains Y in 73–176. It needs the
+following conditions at tick 198 and derives them at each step.
+
+* At Y 73–77 the next vertical move is stationary or downward.
+* At Y 176 the next move is stationary or upward.
+* At Y 160 or greater the coin at $067D is already gone.
+
+The proof uses the following ROM checks and trace assumptions.
+
+1. [VerticalMove.bounds](../Speedrun/CoastGravity.lean) checks the
+   adder at $BFD7 through the store to $CE. Assume a packed vertical
+   speed of at least −1,280 and a sum of speed and current fractional
+   Y below 1,536. Each move changes integer Y by at most five.
+   [fastFlightCap](../Speedrun/CoastPhase.lean) proves both bounds
+   for the uninterrupted fast-jump model with 1–32 held updates,
+   at any time after launch. Speed alone can reach **1,288**.
+   At hold lengths 3 and 21, the fractions at moves 20 and 33
+   respectively (counting from zero) are 240 and 80, so the
+   carry still permits only five pixels.
+2. [CeilingContact](../Speedrun/CoastCeiling.lean) handles the
+   small-player head probe at 73–77 for $060D equal to $52 or $23.
+   On the fresh brick branch that calls $BCED, assume the small
+   player reaches $BDA2 with saved tile $52 and slot 0 or 1. The
+   code checks the reset, item test and returns. Assume the
+   resulting nonnegative vertical speed survives until motion,
+   with no new launch there.
+3. [CoinStep.clear](../Speedrun/CoastCoin.lean) uses the empty
+   $066D and coin $C2 at $067D. A first crossing of Y 160 from
+   above can reach only 160–164. The left foot clears the coin
+   through the indirect store at $DE20. Assume it stays cleared.
+   This matters because at Y 177 a coin still there can trigger
+   a head pickup and bypass both foot checks.
+4. [FloorLanding.snap](../Speedrun/CoastFloor.lean) starts after
+   head processing with nonnegative vertical speed, no spring and
+   floor tiles $54 at $068D and $068E. At Y 176–180 both feet,
+   tile classification and the height store give Y 176. Require
+   this path on downward entries once the coin is gone. Assume
+   no descent from support. Elsewhere grant either unchanged Y
+   or a snap down to a multiple of 16 in the first five pixels
+   of a row.
+
+This proves the height and coin conditions used by the side check
+under these hypotheses. Reaching the initial state from room entry,
+the map bytes and continuity between instruction fragments remain
+open. The theorem excludes this four-pixel schedule only.
+
+The selector extractor now includes the four head thresholds at
+$DF8B–$DF8E and the climbing rows at $B44A–$B44F. A missing byte
+previously reduced to 256, which an eight-bit data read could
+truncate to zero. An opaque fallback now stops kernel reduction
+on missing values. A mutation of the fresh-brick threshold checks
+that the bump path depends on the table.
+
+```sh
+nice ionice -c 3 uv run tools/check_coast_height.py CORE ROM MARU
+```
+
+The script emits 34,764 rows from isolated CPU checks. The 1,920
+flight updates match both packed position and speed. At speed
+1,288, changing the fraction from 247 to 248 gives five versus
+six pixels. Another 25,610 rows cross two starting heights and
+five fractions with every speed from −1,280 to 1,280. There are
+3,072 approach cases, 320 pickup cases and 3,840 ceiling and
+floor cases, including a removed ceiling tile and an intact coin.
+These vary RAM independently of play after taking the map from
+QuickNES. They do not prove reachability.
+
 ### Matching direction at selector entry
 
 [Matched.slow](../Speedrun/MatchedRelease.lean) checks the land
