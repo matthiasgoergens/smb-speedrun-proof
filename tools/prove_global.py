@@ -38,6 +38,17 @@ def timer_source(prg):
     return scoped(text.replace("PAGES", str(pages)), "TimerCode")
 
 
+def frenzy_source(prg):
+    text = Path(__file__).with_name("frenzy.lean.in").read_text()
+    for name, start, end in (("INIT", 0xc26c, 0xc2f0), ("DISPATCH", 0xc7a0, 0xc7b8),
+                             ("JUMP", 0x8e04, 0x8e19), ("ONE", 0xc3a4, 0xc3a9),
+                             ("TWO", 0xc4a8, 0xc4ad), ("THREE", 0xc5a3, 0xc5a8),
+                             ("FOUR", 0xc63d, 0xc642), ("FIVE", 0xc69c, 0xc6a1)):
+        text = text.replace("#" + name, "#" + str(list(prg[start-0x8000:end-0x8000])))
+    text = text.replace("ENEMIES", str(list(prg[0x1e1f:0x1e59])))
+    return scoped(text, "FrenzyCode")
+
+
 def vacancy_source(prg):
     text = Path(__file__).with_name("vacancy.lean.in").read_text()
     for name, start, end in (("LIMIT", 0xd67a, 0xd6d6), ("CLEAR", 0xc998, 0xc9b0),
@@ -156,6 +167,8 @@ def prove(prg, directory):
            "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
     check(directory, "TimerCode", timer_source(prg), ["TimerCode.sites", "TimerCode.elapsed"])
+    check(directory, "FrenzyCode", frenzy_source(prg),
+          ["FrenzyCode.tables", "FrenzyCode.guarded", "FrenzyCode.harmless", "FrenzyCode.blocked"])
     check(directory, "VacancyCode", vacancy_source(prg),
           ["VacancyCode.plants", "VacancyCode.idle", "VacancyCode.cooling",
            "VacancyCode.delay", "VacancyCode.fresh", "VacancyCode.sixthZero",

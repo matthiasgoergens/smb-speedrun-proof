@@ -1,0 +1,158 @@
+import Speedrun.TimerWrites
+import Lean
+
+open Speedrun.Selector Speedrun.Warps
+set_option maxRecDepth 4096
+set_option maxHeartbeats 1500000
+
+def code (pc : Nat) :=
+  if 0xc26c ≤ pc ∧ pc < 0xc2f0 then (#INIT : Array Nat)[pc-0xc26c]!
+  else if 0xc7a0 ≤ pc ∧ pc < 0xc7b8 then (#DISPATCH : Array Nat)[pc-0xc7a0]!
+  else if 0x8e04 ≤ pc ∧ pc < 0x8e19 then (#JUMP : Array Nat)[pc-0x8e04]!
+  else if 0xc3a4 ≤ pc ∧ pc < 0xc3a9 then (#ONE : Array Nat)[pc-0xc3a4]!
+  else if 0xc4a8 ≤ pc ∧ pc < 0xc4ad then (#TWO : Array Nat)[pc-0xc4a8]!
+  else if 0xc5a3 ≤ pc ∧ pc < 0xc5a8 then (#THREE : Array Nat)[pc-0xc5a3]!
+  else if 0xc63d ≤ pc ∧ pc < 0xc642 then (#FOUR : Array Nat)[pc-0xc63d]!
+  else if 0xc69c ≤ pc ∧ pc < 0xc6a1 then (#FIVE : Array Nat)[pc-0xc69c]!
+  else 256
+
+def jump (ret : Nat) (test : Nat → Bool) (s : CPU) :=
+  execute code (.before 0x8e16) (fun t =>
+    test ((t.ram 6).toNat + 256*(t.ram 7).toNat))
+    16 0x8e04 s 0 [BitVec.ofNat 8 ret,BitVec.ofNat 8 (ret/256)]
+
+def seed (slot id : Nat) : CPU :=
+  ⟨fun i => if i = 0x16+slot then BitVec.ofNat 8 id else 0,0,0,false,false,false⟩
+
+def initial (slot id : Nat) (test : Nat → Bool) :=
+  execute code (.call 0xc27f 0x8e04) (jump 0xc281 test)
+    14 0xc26c (seed slot id) (BitVec.ofNat 8 slot) []
+
+def frenzy (slot id : Nat) (test : Nat → Bool) :=
+  execute code (.call 0xc7a8 0x8e04) (jump 0xc7aa test)
+    6 0xc7a0 (seed slot id) (BitVec.ofNat 8 slot) []
+
+def enters (id : Nat) := id == 18 || (20 ≤ id && id ≤ 23)
+
+def target (id : Nat) : Nat :=
+  match id with
+  | 18 => 0xc3a4
+  | 19 => 0xc7b7
+  | 20 => 0xc4a8
+  | 21 => 0xc5a3
+  | 22 => 0xc63d
+  | 23 => 0xc69c
+  | _ => 0
+
+set_option maxHeartbeats 12000000 in
+/-- Put the comparison inside the continuation, so an incomplete
+execution cannot establish that a table entry is harmless. -/
+theorem tables :
+    code 0x8e16 = 0x6c ∧ code 0x8e17 = 6 ∧ code 0x8e18 = 0 ∧
+    (∀ i : Fin 6, ∀ j : Fin 55,
+      initial i.val j.val (fun addr => (addr == 0xc7a0) == enters j.val) = true) ∧
+    (∀ i j : Fin 6, frenzy i.val (18+j.val) (fun addr => addr == target (18+j.val)) = true) := by
+  decide +kernel
+
+def pass (s : CPU) (p : Nat) :=
+  execute code (.before (p+5)) (fun _ => true) 3 p s 0 []
+
+elab "guard_refl" : tactic => Lean.Elab.Tactic.withMainContext do
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let some (_, _, rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq? | throwError "expected equality"
+    g.assign (← Lean.Meta.mkEqRefl rhs)
+
+theorem guarded {id : Nat} (s : CPU) (eligible : enters id = true) :
+    pass s (target id) = true ↔ s.ram 0x78f = 0 := by
+  have cases : id = 18 ∨ id = 20 ∨ id = 21 ∨ id = 22 ∨ id = 23 := by
+    simp [enters] at eligible
+    omega
+  have result : pass s (target id) = choose (inv (equal (s.ram 0x78f) 0)) false true := by
+    rcases cases with rfl|rfl|rfl|rfl|rfl <;> guard_refl
+  rw [result]
+  simp [choose,inv,equal]
+
+#print axioms tables
+#print axioms guarded
+
+/-- Walk the same aligned two- and three-byte records. Conservatively
+retain page selectors as possible IDs and ignore difficulty filters.
+Stop before offset 51, the first flame. -/
+def prefixIDs : List Nat → Nat → List Nat
+  | a :: b :: rest, n =>
+    if n ≥ 51 ∨ a = 255 then []
+    else if a%16 = 14 then
+      match rest with
+      | [] => []
+      | _ :: tail => prefixIDs tail (n+3)
+    else b%64 :: prefixIDs rest (n+2)
+  | _, _ => []
+
+def candidates := prefixIDs ENEMIES 0
+
+def safe (i : Nat) :=
+  !enters i && i != 17 && i != 45 && i != 49
+
+theorem stream : candidates.all safe = true := by decide +kernel
+
+/-- Alternate sources include group members, plants, the stop
+command, vine and empty state. Include the ID 6 substitution.
+Assume Lakitu, Bowser and star-flag requests require the respective
+actors. A repeated fallback must have an earlier source. -/
+inductive Source : Nat → Prop where
+  | record (entry : i ∈ candidates) : Source i
+  | other (entry : i ∈ [0,2,6,13,24,47]) : Source i
+  | lakitu (actor : Source 17) : Source 18
+  | bowser (actor : Source 45) : Source 21
+  | fireworks (actor : Source 49) : Source 22
+
+theorem harmless (h : Source i) : safe i = true := by
+  induction h with
+  | record entry => exact List.all_eq_true.mp stream _ entry
+  | other entry =>
+    have aux : [0,2,6,13,24,47].all safe = true := by decide
+    exact List.all_eq_true.mp aux _ entry
+  | lakitu _ ih | bowser _ ih | fireworks _ ih => simp [safe] at ih
+
+/-- A dispatch witness observes the destination of each JumpEngine
+call. The comparison and guard share the supplied timer value.
+Assume the successful guard is necessary for the store. -/
+def Reload (early : Bool) (old : Nat) :=
+  ∃ (slot : Fin 6) (kind : Fin 55) (handler : Nat) (s : CPU),
+    (early = true → Source kind.val) ∧
+    (∀ test, initial slot.val kind.val test = test 0xc7a0) ∧
+    (∀ test, frenzy slot.val kind.val test = test handler) ∧
+    old = (s.ram 0x78f).toNat ∧ pass s handler = true
+
+theorem blocked (hot : early = false → 0 < old) : ¬Reload early old := by
+  rintro ⟨slot,kind,handler,s,source,init,dispatch,rfl,ok⟩
+  have hit := tables.2.2.2.1 slot kind
+  rw [init] at hit
+  have eligible : enters kind.val = true := by simpa using hit
+  cases early with
+  | true =>
+    have h := harmless (source rfl)
+    simp [safe,eligible] at h
+  | false =>
+    have bound : 18 ≤ kind.val ∧ kind.val < 24 := by
+      simp [enters] at eligible
+      omega
+    let j : Fin 6 := ⟨kind.val-18,by omega⟩
+    have dest := tables.2.2.2.2 slot j
+    rw [show 18+j.val = kind.val by unfold j; dsimp; omega,dispatch] at dest
+    rw [eq_of_beq dest,(guarded s eligible)] at ok
+    have := hot rfl
+    rw [ok] at this
+    contradiction
+
+#print axioms harmless
+#print axioms blocked
+
+/-- Positive control at expiry, through both tables. -/
+example : Reload false 0 := by
+  refine ⟨0,21,0xc5a3,seed 0 21,by simp,?_,?_,rfl,?_⟩
+  · intro test
+    guard_refl
+  · intro test
+    guard_refl
+  · guard_refl

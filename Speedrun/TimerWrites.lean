@@ -127,9 +127,9 @@ def Bounded (base k : Nat) :=
 flame to Bowser, exclude another reset and slot-five erasure.
 Other shared stores and frenzy reloads need a separate justification
 that their handlers can run. -/
-structure Phase (access : Nat → Prop) (early : Bool) (pc k old value : Nat) : Prop where
-  reload : direct pc = true → access pc
-  slot : indexed pc = true → k = 5 → (pc = 0xc9ac ∧ early = true ∧ value = 0) ∨ access pc
+structure Phase (access : Nat → Nat → Prop) (early : Bool) (pc k old value : Nat) : Prop where
+  reload : direct pc = true → access pc old
+  slot : indexed pc = true → k = 5 → (pc = 0xc9ac ∧ early = true ∧ value = 0) ∨ access pc old
   setup : pc = 0x8fed → early = true ∧ value = 0
   dec : pc = 0x8113 → k = 15 → old ≠ 0 ∧ value = old-1
 
@@ -139,7 +139,7 @@ def cost (pc base k : Nat) : Nat :=
 /-- Trace all absolute writes in the interval. Zero-page and stack
 writes are disjoint. For indirect writes use physical addresses and
 require the destination below page seven or outside internal RAM. -/
-inductive Trace (ps : List Nat) (access : Nat → Prop) (early : Bool) : Nat → Nat → Nat → Prop
+inductive Trace (ps : List Nat) (access : Nat → Nat → Prop) (early : Bool) : Nat → Nat → Nat → Prop
   | start (v) : Trace ps access early 0 v v
   | indirect {n v b} (prior : Trace ps access early n v b) (addr value : Nat)
       (region : addr < 0x700 ∨ 0x2000 ≤ addr) :
@@ -152,14 +152,17 @@ inductive Trace (ps : List Nat) (access : Nat → Prop) (early : Bool) : Nat →
         (if hits (w/256) k then value else b)
 
 theorem countdown (ok : verify 0x8000 ps = true) (trace : Trace ps access early n v y)
-    (excluded : ∀ pc, ¬access pc) (initial : early = true → v = 0) : y = v-n := by
+    (excluded : ∀ pc old, (early = false → 0 < old) → ¬access pc old)
+    (initial : early = true → v = 0) (positive : early = false → n < v) :
+    y = v-n := by
   induction trace with
   | start => simp
   | indirect prior addr value region ih =>
     rw [ite_eq_right (by omega)]
-    exact ih initial
+    exact ih initial positive
   | @store n v b i w hi k value prior read complete mode index bounds rule ih =>
-    have prev := ih initial
+    have prev := ih initial (fun late => by have := positive late; omega)
+    have denied (pc : Nat) := excluded pc b (fun late => by have := positive late; omega)
     unfold cost
     by_cases hit : hits (w/256) k
     · rw [ite_eq_left hit]
@@ -171,12 +174,12 @@ theorem countdown (ok : verify 0x8000 ps = true) (trace : Trace ps access early 
       obtain ⟨lt,eq⟩ := index_eq hit (by omega) (by omega)
       have tight := bounds lt (by unfold aliasIndex at eq; omega) (by unfold aliasIndex at eq; omega)
       have site := cls.resolve_left (by omega)
-      have blocked : direct (0x8000+i) = false := Bool.eq_false_iff.mpr fun h => excluded _ (rule.reload h)
+      have blocked : direct (0x8000+i) = false := Bool.eq_false_iff.mpr fun h => denied _ (rule.reload h)
       simp only [known,Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq,blocked,
         Bool.false_eq_true,false_and,false_or] at site
       rcases site with ((⟨slot,word⟩|⟨pc,word⟩)|⟨pc,word⟩)
       · rw [word] at eq
-        obtain ⟨_,first,zero⟩ := (rule.slot slot eq).resolve_right (excluded _)
+        obtain ⟨_,first,zero⟩ := (rule.slot slot eq).resolve_right (denied _)
         rw [zero,initial first]
         simp
       · rw [word] at eq

@@ -17,13 +17,15 @@ theorem sites (read : fetch image i = some w) (mode : width (w%256) = some hi)
 
 #print axioms sites
 
-theorem elapsed (excluded : ∀ pc, ¬access pc) (trace : Trace image access early n v y) (initial : early = true → v = 0) :
-    y = v-n := countdown audit trace excluded initial
+theorem elapsed (trace : Trace image access early n v y)
+    (excluded : ∀ pc old, (early = false → 0 < old) → ¬access pc old)
+    (initial : early = true → v = 0) (positive : early = false → n < v) :
+    y = v-n := countdown audit trace excluded initial positive
 
 #print axioms elapsed
 
 /-- A witness with a decrement on every tick while the byte is nonzero. -/
-theorem ticking {access : Nat → Prop} (v n : Nat) : ∃ k, k ≤ n ∧ Trace image access false k v (v-n) := by
+theorem ticking {access : Nat → Nat → Prop} (v n : Nat) : ∃ k, k ≤ n ∧ Trace image access false k v (v-n) := by
   induction n with
   | zero => exact ⟨0,by decide,.start v⟩
   | succ n ih =>
