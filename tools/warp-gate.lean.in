@@ -1,7 +1,7 @@
 import Speedrun.PipeWindow
 import Speedrun.ClearCPU
 import Lean
-import Speedrun.WorldStore
+import Speedrun.RoutePrices
 import Speedrun.EnemyCPU
 import Speedrun.Trigger
 import Speedrun.WarpCursor
@@ -9,7 +9,8 @@ import Speedrun.Selector
 import Speedrun.WarpMeter
 import Speedrun.Mouth
 
-open Speedrun.Selector Speedrun.Warps.WarpGate
+open Speedrun.Selector hiding retained
+open Speedrun.Warps.WarpGate
 
 def prg (pc : Nat) : Nat :=
   if 0xdf0c ≤ pc ∧ pc < 0xdf29 then (#{code} : Array Nat)[pc-0xdf0c]!
@@ -1101,3 +1102,20 @@ theorem storeOptimal :
 #print axioms victory
 #print axioms storeSound
 #print axioms storeOptimal
+
+theorem storeSearch :
+    SearchRun storeStep target [2816,768] 17844 ∧
+    ∀ ws es axe, SearchRun storeStep ws es axe → 17844 ≤ axe :=
+  searchTight storeSound firstStore fourthStore
+
+theorem storeClocks (ws es : List Nat) (axe : Nat) :
+    type_of% (globalClocks (ws := ws) (es := es) (axe := axe) storeSound) :=
+  globalClocks storeSound
+
+#print axioms storeSearch
+#print axioms storeClocks
+
+theorem storePrices : type_of% (WorldStore.sharp firstStore fourthStore) :=
+  WorldStore.sharp firstStore fourthStore
+
+#print axioms storePrices

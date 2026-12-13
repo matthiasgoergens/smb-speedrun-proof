@@ -93,7 +93,8 @@ def prove(prg, directory):
            "WorldCode.startClear", "WorldCode.shortClear", "WorldCode.preparePair",
            "WorldCode.loadedPair", "WorldCode.finishPair", "WorldCode.loadedHead",
            "WorldCode.groupCode", "WorldCode.memberCode", "WorldCode.beforeFlag",
-           "WorldCode.ordinarySafe", "WorldCode.ordinaryStep", "WorldCode.storeOptimal", "WorldCode.storeSound"])
+           "WorldCode.ordinarySafe", "WorldCode.ordinaryStep", "WorldCode.storeOptimal", "WorldCode.storeSound",
+           "WorldCode.storeSearch", "WorldCode.storeClocks", "WorldCode.storePrices"])
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
           ["ResumeCode.checkpoints", "ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
     check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"),

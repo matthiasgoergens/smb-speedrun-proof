@@ -152,7 +152,7 @@ def prove(rom, directory):
                  "startClear", "shortClear", "preparePair", "loadedPair", "finishPair", "loadedHead",
                  "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",
                  "queueWrite", "queueEmpty", "queueRead", "fallback",
-                 "victory", "storeSound", "storeOptimal"):
+                 "victory", "storeSound", "storeOptimal", "storeSearch", "storeClocks", "storePrices"):
         expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
         if expected not in result.stdout.splitlines():
             raise ValueError(f"missing warp proof for {name}")
