@@ -5,27 +5,31 @@ import Speedrun.SkidDrift
 namespace Speedrun.Warps.Skid
 open Selector NES World11.Accel Offsets
 
-/-- A land update with an ordinary background path, including coin
-and wall exits. The air flag, direction mask, slot and force are free
-within their respective ranges. -/
-def DriftCall (rom : ROM) (x y : Int) :=
-  ∃ (air : Bool) (s : CPU) (reg : Byte) (buttons : Fin 4) (m n : RAM) (es : List Background.Event),
-    coord s.ram = x ∧ coord n = y ∧ 640 ≤ x ∧
+/-- Land movement up to the first background check. The air flag, direction
+mask, slot and force are free within their respective ranges. -/
+def DriftRaw (rom : ROM) (x : Int) (m : RAM) :=
+  ∃ (air : Bool) (s : CPU) (reg : Byte) (buttons : Fin 4),
+    coord s.ram = x ∧ 640 ≤ x ∧
     (s.ram 12 &&& s.ram 0x490).toNat = buttons.val ∧
     (velocity s.ram).bounded false ∧ (velocity s.ram).units ≤ 3895 ∧
     (∃ p h t, p ≠ Pace.swim ∧ limits s.ram = physics false p h false t) ∧
     (∀ test : Int → Int → Bool,
       motion rom air s reg (fun r _ ↦ test (coord r) (signedByte (velocity r).speed)) =
-        test (coord m) (signedByte (velocity m).speed)) ∧
+        test (coord m) (signedByte (velocity m).speed))
+
+def DriftCall (rom : ROM) (x y : Int) :=
+  ∃ (m n : RAM) (es : List Background.Event),
+    DriftRaw rom x m ∧ coord n = y ∧
     Background.Path rom 0xdc64 es ∧ BlockWrites.OrdinaryOrCoin es ∧
     Index.Slot m ∧ Index.Execution rom es m n
 
-/-- A positive speed cannot also collect a positive correction.
-After a reset even the largest land gain leaves speed below 17. -/
-theorem DriftCall.cap (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
-    (call : DriftCall rom x y) : y - x ≤ 256 := by
-  obtain ⟨air,s,reg,buttons,m,n,es,rfl,rfl,left,filtered,bounded,slow,
-    ⟨p,h,t,land,table⟩,entry,path,normal,slot,run⟩ := call
+theorem DriftRaw.bounds (movement : MotionCode rom) (call : DriftRaw rom x m) :
+    -40 ≤ signedByte (velocity m).speed ∧ coord m ≤ x+256 ∧
+    (signedByte (velocity m).speed ≤ 0 → coord m ≤ x) ∧
+    0 ≤ coord m ∧
+    (x < 16777216-256 → 896 ≤ x ∨ 0 ≤ signedByte (velocity m).speed → 256 ≤ coord m) := by
+  obtain ⟨air,s,reg,buttons,rfl,left,filtered,bounded,slow,
+    ⟨p,h,t,land,table⟩,entry⟩ := call
   obtain ⟨right,range⟩ := nextSpeed_bounded air s buttons bounded ⟨p,h,false,t,table⟩
   let w := nextSpeed s.ram air buttons
   have low : -40 ≤ signedByte w.speed := range.1
@@ -54,26 +58,33 @@ theorem DriftCall.cap (movement : MotionCode rom) (code : Index.Code rom bg hs p
     simp only [coord,position,PlayerX.position,HorizontalPosition.units]
     omega
   change _ = (coord s.ram + _) % _ at travel
-  have bound : pos ≤ coord s.ram + 256 ∧
-      (signedByte w.speed ≤ 0 → pos ≤ coord s.ram) := by
-    unfold pos PlayerX.playerMove
-    split <;> simp only [coord] at * <;> omega
+  rw [atX,atV]
+  refine ⟨low,?_⟩
+  unfold pos PlayerX.playerMove
+  split <;> simp only [coord] at * <;> omega
+
+/-- A positive speed cannot also collect a positive correction.
+After a reset even the largest land gain leaves speed below 17. -/
+theorem DriftCall.cap (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
+    (call : DriftCall rom x y) : y - x ≤ 256 := by
+  obtain ⟨m,n,es,raw,rfl,path,normal,slot,run⟩ := call
+  obtain ⟨low,cap,back,zero,margin⟩ := raw.bounds movement
+  have left : 640 ≤ x := by
+    obtain ⟨_,_,_,_,_,h,_⟩ := raw
+    exact h
   obtain ⟨keep,tail⟩ := BlockWrites.contracts code.calls code.blocks code.jump normal
   have effects := (Index.through code path normal slot run).1
   rcases Background.project keep (Background.safe code.background path) tail effects with
     ⟨same,_⟩ | ⟨u,⟨same,spd⟩,exit⟩
   · omega
   have out := exit (fun z ↦ decide (z = coord n))
-  rw [impede_position code.wall u (by omega) (fun z ↦ decide (z = coord n)),← same,← spd,atX,atV] at out
+  rw [impede_position code.wall u (by omega) (fun z ↦ decide (z = coord n)),← same,← spd] at out
   rw [show decide (coord n = coord n) = true from decide_eq_true rfl,decide_eq_true_eq] at out
   have upper : coord n < 16777216 := by
     simp only [coord,position,PlayerX.position,HorizontalPosition.units]
     omega
-  unfold pos PlayerX.playerMove at out
-  split at out <;> simp only [coord] at *
-  all_goals unfold collisionCorrection at out
-  all_goals repeat' split at out
-  all_goals omega
+  unfold collisionCorrection at out
+  repeat' split at out <;> omega
 
 /-- This test applies at any drift tick, for any impact position. -/
 theorem driftDeadline (movement : MotionCode rom) (code : Index.Code rom bg hs pcs)
