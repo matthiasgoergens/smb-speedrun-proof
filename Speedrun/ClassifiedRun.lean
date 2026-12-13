@@ -10,7 +10,8 @@ def Classified (rom : Selector.ROM) (d : Direct axe) (x : Nat → Int) (count : 
     FreezeSearch.Room x n count →
     x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 →
     FourTwo.Contender x a b → PipeBudget x a b n →
-    JumpCoverage rom x a b ∨ Interrupted rom x a b ∨ SecondCoverage rom x a b ∨
+    RiseCoverage rom x a b ∨ JumpCoverage rom x a b ∨ Interrupted rom x a b ∨
+      SecondCoverage rom x a b ∨
       PairCoverage rom x a b ∨ FreezeSearch.Protected x b
 
 /-- The same off-route alternatives as SearchRun. Keep the contact
@@ -48,7 +49,8 @@ theorem classifiedMinimum (ok : Sound step)
     fasterUncovered code side floor brick clear d c t j p o fast
   have clock := clocks d c t j p o fast
   rcases h clock rfl a b n start finish time room camera candidate budget with
-    jump | hit | second | pair | protectedTrace
+    rise | jump | hit | second | pair | protectedTrace
+  · exact rise.excluded code.movement room.start o candidate
   · exact jump.excluded code.movement floor room.start o candidate
   · exact i hit
   · exact u second

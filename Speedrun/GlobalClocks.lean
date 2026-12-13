@@ -1,4 +1,4 @@
-import Speedrun.ImpactJump
+import Speedrun.RisingGain
 import Speedrun.SearchRun
 import Speedrun.NearCastle
 
@@ -83,7 +83,8 @@ pixel 468. The approach may be omitted if another certificate applies. -/
 def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
   let extra := x n / 256 - 1348
   let k := (b : Int)-a-1
-  ¬ JumpCoverage rom x a b ∧ ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
+  ¬ RiseCoverage rom x a b ∧ ¬ JumpCoverage rom x a b ∧
+  ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
   ¬ PairCoverage rom x a b ∧ ¬ FreezeSearch.Protected x b ∧
   (Approach rom x a → (∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256) →
     (a ≤ 199 → 10+extra ≤ k ∧ 574+extra ≤ n) ∧
@@ -107,7 +108,8 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
   obtain ⟨_,_,a,b,n,start,finish,time,room,camera,candidate,budget,i,u,v,f⟩ :=
     fasterUncovered code side floor brick clear d c t j p o fast
   refine ⟨route,edges,low,d,x,s,a,b,n,c,t,j,clock,lo,hi,p,o,start,finish,time,room,camera,
-    candidate,budget,fun jump ↦ jump.excluded code.movement floor room.start o candidate,
+    candidate,budget,fun rise ↦ rise.excluded code.movement room.start o candidate,
+    fun jump ↦ jump.excluded code.movement floor room.start o candidate,
     i,u,v,f,?_⟩
   intro entry drift
   exact ⟨entry.early code.movement code.wall feet drift room candidate o budget camera,
