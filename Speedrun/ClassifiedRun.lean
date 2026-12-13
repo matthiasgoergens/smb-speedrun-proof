@@ -1,0 +1,65 @@
+import Speedrun.GlobalClocks
+
+namespace Speedrun.Warps.WorldStore
+open AnyPercent Skid
+
+/-- Only request contact evidence for a competitive set of clocks and
+a candidate that reaches the pipe with enough camera lead. -/
+def Classified (rom : Selector.ROM) (d : Direct axe) (x : Nat → Int) (count : Nat) :=
+  FastClocks d → count = 1 → ∀ a b n, 50 ≤ a → b+21 ≤ n-6 → n+475 ≤ d.runFour →
+    FreezeSearch.Room x n count →
+    x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 →
+    FourTwo.Contender x a b → PipeBudget x a b n →
+    JumpCoverage rom x a b ∨ Interrupted rom x a b ∨ SecondCoverage rom x a b ∨
+      PairCoverage rom x a b ∨ FreezeSearch.Protected x b
+
+/-- The same off-route alternatives as SearchRun. Keep the contact
+classification tied to the actual 4-2 projection in the direct case. -/
+def ClassifiedRun (rom : Selector.ROM) (step : Nat → Nat → Nat → Prop)
+    (ws es : List Nat) (axe : Nat) :=
+  Log step 1 ws es ∧
+  (ws ≠ target → Charge ws axe ∨ Aggregate.Walk ws axe 4587) ∧
+  (ws = target → Intervals CastleRoute axe ∨
+    ∃ (d : Direct axe), ∃ count x s, Covered d ∧ Wall.Tunnel d.runOne ∧
+      CastleRoute d.last ∧ FourTwo.Search d.runFour count x ∧ Drop.Opening x s ∧
+      Classified rom d x count)
+
+variable {step : Nat → Nat → Nat → Prop}
+
+theorem ClassifiedRun.search (run : ClassifiedRun rom step ws es axe) :
+    SearchRun step ws es axe := by
+  refine ⟨run.1,run.2.1,fun direct ↦ ?_⟩
+  rcases run.2.2 direct with intervals | ⟨d,count,x,s,c,t,j,p,o,_⟩
+  · exact .inl intervals
+  exact .inr ⟨d,count,x,s,c,t,j,p,o⟩
+
+theorem classifiedMinimum (ok : Sound step)
+    (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
+    (brick : LowerHeadCode rom) (clear : TopGeometry rom)
+    (run : ClassifiedRun rom step ws es axe) :
+    17865 ≤ axe ∧ (axe = 17865 → ws = target ∧
+      ∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) := by
+  refine ⟨?_,fun tie ↦ order ok run.search (by omega)⟩
+  apply Nat.le_of_not_gt
+  intro fast
+  rcases run.2.2 (order ok run.search (by omega)).1 with intervals | ⟨d,count,x,s,c,t,j,p,o,h⟩
+  · exact (Nat.not_le_of_gt fast) (intervals_optimal.2 _ intervals)
+  obtain ⟨rfl,_,a,b,n,start,finish,time,room,camera,candidate,budget,i,u,v,f⟩ :=
+    fasterUncovered code side floor brick clear d c t j p o fast
+  have clock := clocks d c t j p o fast
+  rcases h clock rfl a b n start finish time room camera candidate budget with
+    jump | hit | second | pair | protectedTrace
+  · exact jump.excluded code.movement floor room.start o candidate
+  · exact i hit
+  · exact u second
+  · exact v pair
+  · exact f protectedTrace
+
+theorem classifiedAttainable (rom : Selector.ROM) (one : step 1 4 2816) (four : step 4 8 768) :
+    ClassifiedRun rom step target [2816,768] 17865 := by
+  have ref := accepts one four
+  exact ⟨ref.1,ref.2.1,fun h ↦ .inl (ref.2.2 h)⟩
+
+end Speedrun.Warps.WorldStore
+#print axioms Speedrun.Warps.WorldStore.classifiedMinimum
+#print axioms Speedrun.Warps.WorldStore.classifiedAttainable

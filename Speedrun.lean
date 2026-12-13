@@ -70,6 +70,7 @@ import Speedrun.InterruptedRooms
 import Speedrun.OpenFourExample
 import Speedrun.SearchRun
 import Speedrun.GlobalClocks
+import Speedrun.ClassifiedRun
 import Speedrun.RoutePrices
 import Speedrun.SearchRetries
 import Speedrun.RestartWindow
