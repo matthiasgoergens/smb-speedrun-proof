@@ -26,7 +26,7 @@ def call(cpu, address):
         raise ValueError(("stack", address, cpu.sp))
 
 
-def trial(prg, force, interrupt, ground, turn=False, facing=2):
+def trial(prg, force, interrupt, ground, turn=False, facing=2, shift=0):
     cpu = MPU()
     cpu.sp = 0xfd
     cpu.p = cpu.UNUSED
@@ -40,7 +40,7 @@ def trial(prg, force, interrupt, ground, turn=False, facing=2):
     if turn:
         # Move impact one tick later. Begin at loss 8336, then
         # prescribe eight pushes, from 205 through 212 inclusive.
-        m[0x6d], m[0x86], m[0x400] = 1, 211, 112
+        m[0x6d], m[0x86], m[0x400] = (119664+shift).to_bytes(3, 'big')
     impact = 201 if turn else 200
     last_idle = 205 if turn else 204
     crossing = 0
@@ -73,7 +73,7 @@ def trial(prg, force, interrupt, ground, turn=False, facing=2):
             call(cpu, 0xdf4b)
         x = 65536*m[0x6d] + 256*m[0x86] + m[0x400]
         v = 256*((m[0x57]+128) % 256-128) + m[0x705]
-        print("turn" if turn else "base", facing, force, int(interrupt), ground, tick, side, x, v,
+        print(f"shift-{shift}" if shift else "turn" if turn else "base", facing, force, int(interrupt), ground, tick, side, x, v,
               m[0x700], m[0x703], m[0x33])
         if tick > 213 and before < 25 and v >= 6400:
             if not land or m[0x33] != 1:
@@ -81,17 +81,17 @@ def trial(prg, force, interrupt, ground, turn=False, facing=2):
             crossing = tick-213
         if tick <= 213:
             expected = 0 if interrupt and tick == 213 else 40
-            if (v, m[0x700], x) != (force, expected, (120048 if turn else 119552)+256*max(0, tick-last_idle)):
+            if (v, m[0x700], x) != (force, expected, (120048+shift if turn else 119552)+256*max(0, tick-last_idle)):
                 raise ValueError(("drift", force, interrupt, tick, v, m[0x700], x))
         if tick == 214:
             if v != force + (416 if interrupt else 456):
                 raise ValueError(("release", force, interrupt, v))
         if tick == 228:
-            lead = x//256-(468 if turn else 467)
+            lead = x//256-((120048+shift)//256 if turn else 467)
         if tick == 234:
             loss21 = 640*234-x
     loss24 = 640*237-x
-    release_loss = 14224 if turn else 14464
+    release_loss = 14224-shift if turn else 14464
     if loss24 < release_loss + 7520:
         raise ValueError(("recovery tail", force, ground, interrupt, turn, loss24))
     return lead, loss21, crossing, loss24
@@ -120,6 +120,19 @@ def main():
             print("turn-result", facing, force, lead, loss, crossing, loss24)
             if (lead >= 21 and loss <= 21616) != (force >= 248):
                 raise ValueError(("turn threshold", facing, force, lead, loss))
+
+
+    # Shift the impact from 468+240/256 to 469+fraction/256.
+    # Check the approach budget separately from the recovery deadline.
+    for fraction in (112, 128, 144, 160):
+        shift = fraction+16
+        for force in range(256):
+            lead, _, crossing, loss = trial(prg, force, False, 15, turn=True, shift=shift)
+            approach = 8336-shift
+            passes = approach >= 8176 and lead >= 21 and loss <= 21600
+            print("phase-result", fraction, force, approach, lead, crossing, loss, int(passes))
+            if passes != (128 <= fraction <= 144 and force >= 248):
+                raise ValueError(("phase", fraction, force, approach, lead, loss))
 
 
 if __name__ == "__main__":
