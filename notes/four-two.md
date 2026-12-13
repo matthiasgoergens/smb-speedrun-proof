@@ -1702,6 +1702,34 @@ lower update model. A new free jump from 128 has at most thirteen
 updates, too few to descend back into the band. The proof assumes
 these histories cover the interval when the span argument is used.
 
+### Checking the last forward foot push
+
+[ReleaseFoot](../Speedrun/ReleaseFoot.lean) gives a second way to
+supply the starting state for the descent proof. The timing bounds
+put release in pixels 474–483. For a forward foot correction, the
+empty rows and the foot offset test restrict Y to 117–175 with
+offset at least five. The foot path requires non-negative vertical
+speed. The correction clears the horizontal speed byte, leaving
+0–255 units of fractional velocity.
+
+The World ROM check with `--foot-route` verifies the entry mode
+update, both probes, the path to the correction and the offset
+code. The proof **assumes** the mode at $DC86 reaches $DD0A
+unchanged. It also needs the previous vertical move and support
+bounds, the map and trace links, and the separate ROM contracts
+for the wall, gravity, probes, sign and empty geometry. It does
+not establish that every final push comes from the feet.
+
+Run `uv run tools/check_release.py CORE ROM MARU_FM2` to print
+each observation. On the QuickNES frame 6783 map, py65 ran the
+World background routine from $DC64 on 101,760 synthetic inputs.
+We varied X from 473 to 482, Y from 75 to 180, horizontal speed
+from −1 to 1, vertical speed over −4, 0, 1 and 4, mode over 0–3
+and coin presence, facing left. All 25,312 forward foot pushes
+met the bounds. The 6,880 forward side pushes started at X ≥ 478
+in this grid. The other 69,568 cases made no forward push.
+These tests share one map and do not imply reachability.
+
 ### Coin pickup on a recovery move
 
 [CoinPassage](../Speedrun/CoinPassage.lean) permits a skipped

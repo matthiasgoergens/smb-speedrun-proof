@@ -108,7 +108,9 @@ pair of airborne moves itself. The two moves cannot both keep a
 positive speed byte in the model. The proof permits a
 [coin pickup](four-two.md#coin-pickup-on-a-recovery-move) to bypass
 one expected collision. It still needs the impact position, a
-descending release in the foot band, the trace links and the
+descending release in the foot band (which can be derived from
+[the last foot push](four-two.md#checking-the-last-forward-foot-push)),
+the trace links and the
 height-specific timing or drift evidence. Other certificates can
 cover releases outside those conditions.
 

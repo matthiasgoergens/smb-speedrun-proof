@@ -23,13 +23,14 @@ from prove_accel import PRG_DIGEST
 from replay import read_rom
 
 
-def observe(cpu, ram, preserve_coin, x, y, speed, vy):
+def observe(cpu, ram, preserve_coin, x, y, speed, vy, *, direction=1, mode=None):
     m = cpu.memory
     m[:2048] = ram
     if not preserve_coin:
         m[0x67d] = 0
     m[0x86], m[0xce], m[0x57], m[0x9f] = x-256, y, speed, vy % 256
-    m[0x45], m[0x1d], m[0x785] = 1, 1 if vy < 0 else 2, 0
+    m[0x45], m[0x785] = direction, 0
+    m[0x1d] = mode if mode is not None else (1 if vy < 0 else 2)
     cpu.pc, cpu.sp, cpu.x, cpu.p = 0xdc64, 0xfd, 0, cpu.UNUSED
     cpu.stPushWord(0x7fff)
     origin = "none"
