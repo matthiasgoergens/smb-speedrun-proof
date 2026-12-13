@@ -41,7 +41,7 @@ theorem DescentPair.close (path : DescentPair i j) : j < i+8 := by
 at least eight updates away. -/
 def EntryCrossing (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   FeetAt rom 469 ∧ 466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-  (∀ t, a+1 ≤ t → t < b → x (t+1)-x t ≤ 256) ∧
+  DriftEvidence rom x a b ∧
   (∀ i j, a+1 ≤ i → i+8 ≤ j → j < b → x i < 469*256 →
     (∀ t, i < t → t ≤ b → 469*256 ≤ x t) → x j < x (j+1) →
     OrdinaryEntry rom (x i) (x (i+1)) ∨ DescentPair i j ∨
@@ -53,6 +53,7 @@ theorem EntryCrossing.excluded (code : PairCode rom) (side : TopCode rom)
     (floor : BandCode rom) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (cover : EntryCrossing rom x a b) : False := by
   obtain ⟨entry,left,right,cap,check,v,f,trace,contact⟩ := cover
+  have cap := cap.limit code.movement code.wall candidate opening
   have near : x b < 477*256 := by
     apply Int.lt_of_not_ge
     intro far

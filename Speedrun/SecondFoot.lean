@@ -172,7 +172,7 @@ def FootExclusion (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   SecondFoot rom x a b ∧
     (b ≠ a+12 ∨ 192 < slip x a b ∨ 8368 < lost x a + slip x a b ∨
       x b/256 - x (a+1)/256 ≠ 11 ∨
-      DriftCapAt x a b ∧
+      DriftEvidence rom x a b ∧
         ((∃ t i v w face next air, a+1 ≤ t ∧ t < b ∧ v ≤ 255 ∧
             Call rom i (x t) (x (t+1)) v w face next air) ∨
           ClearFeet rom ∧ Approach rom x a ∧ (a ≠ 200 ∨ 47 < slip x a b ∨ x 201 < 120016 ∨ RapidFlight x a b)))
@@ -188,11 +188,13 @@ theorem FootExclusion.excluded (code : PairCode rom)
   · omega
   · omega
   · omega
-  · obtain ⟨t,_,_,_,_,_,_,lo,hi,slow,call⟩ := ordinary
+  · have cap := cap.limit code.movement code.wall candidate opening
+    obtain ⟨t,_,_,_,_,_,_,lo,hi,slow,call⟩ := ordinary
     obtain ⟨step,travel,_⟩ := call.bounds code.movement
     have := step.gain
     have := slipAt cap lo hi
     omega
+  have cap := cap.limit code.movement code.wall candidate opening
   have := feet.forced code empty room short candidate opening cap approach
   rcases miss with wrong | cost | low | flight
   · omega
