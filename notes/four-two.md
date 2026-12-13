@@ -397,6 +397,33 @@ all 100,352 pairs of speeds 0–2,047 and rates 96–144 at one
 random height per pair, with random initial RAM per speed.
 All returned positions and velocities matched the clamp model.
 
+**Exploratory height bound.** Without a launch history, how far
+down the screen can ten consecutive probes start? The script
+below considers every packed initial height below pixel 207,
+every non-negative initial speed through the specified cap and
+all nine-step sequences of the indicated rates. Every probe
+must remain below 207 numerically and in offsets 5–15.
+
+```sh
+nice ionice -c 3 uv run tools/check_probe_height.py "$rom" > /tmp/extrema.csv
+```
+
+| Rates | Speed cap | Maximum initial packed Y | Initial speed in replay |
+|---|---:|---:|---:|
+| 96, 112, 144 | 1,551 | 35,348 | 1,515 |
+| 96, 112, 144 | 2,047 | 35,348 | 1,515 |
+| 96–144 | 1,551 | 35,350 | 1,513 |
+| 96–144 | 2,047 | 39,134 | 1,760 |
+
+Backward propagation stores a bit per feasible height at each
+speed. Forward propagation with the same clamp rule confirms
+each bound and rejects a start even one subpixel further down.
+py65 reproduced all four extremal paths with externally selected
+rates. The last one uses rate 113 after a clamp. The three dry
+rates therefore give a stronger candidate exclusion from pixel
+139 onwards. This search does not prove the threshold in Lean
+or show that Mario can reach the initial states.
+
 The proof does require the stated collision paths and state links.
 An intervening store that breaks a gravity link remains open.
 
