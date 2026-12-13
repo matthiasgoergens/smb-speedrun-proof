@@ -1,4 +1,4 @@
-import Speedrun.LowerPassage
+import Speedrun.TopSpan
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -75,7 +75,7 @@ def WallDescent (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
     FootBand (u 0).y ∧ (u 0).mode ≠ 0 ∧ (u 0).vy.msb = false ∧
     Recovery.Trace x b 21 v f ∧
     ((u 0).y < 128 →
-      (x b < 477*256 ∨ TerminalCoverage rom x a b) ∧
+      (x b < 477*256 ∨ TerminalCoverage rom x a b ∨ TopSpan rom x a b (u 0)) ∧
       Nonempty (LowerUpdate rom (u 0) (u 1) (air 0)) ∧
       TopFollow rom (u 1) (x (b+2)) (v 2)) ∧
     (133 ≤ (u 0).y → Calls rom x b v f air 10 ∧ 0 ≤ v 0 ∧
@@ -91,7 +91,11 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
   unfold FootBand at band
   by_cases high : (u 0).y < 128
   · obtain ⟨near,⟨one⟩,next⟩ := top high
-    have pos := near.elim id (fun fall ↦ fall.bound floor candidate opening right)
+    have pos : x b < 477*256 := by
+      rcases near with pos | fall | span
+      · exact pos
+      · exact fall.bound floor candidate opening right
+      exact span.release code brick candidate opening right band.1 high
     obtain ⟨lo,hi,fast⟩ := secondByTrace candidate left trace pos
     have start : (u 0).topFall := ⟨mode,by omega,by omega,down⟩
     rcases next.contact code start one with hit | hit
