@@ -91,7 +91,7 @@ def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
   ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
   ¬ PairCoverage rom x a b ∧ ¬ PairTrace rom x a b n ∧
   ¬ WallDescent rom x a b n ∧ ¬ FreezeSearch.Protected x b ∧
-  (Approach rom x a → (∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256) →
+  (Approach rom x a → DriftEvidence rom x a b →
     (a ≤ 199 → 10+extra ≤ k ∧ 574+extra ≤ n) ∧
     (x (a+1) < 468*256 → 9+extra ≤ k ∧ 573+extra ≤ n) ∧
     (x (a+1) < 467*256+64 → 10+extra ≤ k ∧ 574+extra ≤ n) ∧
@@ -149,7 +149,8 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
       finish candidate o budget,
     fun descent ↦ descent.excluded code side floor brick loop column gate gravity clear room
       (by omega) finish candidate o budget,f,?_⟩
-  intro entry drift
+  intro entry evidence
+  have drift := evidence.limit code.movement code.wall candidate o
   exact ⟨entry.early code.movement code.wall feet drift room candidate o budget camera,
     entry.deadlines code.movement code.wall feet drift room candidate budget camera⟩
 

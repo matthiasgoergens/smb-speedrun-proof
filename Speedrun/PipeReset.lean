@@ -100,7 +100,7 @@ def Coverage (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   Entry x a b n ∧
     ((b+26 ≤ n-6 ∧ SecondSlow rom x a b) ∨ SecondFoot rom x a b ∨
      (∃ k, 6 ≤ k ∧ k ≤ 8 ∧ b+(17+k) ≤ n-6 ∧ ResetWindow rom x a b k ∧
-       (k = 8 ∨ (x (a+1) < 469*256 ∧ DriftCapAt x a b ∧
+       (k = 8 ∨ (x (a+1) < 469*256 ∧ DriftEvidence rom x a b ∧
          (x (a+1) < 468*256 → x (a+1+1) - x (a+1) ≤ 32)))) ∨
      (RecoveryWindow rom x b ∧ (n ≤ 572 ∨ 976 ≤ slip x a b ∨ a+16 ≤ b)))
 
@@ -130,6 +130,7 @@ theorem Coverage.excluded (code : PairCode rom)
     rcases path with long | ⟨wall,cap,first⟩
     · omega
     have := first (near wall)
+    have cap := cap.limit code.movement code.wall candidate opening
     have step := slipAt (t := a+1) cap (by omega) (by omega)
     omega
   · have bound := limits code.movement room short finish candidate opening budget camera still window

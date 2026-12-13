@@ -1,4 +1,5 @@
 import Speedrun.PipeScroll
+import Speedrun.DriftChain
 import Speedrun.WallApproach
 import Speedrun.RecoveryTail
 
@@ -101,7 +102,7 @@ def ContenderLimits (rom : ROM) (x : Nat → Int) (a b n ticks : Nat) :=
     Trace scroll parser x a b n q → RecoveryWindow rom x b →
     1048 ≤ ticks ∧ Limits x a b n ∧
       (ImpedeBlock rom → ClearFeet rom → Approach rom x a →
-        (∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256) → ApproachLimits x a b n)
+        DriftEvidence rom x a b → ApproachLimits x a b n)
 
 theorem contenderLimits (code : MotionCode rom) (room : FreezeSearch.Room x n count)
     (time : n+475 ≤ ticks) (fast : ticks ≤ 1051) (finish : b+21 ≤ n-6)
@@ -114,8 +115,9 @@ theorem contenderLimits (code : MotionCode rom) (room : FreezeSearch.Room x n co
   have bound := limits code room (by omega) finish candidate opening budget camera still window
   have := room.pipe
   have := bound.1
-  exact ⟨by omega,bound,fun wall feet ↦
-    approachLimits code wall feet candidate opening bound camera⟩
+  exact ⟨by omega,bound,fun wall feet approach evidence ↦
+    approachLimits code wall feet candidate opening bound camera approach
+      (evidence.limit code wall candidate opening)⟩
 
 end Speedrun.Warps.Skid.PipeScroll
 #print axioms Speedrun.Warps.Skid.PipeScroll.contenderLimits
