@@ -1,4 +1,4 @@
-import Speedrun.RetreatBump
+import Speedrun.SideRetreat
 import Speedrun.Restart
 import Speedrun.ResetRetreat
 import Speedrun.FastTrace
@@ -78,6 +78,7 @@ def SpanChoice (rom : ROM) (x v : Nat → Int) (a c : Nat) :=
 /-- Either account for two backwards wall corrections, or check the
 reset span through release or just up to the first exit from the strip. -/
 def ResetCheck (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
+  (∃ d e, a+1 ≤ d ∧ d < e ∧ e < b ∧ SideRetreat rom x v d ∧ SideRetreat rom x v e) ∨
   TwoBacks x v (a+1) b ∨ SpanChoice rom x v a b ∨
     ∀ c, a+1 ≤ c → c ≤ b → (∀ t, a+1 ≤ t → t ≤ c → x t < 479*256) →
       (c=b ∨ (c<b ∧ 479*256 ≤ x (c+1) ∧ 478*256 ≤ x c)) → SpanChoice rom x v a c
@@ -94,7 +95,9 @@ theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Sid
   intro far
   obtain ⟨eight,nine,ten⟩ := steps.deep start candidate opening right deadline quiet
   have time := (shortlist candidate opening).1
-  rcases check with backs | checks
+  rcases check with ⟨d,e,lo,order,hi,one,two⟩ | backs | checks
+  · have backs := TwoBacks.ofSides code loop column lo order hi one two
+    exact backs.excluded steps start candidate opening right far deadline quiet
   · exact backs.excluded steps start candidate opening right far deadline quiet
   obtain ⟨c,le,cover,reach,check⟩ : ∃ c, a+1 ≤ c ∧ c ≤ b ∧
       (c=b ∨ (478*256 ≤ x c ∧ x c < 479*256 ∧ 9 ≤ resetCount x v (a+1) (c-(a+1)))) ∧
