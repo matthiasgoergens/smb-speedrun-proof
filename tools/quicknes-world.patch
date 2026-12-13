@@ -1,0 +1,42 @@
+diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
+index 2753167..b769e1e 100644
+--- a/nes_emu/Nes_Cpu.cpp
++++ b/nes_emu/Nes_Cpu.cpp
+@@ -11,0 +12,5 @@
++extern "C" {
++    __attribute__((visibility("default"))) unsigned retro_world_count;
++    __attribute__((visibility("default"))) unsigned retro_world_events[8192][9];
++}
++
+@@ -180,0 +186,2 @@ loop:
++    unsigned const world_pc = pc - 1;
++
+@@ -183,0 +191,28 @@ loop:
++    // WRITE_LOW only serves stack and zero page. Observe bus writes here,
++    // including both writes of each read-modify-write instruction.
++    #undef WRITE
++    #define WRITE(addr, value) do {                                             \
++        unsigned world_index = retro_world_count++;                            \
++        unsigned world_addr = (addr) & 65535;                                  \
++        unsigned physical = world_addr & 2047;                                 \
++        unsigned before = low_mem[physical];                                   \
++        unsigned ptr = 0;                                                      \
++        if (opcode == 0x81 || opcode == 0x91) {                                \
++            unsigned z = (page[world_pc+1] + (opcode == 0x81 ? x : 0)) & 255; \
++            ptr = low_mem[z] + 256 * low_mem[(z+1) & 255];                     \
++        }                                                                      \
++        NES_CPU_WRITE(this, (addr), (value), (clock_count));                   \
++        if (world_index < 8192) {                                              \
++            unsigned *row = retro_world_events[world_index];                    \
++            row[0] = world_pc;                                                 \
++            row[1] = opcode;                                                   \
++            row[2] = x;                                                        \
++            row[3] = y;                                                        \
++            row[4] = a;                                                        \
++            row[5] = world_addr;                                               \
++            row[6] = before;                                                   \
++            row[7] = low_mem[physical];                                        \
++            row[8] = ptr;                                                      \
++        }                                                                      \
++    } while (0)
++
