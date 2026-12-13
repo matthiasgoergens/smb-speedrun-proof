@@ -155,6 +155,11 @@ def trial(cpu, layout, x, y, vy, vx, direction, frac, force, saved, face, slot,
     dx = -256 if side == 1 and vx >= 0 else 256 if side == 2 and vx <= 0 else 0
     expected = start[0]+dx, force if dx else start[1], face, saved
     actual = fields(m)
+    # These marks apply only when the wall handler actually ran.
+    impact = bool(walls and m[0] == 255 and m[SPEED] == 0)
+    push = bool(walls and m[0] == 0 and m[0x785] == 16 and m[SPEED] == 0)
+    if (impact, push) != (dx == -256, dx == 256):
+        raise ValueError(("incorrect wall mark", side, vx, dx, impact, push))
     horizontal = (SPEED, FORCE, PAGE, PIXEL, FRACTION, 0x33, ABSOLUTE)
     before_writes = sum(addr in horizontal for addr, _ in m.writes[:wall_start])
     if extra and m[0x45] != extra[3]:
@@ -198,6 +203,8 @@ def main():
         counts["block"] += block
         if walls:
             controls.add((side, result[6] != result[-5]))
+            counts["push" if result[-5] > result[6] else
+                   "impact" if result[-5] < result[6] else "pass"] += 1
         if case[0] == "empty" and (walls or block or coin):
             raise ValueError(("unexpected empty map contact", case))
     print(dict(counts), file=sys.stderr)
