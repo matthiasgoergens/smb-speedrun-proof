@@ -13,7 +13,8 @@ from replay import read_movie, read_rom, replay
 
 
 def observe(r):
-    return (r[14], 256*r[109]+r[134], 256*r[0x71a]+r[0x71c], r[0x750], r[0x751])
+    return (r[14], 256*r[109]+r[134], 256*r[0x71a]+r[0x71c], r[0x750], r[0x751],
+            r[0x6ff], r[0x3a1], r[0x723], r[0x785], r[0x755], r[0x6de])
 
 
 def probe(core_path, path, rom, pads, entry):
@@ -45,11 +46,11 @@ def probe(core_path, path, rom, pads, entry):
             pending.extend(pads[entry-5:entry+8])
             for _ in range(16):
                 next(frames)
-            task, x, origin, area, page = rows[7]
+            task, x, origin, area, page = rows[7][:5]
             dx = x - rows[6][1]
             after = rows[7:]
             edge = [row[2] for row in after]
-            dest = [row[3:] for row in after]
+            dest = [row[3:5] for row in after]
             if task != 3 or rows[6][0] != 8 or (area, page) != (47, 0):
                 label = "other"
             elif dx <= 0:
@@ -58,12 +59,17 @@ def probe(core_path, path, rom, pads, entry):
                 label = "stall"
             else:
                 label = "scroll"
+            if label != "other":
+                for i, row in enumerate(after):
+                    expected = (dx, 0, 0, 0, x-edge[i], 48-i)
+                    if (row[:3] != (3, x, origin + i*dx) or row[5:] != expected):
+                        raise ValueError(("pipe fields", masks, i, expected, rows))
             if label != "other" and origin == 1216:
                 boundary[label] += 1
                 if dest[-1] != ((66, 8) if dx > 0 else (47, 0)):
                     raise ValueError((masks, rows))
             counts[label] += 1
-            print(*masks, label, task, x, dx, *edge, *dest)
+            print(*masks, label, task, x, dx, *edge, *dest, *(r[5:] for r in after))
         print(entry, counts, boundary)
         if not boundary["scroll"] or not boundary["still"] or counts["stall"]:
             raise ValueError(counts)
