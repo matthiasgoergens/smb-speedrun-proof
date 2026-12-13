@@ -1,4 +1,4 @@
-import Speedrun.WalkCap
+import Speedrun.DriftDeadline
 import Speedrun.HotFlight
 import Speedrun.DriftCap
 import Speedrun.DriftForce
@@ -637,6 +637,12 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
       Schedule x a b →
+      ∀ n, n ≤ 576 → FreezeSearch.Room x n count →
+        (∀ v f air, b ≤ 216 → Recovery.Trace x b 24 v f → TailCalls rom x b v f air →
+          lost x b ≤ 14096 ∧ (BrakeEvidence rom x n → lost x b ≤ 14080)) →
+        (∀ v f air, 466*256 ≤ x (a+1) → x (a+1) < 469*256 →
+          Recovery.Trace x b 24 v f → TailCalls rom x b v f air →
+          BrakeEvidence rom x n → slip x a b < 1024) →
       (∀ v f air, Recovery.Trace x b 21 v f → CrossingCalls rom x b v f air →
         14080 < lost x b → GroundCrossing v f air) →
       (∀ v f air, Recovery.Trace x b 21 v f → CapCalls rom x b v f air → lost x b ≤ 14400) →
@@ -661,11 +667,19 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
               (AirContact rom (x (b+j+1)) (v (j+1)) ∨
                FeetContact rom (x (b+j+1)) (v (j+1))))))))) :
     FourTwo.Rooms ticks := by
+  by_cases slowRoom : 1052 ≤ ticks
+  · exact FourTwo.attainable slowRoom
   refine .inr (.inl ⟨count,x,path,?_⟩)
   intro one a b start finish candidate
   obtain ⟨duration,_,fast⟩ := shortlist candidate opening
+  obtain ⟨n,m,y,u,t,room,roof,time⟩ := path
+  have := Roof.lower roof
+  have short : n ≤ 576 := by omega
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
-    cover one a b start finish candidate.1 duration (schedule candidate opening)
+    cover one a b start finish candidate.1 duration (schedule candidate opening) n short room
+      (fun _ _ _ early r calls ↦ tailDeadline code room short early r calls)
+      (fun _ _ _ left right r calls brake ↦
+        excludeFour code room short opening candidate left right r calls brake)
       (fun _ _ _ r calls ↦ crossing code candidate r calls)
       (fun _ _ _ r calls ↦ walkDeadline code candidate r calls)
       (fun _ _ ↦ fastRelease code select candidate opening)
