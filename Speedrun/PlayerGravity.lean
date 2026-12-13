@@ -93,33 +93,34 @@ theorem Integrate.rise (code : PlayerGravity rom) (step : Integrate rom y v z w 
   omega
 
 /-- The clamp tests both bytes of the velocity after adding gravity. -/
-theorem Integrate.descendExact (code : PlayerGravity rom) (step : Integrate rom y v z w g)
-    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 8192) :
+theorem Integrate.descendWithin (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (height : y+v < 65536) (down : 0 ≤ v) (safe : v < 8192 ∨ 0 ≤ w) :
     z = y+v ∧ w = (if 1024 ≤ v+g ∧ 128 ≤ (v+g)%256 then 1024 else v+g) := by
   obtain ⟨s,rfl,rfl,rfl,seen⟩ := step
   have highByte (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 31) :
+      (lo : 0 ≤ signedByte u.toFin) :
       ((arithmetic u 0 true c).1 - 4).msb = false → 4 ≤ signedByte u.toFin + (c.toNat : Int) := by
     revert u c
     decide +kernel
   have free (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 31) :
+      (lo : 0 ≤ signedByte u.toFin) :
       ((arithmetic u 0 true c).1 - 4).msb = true → signedByte u.toFin + (c.toNat : Int) < 4 := by
     revert u c
     decide +kernel
   have speedByte (u : Byte) (c : Bool)
-      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 31) :
+      (lo : 0 ≤ signedByte u.toFin) :
       (u.toNat : Int) = signedByte u.toFin ∧
-      signedByte (arithmetic u 0 true c).1.toFin = signedByte u.toFin + (c.toNat : Int) := by
+      (signedByte (arithmetic u 0 true c).1.toFin = signedByte u.toFin + (c.toNat : Int) ∨
+        (signedByte u.toFin = 127 ∧ signedByte (arithmetic u 0 true c).1.toFin = -128)) := by
     revert u c
     decide +kernel
-  unfold verticalSpeed at down speed ⊢
+  unfold verticalSpeed at down safe height ⊢
   have small := free (s.ram 0x9f)
-    (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega) (by omega)
+    (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega)
   have clamp := highByte (s.ram 0x9f)
-    (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega) (by omega)
+    (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega)
   obtain ⟨sign,speed⟩ := speedByte (s.ram 0x9f)
-    (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega) (by omega)
+    (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega)
   have force := sumByte (s.ram 0x433) (s.ram 0x709)
   have frac := sumByte (s.ram 0x416) (s.ram 0x433)
   have pixel : (yAdder s.ram).toNat =
@@ -143,6 +144,12 @@ theorem Integrate.descendExact (code : PlayerGravity rom) (step : Integrate rom 
     decide +kernel
   simp only [bound] at seen
   split at seen <;> simp only [decide_eq_true_eq] at seen <;> split <;> omega
+
+/-- The clamp tests both bytes of the velocity after adding gravity. -/
+theorem Integrate.descendExact (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (height : y < 207*256) (down : 0 ≤ v) (speed : v < 8192) :
+    z = y+v ∧ w = (if 1024 ≤ v+g ∧ 128 ≤ (v+g)%256 then 1024 else v+g) := by
+  exact step.descendWithin code (by omega) down (.inl speed)
 
 /-- On a non-wrapping descent the only alternative to adding the
 selected gravity is resetting the packed speed to exactly 1024. -/
@@ -168,6 +175,7 @@ theorem Integrate.fall (code : PlayerGravity rom) (step : Integrate rom y v z w 
   obtain ⟨pos,vel⟩ := step.descend code height down (by omega)
   omega
 
+#print axioms Integrate.descendWithin
 #print axioms Integrate.descendExact
 #print axioms Integrate.descendAtFoot
 #print axioms Integrate.descend
