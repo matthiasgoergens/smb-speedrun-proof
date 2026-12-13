@@ -22,7 +22,7 @@ def width : Nat → Option Nat
 
 def aliasIndex (base : Nat) := (0x78f + 2048 - base%2048)%2048
 
-/-- Keep all possible offsets in the audit, even for data or
+/-- Keep all possible offsets in the auditPages, even for data or
 overlapping instructions. This projection only restricts the offset
 if it could alias the timer. -/
 def possible (word : Nat) :=
@@ -51,16 +51,21 @@ def limit (base : Nat) := if base%2048 < 0x700 then 128 else 46
 def check (pc word : Nat) :=
   !possible word || limit (word/256) ≤ aliasIndex (word/256) || known pc word
 
+section
+variable (accept : Nat → Nat → Bool)
+
 def scan (pc w : Nat) : Nat → Bool
   | 0 => true
-  | n+1 => check (pc+n) ((w/256^n)%16777216) && scan pc w n
+  | n+1 => accept (pc+n) ((w/256^n)%16777216) && scan pc w n
 
-def verify : Nat → List Nat → Bool
+def auditPages : Nat → List Nat → Bool
   | _, [] => true
-  | pc, p::ps => scan pc (window p ps) 256 && verify (pc+256) ps
+  | pc, p::ps => scan accept pc (window p ps) 256 && auditPages (pc+256) ps
 
-theorem scan_ok (h : scan pc w n = true) (small : i < n) :
-    check (pc+i) ((w/256^i)%16777216) = true := by
+variable {accept : Nat → Nat → Bool}
+
+theorem scan_ok (h : scan accept pc w n = true) (small : i < n) :
+    accept (pc+i) ((w/256^i)%16777216) = true := by
   induction n with
   | zero => omega
   | succ n ih =>
@@ -69,8 +74,8 @@ theorem scan_ok (h : scan pc w n = true) (small : i < n) :
     · exact eq.symm ▸ top
     exact ih rest (by omega)
 
-theorem verified (h : verify pc ps = true) (read : fetch ps i = some w) :
-    check (pc+i) w = true := by
+theorem verified (h : auditPages accept pc ps = true) (read : fetch ps i = some w) :
+    accept (pc+i) w = true := by
   induction ps generalizing pc i with
   | nil => simp [fetch] at read
   | cons p ps ih =>
@@ -82,6 +87,10 @@ theorem verified (h : verify pc ps = true) (read : fetch ps i = some w) :
       exact scan_ok top small
     · rw [show pc+i = pc+256+(i-256) by omega]
       exact ih rest read
+
+end
+
+abbrev verify := auditPages check
 
 /-- Effective addresses wrap at 16 bits. An overflow by a byte
 index can only reach zero page. Internal RAM has four mirrors. -/
