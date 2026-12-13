@@ -12,6 +12,12 @@ cartridge execution is covered, including other glitches and
 hardware inputs. The European PAL Rev A publication remains a
 separate target.
 
+A [475-tick warp room](notes/four-two.md#replaying-the-475-tick-warp-room)
+saves one movement tick over HappyLee in 4-2. Two power-on QuickNES
+movies use this route and tie the 17,865-frame axe time. The frame
+rule absorbs the saving. The repository includes the controller
+edits and a Lean witness for the room.
+
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final
 jump and enemy assumptions. The prior N1 candidate attains this

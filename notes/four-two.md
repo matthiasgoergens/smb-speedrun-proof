@@ -1813,7 +1813,55 @@ of 17,844 in this relaxation. That number happens to coincide with
 the separate last-input result. It does not establish a playable
 earlier axe.
 
-**Lower landings.** At base Y = 144, 160 or 176, start with the
+### Scroll after pipe entry
+
+[PipeCarry](../Speedrun/PipeCarry.lean) strengthens `globalContact`.
+Charging only the first five braking moves gives a bound on the
+position one tick before entry, without extra assumptions.
+
+```
+384 k + slip + (x (n−1) − 1348 × 256) + 640 (576 − n) ≤ 5808
+```
+
+The old bound gives k ≤ 15. Even granting the full 3,280 subpixels
+of recovery, the camera origin must be at least 1,209 if the lead
+at entry is bounded by 111 plus the whole-pixel gain from impact
+to recovery move 15. Assume that crossing a pixel on the final
+movement causes eight subsequent positive scroll updates. This
+would take the origin to at least 1,217, contradicting the
+[parser bound](#how-far-can-the-camera-go) given its service and
+retention assumptions. Thus the previous position already has to
+reach pixel 1,348 + h. This reduces the budget for drift, slip
+and whole-pixel overshoot from 6,048 to 5,808 subpixels.
+
+To test scroll persistence, vary A, B, Left and Right independently
+on the three updates starting seven frames before Down. Keep the
+rest of the inputs unchanged. Record all 4,096 triples per prefix,
+including misses. Count only transitions from task 8 to task 3 at
+the specified frame with destination (47, 0). The two prefixes
+share most inputs. The counts describe this sweep only.
+
+| Prefix | Other | Positive pixel step | Of those at 1,216 | Stationary at 1,216 |
+| --- | ---: | ---: | ---: | ---: |
+| HappyLee | 3,918 | 170 | 110 | 8 |
+| Delay | 3,892 | 172 | 104 | 32 |
+
+All 342 positive cases scrolled on every checked update. At 1,216
+all 214 positive cases changed destination to (66, 8) while the 40
+stationary controls retained (47, 0). A repeat produced identical
+individual rows. The sweep does not prove scroll persistence for
+arbitrary entries or parser service on every possible path.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/pipe_carry.py \
+  "$core" "$rom" "$happy" 7170 > "$out/carry-original.txt"
+nice ionice -c 3 uv run --no-project tools/pipe_carry.py \
+  "$core" "$rom" "$out/roof-delay.fm2" 7171 > "$out/carry-delay.txt"
+```
+
+### Lower landings
+
+At base Y = 144, 160 or 176, start with the
 ordinary landing trace. [LowerJump.lean](../Speedrun/LowerJump.lean)
 proves by induction that the player is either grounded at the base
 or airborne one to five pixels above it with a nonnegative vertical
@@ -2674,10 +2722,56 @@ fall duration from vertical physics.
 
 The first row uses the clearance lemma. Faster entries use the speed
 at the crossing directly. [RoofWitness](../Speedrun/RoofWitness.lean)
-attains 475 ticks with crossing speed 2624. `FourTwo.tight` pairs
-it with a 577-tick main room. These are synthetic movement paths.
-Neither the collision geometry nor controller feasibility of the
-witness is established.
+attains 475 ticks with crossing speed 2976. `FourTwo.tight` pairs
+it with a synthetic 577-tick main room. Controller feasibility
+remains open for that main room.
+
+## Replaying the 475-tick warp room
+
+[The input edits](../tools/roof_splice.py) use HappyLee's published
+NTSC FM2. Count updates from the first playable state of the roof.
+Add Right on ticks 292–295 and 306–321. While Mario is moving at
+the speed cap, these inputs change his fractional velocity without
+changing the distance travelled. At tick 386, packed speed rises
+from 10,352 to 10,448. Pressing both directions on the next update
+clamps speed to the walking range but retains the new low byte.
+
+Mario now reaches exactly X = 957 on tick 395. Hold Left on ticks
+396–420 and release on 421–423. The landing is at X = 240,064
+subpixels with packed speed −6,144. Resume the original inputs
+from tick 425 one tick early. The turn after landing is still
+needed in this replay. Entry on tick 475 is 80 subpixels inside
+the upper limit of 813 pixels.
+
+| QuickNES variant | Main | Roof | Warp entry frame | 8-1 control | $09 at control | Axe |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 588 | 476 | 7,721 | 7,931 | 160 | 17,865 |
+| Earlier entry, original 8-1 | 588 | 475 | 7,720 | 7,931 | 161 | Miss |
+| Delay in main room | 589 | 475 | 7,721 | 7,931 | 160 | 17,865 |
+| Earlier entry, revised 8-1 | 588 | 475 | 7,720 | 7,931 | 161 | 17,865 |
+
+The direct edit inserts one neutral input after the earlier warp
+entry to keep subsequent controls on the original frames. The
+frame rule preserves the start of 8-1, but the internal counter
+differs. The first vertical divergence in 8-1 occurs on frame
+8,025. Changing the 8-1 inputs works, as does delaying the first
+pipe by one frame. The shorter combined route still needs another
+12 ticks to catch the preceding bus.
+
+Run with the stock QuickNES core, World ROM and source FM2. Choose
+an empty output directory such as `replays/` (ignored by Git). Omitting `--output-dir` skips saving
+the movies. The script reads both generated FM2s back and replays
+them from power-on. It checks the two controls as well. The Lean
+checker compares all 476 positions, opening samples and every
+velocity used by `Roof.witness`. Lean proves optimality in
+`Roof.Path`. The mapping from emulator RAM to that projection is
+tested separately.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/roof_splice.py \
+  "$core" "$rom" "$happy" "$out/roof.trace" --output-dir "$out"
+nice ionice -c 3 lake env lean --run tools/roof_splice.lean "$out/roof.trace"
+```
 
 ## QuickNES checks
 

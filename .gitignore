@@ -2,3 +2,4 @@
 *.nes
 *.zip
 __pycache__/
+/replays/
