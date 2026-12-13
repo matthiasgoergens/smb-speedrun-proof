@@ -60,3 +60,11 @@ theorem depthIndex (s : CPU) (x : Byte) :
     choose (inv (ge (s.ram 4) 5)) false true := by
   branch_refl
 #print axioms depthIndex
+
+theorem airCode : Air.Code rom := by
+  constructor
+  · intro s post
+    branch_refl
+  · intro s test
+    branch_refl
+#print axioms airCode
