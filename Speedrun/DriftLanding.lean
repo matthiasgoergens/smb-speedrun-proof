@@ -54,7 +54,9 @@ structure FootFlight (rom : ROM) (x : Nat → Int) (a b hold delay : Nat) (offse
 
 private theorem fallSpeed {a i j hold delay : Nat} (hi : hold ≤ 32) (start : a+1 ≤ i)
     (down : 0 ≤ (flightPhase hold delay a i).v) (time : i ≤ j) :
-    min 288 (144*((j : Int)-i)) ≤ (flightPhase hold delay a j).v := by
+    min 512 (144*((j : Int)-i)) ≤ (flightPhase hold delay a j).v ∧
+    ((flightPhase hold delay a j).v < 512 →
+      (flightPhase hold delay a j).y ≤ (flightPhase hold delay a i).y + 367*((j : Int)-i)) := by
   induction time with
   | refl => omega
   | @step j l ih =>
@@ -72,17 +74,20 @@ private theorem fallSpeed {a i j hold delay : Nat} (hi : hold ≤ 32) (start : a
     split <;> omega
 
 /-- Crossing a landing window between gains forces a visit below 469.
-By the next probe the vertical speed is at least 288. -/
+Reaching a later foot band requires a speed of at least 512. -/
 private theorem escape (floor : BandCode rom)
     (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
     (lo : 1 ≤ hold) (hi : hold ≤ 32) (flight : FootFlight rom x a b hold delay offset)
     (r width : Nat) (beginning : a+1 ≤ r) (time : r ≤ b)
-    (enough : width = 7 ∨ width = 5 ∧ ∀ j, r ≤ j → 288 ≤ (flightPhase hold delay a j).v)
+    (enough : width = 7 ∨ width = 4 ∧ ∀ j, r ≤ j →
+      1280 ≤ (256*offset+(flightPhase hold delay a j).y)%4096 →
+        512 ≤ (flightPhase hold delay a j).v)
     (z : Int) (prior : x r < z) (right : z ≤ 476*256)
     (eligible : min (x b - 1792) (469*256) ≤ z)
     (far : z + 256*(width : Int) ≤ x b) :
     ∃ u, a+1 ≤ u ∧ u < b ∧ z ≤ x u ∧ x u < 469*256 ∧
-      ∀ j, u ≤ j → 288 ≤ (flightPhase hold delay a j).v := by
+      ∀ j, u ≤ j → 1280 ≤ (256*offset+(flightPhase hold delay a j).y)%4096 →
+        512 ≤ (flightPhase hold delay a j).v := by
   obtain ⟨i,initial,finish,low,after⟩ := lastBelow time prior
   have start : a+1 ≤ i := by omega
   have len : width ≤ 7 := by omega
@@ -105,7 +110,7 @@ private theorem escape (floor : BandCode rom)
     (visible i (by omega) (by omega))
   obtain ⟨k,next,limit,window⟩ :=
     launchCrossesWithin lo hi delay offset (i-(a+1)) down band width
-      (enough.imp_right fun h ↦ ⟨h.1,h.2 i initial⟩)
+      (enough.imp_right fun h ↦ ⟨h.1,h.2 i initial band⟩)
   let t := a+1+k
   have gap : i < t ∧ t ≤ i+width := by unfold t; omega
   have cross : (256*offset+(flightPhase hold delay a t).y)%4096 < 1280 := by
@@ -133,7 +138,7 @@ private theorem escape (floor : BandCode rom)
   obtain ⟨j,mid,last,adv⟩ := later
   have top := (flight.advance j (by omega) last adv (visible j (by omega) last)).2.2.2
   have left := after (t+1) (by omega) (by omega)
-  refine ⟨t+1,by omega,by omega,left,?_,fun q h ↦ ?_⟩
+  refine ⟨t+1,by omega,by omega,left,?_,fun q h inside ↦ ?_⟩
   · apply Int.lt_of_not_ge
     intro inside
     have obs := flight.pause i t j start gap.1 mid last first adv stuck
@@ -144,21 +149,23 @@ private theorem escape (floor : BandCode rom)
     have := pos gap.1
     omega
   have := fallSpeed hi start down (j := q) (by omega)
+  obtain ⟨before,speed,_⟩ := descending start down (Nat.le_of_lt gap.1)
+  have := (descending (by omega) speed (Nat.le_of_lt h)).1
   omega
 
 /-- Apply the crossing test twice. The second time the faster fall
-only permits five advances before another landing opportunity. -/
-theorem releaseBelow474 (floor : BandCode rom) (target : FreezeSearch.Target x a b)
+only permits four advances before another landing opportunity. -/
+theorem releaseBelow473 (floor : BandCode rom) (target : FreezeSearch.Target x a b)
     (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
     (right : x (a+1) < 476*256) (lo : 1 ≤ hold) (hi : hold ≤ 32)
-    (flight : FootFlight rom x a b hold delay offset) : x b < 474*256 := by
+    (flight : FootFlight rom x a b hold delay offset) : x b < 473*256 := by
   apply Int.lt_of_not_ge
   intro far
   obtain ⟨_,_,length,_,gain,_⟩ := target
   obtain ⟨u,start,last,_,left,fast⟩ := escape floor cap lo hi flight (a+1) 7
     (by omega) (by omega) (.inl rfl) (min (x b - 1792) (476*256))
     (by omega) (by omega) (by omega) (by omega)
-  obtain ⟨_,_,_,_,_,_⟩ := escape floor cap lo hi flight u 5 start (by omega)
+  obtain ⟨_,_,_,_,_,_⟩ := escape floor cap lo hi flight u 4 start (by omega)
     (.inr ⟨rfl,fast⟩) (469*256) left (by omega) (by omega) (by omega)
   omega
 
@@ -168,9 +175,9 @@ theorem earlyGain (floor : BandCode rom) (target : FreezeSearch.Target x a b)
     (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
     (right : x (a+1) < 476*256) (lo : 1 ≤ hold) (hi : hold ≤ 32)
     (flight : FootFlight rom x a b hold delay offset) :
-    x (a+1) < 466*256 ∧ ∃ i, a+1 ≤ i ∧ i < b ∧ x i < x (i+1) ∧
+    x (a+1) < 465*256 ∧ ∃ i, a+1 ≤ i ∧ i < b ∧ x i < x (i+1) ∧
       x i ≤ x (a+1) ∧ x (i+1) < 469*256 := by
-  have finish := releaseBelow474 floor target cap right lo hi flight
+  have finish := releaseBelow473 floor target cap right lo hi flight
   obtain ⟨_,_,duration,_,gain,_,lead,_,v,f,r,_⟩ := target
   have := (Offsets.pairedRecovery r).1
   obtain ⟨i,j,start,gap,last,pos,one,_⟩ := separated (k := 7) cap (by omega) (by omega)
@@ -209,28 +216,23 @@ theorem ColumnPush.bound {finish : Int} (wall : ImpedeBlock rom) (empty : ClearF
   have := of_decide_eq_true seen
   omega
 
-/-- Supply evidence of a column push only for gains starting at
-or behind impact, below 466. The recovery itself is unrestricted
-beyond the camera target's existing assumptions. -/
+/-- No constraint on which direction or collision produced the gains.
+The recovery itself only needs the camera target's assumptions. -/
 def ColumnFlight (rom : ROM) (x : Nat → Int) (a b : Nat) :=
-  x (a+1) < 476*256 ∧
+  465*256 ≤ x (a+1) ∧ x (a+1) < 476*256 ∧
   (∀ i, a+1 ≤ i → i < b → DriftCall rom (x i) (x (i+1))) ∧
-  (466*256 ≤ x (a+1) ∨ ∀ i, a+1 ≤ i → i < b → x i ≤ x (a+1) → x i < 466*256 → x i < x (i+1) →
-    ColumnPush rom (x (i+1))) ∧
   ∃ hold delay offset, 1 ≤ hold ∧ hold ≤ 32 ∧ FootFlight rom x a b hold delay offset
 
-theorem noColumnFlight (code : MotionCode rom) (wall : ImpedeBlock rom)
-    (index : Index.Code rom bg hs pcs) (floor : BandCode rom) (empty : ClearFeet rom)
+theorem noColumnFlight (code : MotionCode rom)
+    (index : Index.Code rom bg hs pcs) (floor : BandCode rom)
     (target : FreezeSearch.Target x a b) : ¬ ColumnFlight rom x a b := by
-  rintro ⟨right,calls,push,hold,delay,offset,lo,hi,flight⟩
-  obtain ⟨left,i,start,last,adv,pos,short⟩ :=
-    earlyGain floor target (fun i l h ↦ (calls i l h).cap code index) right lo hi flight
-  have push := push.resolve_left (by omega)
-  have := (push i start last pos (by omega) adv).bound wall empty
+  rintro ⟨left,right,calls,hold,delay,offset,lo,hi,flight⟩
+  have := (earlyGain floor target (fun i l h ↦ (calls i l h).cap code index)
+    right lo hi flight).1
   omega
 
-theorem columnRooms (code : MotionCode rom) (wall : ImpedeBlock rom)
-    (index : Index.Code rom bg hs pcs) (floor : BandCode rom) (empty : ClearFeet rom)
+theorem columnRooms (code : MotionCode rom)
+    (index : Index.Code rom bg hs pcs) (floor : BandCode rom)
     (path : FourTwo.Search ticks count x)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FourTwo.Contender x a b → ColumnFlight rom x a b ∨ FreezeSearch.Protected x b) :
@@ -238,9 +240,9 @@ theorem columnRooms (code : MotionCode rom) (wall : ImpedeBlock rom)
   refine .inr (.inl ⟨count,x,path,?_⟩)
   intro one a b start last candidate
   exact (cover one a b start last candidate).resolve_left
-    (noColumnFlight code wall index floor empty candidate.1)
+    (noColumnFlight code index floor candidate.1)
 
 end Speedrun.Warps.Skid
-#print axioms Speedrun.Warps.Skid.releaseBelow474
+#print axioms Speedrun.Warps.Skid.releaseBelow473
 #print axioms Speedrun.Warps.Skid.earlyGain
 #print axioms Speedrun.Warps.Skid.columnRooms

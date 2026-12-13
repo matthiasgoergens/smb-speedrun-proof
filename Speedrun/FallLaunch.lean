@@ -22,7 +22,7 @@ including the two phases above five pixels per tick. -/
 theorem launchCrossesWithin (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : Int)
     (i : Nat) (down : 0 ≤ ((launch hold).after (delay+i)).v)
     (inside : 1280 ≤ (256*offset + ((launch hold).after (delay+i)).y) % 4096)
-    (width : Nat) (enough : width = 7 ∨ width = 5 ∧ 288 ≤ ((launch hold).after (delay+i)).v) :
+    (width : Nat) (enough : width = 7 ∨ width = 4 ∧ 512 ≤ ((launch hold).after (delay+i)).v) :
     ∃ t, i < t ∧ t ≤ i+width ∧
       (256*offset + ((launch hold).after (delay+t)).y) % 4096 < 1280 := by
   let s (t : Nat) := (launch hold).after (delay+t)
@@ -78,14 +78,13 @@ theorem launchCrossesWithin (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (
     have := bandSpan (y := y) (v := v) (g := 144) i (i+7) (by omega) (by decide)
       down (by omega) (fun t time _ ↦ step t time)
     omega
-  change 288 ≤ v i at fast
-  have last := ceiling (i+5) (by omega) (by omega)
+  change 512 ≤ v i at fast
+  have last := ceiling (i+4) (by omega) (by omega)
   have h0 := step i (by omega)
   have h1 := step (i+1) (by omega)
   have h2 := step (i+2) (by omega)
   have h3 := step (i+3) (by omega)
-  have h4 := step (i+4) (by omega)
-  simp only [Nat.add_assoc,Nat.reduceAdd] at h1 h2 h3 h4
+  simp only [Nat.add_assoc,Nat.reduceAdd] at h1 h2 h3
   omega
 
 theorem launchCrosses (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : Int)
