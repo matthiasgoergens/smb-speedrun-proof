@@ -55,12 +55,13 @@ def main_project(r):
         raise ValueError(("block slot", r[0x3ee], project(r)))
     parser = (r[0xe9]+256*r[0xea], r[0x739], r[0x73a], r[0x75f],
               256*r[0x71b]+r[0x71d])
-    return (*project(r), 256*r[0x71a]+r[0x71c], r[0x785], r[0x750], r[0x751], parser, r[0x3ee])
+    return (*project(r), 256*r[0x71a]+r[0x71c], r[0x785], r[0x750], r[0x751], parser, r[0x3ee],
+            r[0x45], 256*r[0x701]+r[0x702])
 
 
 def camera(rows, n, window):
     """Find a Lead certificate using the side-collision timer to group hits."""
-    x, _, _, _, _, _, edge, timer, area, page, parser, _ = zip(*rows)
+    x, _, _, _, _, _, edge, timer, area, page, parser, *_ = zip(*rows)
 
     def lead(i):
         return x[i]//256 - edge[i]
@@ -209,6 +210,16 @@ def release_sweep(movie, restore, pads, rows, expected, fork):
               counts["free"], counts["survives"], file=sys.stderr)
 
 
+def selector_check(movie, trial, seed, j, rows):
+    """Check equality at the boundary and retain the actual table adder."""
+    face, moving, v = rows[j][4], rows[j][12], rows[j][1]
+    adder, w = rows[j+1][13], rows[j+1][1]
+    print(movie.name, "selector", trial, seed, j, face, moving, v, adder, w,
+          rows[j+1][4], rows[j][5], rows[j+1][5])
+    if 0 <= v <= 255 and face == moving and (adder > 228 or w > 483):
+        raise ValueError(("matched release", j, seed, rows[j:j+2]))
+
+
 def recovery_sweep(movie, restore, pads, rows, expected, fork):
     """Hold the approach fixed and vary each post-contact update."""
     for first in range(fork+1, 500):
@@ -234,12 +245,13 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
             # Project FastAir onto frame boundaries. A landing may hide
             # the air routine, so retain both states without filtering.
             matches = 0
+            selector_check(movie, "recovery", seed, b, rows)
             # Check Call.details even if another push breaks the trace.
             for j in range(b, b+21):
                 check_drift(movie, "recovery", b, seed, j, rows)
                 v, face = rows[j][1], rows[j][4]
                 w, new = rows[j+1][1], rows[j+1][4]
-                if ((j == b and w > 456) or
+                if ((j == b and w > 483 and new != 1) or
                         (b < j < b+4 and 256 <= v <= 711 and
                          face != 1 and new != 1 and w > 711)):
                     matches += 1
@@ -253,7 +265,7 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
             if result[0] == "ok":
                 print(movie.name, "first-speed", b, seed, rows[b+1][1], rows[b+1][4], *result[1:])
             if result[0] == "ok" and rows[b][1] >= 0 and not matches:
-                for i, bound in enumerate((456, 912, 1167, 1395), 1):
+                for i, bound in enumerate((711, 939, 1167, 1395), 1):
                     row = rows[b+i]
                     if row[1] > bound or (row[4] != 1 and row[1] > 711):
                         raise ValueError(("four moves", b, seed, i, row))
@@ -272,6 +284,9 @@ def push_sweep(movie, restore, pads, rows):
         restore(pads[:21]+[(push, 0)]*7+[(release, 0)]*15)
         if rows[201][7] != 16 or rows[201][0]//256-rows[201][6] != 111:
             raise ValueError("missing impact")
+        for j in range(201, 223):
+            if 0 <= rows[j][1] <= 255:
+                selector_check(movie, "seven", 512*push+release, j, rows)
         lead = rows[223][0]//256-rows[223][6]
         observed[lead] += 1
         print(movie.name, "seven", push, release, rows[208][0]-rows[201][0],
