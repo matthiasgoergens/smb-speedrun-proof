@@ -1,0 +1,33 @@
+namespace PipeProof
+open Speedrun.Selector Speedrun.Warps.Skid.PipeScroll
+
+def scrollRom (pc : Nat) :=
+  if 0xaf93 ≤ pc ∧ pc < 0xafe2 then (#{scrollBytes} : Array Nat)[pc-0xaf93]!
+  else if 0xb1e5 ≤ pc ∧ pc < 0xb206 then (#{pipeBytes} : Array Nat)[pc-0xb1e5]!
+  else if 0xbf09 ≤ pc ∧ pc < 0xbf4d then (#{travelBytes} : Array Nat)[pc-0xbf09]!
+  else if 0xb366 ≤ pc ∧ pc < 0xb36c then (#{groundBytes} : Array Nat)[pc-0xb366]!
+  else if 0xb3b3 ≤ pc ∧ pc < 0xb3b9 then (#{airBytes} : Array Nat)[pc-0xb3b3]!
+  else 256
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 2000000
+
+theorem scrollCode : Code scrollRom := by
+  intro s x post
+  rfl
+
+theorem motionCode : Motion scrollRom := by
+  constructor
+  · intro _ _ _ _
+    rfl
+  · intro _ _ _ _ _ _ _
+    rfl
+  · intro move air s reg post
+    cases air <;> run_tac Lean.Elab.Tactic.withMainContext do
+      let g ← Lean.Elab.Tactic.getMainGoal
+      let some (_, _, rhs) := (← g.getType).eq? | throwError "expected equality"
+      g.assign (← Lean.Meta.mkEqRefl rhs)
+
+#print axioms scrollCode
+#print axioms motionCode
+end PipeProof
