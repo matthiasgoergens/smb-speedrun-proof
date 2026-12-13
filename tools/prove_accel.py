@@ -108,7 +108,7 @@ def main():
         print(result.stdout, end="")
         result.check_returncode()
         page_checks = ("pageCode", "noPageWrap", "uncappedHeight", "playerGravity")
-        drift_checks = ("entryClear", "highSideCode")
+        drift_checks = ("entryClear", "highSideCode", "cornerCode")
         foot_checks = page_checks + drift_checks + ("releaseMode", "modePathCode", "offsetCode", "releaseChecks", "footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
                        "airCode", "historyBounds", "historyCap", "airHistory", "toFeet", "pageToGate", "dispatchAir", "airPad", "fromPad")
         rise_checks = foot_checks + ("forceCode", "coinExit", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",

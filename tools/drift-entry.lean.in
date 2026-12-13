@@ -25,3 +25,14 @@ theorem highSideCode : HighSideCode rom := by
   all_goals rcases off with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 #print axioms highSideCode
+
+set_option maxHeartbeats 10000000 in
+theorem cornerCode : CornerCode rom := by
+  intro s p y test lo hi low top
+  have pixel : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨
+      p = 467 ∨ p = 468 ∨ p = 469 ∨ p = 470 ∨ p = 471 := by omega
+  have row : y = 124 ∨ y = 125 ∨ y = 126 ∨ y = 127 := by omega
+  rcases pixel with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases row with rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms cornerCode
