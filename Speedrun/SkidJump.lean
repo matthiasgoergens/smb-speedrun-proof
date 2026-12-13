@@ -257,25 +257,30 @@ theorem AirContact.slow (direction : DirectionBlock rom) (jump : JumpCode rom)
 
 /-- At $DCF6 only the saved small-player index, foot tiles,
 spring and vertical state matter. The head tile is unrestricted. -/
-structure FootLayout (rom : ROM) (t : CPU) : Prop where
+structure FootTiles (t : CPU) : Prop where
   saved : t.ram 0xeb = 14
-  band : FootBand (t.ram 0xce).toNat
-  down : (t.ram 0x9f).msb = false ∨ Background.BumpTrace rom t.ram
   empty : 256 + (t.ram 0x86).toNat < 477 → t.ram (leftCell (t.ram 0xce).toNat) = 0
   floor : t.ram (leftCell (t.ram 0xce).toNat + 1) = 0x52
   next : t.ram (leftCell (t.ram 0xce).toNat + 2) = 0x52
   spring : t.ram 0x70e = 0
 
+structure FootLayout (rom : ROM) (t : CPU) : Prop extends FootTiles t where
+  band : FootBand (t.ram 0xce).toNat
+  down : (t.ram 0x9f).msb = false ∨ Background.BumpTrace rom t.ram
+
 /-- The head routine may call the block-object handler. Trace
 its stores before starting the precise foot simulation. -/
-def FeetContact (rom : ROM) (x v : Int) :=
-  ∃ (s t u : CPU) (m n : RAM), FootLayout rom t ∧
+def FootRun (rom : ROM) (x v : Int) (t : CPU) :=
+  ∃ (s u : CPU) (m n : RAM),
     (∀ test, run rom (.call 0xb14c 0xaf93) test 7 0xb141 s = test m) ∧
     Scroll.Trace rom 0xb14c m n ∧ Background.HeadTrace rom n t.ram ∧
     (∀ test, feet rom t test = test (u.ram 0)) ∧
     Background.ProbeTrace rom t.ram u.ram 0xdcf6 ∧
     ∀ test : Int → Int → Bool,
       check rom (fun m ↦ test (coord m) (velocity m).units) 36 0xdf4b u = test x v
+
+def FeetContact (rom : ROM) (x v : Int) :=
+  ∃ t : CPU, FootLayout rom t ∧ FootRun rom x v t
 
 theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
     (stores : Background.ProbeCode rom) (scroll : Scroll.Code rom)
@@ -284,7 +289,7 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
     (lo : 474*256 ≤ x) (hi : x < 488*256) : v ≤ 255 := by
   apply Int.le_of_not_gt
   intro fast
-  obtain ⟨s,t,u,m,n,layout,update,between,head,path,writes,exit⟩ := air
+  obtain ⟨t,layout,s,u,m,n,update,between,head,path,writes,exit⟩ := air
   obtain ⟨same,vel⟩ := writes.keep stores (.inr rfl)
   have out := exit (fun p w ↦ decide (p = x ∧ w = v))
   obtain ⟨atX,atV⟩ := retained impede u (x := x) (v := v) (by omega)
