@@ -1,9 +1,20 @@
 section
 open Speedrun.Warps.Skid
 
+private def sidePCs : List Nat := [0xde05,0xde2e] ++ bgPCs.filter (fun p ↦ p ≥ 0xdd66) ++
+      helperPCs.filter (fun p ↦ p < 0x9c00 || (0xdebd ≤ p && p < 0xdec4) ||
+        (0xdedd ≤ p && p < 0xdee8) || 0xdf8f ≤ p)
+
+-- Redirect STY $EB to the side selector.
+example : sidePCs.all (Side.safe (fun pc ↦ if pc = 0xdd68 then 0 else rom pc) sidePCs) =
+    false := by decide +kernel
+
 set_option maxHeartbeats 40000000 in
 theorem sideCode : SideCode rom := by
-  constructor
+  refine ⟨?_,?_,?_⟩
+  · refine ⟨⟨sidePCs,by decide +kernel,by decide +kernel⟩,?_⟩
+    intro s
+    branch_refl
   · intro s y test lo hi
     have k : ∃ r c : Nat, y = 72 + 16*r + c ∧ r < 7 ∧ c < 16 :=
       ⟨(y-72)/16,(y-72)%16,by omega⟩

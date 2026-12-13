@@ -1,3 +1,4 @@
+import Speedrun.SideRoute
 import Speedrun.CoastColumns
 import Speedrun.SkidJump
 
@@ -13,40 +14,44 @@ def sideSetup (s : CPU) (y : Nat) : CPU :=
 
 /-- From side-loop entry through both left probes, stopping on
 re-entry for the right probes. An earlier exit fails the test. -/
-def leftPass (rom : ROM) (s : CPU) (test : Byte → Bool) :=
+def leftPass (rom : ROM) (s : CPU) (test : RAM → Bool) :=
   go rom 0xdd5e 0 0xdd73 0xe3ec (probe rom 0xe3ec
     (go rom 0xdd76 0 0xdd92 0xe3ec (probe rom 0xe3ec fun u ↦
-      execute rom (.before 0xdd66) (fun t ↦ test (t.ram 0)) 5 0xdd95 u 0 []))) s
+      execute rom (.before 0xdd66) (fun t ↦ test t.ram) 5 0xdd95 u 0 []))) s
 
 def SideCode (rom : ROM) :=
-  (∀ s y test, 72 ≤ y → y ≤ 183 → leftPass rom (sideSetup s y) test = test 1) ∧
+  Side.Code rom ∧
+  (∀ s y (test : Byte → Bool), 72 ≤ y → y ≤ 183 → leftPass rom (sideSetup s y) (fun m ↦ test (m 0)) = test 1) ∧
   ∀ s : CPU, ∀ test : Byte → Bool,
     execute rom (.before 0xdf4b) (fun t ↦ test (t.ram 0)) 4 0xdd3d s 1 [] =
       test (s.ram 0x45)
 
 /-- At a stationary drift step on pixel 469, allow a direct return,
 the foot transfer with movement direction Right, or a side collision.
-For a side collision assume that, if the loop reaches its second
-iteration, its selector survives from there to the handler. -/
+If the left probes finish, trace the second iteration to the wall call. -/
 def CoastContact (rom : ROM) (x y : Int) :=
   x = y ∨ ∃ u : CPU, coord u.ram = x ∧ signedByte (velocity u.ram).speed = 0 ∧
     check rom (fun m ↦ decide (coord m = y)) 36 0xdf4b u = true ∧
     ((∃ t : CPU, t.ram 0x45 = 1 ∧ execute rom (.before 0xdf4b)
         (fun w ↦ w.ram 0 == u.ram 0) 4 0xdd3d t 1 [] = true) ∨
      ∃ s h, 72 ≤ h ∧ h ≤ 183 ∧
-       ∀ d, leftPass rom (sideSetup s h) (fun b ↦ b == d) = true → u.ram 0 = d)
+       (leftPass rom (sideSetup s h) (fun _ ↦ true) = false ∨
+       ∃ m, (∀ test, leftPass rom (sideSetup s h) test = test m) ∧ Side.Route rom 0xdd66 m u.ram))
 
 theorem CoastContact.noPush (wall : ImpedeBlock rom) (side : SideCode rom)
     (obs : CoastContact rom x y) (_pixel : x/256 = 469) : y ≠ x + 256 := by
   rcases obs with rfl | ⟨u,pos,speed,hit,origin⟩
   · omega
   have dir : u.ram 0 = 1 := by
-    rcases origin with ⟨t,right,run⟩ | ⟨s,h,lo,hi,keep⟩
-    · rw [side.2 t (fun b ↦ b == u.ram 0),right,beq_iff_eq] at run
+    rcases origin with ⟨t,right,run⟩ | ⟨s,h,lo,hi,exit⟩
+    · rw [side.2.2 t (fun b ↦ b == u.ram 0),right,beq_iff_eq] at run
       exact run.symm
-    apply keep
-    rw [side.1 s h _ lo hi]
-    rfl
+    rcases exit with stopped | ⟨m,run,path⟩
+    · have := side.2.1 s h (fun _ ↦ true) lo hi
+      exact absurd this (by rw [stopped]; decide)
+    apply Side.keep side.1 path
+    have ok := side.2.1 s h (fun b ↦ b == 1) lo hi
+    simpa [run] using ok
   rw [impede_position wall u (by omega) (fun j ↦ decide (j = y)),decide_eq_true_eq,
     speed,pos,dir] at hit
   simp [collisionCorrection] at hit
