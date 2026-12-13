@@ -1825,12 +1825,57 @@ lost pixels would require at least thirteen updates from below
 release than the position permits. This rules out the early jump
 even without a speed cap on the drift before the crossing.
 
+#### Deriving the aggregate drift bound
+
+The [motion version of the room proof](../Speedrun/DriftRoom.lean)
+allows any number of contacts of arbitrary duration. At each impact
+it needs a displacement of at most 384 subpixels and packed speed
+at most 255 afterwards. `SeriesWith.bumpMotion` derives both from
+the ordinary movement cap and a right-wall call at the raw position
+with nonnegative wall-entry speed, away from coordinate wrap.
+It uses only the position link into the wall call. The sign of the
+speed at the wall is a separate premise.
+
+For each contact, supply local speed, facing and displacement
+bounds for up to the first 16 subsequent moves, stopping earlier
+if the drift ends. The [prefix proof](../Speedrun/DriftAverage.lean)
+splits at the last reset before the final move. Induction handles
+the part up to the reset. A finite table bounds the distance gained
+during uninterrupted acceleration plus the final move, which may
+itself reset. This gives at most 256k subpixels over any such
+prefix of length k, even with individual moves faster than that.
+
+In a main room of at most 576 ticks the opening costs at least
+8,176 subpixels relative to 640 per tick after accounting for the
+initial position. Impact costs another 256 and recovery at least
+7,136. The pipe and final brake allow a total of 21,616. That leaves
+6,048 for drift. Sixteen moves cost at least 6,144, and the room's
+640-per-tick cap prevents later moves from making up the difference.
+So every drift ends within 15 moves and the prefix bound covers it
+in full. Longer rooms already miss the earlier bus with the roof
+bound. This argument uses no particular release direction.
+
+Run `uv run tools/check_drift_average.py CORE ROM MARU_FM2` to
+check the local inequalities and every prefix in QuickNES. The
+starting point is Maru's NTSC frame 6,783 at X = 119,504 subpixels,
+with packed velocity 104. Trial 0 replays the original 16 frames.
+Trials 1–256 independently choose from the 16 A/B/Left/Right masks
+each frame with seed 420016. Trials 257–272 hold each mask for all
+16 frames. The tool prints every observation and checks four
+deliberately invalid transitions. All 4,368 observations passed.
+The largest single advance was 208 in the random trials and 384
+in the sustained trials. The shared starting state limits this
+check to one impact. The samples extend into recovery and test
+the arithmetic inequalities, without checking the CPU call links
+or identifying the drift endpoint.
+
 #### Deriving the one-pixel drift cap
 
 [PushChain.limit](../Speedrun/DriftChain.lean) proves that each
 drift move advances at most 256 subpixels. It needs a competitive
 4-2 schedule and the opening bound, but no particular impact pixel.
-The schedule still assumes a bound on **total** drift progress.
+The schedule uses the bound on **total** drift progress derived
+above or supplied directly.
 That bound alone would allow a slow move to pay for a faster one.
 
 Start just after impact with packed velocity at most 255. Link

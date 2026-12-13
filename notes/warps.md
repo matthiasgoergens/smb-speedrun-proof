@@ -101,6 +101,14 @@ that meets the timing, camera and pipe tests. Different candidates
 may use different certificates. This imposes no greedy choice at
 the level boundaries.
 
+In the same file, `motionMinimum` proves the 17,865-frame lower
+bound and the same world order on a tie using `MotionRun`.
+Its direct search can [derive the aggregate drift bound](four-two.md#deriving-the-aggregate-drift-bound)
+from local movement inequalities after each impact. It still
+requires the contact classification, camera, recovery and other
+room assumptions, as well as the route and timing projections.
+There is no proof yet that every controller history admits them.
+
 The [descent certificate](four-two.md#descending-into-the-first-wall)
 takes the release height and follows the vertical updates at the
 first wall. For lower entries the proof finds the first qualifying
