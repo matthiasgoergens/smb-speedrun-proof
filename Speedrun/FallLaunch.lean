@@ -300,8 +300,17 @@ theorem eighthProbe :
       [118,118,119,120,122,124,127,130,134,138,142] ∧
     ((launch 11).after 24).v = 1032 := by decide +kernel
 
+/-- A free jump from Y = 163 can spend four successive probes
+in the second band after crossing the first landing window.
+No claim about the availability of this launch in the room. -/
+theorem fourAfterCrossing :
+    (List.range 9).map (fun i ↦ 163 + ((launch 3).after (12+i)).y / 256) =
+      [127,128,129,131,133,136,139,143,147] ∧
+    ((launch 3).after 16).v = 712 := by decide +kernel
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.launchCrosses
 #print axioms Speedrun.Warps.Skid.landingBetween
 #print axioms Speedrun.Warps.Skid.flightFirstWall
 #print axioms Speedrun.Warps.Skid.eighthProbe
+#print axioms Speedrun.Warps.Skid.fourAfterCrossing
