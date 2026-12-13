@@ -1,11 +1,11 @@
-import Speedrun.ReleaseWindow
+import Speedrun.FinalTrace
 
 namespace Speedrun.Warps.WorldStore
 open AnyPercent Skid FreezeSearch
 
-/-- For a first-wall impact, check the recovery and the local probes.
-Only the final window needs a further collision explanation. Other
-impact locations can still use the original recorded checks. -/
+/-- The first-wall branch uses local probes, recovery and a single
+selected pair at the final clocks. The original recorded evidence
+remains available at any impact location. -/
 def LateCheck (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.Frame)
     (n count a b : Nat) :=
   n ≤ 576 → count = 1 → 575 + (x n/256-1348) ≤ (n:Int) →
@@ -17,7 +17,7 @@ def LateCheck (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.
       EightOnly rom x n a b ∧ PairCheck rom x a b ∧
       (Shallow x n a b → SmallLoss rom x a b ∧
         (464 ≤ slip x a b → SecondCheck rom x b) ∧
-        (FinalWindow x n a b → BumpEvidence rom x s n a b)))
+        (FinalWindow x n a b → LastCheck rom x a b)))
 
 def WindowRoom (rom : Selector.ROM) (x : Nat → Int) (n : Nat) :=
   ∃ count s, Drop.Opening x s ∧ RoomWith x
@@ -45,8 +45,9 @@ theorem WindowRoom.recorded (code : DriftCode rom) (feet : ClearFeet rom)
   have pipe := base.pipe
   have cost := small.bound code feet transfer base.start opening candidate motion left right
     approach (by omega)
-  exact final (finalWindow code feet base opening candidate motion camera budget short left
-    right approach tail window cost (second cost))
+  have remaining := finalWindow code feet base opening candidate motion camera budget short left
+    right approach tail window cost (second cost)
+  exact False.elim ((final remaining).excluded code remaining right base.start opening candidate)
 
 theorem RecordedRoom.windows (code : DriftCode rom) (path : RecordedRoom rom x n) :
     WindowRoom rom x n := by
