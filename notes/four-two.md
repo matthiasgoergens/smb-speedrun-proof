@@ -845,7 +845,16 @@ costs another pixel of gain. This implication assumes neither an
 impact range nor a detailed recovery sequence. A missing trace
 can itself prevent classification.
 
-Even without the collision contracts, `AnyPercent.earlierCard`
+[AnyPercent.openFourBound](../Speedrun/InterruptedRooms.lean)
+adds direct runs with an unclassified 4-2 search to the global
+model. Across this larger set the axe bound is 17,844, and only
+the target world order can tie or beat 17,865. This uses the
+initial 50-update movement window, the camera requirement, the
+minimum loss per contact and the final six braking updates. It
+keeps the abstract recovery bounds, roof and other split models.
+It needs neither detailed opening evidence nor collision contracts.
+
+With the opening trace, `AnyPercent.earlierCard`
 limits the possible saving to one frame rule. The main room needs
 at least 572 updates. Let h be the number of whole pixels past
 1,348 at entry, k the number of drift updates and n the room time.

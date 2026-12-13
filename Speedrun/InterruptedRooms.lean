@@ -83,6 +83,35 @@ end Speedrun.Warps.Skid
 namespace Speedrun.Warps.AnyPercent
 open Skid
 
+/-- Without the detailed drop trace, charge only the initial
+50-update window in the room model. This still rules out a second
+frame rule on the direct route. -/
+theorem searchBound (d : Direct axe) (covered : Covered d)
+    (tunnel : Wall.Tunnel d.runOne) (castle : CastleRoute d.last)
+    (path : FourTwo.Search d.runFour count x) : 17844 ≤ axe := by
+  have := remaining_budget covered
+  have := Wall.split tunnel d.toFour
+  obtain ⟨_,journey⟩ := castle
+  have last : 2644 ≤ d.last := CastlePath.lower journey
+  apply Nat.le_of_not_lt
+  intro fast
+  obtain ⟨n,_,_,_,_,room,roof,time⟩ := path
+  have := Roof.lower roof
+  obtain ⟨_,grid,lo,hi⟩ := d.toEight
+  obtain ⟨lead,series,scroll⟩ := room.series
+  obtain ⟨_,cost,empty,unused⟩ := FreezeSearch.locate series (fun i h ↦ room.cap i (by omega))
+  clear unused
+  have first := Offsets.charge room.opening
+  rw [show Offsets.deficit Offsets.drop 50 = 17632 by decide,Nat.zero_add] at first
+  have pos := room.start
+  have brake := Offsets.charge room.brake
+  have size := room.room
+  rw [show Offsets.deficit Offsets.stop 6 = 1936 by decide,
+    show n-6+6 = n by omega] at brake
+  have pipe := room.pipe
+  unfold Offsets.lost at first cost brake
+  omega
+
 /-- Even without classifying a single wall contact, the search can
 save at most one frame rule. The enabled tick excludes lag. -/
 theorem earlierCard (d : Direct axe) (covered : Covered d)
@@ -132,6 +161,21 @@ theorem fasterUncovered (code : PairCode rom) (side : TopCode rom)
     fun h ↦ h.excluded code side floor index candidate opening,
     fun h ↦ h.excluded code room short candidate opening,unprotected⟩
 
+/-- Relax the global model by allowing the direct itinerary to
+use an unclassified main-room search in 4-2. -/
+def OpenFour (ws : List Nat) (axe : Nat) :=
+  Model ws axe ∨ (ws = target ∧ ∃ d : Direct axe, ∃ count x,
+    Covered d ∧ Wall.Tunnel d.runOne ∧ CastleRoute d.last ∧
+    FourTwo.Search d.runFour count x)
+
+theorem openFourBound (run : OpenFour ws axe) :
+    17844 ≤ axe ∧ (axe ≤ 17865 → ws = target) := by
+  rcases run with model | ⟨order,d,_,_,covered,tunnel,castle,path⟩
+  · obtain ⟨lower,tie⟩ := minimum model
+    exact ⟨by omega,fun _ ↦ tie (by omega)⟩
+  exact ⟨searchBound d covered tunnel castle path,fun _ ↦ order⟩
+
 end Speedrun.Warps.AnyPercent
+#print axioms Speedrun.Warps.AnyPercent.openFourBound
 #print axioms Speedrun.Warps.AnyPercent.earlierCard
 #print axioms Speedrun.Warps.AnyPercent.fasterUncovered
