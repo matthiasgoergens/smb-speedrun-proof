@@ -1,0 +1,23 @@
+import Speedrun.IndirectPath
+import WorldBytes
+
+open Speedrun.Warps Speedrun.Warps.WorldWrites Speedrun.Warps.IndirectPath
+set_option maxRecDepth 16384
+set_option maxHeartbeats 150000000
+
+theorem direct : TimerWrites.auditPages (IndirectPath.roots TimerCode.image)
+    0x8000 TimerCode.image = true := by decide +kernel
+
+theorem calls : TimerWrites.auditPages (JumpEngine.checkCall IndirectPath.clear TimerCode.image)
+    0x8000 TimerCode.image = true := by decide +kernel
+
+theorem backward : IndirectPath.Backward TimerCode.image :=
+  ⟨direct,calls,WorldBytes.engine,by decide +kernel,EntryCode.handler,
+    fun _ _ h r op low ↦ WorldBytes.onlyRAMJump h r op low⟩
+
+#print axioms backward
+
+theorem audit : TimerWrites.auditPages (IndirectPath.classify TimerCode.image)
+    0x8000 TimerCode.image = true := by decide +kernel
+
+#print axioms audit

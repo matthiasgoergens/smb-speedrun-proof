@@ -168,6 +168,9 @@ def check_flow(prg, directory):
           ["WorldBytes.tagged", "WorldBytes.onlyRAMJump", "WorldBytes.otherRAM", "WorldBytes.engine",
            "WorldBytes.wrapped", "WorldBytes.isolatedData", "WorldBytes.started",
            "WorldBytes.allowed", "WorldBytes.routes"])
+    indirect = Path(__file__).with_name("indirect-back.lean.in").read_text()
+    check(directory, "IndirectCode", scoped(indirect, "IndirectCode"),
+          ["IndirectCode.backward", "IndirectCode.audit"])
     flow = Path(__file__).with_name("floor-flow.lean.in").read_text()
     check(directory, "FlowCode", scoped(flow, "FlowCode"),
           ["FlowCode.stores", "FlowCode.decrement", "FlowCode.dead",
