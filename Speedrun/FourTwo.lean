@@ -18,7 +18,7 @@ private def pos (i : Nat) : Int :=
   else if i ≤ 571 then full - 32320
   else full - 32320 - deficit stop (i-571)
 
-private theorem window {a k : Nat} {f : Nat → Int}
+private theorem window {pos : Nat → Int} {a k : Nat} {f : Nat → Int}
     (h : ∀ j : Fin k, pos (a+j.val+1) - pos (a+j.val) ≤ min 640 (16*(f j.val/256))) :
     Window pos a k f := fun i hi => h ⟨i,hi⟩
 
@@ -33,6 +33,35 @@ theorem main_witness : Main pos 577 := by
   · decide +kernel
   · have h : ∀ i : Fin 577, pos (i.val+1) ≤ pos i.val + 640 := by decide +kernel
     exact fun i hi => h ⟨i,hi⟩
+  · decide +kernel
+  · decide +kernel
+
+/-- Sensitivity check. Give the same fast recovery to a seventh
+push. This is a displacement trace only, with no controller claim. -/
+private def seven (i : Nat) : Int :=
+  let full := 10240 + 640*(i : Int)
+  if i ≤ 201 then pos i
+  else if i ≤ 208 then 120992 + 256*((i : Int)-201)
+  else if i ≤ 229 then full - 20576 - deficit recover (i-208)
+  else if i ≤ 563 then full - 27264
+  else full - 27264 - deficit stop (i-563)
+
+set_option maxHeartbeats 2000000 in
+theorem seven_pushes :
+    (∃ x, MainFor 7 x 569 ∧ ¬ Main x 569) ∧
+    (∃ y v t, Roof.Path y v t 475) ∧
+    Card 19 4 (542 + (569+475) + 48 + 27 + 48) 1870 := by
+  refine ⟨⟨seven,?_,fun m ↦ by have := Offsets.lower m; omega⟩,
+    ⟨_,_,_,Roof.witness⟩,1866,by decide,by decide,by decide⟩
+  refine ⟨by decide,window ?_,?_,by decide,
+    .camera 132 (.run (.bump (.run .start (b := 200) (v := 112) (by decide) (by decide))
+      (b := 208) (t := 229) (v := 132)
+      ⟨by decide +kernel,by decide +kernel,by decide,by decide +kernel,
+       .inl ⟨by decide,rfl,window ?_⟩⟩) (by decide) (by decide)) (by decide +kernel),
+    window ?_,by decide +kernel⟩
+  · decide +kernel
+  · have h : ∀ i : Fin 569, seven (i.val+1) ≤ seven i.val + 640 := by decide +kernel
+    exact fun i hi ↦ h ⟨i,hi⟩
   · decide +kernel
   · decide +kernel
 
@@ -86,6 +115,7 @@ theorem earlier (model : Model ws axe) (fast : axe < 17865) :
   exact ⟨order,d,ok,tunnel,rooms,by omega,by omega⟩
 
 end Speedrun.Warps.FourTwo
+#print axioms Speedrun.Warps.FourTwo.seven_pushes
 #print axioms Speedrun.Warps.FourTwo.tight
 #print axioms Speedrun.Warps.FourTwo.reference
 #print axioms Speedrun.Warps.FourTwo.earlier

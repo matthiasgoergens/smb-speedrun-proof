@@ -40,13 +40,15 @@ def release (i : Nat) : Int := 304 + 304*((i : Int)+1)
 The camera can stand still throughout the pushes and 15 further updates.
 The lead variables are whole pixels, measured at the beginning of the
 episode and at the end of the freeze. -/
-structure Episode (x : Nat → Int) (a b t : Nat) (before after : Int) : Prop where
+structure EpisodeFor (fast : Nat) (x : Nat → Int) (a b t : Nat) (before after : Int) : Prop where
   hit : x (a+1) - x a ≤ 384
   pushes : x b - x (a+1) ≤ 256*((b : Int)-a-1)
   duration : a+2 ≤ b
   camera : after ≤ before - 1 + x (b+15)/256 - x (a+1)/256
-  recovery : (b ≤ a+7 ∧ t = b+21 ∧ Window x b 21 recover) ∨
+  recovery : (b ≤ a+1+fast ∧ t = b+21 ∧ Window x b 21 recover) ∨
     (t = b+33 ∧ Window x b 33 release)
+
+abbrev Episode := EpisodeFor 6
 
 /-- Each episode either pays the entire bill or gains fewer than
 20 whole pixels and pays at least half. -/
@@ -69,10 +71,12 @@ theorem Episode.cost (e : Episode x a b t u v) :
 
 /-- Between episodes, ordinary scrolling can restore the lead to 112
 but cannot increase it further. The index records an upper bound. -/
-inductive Lead (x : Nat → Int) : Nat → Int → Prop where
-  | start : Lead x 50 112
-  | run (prev : Lead x a u) (later : a ≤ b) (scroll : v ≤ max 112 u) : Lead x b v
-  | bump (prev : Lead x a u) (episode : Episode x a b t u v) : Lead x t v
+inductive LeadFor (fast : Nat) (x : Nat → Int) : Nat → Int → Prop where
+  | start : LeadFor fast x 50 112
+  | run (prev : LeadFor fast x a u) (later : a ≤ b) (scroll : v ≤ max 112 u) : LeadFor fast x b v
+  | bump (prev : LeadFor fast x a u) (episode : EpisodeFor fast x a b t u v) : LeadFor fast x t v
+
+abbrev Lead := LeadFor 6
 
 theorem mono (cap : ∀ i < n, x (i+1) ≤ x i + 640) (h : a ≤ b) (hi : b ≤ n) :
     lost x a ≤ lost x b := by
@@ -100,14 +104,14 @@ theorem Lead.cost (l : Lead x t v) (cap : ∀ i < t, x (i+1) ≤ x i + 640) :
     have time : a ≤ t := by
       rcases episode.recovery with ⟨_,h,_⟩ | ⟨h,_⟩ <;> omega
     have := ih (fun i hi ↦ cap i (by omega))
-    have := episode.cost
+    have := Episode.cost episode
     omega
 
 /-- Accept the original slowdown windows or account for the camera
 lead over any number of episodes. At entry the camera origin is
 assumed to be at most 1216 and braking can restore at most 112
 pixels of lead if the previous lead was smaller. -/
-inductive Build (x : Nat → Int) (endTick : Nat) : Prop where
+inductive BuildFor (fast : Nat) (x : Nat → Int) (endTick : Nat) : Prop where
   | drift (a : Nat) (first : 50 ≤ a) (last : a+40 ≤ endTick)
       (slow : x (a+19) - x a ≤ 17*256)
       (reset : Window x (a+19) 21 recover)
@@ -115,17 +119,21 @@ inductive Build (x : Nat → Int) (endTick : Nat) : Prop where
       (hit : x (a+2) - x a ≤ 640) (hit' : x (b+2) - x b ≤ 640)
       (reset : Window x (a+2) 21 recover)
       (reset' : Window x (b+2) 21 recover)
-  | camera (lead : Int) (path : Lead x endTick lead)
+  | camera (lead : Int) (path : LeadFor fast x endTick lead)
       (pipe : x (endTick+6)/256 ≤ 1216 + max 112 lead)
 
-structure Main (x : Nat → Int) (n : Nat) : Prop where
+abbrev Build := BuildFor 6
+
+structure MainFor (fast : Nat) (x : Nat → Int) (n : Nat) : Prop where
   start : x 0 ≤ 40*256
   opening : Window x 0 50 drop
   cap : ∀ i < n, x (i+1) ≤ x i + 640
   room : 56 ≤ n
-  offset : Build x (n-6)
+  offset : BuildFor fast x (n-6)
   brake : Window x (n-6) 6 stop
   pipe : 1348*256 ≤ x n
+
+abbrev Main := MainFor 6
 
 theorem offset_cost (m : Main x n) : lost x 50 + 14496 ≤ lost x (n-6) := by
   have price : deficit recover 21 = 6688 := by decide
@@ -134,7 +142,7 @@ theorem offset_cost (m : Main x n) : lost x 50 + 14496 ≤ lost x (n-6) := by
     have := m.room
     rw [show n-6+6 = n by omega] at pipe
     have := m.pipe
-    have := (path.cost (fun i hi ↦ m.cap i (by omega))).2.2 (by omega)
+    have := (Lead.cost path (fun i hi ↦ m.cap i (by omega))).2.2 (by omega)
     omega
   | drift a first last slow reset =>
     have := mono m.cap first (by omega)
