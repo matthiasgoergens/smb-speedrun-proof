@@ -675,16 +675,58 @@ The `drift` rows retain k, both positions, shortfall and the old
 and new tests before reading the next input. Neither prefix clears
 the new test at any k. For HappyLee at k = 8, 9 and 10 the gains
 are 1,264, 1,520 and 1,776. At k = 11 (tick 212) the backward
-correction leaves a shortfall of 1,296. By `Skid.missedWindow`
-any continuation beating the bus with this impact and prefix
-must gain **more than one pixel on some remaining drift tick**.
-More precisely, tick 212 has already lost 14,240 subpixels of
-the 14,480 allowed through release. Even a single additional
-tick must average at least 640 − 240 = 400 subpixels per tick.
-[Skid.prefix212](../Speedrun/SkidDrift.lean) takes just the five
-QuickNES positions at ticks 201 and 209–212 and proves some
-remaining drift tick must gain **at least 400 subpixels**. The
-aggregate drift bound in `FreezeSearch.Target` alone permits this.
+correction leaves a shortfall of 1,296.
+
+### Cutting off a drift before the release is known
+
+[Skid.prefix212](../Speedrun/SkidDrift.lean) takes the five
+QuickNES positions at ticks 201 and 209–212. The first four
+possible releases all miss the camera requirement. Any later
+release requires **at least 400 subpixels on tick 212 → 213**.
+Tick 212 has already lost 14,240 subpixels of the 14,480 allowed
+through release. Since the room cap makes loss nondecreasing,
+even the next tick can spend at most 240. This uses the same
+main room as the candidate and needs no exact opening.
+
+[DriftCall.cap](../Speedrun/DriftCap.lean) limits this move to
+**256 subpixels**. The incoming packed velocity may be as high as
+3,895. The largest land gain of 456 leaves at most 4,351, so the
+signed speed byte is at most 16. Movement contributes at most
+16 × 16 subpixels. A positive wall correction requires nonpositive
+speed, so the two gains cannot add. The proof handles both wall
+directions, wrapping, airborne and ground calls, a skipped movement
+on a spring, and ordinary background paths including coin exits.
+
+The proof assumes a bounded land velocity and physics table at
+motion entry, the filtered input range, a starting coordinate of
+at least 640, and agreement on coordinate and speed byte at the
+background routine. It requires a valid initial block slot and
+an execution of the modelled background path. The ROM checker
+instantiates `driftBound` and `excludeHappy212` with the local
+movement, background and wall certificates. It does not derive
+the execution or those five positions from power-on.
+
+The more general `Skid.cutoff` excludes every release for an impact
+if no earlier position can meet the camera requirement and an
+ordinary slow move starts with more than 14,096 lost. For example,
+`Skid.wallBox` covers impact at tick 201 at pixel 468 or further
+right, with X below 121,904 on ticks 209–211 and below 121,584 on
+tick 212, given the same call conditions on the next move.
+`Skid.openingRooms` supplies this loss restriction to the global
+route certificate at every qualifying tick before release.
+
+### Drift and recovery checks
+
+The `drift-cap` rows record the trial, release tick, mask or seed,
+move index, incoming velocity, displacement and new timer. They
+use frame-boundary speed as a proxy for motion entry. All 1,024
+release and 15,398 recovery moves in the range −10,240 to 3,895
+gained at most one pixel, including 408 and 1,917 exactly at the
+bound. Outside that range 464 of 512 release moves and 390 of
+793 recovery moves exceeded one pixel. At HappyLee tick 212
+the incoming packed velocity was 244. Across 64 masks the gains
+were −256 (24), −32 (4), −16 (4), 240 (8) and 256 (24).
+These are correlated checks, including trials with fresh pushes.
 
 The `slots` rows record the initial $03EE and every change through
 tick 700, including the overrun control and unsuccessful paths.
