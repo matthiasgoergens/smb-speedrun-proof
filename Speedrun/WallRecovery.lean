@@ -101,4 +101,121 @@ theorem Linked.bounds (code : Code rom) (pair : PairCode rom)
   exact ⟨input,⟨by omega,by omega,by omega⟩,by omega,by omega⟩
 
 #print axioms Linked.bounds
+
+/-- The index is the number of completed moves. -/
+def credited (x : Nat → Int) (b : Nat) (v : Nat → Int) : Nat → Int
+  | 0 => v 0
+  | j+1 => credit (x (b+j)) (x (b+j+1)) (v (j+1))
+
+theorem credited.coversAt (x : Nat → Int) (b : Nat) (v : Nat → Int) (j : Nat) :
+    v j = credited x b v j ∨ (v j ≤ 255 ∧ 711 ≤ credited x b v j) := by
+  cases j
+  · exact .inl rfl
+  exact covers _ _ _
+
+structure Walls (rom : ROM) (x : Nat → Int) (b n : Nat) (v : Nat → Int)
+    (f : Nat → Nat) (cache : Nat → Byte) : Prop where
+  initial : Chain rom x b 0 v f cache
+  left : ∀ j < n, 128*256 ≤ x (b+j)
+  room : ∀ j < n, x (b+j+1) < 16777216-256
+  calls : ∀ j < n, Linked rom (x (b+j)) (x (b+j+1)) (v j) (v (j+1))
+    (f j) (f (j+1)) (cache j) (cache (j+1))
+
+namespace Walls
+variable (code : Code rom) (pair : PairCode rom) (c : Walls rom x b n v f cache)
+
+include code pair c in
+theorem consistent (hi : j ≤ n) : Consistent (v j) (cache j) := by
+  induction j with
+  | zero => exact c.initial.consistent code pair (by decide)
+  | succ i ih =>
+    exact ((c.calls i hi).bounds code pair (c.left i hi) (c.room i hi)
+      (ih (by omega)) (credited.coversAt x b v i)).1
+
+include code pair c in
+theorem trace (len : k ≤ n) : Recovery.Trace x b k (credited x b v) f := by
+  have data (j : Nat) (hi : j < k) :=
+    (c.calls j (by omega)).bounds code pair (c.left j (by omega)) (c.room j (by omega))
+      (c.consistent code pair (by omega)) (credited.coversAt x b v j)
+  exact ⟨(c.initial.start pair.wall).2,fun j hi ↦ (data j hi).2.1,
+    fun j hi ↦ (data j hi).2.2.1⟩
+
+include code pair c in
+/-- Up to move 19 a correction with positive progress cannot have
+a displacement bound as high as the cheapest recovery needs. -/
+theorem genuine (len : 21 ≤ n) (hi : j < 20) :
+    credited x b v j = v j ∨ (9 < j ∧ credited x b v j < 5344) := by
+  cases j with
+  | zero => exact .inl rfl
+  | succ i =>
+    have r := c.trace code pair len
+    have h := ((c.calls i (by omega)).bounds code pair (c.left i (by omega)) (c.room i (by omega))
+      (c.consistent code pair (by omega)) (credited.coversAt x b v i)).2.2.2
+    have upper : credited x b v i ≤ 335 + 416*min 15 (i:Int) + 456*max 0 ((i:Int)-15) := by
+      cases i with
+      | zero => have := r.start; omega
+      | succ t =>
+        have := r.speed (i := t) (by omega)
+        unfold Recovery.limit at this
+        omega
+    generalize e : credit (x (b+i)) (x (b+i+1)) (v (i+1)) = q at h
+    change credited x b v (i+1) = q at e
+    rw [e]
+    omega
+
+end Walls
+
+#print axioms Walls.genuine
+
+namespace Walls
+variable (code : Code rom) (pair : PairCode rom) (c : Walls rom x b n v f cache)
+include code pair c
+
+theorem realBand (len : 21 ≤ n)
+    (band : ∀ j, 14 ≤ j → j < 20 → threshold j ≤ credited x b v j)
+    (lo : 14 ≤ j) (hi : j < 20) : 5344 ≤ v j ∧ credited x b v j = v j := by
+  have minSpeed : 5344 ≤ threshold j := by unfold threshold; split <;> decide
+  have := band j lo hi
+  have := c.genuine code pair len hi
+  omega
+
+theorem samples (len : 21 ≤ n)
+    (band : ∀ j, 14 ≤ j → j < 20 → threshold j ≤ credited x b v j)
+    (endpt : k ≤ 19) : Samples rom x b (credited x b v) f k := by
+  intro j hi take _ gain
+  have lo : 14 ≤ j := by unfold crossingIndex at take; split at take <;> omega
+  obtain ⟨positive,eq⟩ := c.realBand code pair len band lo (by omega)
+  obtain ⟨fast,next⟩ := c.realBand code pair len band (j := j+1) (by omega) (by omega)
+  rw [eq,next]
+  rcases c.calls j (by omega) with ⟨p,z,call,contact⟩ | stopped
+  · rcases contact.result pair.wall (c.room j (by omega)) with ⟨rfl,rfl⟩ | reset
+    · exact call.observed pair.movement pair.direction (c.left j (by omega))
+        (c.consistent code pair (by omega)) (by omega)
+    omega
+  omega
+
+theorem firstWall (len : 21 ≤ n) (obs : WallInputs rom x endpt a b n v) :
+    WorldStore.FirstWall rom x endpt a b := by
+  refine ⟨obs.left,obs.right,obs.approach,?_,obs.last⟩
+  by_cases early : b ≤ 212
+  · rw [WorldStore.ReleaseCheck,ite_eq_left early]
+    intro lo hi
+    have eq : credited x b v 2 = v 2 := by
+      have := c.genuine code pair len (j := 2) (by decide)
+      omega
+    exact ⟨_,_,c.trace code pair len,by rw [eq]; exact obs.second early lo hi⟩
+  by_cases late : b = 213
+  · subst b
+    change PipeScroll.LateRecovery rom x a 213 endpt
+    apply PipeScroll.PadRecovery.project code
+    intro final _
+    refine ⟨fun near ↦ obs.entry final (.inl ⟨rfl,near⟩),_,_,c.trace code pair len,
+      fun _ band _ ↦ ?_⟩
+    exact ⟨c.samples code pair len band (by unfold PipeScroll.probes; split <;> omega),
+      fun small ↦ c.trace code pair (obs.extra rfl final small)⟩
+  simp only [WorldStore.ReleaseCheck,ite_eq_right early,ite_eq_right late]
+  exact fun tick impact final near ↦ obs.entry final (.inr ⟨tick,impact,near⟩)
+
+end Walls
+#print axioms Walls.firstWall
 end Speedrun.Warps.Skid.PadMotion
