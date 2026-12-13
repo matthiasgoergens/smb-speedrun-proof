@@ -159,8 +159,10 @@ needs an explanation for other candidate pairs.
 `BumpEvidence` accepts the earlier contact arguments, linked
 retreats, the [eight-move check](four-two.md#can-eight-rapid-moves-cross-the-wall)
 and a [descent across separated advances](four-two.md#separated-advances-at-the-second-room-clock).
-The last alternative can apply at any room clock when the
-record supplies both the span and the uninterrupted flight.
+The recorded proof also accepts a
+[restart or a landing at the wall](four-two.md#interruptions-at-the-second-room-clock).
+These checks apply whenever the recorded drift meets their
+local conditions.
 `ContactCode.recorded` specialises the global theorem to the
 World NTSC cartridge. The split witness takes 588 updates to the
 pipe, so it does not exercise the early-contact condition.

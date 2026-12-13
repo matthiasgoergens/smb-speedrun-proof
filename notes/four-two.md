@@ -2425,9 +2425,9 @@ positive incoming speed required to survive unchanged. Without a
 landing the eight offsets contradict the gravity bound.
 
 [SecondSpan](../Speedrun/SecondSpan.lean) combines these checks
-with the earlier clock. A real landing can interrupt the flight.
-Such histories still need a separate explanation, for example
-the existing `BumpEvidence` alternative. Under these premises
+with the earlier clock. A landing can interrupt the flight.
+The [interruption checks](#interruptions-at-the-second-room-clock)
+give alternatives for a new jump or a wall collision. Under these premises
 `ContactCode.secondSpan` proves **1,050 + h** movement updates
 as a lower bound for attempts meeting the 1,051-update deadline.
 This leaves 1,050 or 1,051 at h = 0 and only 1,051 at h = 1.
@@ -2455,6 +2455,57 @@ An initial fixture with the X page unset read empty space instead
 of the intended brick. The fixture now sets page one and checks
 both tile reads. These are synthetic states with no movie input.
 Their reachability in a full run is unknown.
+
+#### Interruptions at the second room clock
+
+`gateRestart` selects two advances seven to nine moves apart.
+The second ends before pixel 479. Unless it ends the drift it
+gains at least 65 subpixels or ends two gains of at least 33.
+These thresholds account for speed carried from earlier updates.
+[NextDrift](../Speedrun/NextDrift.lean) proves that below 528
+subpixels of loss a move ending with positive speed byte gains
+at most 32, or gains at most 64 after a gain of at most 32.
+
+[RestartEnd](../Speedrun/RestartEnd.lean) uses that fact to
+exclude ordinary motion at the later advance when the output
+speed links to the drift, or to recovery at release. It also
+checks the side path. For a forward foot correction, the
+vertical speed must be nonnegative. If Mario landed after the
+first advance, at most eight updates of a new jump have elapsed.
+The selector and gravity code keep the speed negative even
+allowing either selected rate on every update. The ground and
+landing paths have the wrong height offset. A head collision
+can reverse the speed and needs separate coverage.
+
+[LandingBreak](../Speedrun/LandingBreak.lean) prices the landing
+itself. A backwards one-pixel correction costs at least 480
+subpixels including the preceding acceleration. Only 463 are
+available. A negative horizontal speed at the right wall can
+avoid this correction but spends at least 272 subpixels. This
+forces **every other drift move** to gain at least 65 and end
+with a nonpositive speed byte. The preceding move must therefore
+have started with a nonpositive speed byte too, including when
+it was the first move after impact.
+
+[LandingMask](../Speedrun/LandingMask.lean) follows that preceding
+move. It cannot gain 65 without a forward correction. The wall
+handler clears Left in $0490 and resets the speed byte. With
+the [mask link](../Speedrun/WallMask.lean), even a controller
+pressing Left cannot produce a negative speed on the landing.
+[EarlyLanding](../Speedrun/EarlyLanding.lean) derives the position
+bounds from the budget for moves two through nine. It needs
+the airborne movement and side collision path in the tested
+height range, with the preceding movement and mask link only
+for a negative result. It places no conditions on a subsequent
+head bump. Without the link, `LandingWall` can instead use the
+post-bump descent through a forced later advance, with explicit
+height and speed bounds.
+
+The proof still needs the local calls and continuity of their
+observations. It does not establish that all landings use that
+side path or that the mask survives arbitrary intervening code.
+The [paired tests](landing-resets.md#changing-the-landing-inputs)
+check the significance of the mask and replay new full-game ties.
 
 #### Testing the speed byte in QuickNES
 

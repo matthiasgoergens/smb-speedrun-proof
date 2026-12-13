@@ -109,3 +109,86 @@ tick 11 failed the linked fall check. After tick 11, 38 of those
 On the original stream the thirteenth update after tick 11 also
 violated the count inequality. It had a qualifying four-speed run
 starting at tick 19, outside the quiet drift assumption.
+
+## Changing the landing inputs
+
+What happens if Mario holds Left on the landing update itself?
+A leftward speed byte could avoid the one-pixel backwards
+correction. The [mask argument](four-two.md#interruptions-at-the-second-room-clock)
+depends on what the preceding push did to the collision mask.
+
+Use the unmodified QuickNES core at the revision above for the
+movie branches. The second check uses only py65 and the World ROM.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_landing_pairs.py \
+  "$core" "$rom" "$lee" --follow /tmp/pipe.csv \
+  > /tmp/pairs.csv 2> /tmp/retime.log
+nice ionice -c 3 uv run tools/check_landing_mask.py "$rom" > /tmp/mask.txt
+```
+
+The first test branches immediately before tick 7 or 11. For
+each landing it varies all 256 two-update combinations of A, B,
+Left and Right, then restores the movie inputs. Positions are
+packed in 256ths of a pixel. At tick 39, 21 updates after the
+reference exit, the control is at 127056 with camera lead 132.
+Control replays before and after each search match a power-on
+replay on every sampled field. Indices 0 and 257 are controls.
+
+| Landing tick | Negative landing speed | Ahead at tick 39 | Greater camera lead |
+| --- | ---: | ---: | ---: |
+| 7 | 0/256 | 16/256 | 0/256 |
+| 11 | 0/256 | 16/256 | 0/256 |
+
+Every improving pair gained 16 subpixels. With the original
+suffix, none of the 32 individual edits or 256 combinations
+entered the pipe by frame 7,190. The control entered on 7,170.
+The two sets of CSV observations matched byte for byte on a
+second run. These are branches from just two starting states.
+
+### Three alternative full-game ties
+
+The exploratory power-on runs showed the extra distance put
+Mario across the next collision threshold on frame 6,998.
+The reference exits at 237296 (pixel 926 and fraction 240)
+with speed byte 40. Adding 16 or 32 to that position would
+reach pixel 927. The observed exits were 237056 or 237072 with speed
+byte zero. Delaying Right by one update per edit consumes the
+gain before this collision.
+
+Use QuickNES frame numbers after the two initial neutral rows.
+At either or both frames 6,790 and 6,794, replace the input with
+Right, then use A+Left on the following frame. Move the Right
+press from 6,984 to the indicated frame while keeping A held.
+Leave all other inputs unchanged. The script tests the four
+edit choices against delays of zero, one and two updates from
+power-on. All four rows below reached the axe on frame 17,865.
+The other eight combinations did not reach it by the end of
+the movie plus 180 neutral updates.
+
+| Landing edits | X at 6,822 | Right frame | Pipe frame |
+| --- | ---: | ---: | ---: |
+| Neither | 127056 | 6,984 | 7,170 |
+| First | 127072 | 6,985 | 7,170 |
+| Second | 127072 | 6,985 | 7,170 |
+| Both | 127088 | 6,986 | 7,170 |
+
+### Why synthetic leftward landings were possible
+
+An exploratory fixture starting just before the landing with
+the full mask allowed leftward motion and five successive pushes
+after a fresh brick bump. It omitted the preceding collision.
+The paired test now starts one collision earlier and runs the
+NTSC background routine, followed by two player updates from
+$B0E9 to $B15D. It omits the intervening game services. The first
+correction ends at pixel 472 or 473 with fraction 240. The landing
+row is 144 or 160, with tile $52 or $23 above. Each configuration
+uses all 256 saved pad bytes at landing and A+Right next.
+
+With the actual mask ($FD), none of 2,048 cases had negative
+horizontal speed at the landing. Restoring just Left ($FF)
+produced 512 negative results, all followed by a gain over 64.
+The unmodified fixtures also had 512 gains over 64 after landing,
+but paid for a backward correction first. This test distinguishes
+the local mask effect from the possibility of a head bump.
+It cannot establish which synthetic states are reachable.
