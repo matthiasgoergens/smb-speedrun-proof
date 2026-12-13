@@ -199,35 +199,67 @@ def bump(cpu):
     """Check the zero-page wrap control and the ordinary fresh-block path."""
     ram = cpu.memory
     for index in range(256):
-        ram[0x9F] = 252
+        ram[0x9F], ram[SPEED] = 252, 2
         cpu.pc, cpu.x, cpu.p = 0xBDA2, index, cpu.UNUSED
         for _ in range(7):
             cpu.step()
-        if cpu.pc != 0xBDB1 or ram[0x9F] != (254 if index == 247 else 0):
-            raise ValueError(("bump store", index, cpu.pc, ram[0x9F]))
-    for pixel, slot in product(range(474, 488), range(2)):
+        # STA $A8,X can itself target horizontal speed when X=175.
+        speed = {175: 254, 247: 0}.get(index, 2)
+        if (cpu.pc, ram[0x9F], ram[SPEED]) != (0xBDB1, 254 if index == 247 else 0, speed):
+            raise ValueError(("bump store", index, cpu.pc, ram[0x9F], ram[SPEED]))
+    # Redirect one LDX $03EE at a time to the wraparound control.
+    # Collecting a coin above the block causes a second slot load.
+    resets = ascending = 0
+    for pixel, slot, coin, mutation in product(
+            range(474, 488), range(2), (False, True), (None, 0xBE20, 0xBE3B)):
         ram[:2048] = [0] * 2048
         ram[PAGE], ram[PIXEL] = divmod(pixel, 256)
         ram[0xEB], ram[0xCE], ram[0x9F], ram[0x45] = 14, 172, 252, 1
         ram[0x754], ram[0x74E], ram[0x3EE] = 1, 2, slot
+        ram[0x3EF], ram[0x65E] = 247, 0xC2 if coin else 0
         ram[0x66E], ram[0x67E], ram[0x67F] = 0x52, 0x52, 0x52
         ram[SPEED], ram[FORCE], ram[COLLISION] = 2, 173, 255
         cpu.pc, cpu.x, cpu.y, cpu.sp, cpu.p = 0xDCC1, 0, 14, 0xFD, cpu.UNUSED
         cpu.stPushWord(0x7FFF)
         ram.writes.clear()
-        seen = []
-        for _ in range(1000):
-            if cpu.pc in (0xBDA2, 0xBDB1, 0xBD7B, 0xDCE7, 0xDCF6, ENTRY):
-                seen.append((cpu.pc, ram[0x9F]))
-            if cpu.pc == 0x8000:
-                break
-            cpu.step()
-        if (seen != [(0xBDA2, 252), (0xBDB1, 0), (0xBD7B, 0), (0xDCE7, 0),
-                     (0xDCF6, 0), (ENTRY, 0)] or
-                (cpu.pc, cpu.sp, ram[0x66E], ram[SPEED], ram[FORCE]) !=
-                (0x8000, 0xFD, 0x23, 0, 173)):
-            raise ValueError(("fresh block", pixel, slot, seen, cpu.pc, ram[0x66E]))
-    print("4-2 bump: 256 indices checked, 28 fresh-block resets")
+        loads, seen = [], []
+        if mutation is not None:
+            if ram[mutation] != 0xEE:
+                raise ValueError(("unexpected slot operand", mutation, ram[mutation]))
+            ram[mutation] = 0xEF
+        try:
+            for _ in range(1000):
+                if cpu.pc in (0xBE22, 0xBE3D, 0xBDA2):
+                    loads.append((cpu.pc, cpu.x))
+                if cpu.pc in (0xBDA2, 0xBDB1, 0xBD7B, 0xDCE7, 0xDCF6, ENTRY):
+                    seen.append((cpu.pc, ram[0x9F], ram[SPEED]))
+                if cpu.pc in (0xDD5E, 0x8000):
+                    break
+                cpu.step()
+        finally:
+            if mutation is not None:
+                ram[mutation] = 0xEE
+        expected_loads = [(0xBE22, 247 if mutation == 0xBE20 else slot)]
+        if coin:
+            expected_loads.append((0xBE3D, 247 if mutation == 0xBE3B else slot))
+        index = expected_loads[-1][1]
+        expected_loads.append((0xBDA2, index))
+        vy = 254 if index == 247 else 0
+        # X=247 also wraps STA $60,X onto $57, clearing horizontal speed.
+        speed = 0 if vy else 2
+        expected_seen = [(0xBDA2, 252, 2), (0xBDB1, vy, speed), (0xBD7B, vy, speed),
+                         (0xDCE7, vy, speed), (0xDCF6, vy, speed)]
+        if vy:
+            stop = 0xDD5E, 0xFB, 0
+            ascending += 1
+        else:
+            expected_seen.append((ENTRY, 0, 2))
+            stop = 0x8000, 0xFD, 0
+            resets += 1
+        actual = cpu.pc, cpu.sp, ram[SPEED], ram[FORCE], ram[0x66E], ram[0x3EE]
+        if loads != expected_loads or seen != expected_seen or actual != (*stop, 173, 0x23, slot ^ 1):
+            raise ValueError(("fresh block", pixel, slot, coin, mutation, loads, seen, actual))
+    print(f"4-2 bump: 256 indices checked, {resets} wall resets, {ascending} ascending slot controls")
 
 
 def direction_run(cpu, pixel, speed, old, y, vy, force):
