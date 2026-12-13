@@ -54,14 +54,22 @@ def cases(movie):
 def check(data, pads, seed, reference, output):
     previous = (0, 24, 0)
     seen = reached = False
+    cost = 0
     for i, m in enumerate(data):
         x = 256*m[0x6d]+m[0x86]
         s = 256*m[0x71a]+m[0x71c]
         r, col, t = m[0x73d], 16*m[0x725]+m[0x726], m[0x71f]
         cells = m[0x61d:0x67e:16]
-        row = (seed, i, pads[i-1][0] if i else -1, m[14], x, 256*m[0xb5]+m[0xce], s, r, col, t, *cells)
-        output.writerow(row)
         edge, old, task = previous
+        delta = s - edge
+        if task != t:
+            cost += max(0, delta-4)
+        elif t or r >= 32:
+            cost += delta
+        row = (seed, i, pads[i-1][0] if i else -1, m[14], x, 256*m[0xb5]+m[0xce], s, r, col, t, cost, *cells)
+        output.writerow(row)
+        if r + 4*t > 31 + cost or cost > 79:
+            raise ValueError(("service", row))
         tick = (old + (task in (1, 5)), (task-1) % 8)
         if (s < edge or s >= 608 or t >= 8 or m[0x6a0] != col % 32
                 or (col, t) not in ((old, task), tick)
@@ -110,7 +118,7 @@ def run(core_path, rom, path, movie):
             data.append(bytes(view))
 
     output = csv.writer(sys.stdout)
-    output.writerow("seed tick pad engine x y edge remainder column task y4 y5 y6 y7 y8 y9 y10".split())
+    output.writerow("seed tick pad engine x y edge remainder column task cost y4 y5 y6 y7 y8 y9 y10".split())
     with closing(replay(core_path, path, rom, schedule(), after_frame=capture)) as samples:
         for _ in islice(samples, ROOT):
             pass

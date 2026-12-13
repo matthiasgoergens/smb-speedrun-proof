@@ -400,6 +400,27 @@ lead and the camera history to describe the same approach.
 nice ionice -c 3 uv run tools/check_wall_clock.py "$core" "$rom" "$maru" > /tmp/wall-clock.csv
 ```
 
+`Outstanding.noFieldArc` connects this clock to `globalContact`.
+An earlier axe in the search model must evade `ArcUsing` with
+`Draw.Observation`. In that version the camera origin can be up to
+255 pixels behind the player at the side probe. At X of at least 462,
+this gives scroll of at least 207. Allowing 110 pixels of unspent and lost credit
+leaves 97, strictly above the third batch cost. This argument
+does not require the pre-impact camera link. The original foot
+link and uninterrupted jump assumptions remain. The private
+`--rising` check specialises `noFieldArc` to the NTSC movement
+code. The layout proof uses a separate partial read of the same
+PRG, so the two local certificates can be checked independently.
+
+`Service.bound` gives a per-frame way to check the 110-pixel cap.
+Each batch buys eight tasks for 32 pixels. Charge scroll above
+four pixels on frames that advance the task, and all scroll on
+stalls unless the parser is idle with less than 32 available.
+The remainder plus four times the task counter never exceeds 31
+plus these charges. Thus a cumulative charge plus loss of at most
+79 suffices. The service and field histories must agree on task,
+loss and remainder. The model does not guarantee the 79 budget.
+
 QuickNES starts each branch from Maru's frame 6582. The comparison
 covers the initial state and 240 updates, including cursor and
 13-row comparisons against py65 at draws 24 through 29 when reached.
@@ -418,9 +439,10 @@ and Y 72–176 on vertical page one. This does not imply a collision.
 The last two groups were exploratory follow-ups. X alone counted
 16 spurious visits in the two-jump group while Mario fell below
 the room. All 31,089 observations agreed with the checked clock
-and tile conditions. Maximum remainder was 33. Both coin states
+and tile conditions. Maximum remainder was 33. The highest
+cumulative charge was seven pixels. Both coin states
 occurred in the visit window. Two processes produced CSV SHA-256
-`11c2f74ee542921f93d4b23f8acb1a355c79be458d20af2a0d711fa95c43eb23`
+`a4024119c143640a37f1624851c818cfeb4e0fa75d24374a7a0cc6ae9dce53f3`
 with the QuickNES core above and movie SHA-256
 `270f0c3ddcbedd110fb1eb76b23eccfa80a5e4f07183eb35efdeed250599c2cd`.
 These branches share a save state. Frame snapshots cannot exclude

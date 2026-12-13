@@ -1,4 +1,4 @@
-import Speedrun.WallClock
+import Speedrun.WallCredit
 import Speedrun.RisingForce
 import Speedrun.RisingCoin
 import Speedrun.CoastColumns
