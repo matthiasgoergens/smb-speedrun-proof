@@ -230,9 +230,14 @@ progress per update throughout the drift. The last ordinary move
 can contribute only 32 subpixels. Even granting a full pixel on
 every update from the first push through release, a window of at
 most seven updates leaves X below 477 at the competitive deadline.
-Two descending probes less than eleven pixels apart suffice for
-this window under the gravity and initial speed bounds in
-`SameBand`.
+For descending probes less than eleven pixels apart, assume an
+initially non-negative vertical velocity and at least 96 subpixels
+per update of acceleration up to a speed of 1,024. Under the other
+contact and recovery assumptions, `remainingDescent` shows that
+escaping this exclusion requires eight or nine updates, gravity
+below 135 and initial vertical speed at most 114. Nine updates
+require gravity at most 100, initial speed at most 15 and at least
+10½ pixels of descent.
 
 The global exclusion also requires the opening and contender
 bounds, a room of at most 576 updates, a 24-update recovery trace,

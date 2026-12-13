@@ -3,22 +3,6 @@ import Speedrun.PushWindow
 namespace Speedrun.Warps.Skid
 open Selector Offsets
 
-/-- For two descending probes in the same eleven-pixel band it
-suffices to check gravity and their endpoint heights. No restriction
-on which intervening calls advance, stall or reverse. -/
-def SameBand (first last : Nat) :=
-  ∃ (y v : Nat → Int) (g : Int), 96 ≤ g ∧ 0 ≤ v first ∧
-    (135 ≤ g ∨ 114 < v first) ∧ y last - y first < 2816 ∧
-    ∀ t, first ≤ t → t < last →
-      y t + v t ≤ y (t+1) ∧ min 1024 (v t + g) ≤ v (t+1)
-
-theorem SameBand.span (band : SameBand first last) : last < first+7 := by
-  obtain ⟨y,v,g,rate,down,fast,dist,fall⟩ := band
-  apply Nat.lt_of_not_ge
-  intro gap
-  have := bandSpan first last gap rate down dist fall
-  omega
-
 /-- The last push ends at b. No collision classification is needed
 before the first push, or inside the window. -/
 def ShortPush (rom : ROM) (x : Nat → Int) (a b : Nat) :=
@@ -46,7 +30,30 @@ theorem ShortPush.excluded (code : PairCode rom) (side : TopCode rom)
     code.wall low (by omega)
   omega
 
-#print axioms SameBand.span
+/-- A remaining same-band descent must start slowly. At nine
+updates it must also traverse almost the entire eleven-pixel band. -/
+theorem remainingDescent (remaining : ¬ ShortPush rom x a b)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (cap : ∀ i, a+1 ≤ i → i < b → x (i+1)-x i ≤ 256)
+    (path : RunUp rom x a q) (time : a+1+q < b)
+    (trace : Recovery.Trace x b 24 v f) (calls : TailCalls rom x b v f air)
+    (hit : TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2))
+    (y speed : Nat → Int) (g : Int) (rate : 96 ≤ g)
+    (down : 0 ≤ speed (a+1+q)) (dist : y (b-1) - y (a+1+q) < 2816)
+    (fall : ∀ t, a+1+q ≤ t → t < b-1 →
+      y t + speed t ≤ y (t+1) ∧ min 1024 (speed t + g) ≤ speed (t+1)) :
+    let first := a+1+q
+    first+8 ≤ b ∧ b ≤ first+9 ∧ g < 135 ∧ speed first ≤ 114 ∧
+      (b = first+9 → g ≤ 100 ∧ speed first ≤ 15 ∧
+        2688 + 8*speed first ≤ y (b-1) - y first) := by
+  have long : a+1+q+7 < b := by
+    apply Nat.lt_of_not_ge
+    intro span
+    exact remaining ⟨left,right,cap,⟨q,time,path,span⟩,v,f,air,trace,calls,hit⟩
+  obtain ⟨len,gravity,slow,nine⟩ := bandSpan (a+1+q) (b-1) (by omega) rate down dist fall
+  exact ⟨by omega,by omega,gravity,slow,fun _ => nine (by omega)⟩
+
+#print axioms remainingDescent
 #print axioms ShortPush.excluded
 
 end Speedrun.Warps.Skid
