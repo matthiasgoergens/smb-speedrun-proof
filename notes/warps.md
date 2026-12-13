@@ -325,7 +325,9 @@ moves already costs too much to evade the release bound.
 [RecoveryBand](../Speedrun/RecoveryBand.lean) proves that a cheaper
 recovery must advance on every move from 15 through 19. The
 respective incoming packed speeds must be at least 5,344, 5,656,
-5,944, 6,200 and 6,312. The speed byte must reach 25 on move 16
+5,944, 6,200 and 6,312. Move 20 needs at least 5,344 on entry.
+The 6,312 bound from move 19 failed the same deficit check for
+move 20. The speed byte must reach 25 on move 16
 or 17 by [cappedPrice](../Speedrun/WalkCap.lean).
 
 In that fast case, [check move 15 or 16](../Speedrun/RecoveryTail.lean).
@@ -413,6 +415,53 @@ controls with `$070B` set to 1 or 255 left position and speed unchanged
 in py65 and failed the active dispatch check in Lean. The 38,921
 rows test the fragments before collision. They do not establish
 reachability from power-on or verify the links between moves.
+
+### Can a wall reset leave net forward progress?
+
+Yes. At signed speed byte 17 the movement routine adds 272
+subpixels. A wall on the right takes back 256 and clears the
+speed byte. Mario has advanced 16 subpixels even though the
+next move starts with only the fractional velocity left.
+
+[WallRecovery](../Speedrun/WallRecovery.lean) covers this case.
+`Walls.record` accepts a movement followed by the NTSC handler
+at `$DF4B`. The chain starts after the last push from the left.
+On a left-side call it requires an exit timer other than 16,
+which excludes another push and can also exclude an unchanged
+timer of 16. Right-side calls allow either branch. The upper
+coordinate margin rules out a wrap through pixel zero.
+`ContactCode.wallFields` verifies that the handler preserves facing,
+saved magnitude and fractional velocity on every branch.
+
+For a reset with positive net displacement, the proof rounds up
+the displacement to a speed byte and uses at least 711 packed
+units, the largest next speed from a cleared byte. This value
+bounds movement in the trace. RAM still holds the actual reset
+speed. The one-pixel correction subtracts the displacement
+produced by a speed byte of 16. This leaves enough room to prove
+the acceleration inequalities.
+Through move 19, any such substitute is below 5,344 and cannot
+stand in for a required fast observation. `ContactCode.wallFirstWall`
+checks the resulting first-wall evidence.
+
+There is a stronger check on cheap recoveries. Split the 21 moves
+at any non-positive speed byte after moves 1 through 20. Restart
+the acceleration bound from the actual speed there. Adding the
+two losses costs at least 7,648 subpixels for every split.
+`ContactCode.wallRecovery` therefore gives the original movement
+trace with actual velocities through move 20 whenever the loss
+is below 7,648. This includes the critical case below 7,520.
+The argument does not exclude a reset on the final move.
+
+Run `uv run tools/check_wall_progress.py "$rom" > wall.tsv` to
+repeat the synthetic py65 test. It executes the handler and
+reconstructs the preceding integration arithmetically. All 15,552
+cases matched, including the mask, timer and speed writes.
+Of 3,936 right-wall resets, 2,304 still advanced, by up to 384
+subpixels. The 15, 16 and 17 controls gave −16, 0 and +16.
+The left-wall controls also produced 1,536 advances on 3,936
+resets. The test checks neither reachability nor which wall the
+background probes select.
 
 ### Does the late recovery check exclude anything?
 

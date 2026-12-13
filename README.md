@@ -33,7 +33,10 @@ release ticks 212 and 213. For tick 213,
 rules out an entire family of synthetic shortcuts.
 [Linked ROM calls](notes/warps.md#can-we-derive-the-whole-recovery-trace)
 can supply the whole recovery trace, even with a stale saved speed
-at the wall. The collision outcomes and links still need evidence.
+at the wall. A [right-wall reset](notes/warps.md#can-a-wall-reset-leave-net-forward-progress)
+can still leave forward progress. Lean rules out such resets on
+the first 20 moves of a sufficiently fast recovery. The links and
+the choice of collision handler still need evidence.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final
