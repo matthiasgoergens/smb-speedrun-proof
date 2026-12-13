@@ -53,29 +53,32 @@ inductive Trace (r : ROM) : Helper where
 
 def fields := [0x45,0x57,0x6d,0x86,0x400]
 
-def validEdge (pcs : List Nat) (w : Nat) (edge : Event × Nat) : Bool :=
+def validEdge (pcs : List Nat) (w : Nat) (edge : Event × Nat)
+    (cells : List Nat := fields) : Bool :=
   pcs.contains edge.2 && match edge.1 with
     | .pass => true
-    | .store a => a+w < 2048 && fields.all (fun i => i < a || a+w < i)
+    | .store a => a+w < 2048 && cells.all (fun i => i < a || a+w < i)
     | .call a => pcs.contains a
     | .transfer _ => false
 
-def valid (r : ROM) (pcs : List Nat) (p : Nat) : Bool :=
+def valid (r : ROM) (pcs : List Nat) (p : Nat) (cells : List Nat := fields) : Bool :=
   match instruction r p with
   | .ret => true
   | .unknown => p == 0x8e16
-  | .edges xs => xs.all (validEdge pcs (width r p))
+  | .edges xs => xs.all (fun e ↦ validEdge pcs (width r p) e cells)
 
 def checked (r : ROM) (pcs : List Nat) :=
   pcs.contains 0xbced && pcs.contains 0xde05 &&
-    Head.destinations.all pcs.contains && pcs.all (valid r pcs)
+    Head.destinations.all pcs.contains && pcs.all (fun p ↦ valid r pcs p)
 
-theorem preserves_cell {r : ROM} {pcs : List Nat} (proof : checked r pcs = true)
+theorem preservesOn {r : ROM} {pcs cells : List Nat}
+    (proof : (Head.destinations.all pcs.contains &&
+      pcs.all (fun p ↦ valid r pcs p cells)) = true)
     (jump : Head.SafeDispatch r) (run : Trace r a m n) (start : a ∈ pcs)
-    (i : Nat) (field : i ∈ fields) : m i = n i := by
-  simp only [checked,Bool.and_eq_true,List.all_eq_true,List.contains_iff_mem] at proof
+    (i : Nat) (field : i ∈ cells) : m i = n i := by
+  simp only [Bool.and_eq_true,List.all_eq_true,List.contains_iff_mem] at proof
   have next {p xs e q} (mem : p ∈ pcs) (d : instruction r p = .edges xs)
-      (edge : (e,q) ∈ xs) : validEdge pcs (width r p) (e,q) = true := by
+      (edge : (e,q) ∈ xs) : validEdge pcs (width r p) (e,q) cells = true := by
     have ok := proof.2 p mem
     simp only [valid,d,List.all_eq_true] at ok
     exact ok _ edge
@@ -95,7 +98,14 @@ theorem preserves_cell {r : ROM} {pcs : List Nat} (proof : checked r pcs = true)
     have h := next start d edge
     simp [validEdge] at h
     exact (callee h.2).trans (caller h.1)
-  | jump arrival _ ih => exact ih (proof.1.2 _ (Head.destination jump arrival))
+  | jump arrival _ ih => exact ih (proof.1 _ (Head.destination jump arrival))
+
+theorem preserves_cell {r : ROM} {pcs : List Nat} (proof : checked r pcs = true)
+    (jump : Head.SafeDispatch r) (run : Trace r a m n) (start : a ∈ pcs)
+    (i : Nat) (field : i ∈ fields) : m i = n i := by
+  simp only [checked,Bool.and_eq_true] at proof
+  exact preservesOn (pcs := pcs) (cells := fields)
+    (by rw [Bool.and_eq_true]; exact ⟨proof.1.2,proof.2⟩) jump run start i field
 
 theorem preserves {r : ROM} {pcs : List Nat} (proof : checked r pcs = true)
     (jump : Head.SafeDispatch r) (entry : a = 0xbced ∨ a = 0xde05)

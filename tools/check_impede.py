@@ -195,6 +195,41 @@ def feet(cpu):
     print(f"4-2 feet: {resets} resets checked, {controls} ascending controls reached side probes")
 
 
+def bump(cpu):
+    """Check the zero-page wrap control and the ordinary fresh-block path."""
+    ram = cpu.memory
+    for index in range(256):
+        ram[0x9F] = 252
+        cpu.pc, cpu.x, cpu.p = 0xBDA2, index, cpu.UNUSED
+        for _ in range(7):
+            cpu.step()
+        if cpu.pc != 0xBDB1 or ram[0x9F] != (254 if index == 247 else 0):
+            raise ValueError(("bump store", index, cpu.pc, ram[0x9F]))
+    for pixel, slot in product(range(474, 488), range(2)):
+        ram[:2048] = [0] * 2048
+        ram[PAGE], ram[PIXEL] = divmod(pixel, 256)
+        ram[0xEB], ram[0xCE], ram[0x9F], ram[0x45] = 14, 172, 252, 1
+        ram[0x754], ram[0x74E], ram[0x3EE] = 1, 2, slot
+        ram[0x66E], ram[0x67E], ram[0x67F] = 0x52, 0x52, 0x52
+        ram[SPEED], ram[FORCE], ram[COLLISION] = 2, 173, 255
+        cpu.pc, cpu.x, cpu.y, cpu.sp, cpu.p = 0xDCC1, 0, 14, 0xFD, cpu.UNUSED
+        cpu.stPushWord(0x7FFF)
+        ram.writes.clear()
+        seen = []
+        for _ in range(1000):
+            if cpu.pc in (0xBDA2, 0xBDB1, 0xBD7B, 0xDCE7, 0xDCF6, ENTRY):
+                seen.append((cpu.pc, ram[0x9F]))
+            if cpu.pc == 0x8000:
+                break
+            cpu.step()
+        if (seen != [(0xBDA2, 252), (0xBDB1, 0), (0xBD7B, 0), (0xDCE7, 0),
+                     (0xDCF6, 0), (ENTRY, 0)] or
+                (cpu.pc, cpu.sp, ram[0x66E], ram[SPEED], ram[FORCE]) !=
+                (0x8000, 0xFD, 0x23, 0, 173)):
+            raise ValueError(("fresh block", pixel, slot, seen, cpu.pc, ram[0x66E]))
+    print("4-2 bump: 256 indices checked, 28 fresh-block resets")
+
+
 def direction_run(cpu, pixel, speed, old, y, vy, force):
     ram = cpu.memory
     ram[:2048] = [0] * 2048
@@ -263,6 +298,7 @@ def check(rom):
     detected = controls(cpu)
     ceiling(cpu)
     feet(cpu)
+    bump(cpu)
     direction_collision(cpu)
     print(f"{rom}: {count} ImpedePlayerMove cases matched; {detected} mutations detected")
 

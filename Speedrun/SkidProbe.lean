@@ -115,6 +115,41 @@ theorem HeadTrace.keep (code : ProbeCode rom) (blocks : HeadCode rom)
       have eq := preserves_cell calls step (List.contains_iff_mem.mp mem)
       exact ⟨eq _ rfl,eq _ rfl⟩
 
+/-- After the block bump, the item dispatch can still call helpers
+and use JumpEngine. Check every reachable store through both returns. -/
+def BumpCode (rom : ROM) :=
+  (∀ (s : CPU) (x : Byte) (test : Byte → Bool), x = 0 ∨ x = 1 →
+    execute rom (.before 0xbdb1) (fun t ↦ test (t.ram 0x9f)) 8 0xbda2 s x [] = test 0) ∧
+  (∀ (s : CPU) (test : Byte → Bool),
+    execute rom (.before 0xdcf6) (fun t ↦ test (t.ram 0x9f)) 2 0xdce7 s 0 [] =
+      test (s.ram 0x9f)) ∧
+  ∃ pcs : List Nat, 0xbdb1 ∈ pcs ∧ 0xbd7b ∈ pcs ∧
+    (Head.destinations.all pcs.contains &&
+      pcs.all (fun p ↦ BlockWrites.valid rom pcs p [0x9f])) = true
+
+def BumpTrace (rom : ROM) (m : RAM) :=
+  ∃ (s t : CPU) (x : Byte) (a b : RAM),
+    (x = 0 ∨ x = 1) ∧
+    (∀ test : Byte → Bool, execute rom (.before 0xbdb1) (fun u ↦ test (u.ram 0x9f))
+      8 0xbda2 s x [] = test (a 0x9f)) ∧
+    BlockWrites.Trace rom 0xbdb1 a b ∧ BlockWrites.Trace rom 0xbd7b b t.ram ∧
+    ∀ test : Byte → Bool, execute rom (.before 0xdcf6) (fun u ↦ test (u.ram 0x9f))
+      2 0xdce7 t 0 [] = test (m 0x9f)
+
+theorem BumpTrace.zero (code : BumpCode rom) (dispatch : Head.SafeDispatch rom)
+    (trace : BumpTrace rom m) : m 0x9f = 0 := by
+  obtain ⟨reset,resume,pcs,start,ret,checked⟩ := code
+  obtain ⟨s,t,x,a,b,slot,init,items,finish,last⟩ := trace
+  have h := init (fun v ↦ decide (v = 0))
+  rw [reset s x (fun v ↦ decide (v = 0)) slot] at h
+  have first : a 0x9f = 0 := of_decide_eq_true h.symm
+  have mid := BlockWrites.preservesOn checked dispatch items start 0x9f (by decide)
+  have endEq := BlockWrites.preservesOn checked dispatch finish ret 0x9f (by decide)
+  have out := last (fun v ↦ decide (v = 0))
+  rw [resume t (fun v ↦ decide (v = 0)),← endEq,← mid,first] at out
+  exact of_decide_eq_true out.symm
+
 end Speedrun.Selector.Background
+#print axioms Speedrun.Selector.Background.BumpTrace.zero
 #print axioms Speedrun.Selector.Background.HeadTrace.keep
 #print axioms Speedrun.Selector.Background.ProbeTrace.keep

@@ -247,11 +247,11 @@ theorem AirContact.slow (direction : DirectionBlock rom) (jump : JumpCode rom)
 
 /-- At $DCF6 only the saved small-player index, foot tiles,
 spring and vertical state matter. The head tile is unrestricted. -/
-structure FootLayout (t : CPU) : Prop where
+structure FootLayout (rom : ROM) (t : CPU) : Prop where
   saved : t.ram 0xeb = 14
   low : 165 ≤ (t.ram 0xce).toNat
   high : (t.ram 0xce).toNat ≤ 175
-  down : (t.ram 0x9f).msb = false
+  down : (t.ram 0x9f).msb = false ∨ Background.BumpTrace rom t.ram
   empty : t.ram 0x67d = 0
   floor : t.ram 0x67e = 0x52
   next : t.ram 0x67f = 0x52
@@ -260,7 +260,7 @@ structure FootLayout (t : CPU) : Prop where
 /-- The head routine may call the block-object handler. Trace
 its stores before starting the precise foot simulation. -/
 def FeetContact (rom : ROM) (x v : Int) :=
-  ∃ (s t u : CPU) (m n : RAM), FootLayout t ∧
+  ∃ (s t u : CPU) (m n : RAM), FootLayout rom t ∧
     (∀ test, run rom (.call 0xb14c 0xaf93) test 7 0xb141 s = test m) ∧
     Scroll.Trace rom 0xb14c m n ∧ Background.HeadTrace rom n t.ram ∧
     (∀ test, feet rom t test = test (u.ram 0)) ∧
@@ -270,7 +270,8 @@ def FeetContact (rom : ROM) (x v : Int) :=
 
 theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
     (stores : Background.ProbeCode rom) (scroll : Scroll.Code rom)
-    (blocks : Background.HeadCode rom) (impede : ImpedeBlock rom) (air : FeetContact rom x v)
+    (blocks : Background.HeadCode rom) (bump : Background.BumpCode rom)
+    (impede : ImpedeBlock rom) (air : FeetContact rom x v)
     (lo : 474*256 ≤ x) (hi : x < 488*256) : v ≤ 255 := by
   apply Int.le_of_not_gt
   intro fast
@@ -301,7 +302,12 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
       sameStore t _ _ layout.next,sameStore t _ _ layout.spring]
   have side := code t p _ (fun a ↦ decide (a = 1)) (by unfold p; omega)
     (by unfold p; omega) layout.low layout.high
-  rw [setup,path,layout.down] at side
+  have down : (t.ram 0x9f).msb = false := by
+    rcases layout.down with down | hit
+    · exact down
+    · rw [hit.zero bump blocks.1]
+      rfl
+  rw [setup,path,down] at side
   simp [choose] at side
   have result := right_wall impede u (fun _ w _ ↦ decide (w = v))
   erw [sameStore u _ _ side,exit (fun _ w ↦ decide (w = v))] at result
@@ -574,7 +580,7 @@ This is a direct certificate for the global route proof. -/
 theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
     (scroll : Scroll.Code rom) (foot : FeetCode rom) (blocks : Background.HeadCode rom)
-    (path : FourTwo.Search ticks count x)
+    (bump : Background.BumpCode rom) (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
@@ -612,7 +618,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     rw [← Nat.add_assoc] at bounds
     have : v (i+1) ≤ 255 := contact.elim
       (fun h ↦ h.slow direction jump stores scroll impede bounds.1 bounds.2)
-      (fun h ↦ h.slow direction foot stores scroll blocks impede bounds.1 bounds.2)
+      (fun h ↦ h.slow direction foot stores scroll blocks bump impede bounds.1 bounds.2)
     omega
 
 /-- Sufficient local conditions for the 4-2 split. Only a contact

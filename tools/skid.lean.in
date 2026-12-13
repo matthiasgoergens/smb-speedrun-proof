@@ -131,11 +131,27 @@ private theorem headCode : HeadCode rom := ⟨headDispatch,blockPCs,blockChecked
 example : BlockWrites.checked (fun pc ↦ if pc = 0xbd54 then 0x45 else rom pc) blockPCs = false :=
   by decide +kernel
 
+-- Keep both return paths and every dispatch destination. Exclude
+-- the initial bump and brick-shattering code that writes $9F.
+private def afterBumpPCs := blockPCs.filter fun p ↦
+  p < 0xbced || (0xbd7b ≤ p && p ≤ 0xbd83) || (0xbdb1 ≤ p && p < 0xbe02) || 0xbe1f ≤ p
+
+private theorem bumpCode : BumpCode rom := by
+  refine ⟨?_,?_,afterBumpPCs,by decide +kernel,by decide +kernel,by decide +kernel⟩
+  · rintro s x test (rfl|rfl) <;> branch_refl
+  · intro s test
+    branch_refl
+
+-- Outside the slot invariant, STA $A8,X can wrap onto $9F.
+example (s : CPU) (test : Byte → Bool) :
+    execute rom (.before 0xbdb1) (fun t ↦ test (t.ram 0x9f)) 8 0xbda2 s 247 [] =
+      test 254 := by branch_refl
+
 theorem dropRooms (x : Nat → Int) (ticks count : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (openingRooms (x := x) (ticks := ticks) (count := count) (s := s)
-      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode) :=
-  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode
+      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode) :=
+  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode bumpCode
 #print axioms dropRooms
 #print axioms skidSplit
 #print axioms jumpCode
