@@ -1,3 +1,4 @@
+import Speedrun.Restart
 import Speedrun.ResetRetreat
 import Speedrun.FastTrace
 import Speedrun.ImpactJump
@@ -68,7 +69,7 @@ def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
     FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j) ∨
       FloorSpan i j (x b) ∨
       ((∃ y u, FastPath rom x y u m j) ∨ FastTrace rom x i m j) ∨
-      ResetLaunch rom x a i (ResetSign rom x i)
+      Restart rom x v i j ∨ ResetLaunch rom x a i (ResetSign rom x i)
 
 /-- Either account for two backwards wall corrections, or check the
 reset span through release or just up to the first exit from the strip. -/
@@ -127,7 +128,7 @@ theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Sid
     prefixSteps.threeResets start (by omega) prefixQuiet right (by omega) cost farC many
   obtain ⟨left,upper⟩ := steps.resetWindow start time right far lo (by omega) first
   rcases check i m j lo order room hi first mid last inside after farC (by omega) (by omega) (by omega) with
-    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | phase | fast | launch
+    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | phase | fast | restart | launch
   · obtain ⟨len,gravity,speed,late⟩ := bandSpan i j (by omega) rate down dist moves
     by_cases deep : 478*256 ≤ x c
     · have := late (by omega)
@@ -146,6 +147,7 @@ theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Sid
     have pre := steps.average start (by omega : a+1+(t-a) ≤ b) (by omega)
     rw [show a+1+(t-a)=t+1 by omega] at pre
     exact ⟨after _ (by omega) (by omega),by omega⟩
+  · exact restart.excluded code loop column gate steps start candidate opening leftImpact right far quiet lo (by omega) last
   have avg := steps.average start (by omega : a+1+(b-a-1) ≤ b) (by omega)
   rw [show a+1+(b-a-1) = b by omega] at avg
   apply ResetLaunch.excluded code.movement init opening candidate (by omega) lo (by omega)
