@@ -114,8 +114,12 @@ theorem DryHistory.air (code : Air.Code rom) (move : MotionCode rom)
 
 #print axioms DryHistory.air
 
-theorem DryHistory.bounds (tree : JumpTree rom) (gravity : PlayerGravity rom)
-    (history : DryHistory rom v g) : -1280 ≤ v ∧ FallRange v g ∧ 96 ≤ g ∧ g ≤ 144 := by
+/-- A dry launch cannot enter the second overshoot interval.
+Only rates above 128 can skip from below 1152 to at least 1280.
+At that rate the following addition forces a clamp. -/
+theorem DryHistory.tight (tree : JumpTree rom) (gravity : PlayerGravity rom)
+    (history : DryHistory rom v g) : -1280 ≤ v ∧ (v ≤ 1151 ∨ 128 < g ∧ 1280 ≤ v ∧ v ≤ 1295) ∧
+      96 ≤ g ∧ g ≤ 144 := by
   induction history with
   | @jump v g s dry free pressed entry =>
     let test : LaunchTest := fun _ u f _ later ↦ decide
@@ -125,32 +129,39 @@ theorem DryHistory.bounds (tree : JumpTree rom) (gravity : PlayerGravity rom)
     rw [got] at entry
     cases h : launchClass (s.ram 0x700) <;> rw [h] at entry <;>
       simp only [initBytes,test,decide_eq_true_eq] at entry <;>
-      obtain ⟨rfl,rfl⟩ := entry <;> unfold FallRange <;> decide
+      obtain ⟨rfl,rfl⟩ := entry <;> decide
   | @update v g y z w f _ step fixed ih =>
     obtain ⟨p,q,low,high,rebased⟩ := step.rebase gravity
     obtain ⟨lo,range,rate⟩ := ih
     by_cases down : 0 ≤ v
     · have eq := fixed down
       subst f
-      have next := range.next gravity rebased high down rate
-      have := (rebased.descendAtFoot gravity high down (by unfold FallRange at range; omega)).2
-      exact ⟨by omega,next,rate⟩
+      have := (rebased.descendAtFoot gravity high down (by omega)).2
+      exact ⟨by omega,by omega,rate⟩
     have := (rebased.rise gravity low lo (by omega)).2
     obtain ⟨s,_,_,bound,_⟩ := step
     exact ⟨by omega,.inl (by omega),rate⟩
+
+#print axioms DryHistory.tight
+
+theorem DryHistory.bounds (tree : JumpTree rom) (gravity : PlayerGravity rom)
+    (history : DryHistory rom v g) : -1280 ≤ v ∧ FallRange v g ∧ 96 ≤ g ∧ g ≤ 144 := by
+  obtain ⟨lo,cap,rate⟩ := history.tight tree gravity
+  exact ⟨lo,.inl (by omega),rate⟩
 
 #print axioms DryHistory.bounds
 
 def SeriesStart (rom : ROM) (v : Int) (g : Nat) :=
   (FallRange v g ∧ ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom v g))) ∨
-  (JumpTree rom ∧ DryHistory rom v g)
+  (JumpTree rom ∧ ∃ f, DryHistory rom v f ∧ (f = g ∨ (96 ≤ g ∧ g ≤ 144)))
 
 theorem SeriesStart.bounds (gravity : PlayerGravity rom) (start : SeriesStart rom v g)
     (down : 0 ≤ v) : FallRange v g ∧ 96 ≤ g ∧ g ≤ 144 := by
-  rcases start with ⟨range,rate | ⟨tree,force,sel⟩⟩ | ⟨tree,history⟩
+  rcases start with ⟨range,rate | ⟨tree,force,sel⟩⟩ | ⟨tree,f,history,link⟩
   · exact ⟨range,rate⟩
   · exact ⟨range,sel.rate tree force down⟩
-  exact (history.bounds tree gravity).2
+  obtain ⟨_,cap,rate⟩ := history.tight tree gravity
+  exact ⟨.inl (by omega),by omega⟩
 
 def SeriesRates (rom : ROM) (v : Int) (g : Nat → Nat) :=
   SeriesStart rom v (g 0) ∧ ∀ k, 0 < k → k < 9 → 96 ≤ g k ∧ g k ≤ 144

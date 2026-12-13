@@ -88,6 +88,11 @@ theorem historyBounds (v : Int) (g : Nat) (history : DryHistory rom v g) :
   history.bounds jumpTree playerGravity
 #print axioms historyBounds
 
+theorem historyCap (v : Int) (g : Nat) (history : DryHistory rom v g) :
+    v ≤ 1151 ∨ (128 < g ∧ 1280 ≤ v ∧ v ≤ 1295) :=
+  (history.tight jumpTree playerGravity).2.1
+#print axioms historyCap
+
 theorem airHistory (y v z w : Int) (g : Nat)
     (history : DryHistory rom v g) (step : Air.Step rom y v z w g) :
     DryHistory rom w g :=
