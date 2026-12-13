@@ -21,12 +21,12 @@ from prove_accel import PRG_DIGEST
 from replay import read_rom
 
 
-def release(cpu, force, command, mask, saved, hot, moving):
+def release(cpu, force, command, mask, saved, hot, moving, *, air=True):
     ram = cpu.memory
     ram[:2048] = bytes(2048)
     cpu.a = cpu.x = cpu.y = 0
     cpu.p = cpu.UNUSED
-    ram[0x1d], ram[0x74e], ram[14] = 1, 3, 8
+    ram[0x1d], ram[0x74e], ram[14] = int(air), 3, 8
     ram[0x33], ram[0x45] = 2, moving
     ram[0x705], ram[0x700], ram[0x703] = force, saved, hot
     ram[12], ram[0x490] = command, mask
@@ -34,8 +34,8 @@ def release(cpu, force, command, mask, saved, hot, moving):
     cpu.stPushWord(0x7fff)
     run_to(cpu, 0x8000)
     adder = 256*ram[0x701] + ram[0x702]
-    cpu.pc = 0xb3ac
-    run_to(cpu, 0xb3b3)
+    cpu.pc, stop = (0xb3ac, 0xb3b3) if air else (0xb35d, 0xb366)
+    run_to(cpu, stop)
     speed = 256*((ram[0x57]+128) % 256-128)+ram[0x705]
     return adder, speed, ram[0x33], cpu.sp
 
@@ -73,6 +73,15 @@ def main():
         print("cutoff", *fixture, *observed)
         if (observed[1] >= 696) != (saved >= 25 and force >= 240):
             raise ValueError(("release threshold", fixture, observed))
+    # Observe $0700 before collision, including raw nonzero commands
+    # which the mask reduces to neutral at friction entry.
+    for air, command, mask in product((False, True), range(4), range(4)):
+        observed = release(cpu, 240, command, mask, 25, 1, 1, air=air)
+        saved = cpu.memory[0x700]
+        print("stale", int(air), command, mask, saved, *observed)
+        expected = 25 if air and command == 0 else abs(observed[1] // 256)
+        if saved != expected:
+            raise ValueError(("saved magnitude", air, command, mask, saved, observed))
     print("matched", peaks[2], "mismatched", peaks[1], file=sys.stderr)
 
 

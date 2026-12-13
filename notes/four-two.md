@@ -487,6 +487,16 @@ the running flag set. The speed byte itself is zero at release.
 Ruling out this stale value or the high force on all such
 approaches would close this row. The other two rows remain.
 
+[staleRun](../Speedrun/StaleRelease.lean) traces the saved magnitude
+back through any consecutive stretch of horizontal movement calls
+ending with absolute speed byte below 25 **before** subsequent
+collision correction. Assume the value of $0700 carries from each
+return to the next entry and finally to the release selector.
+Every such call must be airborne with a zero direction command
+at $0C. Even a nonzero command completely masked by collision
+runs friction and refreshes $0700. A high speed followed by a
+collision that zeroes the speed byte can still start this chain.
+
 ### Matching direction at selector entry
 
 [Matched.slow](../Speedrun/MatchedRelease.lean) checks the land
@@ -523,7 +533,11 @@ The additional 1,024 `cutoff` rows hold mismatched directions
 and unmasked Right fixed. Across all 256 saved magnitudes with
 running byte 0 or 1 and force 239 or 240, the result reached 696
 exactly when the saved magnitude was at least 25 and force was
-240. These are isolated calls with deliberately chosen RAM.
+240. The 32 `stale` rows vary air versus ground, direction command
+and mask, starting at force 240 and saved magnitude 25. Only the
+four airborne cases with a zero command kept 25. The check reads
+$0700 immediately after friction or its bypass, before position
+integration. These are isolated calls with deliberately chosen RAM.
 
 ### A jump under the used block
 
