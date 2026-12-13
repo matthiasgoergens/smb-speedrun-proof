@@ -109,6 +109,73 @@ theorem landingBetween (code : MotionCode rom) (index : Index.Code rom bg hs pcs
   refine ⟨i,t,j,start,limits.1,by omega,finish,one,two,stuck,?_⟩
   rwa [show t-(a+1) = k by unfold t; omega]
 
+/-- Even allowing a fast flight to cross rows, a first-move
+correction forces exactly one interruption, on drift tick 4..8.
+The other ten ticks must each advance at least 145 subpixels. -/
+theorem flightFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (index : Index.Code rom bg hs pcs) (room : FreezeSearch.Room x n count)
+    (short : n ≤ 576) (endpt : b+26 ≤ n-6)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (seq : Sequence rom x b v f air) (hit : FirstWall rom x b v f air)
+    (calls : ∀ i, a+1 ≤ i → i < b → DriftCall rom (x i) (x (i+1)))
+    (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : Int)
+    (push : ∀ i, a+1 ≤ i → i < b → x i < x (i+1) →
+      let s := (launch hold).after (delay + (i-(a+1)))
+      0 ≤ s.v ∧ 1280 ≤ (256*offset+s.y)%4096) :
+    b = a+12 ∧ 256 ≤ slip x a b ∧ slip x a b ≤ 367 ∧
+      ∃ t, a+4 ≤ t ∧ t ≤ a+8 ∧ -111 ≤ x (t+1) - x t ∧ x (t+1) ≤ x t ∧
+        (256*offset + ((launch hold).after (delay+(t-(a+1)))).y)%4096 < 1280 ∧
+        (466*256 ≤ x (a+1) → x (a+1) < 469*256 → 468*256 ≤ x t ∧ x t < 476*256) ∧
+        ∀ i, a+1 ≤ i → i < b → i ≠ t → 145 ≤ x (i+1) - x i := by
+  have rows := (firstWall code wall room short endpt candidate opening seq hit).2
+  obtain ⟨p,t,q,hp,pt,tq,hq,_,_,stuck,window⟩ :=
+    landingBetween code index candidate calls lo hi delay offset push
+  have mono (i j : Nat) (l : a+1 ≤ i) (order : i ≤ j) (h : j ≤ b) :
+      slip x a i ≤ slip x a j := by
+    induction order with
+    | refl => exact Int.le_refl _
+    | @step j lower ih =>
+      change i ≤ j at lower
+      have := ih (by omega)
+      have := (calls j (by omega) h).cap code index
+      rw [Nat.succ_eq_add_one]
+      unfold slip at *
+      omega
+  have pre := mono (a+1) t (by omega) (by omega) (by omega)
+  have post := mono (t+1) b (by omega) (by omega) (by omega)
+  have bounds : b = a+12 ∧ 256 ≤ slip x a b ∧ slip x a b ≤ 367 := by
+    unfold slip at *
+    omega
+  have others (i : Nat) (l : a+1 ≤ i) (h : i < b) (ne : i ≠ t) :
+      145 ≤ x (i+1) - x i := by
+    by_cases before : i < t
+    · have := mono (a+1) i (by omega) l (by omega)
+      have := mono (i+1) t (by omega) before (by omega)
+      unfold slip at *
+      omega
+    have := mono (t+1) i (by omega) (by omega) (by omega)
+    have := mono (i+1) b (by omega) h (by omega)
+    unfold slip at *
+    omega
+  have interruption (i : Nat) (start : a+1 ≤ i) (finish : i+7 < b) : i ≤ t ∧ t ≤ i+7 := by
+    apply Classical.byContradiction
+    intro outside
+    obtain ⟨down,inside⟩ := push i start (by omega) (by have := others i start (by omega) (by omega); omega)
+    obtain ⟨k,afterI,beforeJ,landing⟩ :=
+      launchCrosses lo hi delay offset (i-(a+1)) down inside
+    have adv := others (a+1+k) (by omega) (by omega) (by omega)
+    have missed := (push (a+1+k) (by omega) (by omega) (by omega)).2
+    rw [show a+1+k-(a+1) = k by omega] at missed
+    omega
+  have := interruption (a+1) (by omega) (by omega)
+  have := interruption (a+4) (by omega) (by omega)
+  refine ⟨bounds.1,bounds.2.1,bounds.2.2,t,by omega,by omega,?_,stuck,window,?_,others⟩
+  all_goals unfold slip at *
+  · omega
+  intros
+  omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.launchCrosses
 #print axioms Speedrun.Warps.Skid.landingBetween
+#print axioms Speedrun.Warps.Skid.flightFirstWall
