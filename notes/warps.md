@@ -284,11 +284,25 @@ depends on the release tick.
 * Through tick 212, check recovery move two if it ends in [474, 478).
   This applies even at low drift loss. The position bound then
   suffices for the time budget without extending the 21-move trace.
-* From tick 213, supply the 24-move recovery and pipe evidence.
-  The time left to reach the pipe forces release at or beyond
-  pixel 478 plus 96 subpixels, so the second check is unnecessary.
+* At tick 213, [LateRecovery](../Speedrun/LateRecovery.lean)
+  needs extra observations only at 576 main ticks and less than
+  624 subpixels past pixel 1348. Check pipe entry below 384
+  subpixels of overshoot. Check five motion calls if the speed
+  byte reaches 25 on move 16 or 17. Only in that fast case, and
+  only at pipe pixel 1348, extend recovery to 24 moves.
+* At tick 214, check pipe entry only if impact was by tick 200,
+  the room took 576 ticks and overshoot was under 240 subpixels.
+* From tick 215, the basic 21-move trace suffices.
 
-In both cases Lean bounds the drift to 9–13 moves and the loss to
+The argument allows a longer drift because only the positions
+through move twelve matter for finding the two advances. Each
+additional move can contribute at most one pixel under the
+[revised clock bound](../Speedrun/ReleaseCap.lean). The basic
+recovery costs at least 7,136 subpixels. Starting at tick 215,
+the remaining time forces enough progress even after granting
+this fastest recovery.
+
+Lean bounds the drift to 9–15 moves and the loss to
 671 subpixels. [FinalPair](../Speedrun/FinalPair.lean) then finds
 two advances seven to nine moves apart. Each gains at least 97
 subpixels, except that the first move of the drift can qualify
@@ -303,6 +317,29 @@ checks the theorem against the NTSC contracts. `rejectsFirstWall`
 excludes the synthetic 574-tick example. The 588-tick witness
 never triggers the early checks. Deriving the observations from
 arbitrary cartridge play remains open.
+
+### Does the late recovery check exclude anything?
+
+[RecoveryBoundary](../Speedrun/RecoveryBoundary.lean) constructs
+synthetic 576-tick rooms with impact at tick 200 and release at
+tick 213. All pass the opening, camera, motion prefix, 21-move
+recovery and pipe budget checks. Positions use 1/256 pixel units.
+The parameters `p` and `d` subtract subpixels from the impact and
+release positions respectively.
+
+| p | d | Drift loss | Pipe overshoot | First failed check |
+| ---: | ---: | ---: | ---: | --- |
+| 0 | 0 | 671 | 624 | Collision evidence for a pair |
+| 0 | 1 | 672 | 623 | Recovery |
+| 15 | 0 | 656 | 624 | Collision evidence for a pair |
+| 15 | 16 | 672 | 608 | Recovery |
+
+The last two examples keep every position on the 1/16-pixel grid.
+In particular, the need for recovery evidence persists on that
+grid. The construction joins independent movement segments and
+does not show that a controller can produce any row.
+`ContactCode.recoveryBoundary` checks the family against the
+NTSC contracts.
 
 ### Which contacts still matter for the global minimum?
 

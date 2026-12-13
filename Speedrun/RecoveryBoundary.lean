@@ -4,32 +4,36 @@ namespace Speedrun.Warps.RecoveryBoundary
 open Offsets FreezeSearch Skid Skid.PipeScroll WorldStore
 
 /-- Splice a tight abstract recovery into a room. The first three
-drift moves give up 671 or 672 units. No controller claim is made. -/
-private def pos (y : Nat → Int) (d : Int) (i : Nat) : Int :=
+drift moves give up 671+d-p units. Rounding recovery displacement
+down to a multiple of 16 preserves each speed bound and both tight
+endpoints. No controller claim is made. -/
+private def pos (y : Nat → Int) (p d : Int) (i : Nat) : Int :=
   if i ≤ 50 then (Drop.play i).x
   else if i ≤ 200 then 640*(i:Int)-8176
-  else if i ≤ 203 then 120063 + 32*((i:Int)-201)
+  else if i ≤ 203 then 120063-p + 32*((i:Int)-201)
   else if i < 213 then 120160-d + 256*((i:Int)-204)
-  else if i ≤ 234 then 122464-d + y (i-213)-y 0
+  else if i ≤ 234 then 122464-d + 16*((y (i-213)-y 0)/16)
   else 640*(i:Int)-20992-d-deficit stop (i-570)
 
 /-- The ordinary room, camera, motion and recovery constraints permit
 both sides of the 624-unit guard. One unit below it, detailed recovery
 evidence would contradict the release position. -/
-theorem boundary (code : DriftCode rom) (feet : ClearFeet rom) (d : Int) (choice : d = 0 ∨ d = 1) :
+theorem boundary (code : DriftCode rom) (feet : ClearFeet rom) (p d : Int)
+    (phase : 0 ≤ p ∧ p ≤ 15) (shift : 0 ≤ d ∧ d ≤ 16) :
     ∃ x, Room x 576 1 ∧ Drop.Opening x Drop.play ∧ MotionPrefix x 200 213 ∧
       FourTwo.Contender x 200 213 ∧ PipeBudget x 200 213 576 ∧
-      x 576 = 1348*256+624-d ∧ slip x 200 213 = 671+d ∧
+      x 576 = 1348*256+624-d ∧ slip x 200 213 = 671+d-p ∧
+      (p = 15 → d%16 = 0 → ∀ i, x i%16 = 0) ∧
       (ReleaseCheck rom x 200 213 576 ↔ d = 0) ∧
       (d = 0 → FirstWallRange x 200 213 ∧ (∃ i j, LastPair x 200 213 i j) ∧
         ¬ LastCheck rom x 200 213) := by
   obtain ⟨y,v,f,r,lead,price⟩ := pairedRecovery_tight
   unfold lost at price
-  let x := pos y d
+  let x := pos y p d
   have opening : Drop.Opening x Drop.play :=
     { Drop.witness with pos := fun i hi ↦ by simp [x,pos,hi] }
   have atRecovery (i : Nat) (lo : 213 ≤ i) (hi : i ≤ 234) :
-      x i = 122464-d+y (i-213)-y 0 := by
+      x i = 122464-d+16*((y (i-213)-y 0)/16) := by
     simp [x,pos,hi,show ¬ i ≤ 50 by omega,show ¬ i ≤ 200 by omega,
       show ¬ i ≤ 203 by omega,show ¬ i < 213 by omega]
   have trace : Recovery.Trace x 213 21 v f := by
@@ -42,7 +46,7 @@ theorem boundary (code : DriftCode rom) (feet : ClearFeet rom) (d : Int) (choice
   have drift (i : Nat) (l : 201 ≤ i) (h : i < 213) : x (i+1)-x i ≤ 256 := by
     by_cases last : i = 212
     · subst i
-      change 122464-d+y 0-y 0-(120160-d+256*8) ≤ 256
+      change 122464-d+16*((y 0-y 0)/16)-(120160-d+256*8) ≤ 256
       omega
     unfold x pos
     repeat' first | omega | split
@@ -70,7 +74,7 @@ theorem boundary (code : DriftCode rom) (feet : ClearFeet rom) (d : Int) (choice
       omega
     by_cases last : i = 234
     · subst i
-      change 640*235-20992-d-0 ≤ 122464-d+y 21-y 0+640
+      change 640*235-20992-d-0 ≤ 122464-d+16*((y 21-y 0)/16)+640
       omega
     have sub : deficit stop (i-570) ≤ deficit stop (i+1-570) := by
       by_cases low : i < 570
@@ -80,16 +84,16 @@ theorem boundary (code : DriftCode rom) (feet : ClearFeet rom) (d : Int) (choice
       omega
     unfold x pos
     repeat' first | omega | split
-  have impact : x (200+1) = 120063 := rfl
+  have impact : x (200+1) = 120063-p := by change 120063-p+32*(201-201) = _; omega
   have before : x 200 = 119824 := rfl
   have release : x 213 = 122464-d := by rw [atRecovery _ (by decide) (by decide)]; simp
   have camera : x (213+15) = 125744-d := by
     rw [atRecovery _ (by decide) (by decide)]
-    change 122464-d+y 15-y 0 = _
+    change 122464-d+16*((y 15-y 0)/16) = _
     omega
   have endpt : x (213+21) = 128768-d := by
     rw [atRecovery _ (by decide) (by decide)]
-    change 122464-d+y 21-y 0 = _
+    change 122464-d+16*((y 21-y 0)/16) = _
     omega
   have pipe : x 576 = 1348*256+624-d := by
     change 640*576-20992-d-1936 = _
@@ -133,7 +137,19 @@ theorem boundary (code : DriftCode rom) (feet : ClearFeet rom) (d : Int) (choice
       omega
     intro eq _ near
     omega
-  refine ⟨x,room,opening,motion,candidate,budget,pipe,by unfold slip; omega,releaseCheck,?_⟩
+  have grid (align : p = 15) (offset : d%16 = 0) (i : Nat) : x i%16 = 0 := by
+    have brake (j : Nat) : deficit stop j%16 = 0 := by
+      induction j with
+      | zero => decide
+      | succ j ih => rw [deficit]; omega
+    have := brake (i-570)
+    unfold x pos
+    split
+    · rename_i h
+      have all : ∀ j : Fin 51, (Drop.play j.val).x%16 = 0 := by decide +kernel
+      exact all ⟨i,by omega⟩
+    repeat' first | omega | split
+  refine ⟨x,room,opening,motion,candidate,budget,pipe,by unfold slip; omega,grid,releaseCheck,?_⟩
   intro exactLimit
   have window := firstWallRange code feet room opening candidate motion budget
     (by decide) (by omega) (by omega) (by omega) (releaseCheck.mpr exactLimit)
