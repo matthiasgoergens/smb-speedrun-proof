@@ -206,6 +206,14 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
             restore(suffix)
             if rows[b] != expected[b] or (seed < 0 and rows != expected[:b+22]):
                 raise ValueError(("release restore", b))
+            # Check Call.details even if another push breaks the trace.
+            for j in range(b, b+21):
+                v, face = rows[j][1], rows[j][4]
+                w, new = rows[j+1][1], rows[j+1][4]
+                if 256 <= v < 2816 and face == 1 and new != 1:
+                    print(movie.name, "turn", b, seed, j, v, new, w)
+                    if w > 255:
+                        raise ValueError(("turn reset", b, seed, j, rows[j:j+2]))
             result = recovery(rows, b)
             counts[result[0]] += 1
             print(movie.name, "recovery", b, seed, *result)

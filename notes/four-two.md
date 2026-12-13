@@ -280,11 +280,25 @@ exceeding the budget by 160. No further recovery space before
 braking is needed.
 
 `Skid.openingRooms` uses these bounds directly in `FourTwo.Rooms`.
-It needs movement call evidence for eight updates, a nonnegative
-initial packed velocity and a 21-move recovery trace. For each
-remaining candidate the collision geometry below only needs to
-cover air calls on moves one and two and the first air call
-during moves three through eight.
+It needs movement call evidence for eight updates and a 21-move
+recovery trace. There are now two ways to establish coverage.
+
+* [Skid.rightPrefix](../Speedrun/SkidJump.lean) needs no wall
+  location or ceiling data. Suppose Mario faces right at some
+  move j from two through eight, with packed velocity at least
+  256 and speeds through j bounded by `Skid.low`. For example,
+  at move two the upper bounds are 456 and 912. At these speeds
+  an airborne call preserves facing. Turning away on the ground
+  resets velocity before friction. Since facing and movement
+  agreed on entry, the undoubled gain is at most 228. A later
+  intervention can leave up to 255, still below the 256 needed
+  on moves three through nine. So Mario must keep facing right
+  through move eight. Each gain is at most 228, keeping him
+  below the skid threshold and giving the same ninth speed bound.
+* For the other candidates the existing argument uses a nonnegative
+  initial packed velocity, impact at pixels 466–468 and the collision
+  geometry below for air calls on moves one and two and the first
+  air call during moves three through eight.
 
 ### A jump under the used block
 
@@ -536,6 +550,14 @@ seeds 128–255 retained the first five moves and randomised the
 remaining 16. All 128 follow-ups also encountered a forward push.
 Both sets passed on both Maru releases. All three originals passed,
 with 15-move gains of 1,984, 3,104 and 3,168 subpixels respectively.
+
+The `turn` rows check every change from facing right to another
+direction with incoming packed speed 256–2,815, including sequences
+with fresh pushes. The three releases yielded 119, 17 and 13 such
+updates respectively. The largest outgoing packed speed was 208.
+These checks exercise the local turn bound independently of whether
+the release qualifies for the earlier bus.
+
 The traces also passed for every episode in the 29 successful main
 exits. The generated trials are correlated checks of the movement
 premises. They do not estimate the probability of a faster run.
