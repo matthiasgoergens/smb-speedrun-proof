@@ -15,10 +15,10 @@ def nextSpeed (m : RAM) (air : Bool) (buttons : Fin 4) :=
   if air ∧ m 12 = 0 then velocity m else (velocity m).friction (limits m) buttons
 
 private theorem travel {rom : ROM} (code : MotionCode rom) (s : CPU) (x : Byte)
-    (test : PlayerX → Velocity → Bool) :
-    moveCheck rom s x (fun r _ => test (position r) (velocity r)) =
+    (test : PlayerX → Velocity → Byte → Bool) :
+    moveCheck rom s x (fun r _ => test (position r) (velocity r) (r 0x33)) =
       test ((position s.ram).playerMove (velocity s.ram).speed (s.ram 0x70e).toFin).1
-        (velocity s.ram) := by
+        (velocity s.ram) (s.ram 0x33) := by
   rw [move_model code.entry code.move]
   unfold finalRAM
   split
@@ -27,13 +27,13 @@ private theorem travel {rom : ROM} (code : MotionCode rom) (s : CPU) (x : Byte)
     have nz : (s.ram 0x70e).toFin ≠ 0 := fun h => spring (BitVec.eq_of_toFin_eq h)
     simp only [velocity,PlayerX.playerMove,nz,↓reduceIte]
 
-theorem motion_result {rom : ROM} (code : MotionCode rom)
+theorem motion_facing {rom : ROM} (code : MotionCode rom)
     (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
     (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
-    (right : (s.ram 0x456).toNat < 128) (test : PlayerX → Velocity → Bool) :
+    (right : (s.ram 0x456).toNat < 128) (test : PlayerX → Velocity → Byte → Bool) :
     let w := nextSpeed s.ram air buttons
-    motion rom air s x (fun r _ => test (position r) (velocity r)) =
-      test ((position s.ram).playerMove w.speed (s.ram 0x70e).toFin).1 w := by
+    motion rom air s x (fun r _ => test (position r) (velocity r) (r 0x33)) =
+      test ((position s.ram).playerMove w.speed (s.ram 0x70e).toFin).1 w (facing s.ram air 0x33) := by
   rw [motion_calls code.calls]
   simp only [nextSpeed]
   split
@@ -50,6 +50,15 @@ theorem motion_result {rom : ROM} (code : MotionCode rom)
     rw [friction_model code.friction _ buttons _ mask' cap,travel code]
     unfold facing
     split <;> rfl
+
+theorem motion_result {rom : ROM} (code : MotionCode rom)
+    (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
+    (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
+    (right : (s.ram 0x456).toNat < 128) (test : PlayerX → Velocity → Bool) :
+    let w := nextSpeed s.ram air buttons
+    motion rom air s x (fun r _ => test (position r) (velocity r)) =
+      test ((position s.ram).playerMove w.speed (s.ram 0x70e).toFin).1 w := by
+  exact motion_facing code air s x buttons filtered right (fun p v _ ↦ test p v)
 
 theorem nextSpeed_bounded (air : Bool) (s : CPU) (buttons : Fin 4)
     (bounded : (velocity s.ram).bounded false)

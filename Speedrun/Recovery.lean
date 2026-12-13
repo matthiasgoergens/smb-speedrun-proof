@@ -11,8 +11,10 @@ structure Step (v w : Int) (face next : Nat) : Prop where
   right : 256 ≤ v → v < 6400 → face = 1 → w ≤ v + 228
   turn : 256 ≤ v → v < 6400 → next ≠ 1 → w ≤ v + 416
 
-theorem ofRule (r : Rule k s t m u a p) : Step s.v t.v s.face t.face := by
-  have gain := r.gain
+/-- The effective friction buttons can differ from the raw buttons
+used by the selector and facing update. Only the upper gain matters. -/
+theorem ofGain (r : Rule k s t m u a p) (gain : w ≤ max (u+a) 0) :
+    Step s.v w s.face t.face := by
   have size := r.size
   have reset := r.reset
   refine ⟨by omega,?_,?_⟩
@@ -36,6 +38,9 @@ theorem ofRule (r : Rule k s t m u a p) : Step s.v t.v s.face t.face := by
     simp only [walk,↓reduceIte] at ad
     repeat' split at ad
     all_goals omega
+
+theorem ofRule (r : Rule k s t m u a p) : Step s.v t.v s.face t.face :=
+  ofGain r r.gain.1
 
 theorem ofFrame (s : Frame) (i : Input) (ready : s.Ready) :
     Step s.velocity.units (s.next i).velocity.units s.face (s.next i).face :=

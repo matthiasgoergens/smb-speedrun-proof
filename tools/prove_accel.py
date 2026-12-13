@@ -56,7 +56,7 @@ def main():
                      "padBlock", "directionBlock", "jumpGate", "crouchBlock",
                      "selectorChain", "directionModel", "jumpTree", "launchModel", "landing",
                      "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
-                     "moveModel", "motionCalls", "motionCap", "motionOpening",
+                     "moveModel", "motionCalls", "motionCap", "motionOpening", "motionRecovery", "leftPush",
                      "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe", "backgroundCap",
                      "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer", "bufferOffset", "footProbe", "pipeTests", "areaPointer",
                      "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",

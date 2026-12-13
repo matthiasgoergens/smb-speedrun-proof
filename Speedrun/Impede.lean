@@ -106,6 +106,35 @@ theorem right_wall {rom : ROM} (code : ImpedeBlock rom) (s : CPU)
   simp only [show inv (equal ((1:Byte)-1) 0) = false by simp [inv,equal],choose,
     Bool.false_eq_true,↓reduceIte,left,blocked,pos,speed,Int.zero_add]
 
+/-- The left wall pushes right when the signed speed byte is
+nonpositive. This starts a new freeze with the old force byte. -/
+theorem left_push (code : ImpedeBlock rom) (s : CPU)
+    (range : -40 ≤ signedByte (velocity s.ram).speed)
+    (slow : (velocity s.ram).units ≤ 255)
+    (test : Int → Int → Byte → Bool) :
+    check rom (fun m ↦ test (coord m) (velocity m).units (m 0x785))
+        36 0xdf4b (s.store 0 2) =
+      test ((coord s.ram+256)%16777216) ((velocity s.ram).units%256) 16 := by
+  have no : inv (s.ram 0x57 - 1).msb ≠ true := by
+    intro h
+    have pos := (compare (s.ram 0x57) range).2.mp h
+    simp only [velocity,Velocity.units,BitVec.val_toFin] at slow
+    omega
+  let m := (s.store 0 2).ram
+  have speed : (velocity s.ram).units % 256 = (s.ram 0x705).toNat := by
+    simp only [velocity,Velocity.units,BitVec.val_toFin]
+    omega
+  have pos : coord (push m 1 0) = (coord s.ram+256)%16777216 := by
+    rw [push_units,show coord m = coord s.ram by rfl]
+    rfl
+  rw [code]
+  simp only [show (s.store 0 2).ram 0 = 2 by rfl,
+    show inv (equal ((2:Byte)-1) 0) = true by simp [inv,equal],choose,↓reduceIte,
+    show (s.store 0 2).ram 0x57 = s.ram 0x57 by rfl,no,Bool.false_eq_true]
+  rw [speed,← pos]
+  change test (coord (push m 1 0)) (0 + (s.ram 0x705).toNat : Int) 16 = _
+  rw [Int.zero_add]
+
 /-- A correction can add a pixel only at nonpositive speed. Account
 for both 24-bit wraps. A starting margin of 640 suffices since a
 negative speed can never receive a negative correction. -/
