@@ -14,7 +14,7 @@ def Classified (rom : Selector.ROM) (d : Direct axe) (x : Nat → Int) (count : 
       JumpCoverage rom x a b ∨ ShortPush rom x a b ∨
       EntryCrossing rom x a b ∨ FootExclusion rom x a b ∨ RapidCoverage rom x a b ∨
       Interrupted rom x a b ∨ SecondCoverage rom x a b ∨
-      PairCoverage rom x a b ∨ FreezeSearch.Protected x b
+      PairCoverage rom x a b ∨ PipeScroll.Coverage rom x a b n ∨ FreezeSearch.Protected x b
 
 /-- The same off-route alternatives as SearchRun. Keep the contact
 classification tied to the actual 4-2 projection in the direct case. -/
@@ -55,7 +55,7 @@ theorem classifiedMinimum (ok : Sound step)
   have blocked : ¬ ClearRise rom x a b := fun air ↦
     air.excluded code.movement code.jump gate code.wall loop column room.start o candidate
   rcases h clock rfl a b n start finish time room camera candidate budget with
-    arc | air | rise | jump | pushes | cross | foot | rapid | hit | second | pair | protectedTrace
+    arc | air | rise | jump | pushes | cross | foot | rapid | hit | second | pair | pipe | protectedTrace
   · exact blocked (arc.clear code.jump gravity gate coin)
   · exact blocked air
   · exact rise.excluded code.movement room.start o candidate
@@ -70,6 +70,8 @@ theorem classifiedMinimum (ok : Sound step)
   · exact i hit
   · exact u second
   · exact v pair
+  · have := (earlierCard d c t j p o fast).2.2.1
+    exact pipe.excluded code room (by omega) finish candidate o budget camera
   · exact f protectedTrace
 
 theorem classifiedAttainable (rom : Selector.ROM) (one : step 1 4 2816) (four : step 4 8 768) :
