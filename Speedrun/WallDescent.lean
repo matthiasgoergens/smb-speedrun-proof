@@ -1,32 +1,7 @@
-import Speedrun.ReleaseSide
+import Speedrun.DriftWalk
 
 namespace Speedrun.Warps.Skid
 open Selector NES
-
-def LowerState.topFall (u : LowerState) :=
-  u.mode ≠ 0 ∧ 117 ≤ u.y ∧ u.y ≤ 127 ∧ u.vy.msb = false
-
-/-- From the top foot band one downward update either remains
-in that band or snaps to the top surface at 128. -/
-theorem LowerUpdate.topFall (code : PairCode rom) (start : LowerState.topFall u)
-    (step : LowerUpdate rom u w air) :
-    (w.topFall ∧ step.z = w.y ∧ step.head.msb = false) ∨
-      (w.y = 128 ∧ w.mode = 0) := by
-  obtain ⟨moving,lo,hi,down⟩ := start
-  have move := step.move
-  rw [LowerMove,ite_eq_right moving] at move
-  obtain ⟨low,frac,vertical,speed,keep⟩ := move
-  have sign : ∀ d : Byte, d.msb = false → 0 ≤ signedByte d.toFin := by decide
-  have := sign _ down
-  obtain ⟨_,cap,fall,_⟩ := vertical.bounds code.gravity (by omega) (by omega) speed
-  have floor := fall (by omega)
-  by_cases land : step.z%16 < 5
-  · rcases step.land land with snap | ⟨_,bad,_⟩
-    · obtain ⟨_,height,mode⟩ := snap.result code.snap
-      exact .inr ⟨by omega,mode⟩
-    exact (moving bad).elim
-  obtain ⟨pos,mode,vy⟩ := step.keep (by omega)
-  exact .inl ⟨⟨mode,by omega,by omega,vy ▸ keep down⟩,pos.symm,keep down⟩
 
 /-- Carry the exact height into the top side probes. -/
 def SideAt (rom : ROM) (x v : Int) (y : Nat) :=
