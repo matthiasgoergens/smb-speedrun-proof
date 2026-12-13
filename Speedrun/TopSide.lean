@@ -50,18 +50,20 @@ theorem TopContact.slow (code : TopCode rom) (wall : ImpedeBlock rom)
   simp only [ite_eq_right (by omega : ¬ v < 0),eq_comm (a := true),decide_eq_true_eq] at result
   omega
 
-/-- From a release before pixel 477 the first two moves stay near
-the wall. A speed reset would leave too little camera travel. -/
-theorem secondByTrace (candidate : FourTwo.Contender x a b)
-    (left : 466*256 ≤ x (a+1)) (trace : Recovery.Trace x b 21 v f)
-    (release : x b < 477*256) :
-    474*256 ≤ x (b+2) ∧ x (b+2) < 478*256 ∧ 256 ≤ v 2 := by
-  have early := Offsets.charge (Offsets.recovery_window trace (k := 2) (by decide) (by decide))
-  rw [show Offsets.deficit Recovery.limit 2 = 1184 by decide] at early
-  unfold Offsets.lost at early
+theorem secondProgress (candidate : FourTwo.Contender x a b)
+    (trace : Recovery.Trace x b 21 v f) :
+    466*256 ≤ x (a+1) → 474*256 ≤ x (b+2) := by
   have := remaining trace (j := 2) (by omega)
   have := candidate.1.2.2.2.2.2.2.1
-  refine ⟨by omega,by omega,?_⟩
+  omega
+
+/-- A reset on move two leaves at most 2,528 subpixels in the
+next thirteen moves. Camera lead then requires eleven whole pixels
+between the impact pixel and the release pixel. -/
+theorem secondSpeedOfGain (candidate : FourTwo.Contender x a b)
+    (trace : Recovery.Trace x b 21 v f)
+    (gain : x b/256 - x (a+1)/256 ≤ 10) : 256 ≤ v 2 := by
+  have := candidate.1.2.2.2.2.2.2.1
   apply Int.le_of_not_gt
   intro slow
   have shifted : Recovery.Trace x (b+2) 13 (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) := by
@@ -79,6 +81,18 @@ theorem secondByTrace (candidate : FourTwo.Contender x a b)
   simp only [Nat.reduceAdd] at accel
   unfold Offsets.lost at lead
   omega
+
+/-- From a release before pixel 477 the first two moves stay near
+the wall. A speed reset would leave too little camera travel. -/
+theorem secondByTrace (candidate : FourTwo.Contender x a b)
+    (left : 466*256 ≤ x (a+1)) (trace : Recovery.Trace x b 21 v f)
+    (release : x b < 477*256) :
+    474*256 ≤ x (b+2) ∧ x (b+2) < 478*256 ∧ 256 ≤ v 2 := by
+  have early := Offsets.charge (Offsets.recovery_window trace (k := 2) (by decide) (by decide))
+  rw [show Offsets.deficit Recovery.limit 2 = 1184 by decide] at early
+  unfold Offsets.lost at early
+  have := secondProgress candidate trace left
+  exact ⟨by omega,by omega,secondSpeedOfGain candidate trace (by omega)⟩
 
 theorem secondBefore477 (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (candidate : FourTwo.Contender x a b)
