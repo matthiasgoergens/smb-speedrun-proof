@@ -1,3 +1,4 @@
+import EntryCode
 import Speedrun.WorldWrites
 import TimerCode
 import WorldCode
@@ -108,10 +109,23 @@ theorem noEntry (edge : Incoming TimerCode.image pc) : pc ∉ forbidden := by
   have h := excludes calls engine edges (by decide +kernel) edge
   simpa [avoid] using h
 
+theorem checked : DispatchPath.Checked TimerCode.image :=
+  ⟨EntryCode.direct,EntryCode.neighbours,EntryCode.handler,EntryCode.tables,
+    EntryCode.heads,calls,engine,edges,by decide +kernel,
+    ⟨0x216,0x318e04,by decide +kernel,rfl⟩⟩
+
+theorem tagged (trail : DispatchPath.Trail TimerCode.image 0x8e16 tag) :
+    ∃ i, tag = some i ∧ TimerWrites.fetch TimerCode.image i = some 0x8e0420 :=
+  DispatchPath.tagged checked trail
+
+#print axioms tagged
+
 theorem isolatedData : Isolated TimerCode.image := by
   intro pc edge eq
   subst pc
-  exact noEntry edge (by decide)
+  rcases edge with coarse|⟨_,trail⟩
+  · exact noEntry coarse (by decide)
+  exact noEntry (DispatchPath.project checked trail).1 (by decide)
 
 theorem otherRAM (edge : Incoming TimerCode.image pc) :
     pc ≠ 0xd8bf ∧ pc ≠ 0xddc7 := by
@@ -124,7 +138,7 @@ theorem onlyRAMJump (edge : Incoming TimerCode.image (0x8000+i))
     (op : w%256 = 0x6c) (internal : w/256 < 0x2000) : 0x8000+i = 0x8e16 := by
   apply Classical.byContradiction
   intro other
-  exact isolatedData (Incoming.ram edge read op internal other) rfl
+  exact isolatedData (.inl (Incoming.ram edge read op internal other)) rfl
 
 #print axioms onlyRAMJump
 #print axioms otherRAM
@@ -139,25 +153,31 @@ theorem allowed (h : Store TimerCode.image pc dest) :
 example : TimerWrites.fetch TimerCode.image 0x261d = some 0x07666e ∧
     TimerWrites.width 0x6e = some 0 ∧ physical 0x766 0 = 0x766 := by decide +kernel
 
+/-- The concrete castle witness enters through the fourth zero-based
+table index of the victory-mode dispatcher. -/
 theorem castle : Store TimerCode.image 0x8478 0x75f := by
-  have start : Incoming TimerCode.image 0x846d :=
-    .pair (i := 0x58e8) (w := 0x04846d) (by decide +kernel)
-  have a : Incoming TimerCode.image 0x846f :=
-    .next (i := 0x46d) (n := 2) (w := 0x8d00a9) start (by decide +kernel) (by decide) rfl
-  have b : Incoming TimerCode.image 0x8472 :=
-    .next (i := 0x46f) (n := 3) (w := 0x07608d) a (by decide +kernel) (by decide) rfl
-  have c : Incoming TimerCode.image 0x8475 :=
-    .next (i := 0x472) (n := 3) (w := 0x075c8d) b (by decide +kernel) (by decide) rfl
+  have start : DispatchPath.Trail TimerCode.image 0x8461 none := by
+    apply DispatchPath.Trail.ram (i := 0xe16) (w := 0x00066c) EntryCode.last
+      (by decide +kernel) rfl (by decide)
+    intro _ j eq
+    cases eq
+    let s : CPU := ⟨fun _ => 0,4,0,false,false,false⟩
+    refine ⟨s,0,[],?_,?_⟩
+    · intro h
+      contradiction
+    intro test
+    rw [engine.2.2.2 0x83a3 (by unfold covers; decide +kernel)]
+    have value : JumpEngine.target (imageCode TimerCode.image) 0x83a3 (inc (s.a <<< 1)) =
+        0x8461 := by unfold s; decide +kernel
+    exact congrArg test value
   refine ⟨⟨0x478,0x075fee,0,0,rfl,?_,?_,?_,?_,?_,?_⟩,?_,
-    .next (i := 0x475) (n := 3) (w := 0x07728d) c ?_ ?_ rfl⟩ <;> decide +kernel
+    .inr ⟨none,DispatchPath.follows (ns := [3,2,3,2,2,2,3,3,3]) start ?_⟩⟩ <;> decide +kernel
 
 theorem pipe : Store TimerCode.image 0xdf26 0x75f := by
-  have entry : Incoming TimerCode.image 0xdf22 :=
+  have entry : DispatchPath.Trail TimerCode.image 0xdf22 none :=
     .branch (i := 0x5f1a) (w := 0xe80690) (by decide +kernel) rfl
-  have dec : Incoming TimerCode.image 0xdf25 :=
-    .next (i := 0x5f22) (n := 3) (w := 0x87f2bc) entry (by decide +kernel) (by decide) rfl
   refine ⟨⟨0x5f26,0x075f8c,0,0,rfl,?_,?_,?_,?_,?_,?_⟩,?_,
-    .next (i := 0x5f25) (n := 1) (w := 0x5f8c88) dec ?_ ?_ rfl⟩ <;> decide +kernel
+    .inr ⟨none,DispatchPath.follows (ns := [3,1]) entry ?_⟩⟩ <;> decide +kernel
 
 abbrev path := Origin TimerCode.image ResumeCode.rom prg controlSource
 abbrev finish := WorldWrites.Finish TimerCode.image ResumeCode.rom prg controlSource

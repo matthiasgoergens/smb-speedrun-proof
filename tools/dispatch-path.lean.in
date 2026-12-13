@@ -1,0 +1,43 @@
+import Speedrun.DispatchPath
+import TimerCode
+
+open Speedrun.Selector Speedrun.Warps Speedrun.Warps.WorldWrites
+set_option maxRecDepth 8192
+open DispatchPath
+
+set_option maxHeartbeats 30000000 in
+theorem direct : TimerWrites.auditPages (inputs TimerCode.image) 0x8000 TimerCode.image = true := by
+  decide +kernel
+
+set_option maxHeartbeats 30000000 in
+theorem tables : TimerWrites.auditPages (jumps TimerCode.image) 0x8000 TimerCode.image = true := by
+  decide +kernel
+
+set_option maxHeartbeats 10000000 in
+theorem operands :
+    (∀ i : Fin 6, ∀ j : Fin 79,
+      operand TimerCode.image 0xc88f i.val j.val (fun a => operandOK 0xc88f a.toNat) = true) ∧
+    (∀ i : Fin 6, ∀ j : Fin 63,
+      operand TimerCode.image 0xc907 i.val j.val (fun a => operandOK 0xc907 a.toNat) = true) := by
+  decide +kernel
+
+theorem heads (pc : Nat) (a : Byte) (source : Source TimerCode.image pc a) :
+    operandOK pc a.toNat = true := by
+  by_cases enemy : pc = 0xc88f ∨ pc = 0xc907
+  · obtain ⟨i,j,si,sj,run⟩ := source enemy
+    have eq := run (fun b => operandOK pc b.toNat)
+    rw [← eq]
+    rcases enemy with rfl|rfl
+    · exact operands.1 ⟨i,si⟩ ⟨j,sj⟩
+    exact operands.2 ⟨i,si⟩ ⟨j,sj⟩
+  simp [operandOK,not_or.mp enemy]
+
+theorem neighbours : steps TimerCode.image = true := by decide +kernel
+theorem handler : interrupted TimerCode.image = true := by decide +kernel
+
+theorem last : Trail TimerCode.image 0x8e16 (some 0x3a3) :=
+  follows (ns := [1,1,1,2,1,2,1,2,2,1,2,2])
+    (.call (by decide +kernel)) (by decide +kernel)
+
+#print axioms heads
+#print axioms last

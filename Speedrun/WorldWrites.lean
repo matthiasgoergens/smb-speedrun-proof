@@ -1,5 +1,5 @@
 import Speedrun.ClearCPU
-import Speedrun.JumpEngine
+import Speedrun.DispatchPath
 import Speedrun.Continue
 
 namespace Speedrun.Warps.WorldWrites
@@ -69,72 +69,13 @@ theorem locations (ok : auditPages review 0x8000 ps = true)
 
 open Speedrun.Warps.Continue WorldStore Speedrun.Selector
 
-/-- Permit destinations from *any* consecutive pair of PRG bytes,
-including vectors, direct operands and unaligned jump table entries.
-For a normal return use the fall-through of the original JSR.
-For RTI use the interrupted instruction's original incoming edge. -/
-def branchTarget (pc w : Nat) :=
-  (pc + 2 + 65536 + ((w/256%256 + 128)%256) - 128)%65536
+/-- Preserve the original permissive pair model. Alternatively trace
+the entry to the dispatch routine and permit unrestricted RAM jumps
+whenever the caller cannot be recovered. -/
+def Covered (ps : List Nat) (pc : Nat) :=
+  Incoming ps pc ∨ ∃ tag, DispatchPath.Trail ps pc tag
 
-/-- Include the predecessor chain of JMP ($1EB5), plus JMP ($04F0)
-and the apparent world writer. -/
-def forbidden := [0xa61d,0xddc7,0xd8bf,0xd8bc,0xd8ba,0xd8b8]
-def avoid (pc : Nat) := !forbidden.contains pc
-
-/-- Restrict lengths only for opcodes needed by the backwards check.
-The other opcodes get every length between one and three. -/
-def lengthOK (op n : Nat) : Bool :=
-  match op with
-  | 0x31 | 0xc0 | 0xf0 | 0xb0 | 0x15 | 0x71 | 0xc9 | 0xd0 => n == 2
-  | 0x20 | 0xad | 0x4e | 0x39 => n == 3
-  | 0x0f | 0x07 | 0x42 => false
-  | _ => true
-
-inductive Incoming (ps : List Nat) : Nat → Prop where
-  | engine (jump : JumpEngine.Reaches ps dest) : Incoming ps dest
-  | pair (read : fetch ps i = some w) : Incoming ps (w%65536)
-  | branch (read : fetch ps i = some w) (op : w%32 = 16) :
-      Incoming ps (branchTarget (0x8000+i) w)
-  | next (prev : Incoming ps (0x8000+i)) (read : fetch ps i = some w) (size : 1 ≤ n ∧ n ≤ 3)
-      (length : lengthOK (w%256) n = true) : Incoming ps (0x8000+i+n)
-  | ram (prev : Incoming ps (0x8000+i)) (read : fetch ps i = some w)
-      (op : w%256 = 0x6c) (internal : w/256 < 0x2000)
-      (other : 0x8000+i ≠ 0x8e16) : Incoming ps dest
-
-def targets (pc w : Nat) :=
-  avoid (w%65536) && (w%32 != 16 || avoid (branchTarget pc w)) &&
-    (w%256 != 0x6c || 0x2000 ≤ w/256 || pc == 0x8e16 || !avoid pc)
-
-def before (ps : List Nat) (dest n : Nat) :=
-  match fetch ps (dest-n-0x8000) with
-  | none => false
-  | some w => !lengthOK (w%256) n || !avoid (dest-n)
-
-def closed (ps : List Nat) :=
-  forbidden.all (fun dest => [1,2,3].all (before ps dest))
-
-theorem excludes (calls : auditPages (JumpEngine.checkCall avoid ps) 0x8000 ps = true)
-    (engine : JumpEngine.Engine (imageCode ps)) (ok : auditPages targets 0x8000 ps = true)
-    (localBytes : closed ps = true) (edge : Incoming ps pc) : avoid pc = true := by
-  induction edge with
-  | engine jump => exact JumpEngine.safe calls engine jump
-  | pair read => exact (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (verified ok read)).1).1
-  | branch read op =>
-    have h := verified ok read
-    simp [targets,op] at h
-    exact h.1.2
-  | @next i w n prev read size length ih =>
-    apply Classical.byContradiction
-    intro fail
-    have member : 0x8000+i+n ∈ forbidden := by simpa [avoid] using fail
-    have test := List.all_eq_true.mp (List.all_eq_true.mp localBytes _ member) n
-      (by simp; omega)
-    simp [before,read,length,ih] at test
-  | ram prev read op internal other ih =>
-    have h := verified ok read
-    simp [targets,op,Nat.not_le.mpr internal,other,ih] at h
-
-def Isolated (ps : List Nat) := ∀ ⦃pc⦄, Incoming ps pc → pc ≠ 0xa61d
+def Isolated (ps : List Nat) := ∀ ⦃pc⦄, Covered ps pc → pc ≠ 0xa61d
 
 /-- A documented absolute RAM write in cartridge code. -/
 structure Store (ps : List Nat) (pc dest : Nat) : Prop where
@@ -143,7 +84,7 @@ structure Store (ps : List Nat) (pc dest : Nat) : Prop where
     (w/256 < 8192 → k < cap (w/256%2048)) ∧
     (w/256+k)%65536 < 8192 ∧ dest = physical (w/256) k
   monitored : tracked dest = true
-  edge : Incoming ps pc
+  edge : Covered ps pc
 
 def advanceSite (pc : Nat) := pc == 0x8478 || pc == 0xdf26
 
