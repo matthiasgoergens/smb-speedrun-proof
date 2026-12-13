@@ -168,11 +168,92 @@ the remaining 14 moves give at most 2,912 subpixels. The release
 must then be at least 2,464 subpixels beyond the integer pixel
 occupied just after impact.
 
-The global proof accepts these paths if the candidate interval
-is excluded, or if the earlier slowdown or camera certificates
-apply. The stronger 14,560 charge in `Offsets.narrow` uses a wider
-candidate range through k = 18. No theorem yet excludes the
-remaining intervals for arbitrary approaches.
+The global proof accepts these paths if every candidate release
+has the skid protection below. The earlier slowdown or camera
+certificates also suffice independently. The stronger 14,560
+charge in `Offsets.narrow` uses a wider range through k = 18.
+
+### Why a fast release needs airborne movement
+
+[Skid.Run.price](../Speedrun/Skid.lean) proves that nine moves
+obeying the ground skid restrictions suffice to miss the earlier
+frame rule, even granting fast airborne acceleration afterwards.
+The full argument needs 27 recovery moves before braking. At
+X ≤ 1,265, the remaining 83 pixels take at least 34 ticks, so
+all 27 fit before the last six.
+
+Start with speed byte zero and movement direction left after a
+push to the right. On a ground update, pressing a different
+direction at low speed clears the old velocity before friction.
+Keeping Left cannot accelerate to the right. The first move can
+therefore reach at most 456 packed units. On moves two through
+nine, while the incoming speed byte is 1–10, ending with a
+non-right facing either restarts at most at 456 or preserves
+a non-right facing without increasing speed. Lean derives both
+conditions even when the collision mask changes the buttons
+seen by friction.
+
+The packed speed ceiling is 912 on move two, then 1,167 on
+move three. A speed above 711 forces right facing through
+move nine. Thus the fastest paths add at most 228 per move to
+the ceiling through move ten. From there grant the airborne
+turn allowance through move 19, then 456 per move.
+
+| Quantity | Subpixels |
+| --- | ---: |
+| Maximum travel in the first 15 recovery moves | 2,224 |
+| Minimum loss on impact | 256 |
+| Minimum loss in the required twelve or more drift ticks | 4,608 |
+| Minimum loss across 27 recovery moves | 9,376 |
+| Total minimum loss | **14,240** |
+| Budget for the earlier frame rule | **14,224** |
+
+[Skid.airborne](../Speedrun/SkidCPU.lean) makes the escape
+condition precise. In a matching sequence of ROM movement calls,
+a candidate release at X ≤ 1,265 needs a positive speed byte
+after an air update within the first nine moves. The sequence
+allows arbitrary controller choices with the selector, animation
+and friction inputs related as specified in `Call`. The model
+links position, velocity and facing across calls. It allows an
+intervening collision to reset speed while cancelling forward
+movement. It assumes the first movement direction and the
+required call boundaries. It does not prove every real recovery
+can be decomposed this way.
+
+### A jump under the used block
+
+[SkidJump](../Speedrun/SkidJump.lean) checks one geometry that
+blocks this escape. At $DCC1 take the small-player head probe at
+Y = 172, vertical speed byte −4 and movement direction right.
+Set the used overhead block at $066E to $23, the two foot tiles
+at $067E and $067F to $52 and the spring flag to zero. The kernel
+checks horizontal positions 477–487 with arbitrary horizontal
+speed and force. The head hit changes vertical speed to +1,
+the foot collision reaches $DF4B, and the resulting horizontal
+velocity is at most 255. The proof checks the full intermediate
+CPU states at the probe returns to keep kernel memory use down.
+
+A release before X = 482 can advance at most five pixels over
+nine updates. Allowing a one-pixel backward correction puts the
+pre-correction probe below X = 488. The theorem `underCeiling`
+assumes each early air call uses the stated geometry, including
+the lower limit X ≥ 477. It remains open whether every candidate
+must encounter that layout. Earlier jumps, a different tile
+state, another wall or overlapping contacts need further work.
+
+Run the cartridge proof and independent CPU checks with
+
+```sh
+nice ionice -c 3 lake build
+nice ionice -c 3 uv run --no-project tools/prove_accel.py --skid "$rom"
+nice ionice -c 3 uv run --no-project tools/check_impede.py "$rom"
+```
+
+For each of the eleven positions, py65 checks speed bytes −40
+through +40 with a varying force byte. All 891 used-block trials
+reach the correction routine. In 891 controls with the block
+removed, the CPU reaches the side probes first. The controls
+stop at those probes and make no claim about the next collision.
 
 ### Alternative slowdown tests
 
