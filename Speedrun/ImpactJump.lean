@@ -104,5 +104,58 @@ theorem ImpactRun.early {speed : Byte} (code : MotionCode rom)
   exact ⟨i,lo,by omega,pos,adv,fun h ↦ age 4095 10 (.inl ⟨rfl,rfl⟩) (by omega),
     fun h ↦ age 6399 12 (.inr ⟨rfl,rfl⟩) (by omega)⟩
 
+/-- Only the upper gravity envelope up to the necessary gain is
+needed. Allow any vertical origin and any hold pattern. -/
+def DescentGain (x : Nat → Int) (j a b : Nat) (c : Class) :=
+  ∀ i, a+1 ≤ i → i+8 ≤ b → x i ≤ x (a+1) → x i < x (i+1) →
+    ∃ v : Nat → Int, v 0 = World11.Jump.launch c ∧
+      (∀ k < i-j, v (k+1) ≤ v k + gravity c k) ∧ 0 ≤ v (i-j)
+
+theorem ImpactRun.fast {speed : Byte} (code : MotionCode rom)
+    (run : ImpactRun rom x j a speed) (start : x 0 ≤ 40*256)
+    (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
+    (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
+    (down : DescentGain x j a b (launchClass speed)) :
+    launchClass speed = .fast := by
+  obtain ⟨i,lo,hi,pos,adv,slow,medium⟩ := run.early code start opening candidate cap
+  obtain ⟨v,init,steps,fall⟩ := down i lo hi pos adv
+  have bound (k : Nat) (le : k ≤ i-j) : v k ≤ (World11.Jump.envelope (launchClass speed) k).2 := by
+    induction k with
+    | zero => simp [World11.Jump.envelope,init]
+    | succ k ih =>
+      have := ih (by omega)
+      have := steps k le
+      simp only [World11.Jump.envelope]
+      omega
+  have apex := Int.le_trans fall (bound (i-j) (by omega))
+  unfold launchClass at *
+  split at apex
+  · have neg : ∀ t : Fin 10, (World11.Jump.envelope .slow t.val).2 < 0 := by decide +kernel
+    exact (Int.not_lt.mpr apex (neg ⟨i-j,slow (by assumption)⟩)).elim
+  split at apex
+  · have neg : ∀ t : Fin 12, (World11.Jump.envelope .medium t.val).2 < 0 := by decide +kernel
+    exact (Int.not_lt.mpr apex (neg ⟨i-j,medium (by assumption)⟩)).elim
+  rename_i low mid
+  simp only [low,mid,↓reduceIte]
+
+/-- Fast jumps use the foot-band proof. For other launch speeds the
+horizontal and vertical prefixes alone suffice, at any wall. -/
+def JumpCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  (∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256) ∧
+  ((∃ j speed, ImpactRun rom x j a speed ∧
+    DescentGain x j a b (launchClass speed) ∧ launchClass speed ≠ .fast) ∨
+   (465*256 ≤ x (a+1) ∧ x (a+1) < 476*256 ∧
+    ∃ hold delay offset, 1 ≤ hold ∧ hold ≤ 32 ∧ FootFlight rom x a b hold delay offset))
+
+theorem JumpCoverage.excluded (code : MotionCode rom) (floor : BandCode rom)
+    (start : x 0 ≤ 40*256) (opening : Drop.Opening x s)
+    (candidate : FourTwo.Contender x a b) (cover : JumpCoverage rom x a b) : False := by
+  obtain ⟨cap,⟨_,_,run,down,low⟩ | ⟨left,right,_,_,_,lo,hi,flight⟩⟩ := cover
+  · exact low (run.fast code start opening candidate cap down)
+  have := (earlyGain floor candidate.1 cap right lo hi flight).1
+  omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ImpactRun.early
+#print axioms Speedrun.Warps.Skid.ImpactRun.fast
+#print axioms Speedrun.Warps.Skid.JumpCoverage.excluded
