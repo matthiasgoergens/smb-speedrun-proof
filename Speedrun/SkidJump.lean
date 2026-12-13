@@ -206,7 +206,7 @@ theorem positiveDirection (direction : DirectionBlock rom) (s t : CPU)
   all_goals try rw [cleared] at speed; contradiction
   all_goals first | exact dir.symm | rw [← eq] at speed; omega
 
-private theorem sameStore (s : CPU) (addr : Nat) (b : Byte) (eq : s.ram addr = b) :
+theorem sameStore (s : CPU) (addr : Nat) (b : Byte) (eq : s.ram addr = b) :
     s.store addr b = s := by
   subst b
   have id : (fun i ↦ if i = addr then s.ram addr else s.ram i) = s.ram := by
