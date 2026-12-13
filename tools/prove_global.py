@@ -148,7 +148,8 @@ def check_contact(directory):
     text = Path(__file__).with_name("global-contact.lean.in").read_text()
     check(directory, "ContactCode", scoped(text, "ContactCode"),
           ["ContactCode.contactOptimal", "ContactCode.timedRooms",
-           "ContactCode.uncovered", "ContactCode.earlierRooms", "ContactCode.rejectsSynthetic"], export=False)
+           "ContactCode.uncovered", "ContactCode.earlierRooms", "ContactCode.retreat",
+           "ContactCode.mediumOnly", "ContactCode.rejectsSynthetic"], export=False)
 
 
 def check_world(prg, directory):

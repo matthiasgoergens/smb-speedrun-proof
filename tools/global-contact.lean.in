@@ -1,6 +1,8 @@
 import WorldCode
 import ContactImage
 import Speedrun.ContactTie
+import Speedrun.RetreatFlight
+import Speedrun.RetreatForce
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -74,6 +76,18 @@ theorem earlierRooms {ws es axe} (run : SearchRun storeStep ws es axe) (fast : a
     have := (limits.2.2.2.2.2 high).1
     omega
 
+private theorem airDispatch : Air.Code Cartridge.read :=
+  MovementCode.sameImage ▸ MovementCode.airCode
+
+theorem mediumOnly (band : RetreatBand x v y u 201 212 row)
+    (first : LargeReset x v 203) (last : LargeReset x v 211) :
+    type_of% (band.mediumOnly first last checked.pair checked.gravity airDispatch) :=
+  band.mediumOnly first last checked.pair checked.gravity airDispatch
+
+theorem retreat {ws es axe} (run : SearchRun storeStep ws es axe) (fast : axe < 17865) :
+    type_of% (globalLinkedRetreat storeSound checked airDispatch feet run fast) :=
+  globalLinkedRetreat storeSound checked airDispatch feet run fast
+
 theorem rejectsSynthetic :
     ¬ RoomCoverage Cartridge.read OpenFourExample.pos 574 1 :=
   syntheticUncovered checked
@@ -82,4 +96,6 @@ theorem rejectsSynthetic :
 #print axioms timedRooms
 #print axioms uncovered
 #print axioms earlierRooms
+#print axioms mediumOnly
+#print axioms retreat
 #print axioms rejectsSynthetic
