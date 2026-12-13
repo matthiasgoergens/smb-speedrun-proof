@@ -78,7 +78,8 @@ def Search (ticks count : Nat) (x : Nat → Int) :=
 
 theorem threat (path : Search ticks count x)
     (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
-    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ ticks ∧ FreezeSearch.Target x a b := by
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ ticks ∧
+      FreezeSearch.Target x a b ∧ ¬ FreezeSearch.Protected x b := by
   obtain ⟨main,roof,_,_,_,room,exit,time⟩ := path
   obtain ⟨_,grid,lo,hi⟩ := card
   have := Roof.lower exit
@@ -89,7 +90,8 @@ theorem threat (path : Search ticks count x)
 def Rooms (ticks : Nat) :=
   (∃ a b x y v t, Main x a ∧ Roof.Path y v t b ∧ a+b ≤ ticks) ∨
   (∃ count x, Search ticks count x ∧
-    (count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks → ¬ FreezeSearch.Target x a b)) ∨
+    (count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
+      FreezeSearch.Target x a b → FreezeSearch.Protected x b)) ∨
   -- Refund the entire intermediate transfer charged by the card.
   WarpEdges.Late (ticks+75) ∨ Vine.Route (ticks+75) ∨ Vine.Direct.Path (ticks+75)
 
@@ -100,8 +102,8 @@ theorem lower (path : Rooms ticks) : 1052 ≤ ticks := by
     intro fast
     have card : Card 19 4 (542 + ticks + 48 + 27 + 48) 1870 :=
       ⟨1866,by decide,by omega,by decide⟩
-    obtain ⟨one,a,b,start,finish,target⟩ := threat search card (by decide)
-    exact safe one a b start finish target
+    obtain ⟨one,a,b,start,finish,target,unprotected⟩ := threat search card (by decide)
+    exact unprotected (safe one a b start finish target)
   case inr.inr =>
     rcases bypass with late | vine | direct
     · have := WarpEdges.late late

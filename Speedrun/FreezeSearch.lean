@@ -1,4 +1,4 @@
-import Speedrun.Offsets
+import Speedrun.Skid
 
 namespace Speedrun.Warps.FreezeSearch
 open Offsets
@@ -37,6 +37,7 @@ inside this time and displacement range. -/
 def Target (x : Nat → Int) (a b : Nat) :=
   let k := b-a-1
   let gain := x b - x (a+1)
+  x (a+1) - x a ≤ 384 ∧ gain ≤ 256*((b : Int)-a-1) ∧
   8 ≤ k ∧ k ≤ 17 ∧ 1808 < gain ∧ 640*(k : Int) ≤ gain + 6864 ∧
     21 ≤ x (b+15)/256 - x (a+1)/256 ∧
     ∃ v f, Recovery.Trace x b 21 v f ∧
@@ -67,7 +68,7 @@ theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) 
     have h := charge (recovery_window trace (k := 21) (by decide) (by decide))
     rw [show deficit Recovery.limit 21 = 7104 by decide] at h
     unfold lost at *
-    refine ⟨by omega,by omega,by omega,by omega,by omega,v,f,trace,?_⟩
+    refine ⟨hit,pushes,by omega,by omega,by omega,by omega,by omega,v,f,trace,?_⟩
     intro slow
     have := delayed trace slow
     omega
@@ -83,8 +84,13 @@ structure Room (x : Nat → Int) (n count : Nat) : Prop where
   brake : Window x (n-6) 6 stop
   pipe : 1348*256 ≤ x n
 
+/-- A release at least 83 pixels before entry leaves time for the
+whole recovery before braking, even at 2.5 pixels per tick. -/
+def Protected (x : Nat → Int) (b : Nat) :=
+  x b ≤ 1265*256 ∧ ∃ v f, Skid.Run x b v f
+
 theorem earlier (room : Room x n count) (early : n ≤ 576) :
-    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ n-6 ∧ Target x a b := by
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ n-6 ∧ Target x a b ∧ ¬ Protected x b := by
   have op := charge room.opening
   have br := charge room.brake
   have := room.room
@@ -93,8 +99,21 @@ theorem earlier (room : Room x n count) (early : n ≤ 576) :
   obtain ⟨lead,path,scroll⟩ := room.series
   have := room.start
   have := room.pipe
-  apply (locate path (fun i hi ↦ room.cap i (by omega))).2.2.2 (by omega)
-  unfold lost at *
+  have budget : lost x (n-6) ≤ lost x 50 + 14224 := by
+    unfold lost at *
+    omega
+  obtain ⟨one,a,b,start,finish,target⟩ :=
+    (locate path (fun i hi ↦ room.cap i (by omega))).2.2.2 (by omega) budget
+  refine ⟨one,a,b,start,finish,target,?_⟩
+  rintro ⟨edge,v,f,run⟩
+  obtain ⟨hit,pushes,_,_,_,_,rise,_⟩ := target
+  have price := (run.price hit pushes rise).2
+  have space : b+27 ≤ n-6 := by
+    have tail := mono room.cap (a := b) (b := n) (by omega) (by omega)
+    unfold lost at tail
+    omega
+  have := mono room.cap start (by omega)
+  have := mono room.cap space (by omega)
   omega
 
 end Speedrun.Warps.FreezeSearch
