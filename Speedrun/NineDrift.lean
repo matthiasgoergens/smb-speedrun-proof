@@ -78,7 +78,7 @@ theorem NineDrift.blocked (code : WorldStore.ContactCode rom) (air : Air.Code ro
   have down := (foot 203 (by decide) (by decide)).2.1
   have slow := ((bandSpan 203 211 (by decide) (Int.le_refl 96) down (by omega)
     step).2.2.2 (by decide)).2.1
-  have launch := path.jump.launch code.pair code.gravity start opening candidate edge ⟨down,slow⟩
+  have launch := path.jump.launch code.pair code.gravity start opening candidate edge ⟨down,by omega⟩
   have speed := launch.speed code.pair air code.gravity start opening candidate edge
     down (foot 204 (by decide) (by decide)).2.1
   have distance := fallTravel.bound (by decide : 204+7 ≤ 211) (by decide : (0:Int) ≤ 144)

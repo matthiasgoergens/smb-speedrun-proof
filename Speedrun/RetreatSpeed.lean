@@ -123,11 +123,11 @@ def RetreatLaunch (rom : ROM) (x y u : Nat → Int) :=
     run rom (.before 0xb51c) (fun m ↦ m 0x70a == g) 80 0xb450 s = true ∧
     Air.Step rom (y 203) (u 203) (y 204) (u 204) g.toNat
 
-theorem RetreatLaunch.speed (code : PairCode rom) (air : Air.Code rom)
+theorem RetreatLaunch.increment (code : PairCode rom) (air : Air.Code rom)
     (gravity : PlayerGravity rom) (start : x 0 ≤ 40*256) (opening : Drop.Opening x s)
     (candidate : FourTwo.Contender x 200 b) (edge : 120000 ≤ x 201)
     (down : 0 ≤ u 203) (next : 0 ≤ u 204)
-    (path : RetreatLaunch rom x y u) : 144 ≤ u 204 := by
+    (path : RetreatLaunch rom x y u) : min 1024 (u 203 + 144) ≤ u 204 := by
   obtain ⟨cpu,g,cache,dry,free,pressed,seen,step⟩ := path
   have high := cache.high code.movement start opening candidate edge
   have fast : launchClass (cpu.ram 0x700) = .fast := by
@@ -143,6 +143,14 @@ theorem RetreatLaunch.speed (code : PairCode rom) (air : Air.Code rom)
   have bound := (step.integrate air code.movement down).afterWrap gravity down next
   rw [force,show (144 : Byte).toNat = 144 by rfl] at bound
   split at bound <;> omega
+
+theorem RetreatLaunch.speed (code : PairCode rom) (air : Air.Code rom)
+    (gravity : PlayerGravity rom) (start : x 0 ≤ 40*256) (opening : Drop.Opening x s)
+    (candidate : FourTwo.Contender x 200 b) (edge : 120000 ≤ x 201)
+    (down : 0 ≤ u 203) (next : 0 ≤ u 204)
+    (path : RetreatLaunch rom x y u) : 144 ≤ u 204 := by
+  have := path.increment code air gravity start opening candidate edge down next
+  omega
 
 /-- The first gravity call alone suffices. Even granting the weakest
 permitted gravity for all seven later moves, the last probe is too low. -/

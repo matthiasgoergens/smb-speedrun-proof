@@ -9,21 +9,22 @@ def LaunchSteps (rom : ROM) (v : Nat → Int) (k low high : Nat) :=
   ∀ t < k, ∃ y z f, Integrate rom y (v t) z (v (t+1)) f ∧ (f = low ∨ f = high) ∧
     (0 ≤ v t → f = high)
 
-theorem LaunchSteps.age {low high : Nat} (gravity : PlayerGravity rom)
+theorem LaunchSteps.ageFrom {low high : Nat} {base : Int} {rate : Nat} (gravity : PlayerGravity rom)
     (steps : LaunchSteps rom v k low high)
-    (start : -1280 ≤ v 0 ∧ v 0 ≤ -1024)
-    (rates : 30 ≤ low ∧ low ≤ 144 ∧ 30 ≤ high ∧ high ≤ 144)
-    (apex : 0 ≤ v k ∧ v k ≤ 15) : 8 ≤ k ∧ k ≤ 43 := by
+    (start : -1280 ≤ base ∧ base ≤ v 0 ∧ v 0 ≤ -1024)
+    (rates : rate ≤ low ∧ low ≤ 144 ∧ rate ≤ high ∧ high ≤ 144)
+    (apex : 0 ≤ v k ∧ v k ≤ 114) : 8 ≤ k ∧ base + (rate:Int)*(k:Int) ≤ v k := by
   have speed (i : Nat) (le : i ≤ k) :
-      min 1024 (-1280 + 30*(i : Int)) ≤ v i ∧ v i ≤ -1024 + 144*(i : Int) ∧
+      -1280 ≤ v i ∧ min 1024 (base + (rate:Int)*(i : Int)) ≤ v i ∧ v i ≤ -1024 + 144*(i : Int) ∧
       (v i ≤ 1151 ∨ 128 < high ∧ 1280 ≤ v i ∧ v i ≤ 1295) := by
     induction i with
     | zero => simp; omega
     | succ t ih =>
-      obtain ⟨y,z,f,call,rate,fixed⟩ := steps t le
+      obtain ⟨y,z,f,call,choice,fixed⟩ := steps t le
       obtain ⟨p,q,margin,top,step⟩ := call.rebaseLow gravity
-      obtain ⟨lower,upper,bound⟩ := ih (by omega)
-      have force : 30 ≤ f ∧ f ≤ 144 := by omega
+      obtain ⟨floor,lower,upper,bound⟩ := ih (by omega)
+      rw [show (t.succ : Int) = (t:Int)+1 by omega,Int.mul_add,Int.mul_one]
+      have force : rate ≤ f ∧ f ≤ 144 := by omega
       by_cases up : v t < 0
       · have := (step.rise gravity margin (by omega) up).2
         omega
@@ -31,6 +32,14 @@ theorem LaunchSteps.age {low high : Nat} (gravity : PlayerGravity rom)
       have change := (step.descendAtFoot gravity (by omega) (by omega) (by omega)).2
       omega
   have := speed k (by omega)
+  omega
+
+theorem LaunchSteps.age {low high : Nat} (gravity : PlayerGravity rom)
+    (steps : LaunchSteps rom v k low high)
+    (start : -1280 ≤ v 0 ∧ v 0 ≤ -1024)
+    (rates : 30 ≤ low ∧ low ≤ 144 ∧ 30 ≤ high ∧ high ≤ 144)
+    (apex : 0 ≤ v k ∧ v k ≤ 15) : 8 ≤ k ∧ k ≤ 43 := by
+  have := steps.ageFrom (base := -1280) (rate := 30) gravity ⟨by decide,start⟩ rates (by omega)
   omega
 
 /-- Move j begins the jump. Probe 203 observes its velocity after
@@ -50,20 +59,27 @@ def LinkedJump (rom : ROM) (x : Nat → Int) (s : Nat → World11.Accel.Frame)
 theorem LinkedJump.launch (code : PairCode rom) (gravity : PlayerGravity rom)
     (start : x 0 ≤ 40*256) (opening : Drop.Opening x s)
     (candidate : FourTwo.Contender x 200 b) (edge : 120000 ≤ x 201)
-    (apex : 0 ≤ u 203 ∧ u 203 ≤ 15) (jump : LinkedJump rom x s y u) :
+    (apex : 0 ≤ u 203 ∧ u 203 ≤ 114) (jump : LinkedJump rom x s y u) :
     RetreatLaunch rom x y u := by
   obtain ⟨j,cpu,out,v,dry,free,pressed,entry,initial,final,steps,cache,call⟩ := jump
   let test : LaunchTest := fun _ h f a b ↦
     let w := 256*signedByte h.toFin + (f.toNat : Int)
     decide (-1280 ≤ w ∧ w ≤ -1024 ∧ 30 ≤ a.toNat ∧ a.toNat ≤ 144 ∧
-      30 ≤ b.toNat ∧ b.toNat ≤ 144)
+      40 ≤ b.toNat ∧ b.toNat ≤ 144 ∧ (-1024 ≤ w ∨ 40 ≤ a.toNat))
   have got := launch_model code.jump cpu dry free pressed test
   have valid : initBytes test (launchClass (cpu.ram 0x700)) = true := by
     cases launchClass (cpu.ram 0x700) <;> decide
   rw [entry,valid] at got
-  obtain ⟨lo,hi,rates⟩ := of_decide_eq_true got
+  obtain ⟨lo,hi,amin,amax,bmin,bmax,profile⟩ := of_decide_eq_true got
   have bounds : -1280 ≤ v 0 ∧ v 0 ≤ -1024 := by rw [initial]; exact ⟨lo,hi⟩
-  have age := steps.age gravity bounds rates (by rwa [final])
+  have age : 8 ≤ 204-j ∧ 204-j ≤ 37 := by
+    rcases profile with slow | fast
+    · have := steps.ageFrom (base := -1024) (rate := 30) gravity
+        ⟨by decide,by rw [initial]; exact slow,bounds.2⟩ ⟨amin,amax,by omega,bmax⟩ (by rwa [final])
+      omega
+    have := steps.ageFrom (base := -1280) (rate := 40) gravity
+      ⟨by decide,bounds⟩ ⟨fast,amax,bmin,bmax⟩ (by rwa [final])
+    omega
   have high := (cache (by omega) (by omega)).high code.movement start opening candidate edge
     (by omega)
   refine ⟨cpu,out 0x70a,?_,dry,free,pressed,?_,call⟩
@@ -106,7 +122,7 @@ theorem LinkedRetreat.excluded (code : ContactCode rom) (air : Air.Code rom)
   obtain ⟨_,down,slow,_⟩ := band.tight (p := 203) (q := 211) (by decide) (by decide)
     (by decide) (resets 203 (by decide) (by decide)) (resets 211 (by decide) (by decide))
   exact (path rfl rfl hn hd edge resets).launch code.pair code.gravity room.start
-    opening candidate edge ⟨down,slow⟩
+    opening candidate edge ⟨down,by omega⟩
 
 theorem globalLinkedRetreat (ok : Sound step) (code : ContactCode rom) (air : Air.Code rom)
     (feet : ClearFeet rom) (run : SearchRun step ws es axe) (fast : axe < 17865) :
