@@ -91,6 +91,35 @@ def SideBand (rom : ROM) (x v : Nat → Int) (a b n : Nat) :=
         ∃ floorRow frac holding, 0 ≤ frac ∧ frac < 256 ∧
           MediumFlight (16*floorRow) holding (y 203-frac) (u 203))
 
+theorem RetreatBand.schedule (code : PairCode rom) (loop : Side.Code rom) (column : ColumnCode rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s) (budget : PipeBudget x a b n)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
+    (tail : PipeScroll.FullTail rom x a b n)
+    (lo : a+1 ≤ d) (hi : d < b) (side : SideRetreat rom x v d)
+    (band : RetreatBand x v y u (a+1) b row) :
+    (a+2 ≤ d ∧ d+3 ≤ b ∧ a+11 ≤ b) ∧ ∃ i, Miss x v (a+1) b d i := by
+  have limit := (tail.deep code.movement room short candidate budget opening left right far).1
+  have time := (shortlist candidate opening).1
+  have clock : 384*((b:Int)-a-1) + slip x a b ≤ 6048 := by
+    have := (Speedrun.Warps.Skid.schedule candidate opening).2.1
+    unfold slip
+    omega
+  have back := side.back code loop column
+  have interior := back.interior steps start (by omega) (by omega) clock right far lo hi
+    side.2.1 side.2.2.1
+  refine ⟨interior,?_⟩
+  apply Classical.byContradiction
+  intro none
+  have dense (t : Nat) (l : a+1 ≤ t) (h : t < b) (ne : t ≠ d) : LargeReset x v t := by
+    apply Classical.byContradiction
+    exact fun no ↦ none ⟨t,l,h,ne,no⟩
+  have first := dense (a+1) (by omega) (by omega) (by omega)
+  have last := dense (b-1) (by omega) (by omega) (by omega)
+  have := (band.tight (by omega) (by omega) (by omega) first last).1
+  omega
+
 theorem SideBand.split (code : PairCode rom) (loop : Side.Code rom) (column : ColumnCode rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s) (budget : PipeBudget x a b n)
@@ -98,21 +127,9 @@ theorem SideBand.split (code : PairCode rom) (loop : Side.Code rom) (column : Co
     (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
     (check : SideBand rom x v a b n) : RetreatSplit rom x v a b n := by
   obtain ⟨tail,d,y,u,row,lo,hi,side,band,phase⟩ := check
-  have limit := (tail.deep code.movement room short candidate budget opening left right far).1
-  have time := (shortlist candidate opening).1
-  have clock : 384*((b:Int)-a-1) + slip x a b ≤ 6048 := by
-    have := (schedule candidate opening).2.1
-    unfold slip
-    omega
-  have back := side.back code loop column
-  have interior := back.interior steps start (by omega) (by omega) clock right far lo hi
-    side.2.1 side.2.2.1
-  refine ⟨tail,d,lo,hi,.inl side,?_,?_⟩
-  · intro dense
-    have first := dense (a+1) (by omega) (by omega) (by omega)
-    have last := dense (b-1) (by omega) (by omega) (by omega)
-    have := (band.tight (by omega) (by omega) (by omega) first last).1
-    omega
+  obtain ⟨interior,j,l,h,ne,no⟩ := band.schedule code loop column room short candidate
+    opening budget left right far steps start tail lo hi side
+  refine ⟨tail,d,lo,hi,.inl side,fun dense ↦ False.elim (no (dense j l h ne)),?_⟩
   intro i miss win
   obtain ⟨_,wall,l,h,l',h',stop,down,slow,bottom,top⟩ :=
     win.sideBand band interior side.2.1 miss
@@ -159,7 +176,42 @@ theorem sideBandContact (code : ContactCode rom)
   exact .inr (.inr (.inr (.inr (.inl ⟨left,right,r,g,trace,
     fun near ↦ False.elim (by omega),fun _ ↦ ⟨v,f,start,steps,.inl split⟩⟩))))
 
+/-- Necessary conditions for a side retreat on the same trajectory
+and clocks as the global search. The medium history is optional. -/
+theorem retreatNecessary (code : ContactCode rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (budget : PipeBudget x a b n)
+    (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255)
+    (tail : PipeScroll.FullTail rom x a b n)
+    (lo : a+1 ≤ d) (hi : d < b) (side : SideRetreat rom x v d)
+    (band : RetreatBand x v y u (a+1) b row) :
+    a = 200 ∧ b = 212 ∧ n = 576 ∧ d = 202 ∧
+    120000 ≤ x 201 ∧ x 201 < 120064 ∧ 120064 ≤ x 202 ∧ x 202 < 120128 ∧
+    x 203 < 119904 ∧ 0 ≤ u 203 ∧ u 203 ≤ 15 ∧
+    Miss x v 201 212 202 201 ∧ (∀ t, 203 ≤ t → t ≤ 211 → LargeReset x v t) ∧
+    ¬ RecoveryContact rom x b ∧
+    ∀ origin frac holding, MediumFlight origin holding (y 203-frac) (u 203) →
+      NinthPhase (256*origin + frac - 4096*row) (u 203) := by
+  obtain ⟨interior,i,miss⟩ := band.schedule code.pair code.loop code.column room short candidate
+    opening budget left right far steps start tail lo hi side
+  have back := side.back code.pair code.loop code.column
+  have win := back.window code.pair.movement room short candidate budget opening left right
+    camera far tail steps start lo hi miss
+  obtain ⟨im,dm,l,h,l',h',stop,down,slow,low,high⟩ := win.sideBand band interior side.2.1 miss
+  refine ⟨win.impact,win.release,win.finish,dm,l,h,l',h',stop,down,slow,?_,?_,
+    win.clear code.pair code.side candidate,
+    fun _ _ _ history ↦ history.ninthFraction down slow low high⟩
+  · simpa only [win.impact,win.release,im,dm,Nat.reduceAdd] using miss
+  intro t startT endT
+  have := win.impact
+  have := win.release
+  exact (win.others t (by omega) (by omega) (by omega) (by omega)).1
+
 end Speedrun.Warps.WorldStore
+#print axioms Speedrun.Warps.WorldStore.retreatNecessary
 
 #print axioms Speedrun.Warps.Skid.SideBand.ofFraction
 #print axioms Speedrun.Warps.WorldStore.sideBandContact

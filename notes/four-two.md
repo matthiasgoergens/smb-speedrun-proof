@@ -2186,6 +2186,53 @@ evidence of such a contact in the window, or the separate drift
 checks when every other move is a large reset. Reachability of
 the window is open.
 
+#### A side retreat during a single descent
+
+[RetreatBand](../Speedrun/RetreatBand.lean) narrows the case above
+when the retreat comes from the side routine at X in [469, 476).
+Assume the full recovery and pipe evidence, the linked horizontal
+steps and a release at or beyond 477 after impact in [466, 469).
+For pairs of large resets eight or more moves apart, supply a fall
+through the same eleven-pixel foot band with gravity at least 96
+and the usual lower bound on terminal speed. The intervening moves
+need no collision labels.
+
+The retreat can neither start the drift nor occupy its last two
+moves. With no other missed reset the first and last resets would
+be at least nine moves apart, too long for the band. With a miss,
+`retreatNecessary` forces a **576-update main room** and the following
+sequence. Move indices here denote the transition from x(t) to x(t+1).
+
+| Index | Required observation |
+| --- | --- |
+| 200 | Impact ends at X in [120000, 120064) subpixels |
+| 201 | Missed reset ends at X in [120064, 120128) |
+| 202 | Side retreat ends below X = 119904 |
+| 203–211 | Nine large resets, starting with downward speed 0–15 |
+| 212 | Release, with neither of the two linked recovery contacts |
+
+For a medium jump at the start of that nine-reset sequence,
+`MediumFlight.ninthFraction` restricts the launch height to six
+ranges. Measure Y downwards from the top of the probe row in
+subpixels. Both endpoints are included.
+
+| Launch Y | Speed at 203 |
+| --- | --- |
+| 12760–12775 | 14 |
+| 14220–14283 | 8 |
+| 15494–15605 | 2 |
+| 18414–18429 | 14 |
+| 18884–18947 | 8 |
+| 19168–19279 | 2 |
+
+A launch at a multiple of 16 pixels plus any fraction in [0, 1)
+pixels misses all six ranges. `ninthExample` checks the first lower
+endpoint in the vertical model. It supplies no horizontal trace.
+`sideBandContact` feeds the exclusion into the global contact proof.
+For other launch positions a matching phase can still require a
+recovery check. The proof leaves changes of row, interrupted falls
+and the reachability of the six phases open.
+
 #### Medium jumps with fractional launch height
 
 When the approach is unknown, `FloorSpan` can instead use two
