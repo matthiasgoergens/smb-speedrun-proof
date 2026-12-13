@@ -19,9 +19,11 @@ private theorem separated (miss : MissLimits x a b) (len : a+10 ≤ b)
       x (a+2)/256 = 469) :
     ∃ i j, a+1 ≤ i ∧ i ≤ a+3 ∧ i+7 ≤ j ∧ j < b ∧ j ≤ a+10 ∧
       (33 ≤ x (i+1)-x i ∨ (0 < x (i+1)-x i ∧ x (i+1)/256 = 469)) ∧
-      0 < x (j+1)-x j ∧ (33 ≤ x (j+1)-x j ∨ j+1 = b) := by
-  -- If the tenth move is rapid, at least one of the first three is rapid too.
-  by_cases tenth : a+10 < b ∧ 33 ≤ x (a+10+1)-x (a+10)
+      0 < x (j+1)-x j ∧
+      ((33 ≤ x (j+1)-x j ∧ (65 ≤ x (j+1)-x j ∨ 33 ≤ x j-x (j-1))) ∨ j+1 = b) := by
+  -- The tenth move qualifies with a gain of 65 or two successive gains of 33.
+  by_cases tenth : a+10 < b ∧ 33 ≤ x (a+10+1)-x (a+10) ∧
+      (65 ≤ x (a+10+1)-x (a+10) ∨ 33 ≤ x (a+9+1)-x (a+9))
   · have front : ∃ i, a+1 ≤ i ∧ i ≤ a+3 ∧ 33 ≤ x (i+1)-x i := by
       by_cases first : 33 ≤ x (a+2)-x (a+1)
       · exact ⟨a+1,by omega,by omega,first⟩
@@ -33,7 +35,7 @@ private theorem separated (miss : MissLimits x a b) (len : a+10 ≤ b)
       exact ⟨a+3,by omega,by omega,by omega⟩
     obtain ⟨i,lo,hi,first⟩ := front
     exact ⟨i,a+10,lo,hi,by omega,by omega,by omega,.inl first,by omega,.inl tenth.2⟩
-  by_cases ninth : 33 ≤ x (a+9+1)-x (a+9) ∨ (a+10 = b ∧ 0 < x (a+9+1)-x (a+9))
+  by_cases ninth : 65 ≤ x (a+9+1)-x (a+9) ∨ (a+10 = b ∧ 0 < x (a+9+1)-x (a+9))
   · by_cases first : 33 ≤ x (a+2)-x (a+1)
     · exact ⟨a+1,a+9,by omega,by omega,by omega,by omega,by omega,.inl first,by omega,by omega⟩
     by_cases second : 33 ≤ x (a+3)-x (a+2)
@@ -52,15 +54,20 @@ private theorem separated (miss : MissLimits x a b) (len : a+10 ≤ b)
   have rapid (i : Nat) (lo : a+1 ≤ i) (hi : i < a+9) : 33 ≤ x (i+1)-x i := by
     apply Int.le_of_not_gt
     intro slow
-    obtain ⟨_,gain,rest⟩ := miss.2 i (a+9) lo hi (by omega) (by omega) (by omega)
-    have := rest (a+10) (by omega) (by omega) (by omega) (by omega)
+    by_cases weak : x (a+9+1)-x (a+9) ≤ 32
+    · obtain ⟨_,gain,rest⟩ := miss.2 i (a+9) lo hi (by omega) (by omega) weak
+      have := rest (a+10) (by omega) (by omega) (by omega) (by omega)
+      omega
+    obtain ⟨_,_,rest⟩ := miss.2 i (a+10) lo (by omega) (by omega) (by omega) (by omega)
+    have := rest (a+9) (by omega) (by omega) (by omega) (by omega)
     omega
   have := rapid (a+8) (by omega) (by omega)
   exact ⟨a+1,a+8,by omega,by omega,by omega,by omega,by omega,
-    .inl (rapid _ (by omega) (by omega)),by omega,.inl this⟩
+    .inl (rapid _ (by omega) (by omega)),by omega,
+    .inl ⟨this,.inr (rapid (a+7) (by omega) (by omega))⟩⟩
 
 /-- The later advance lies in the first ten drift moves, before pixel 479.
-The later advance gains at least 33 unless it ends the drift. -/
+Unless it ends the drift, it gains 65 or more, or ends a pair of gains of at least 33. -/
 theorem gateRestart (code : DriftCode rom) (room : Room x n count)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
     (motion : MotionPrefix x a b) (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
@@ -70,7 +77,7 @@ theorem gateRestart (code : DriftCode rom) (room : Room x n count)
     (early : n ≤ 576) (clock : (n:Int) = 574 + (x n/256 - 1348))
     (feet : ClearFeet rom) (approach : x (a+1) < 468*256 → Approach rom x a) :
     ∃ i j, GateSpan x a b i j ∧ j ≤ i+9 ∧ x (j+1) < 479*256 ∧
-      (33 ≤ x (j+1)-x j ∨ j+1 = b) := by
+      ((33 ≤ x (j+1)-x j ∧ (65 ≤ x (j+1)-x j ∨ 33 ≤ x j-x (j-1))) ∨ j+1 = b) := by
   obtain ⟨miss,_,length⟩ := nextEightWindow code room opening candidate motion
     (by omega) (by omega) finish camera entry recovery probes early clock
   have pipe := room.pipe
