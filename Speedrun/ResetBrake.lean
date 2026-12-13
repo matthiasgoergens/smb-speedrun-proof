@@ -29,11 +29,19 @@ theorem noSkidEntry (code : MotionCode rom) (wall : ImpedeBlock rom)
   have := step.gain
   rcases exit.cases wall (by omega) with ⟨_,same⟩ | ⟨_,⟨slow,_⟩|back⟩ <;> omega
 
+/-- A sustained four-move acceleration can fit the late recovery
+deadline on only two release clocks. -/
+def BurstClock (x : Nat → Int) (l b : Nat) :=
+  l = 201 ∧ ((b = 212 ∧ 122112 ≤ x b ∧ x b ≤ 122159) ∨
+    (b = 213 ∧ 122224 ≤ x b ∧ x b ≤ 122415))
+
 /-- Only a large reset immediately following at least four
 positive speed bytes needs the no-skid entry observation. -/
 def BrakeAtReset (rom : ROM) (x v : Nat → Int) (l b : Nat) :=
-  ∀ j, l+4 ≤ j → j < b → LargeReset x v j →
-    (∀ i, j-3 ≤ i → i ≤ j → 256 ≤ v i) → 1280 ≤ v j → v j < 2816 →
+  BurstClock x l b → ∀ i j, l ≤ i → j < b → v i ≤ 255 → LargeReset x v j →
+    (∀ t, i < t → t ≤ j → 256 ≤ v t) →
+    (j = i+4 ∨ j = i+5) → 1280 ≤ v j → v j ≤ 2415 →
+    (lost x b ≤ 14000 → j = i+4 ∧ v j ≤ 1999 ∧ 161 ≤ x (j+1)-x j) →
       PushEntry rom (v j) ∨ ∃ face next,
         BurstCall rom (x j) (x (j+1)) (v j) (v (j+1)) face next False True
 
@@ -90,29 +98,50 @@ theorem BrakeAtReset.quiet (motion : MotionCode rom) (wall : ImpedeBlock rom)
   have high : x j+64 < x (j+1) := by
     have := travel (i+4) j (by omega) (by omega) (by omega)
     omega
-  have below : v j < 2816 := by
-    apply Int.lt_of_not_ge
-    intro speed
-    have rest := travel (i+4) b (by omega) (by omega) (by omega)
-    have length : j-(a+1) ≤ 11 := by omega
-    have back := (steps.move (Nat.le_refl _) start
-      (by omega : a+1+(j-(a+1)) < b) (by omega)).2.2
-    rw [show a+1+(j-(a+1)) = j by omega] at back
-    have := back reset speed
-    unfold BurstSteps.ceiling at this
+  have rest := travel (i+4) b (by omega) (by omega) (by omega)
+  have clock : BurstClock x (a+1) b := by
+    unfold BurstClock
+    by_cases early : a ≤ 199 <;> by_cases late : 201 ≤ a <;> omega
+  have retained (q : Nat) (left : i < q) (right : q ≤ j) : 256 ≤ v q := by
+    by_cases early : q ≤ t-3
+    · exact above q left early
+    by_cases prior : q ≤ t+1
+    · exact positive q (by omega) prior
+    exact pos q (by omega) (by omega)
+  have length : j = i+4 ∨ j = i+5 := by
+    by_cases long : i+6 ≤ j
+    · have six := steps.run first (by omega) (by omega : i+6 ≤ b) (by decide)
+        (fun q a b ↦ retained q a (by omega))
+      rw [show BurstSteps.distance 6 = 624 by decide] at six
+      have := travel (i+6) b (by omega) (by omega) (by omega)
+      omega
+    omega
+  have speedBound := (steps.speed first (by omega) (by omega : i+(j-i) ≤ b) (by omega)).1
+  rw [show i+(j-i) = j by omega] at speedBound
+  unfold BurstSteps.ceiling at speedBound
+  have pipe (cost : lost x b ≤ 14000) : j = i+4 ∧ v j ≤ 1999 ∧ 161 ≤ x (j+1)-x j := by
+    unfold lost at cost
+    have tight : 256*((b : Int)-a-1)-(x b-x (a+1)) ≤ 815 := by
+      unfold BurstClock at clock
+      omega
+    by_cases five : j = i+5
+    · have run := steps.run first (by omega) (by omega : i+5 ≤ b) (by decide)
+        (fun q a b ↦ retained q a (by omega))
+      rw [show BurstSteps.distance 5 = 448 by decide] at run
+      have := travel (i+5) b (by omega) (by omega) (by omega)
+      omega
+    have same : j = i+4 := by omega
+    rw [← same] at four
     omega
   have low : v j < 1280 := by
     apply Int.lt_of_not_ge
     intro speed
-    have proof := (entry j (by omega) (by omega) ⟨reset,high⟩ (by
-      intro q left right
-      by_cases prior : q ≤ t+1
-      · exact positive q (by omega) prior
-      exact pos q (by omega) (by omega)) speed below)
+    have proof := entry clock i j first (by omega) (by omega) ⟨reset,high⟩ retained
+      length speed (by omega) pipe
     have push : PushEntry rom (v j) := by
       rcases proof with direct | ⟨_,_,call⟩
       · exact direct
-      exact noSkidEntry motion wall call high reset speed below
+      exact noSkidEntry motion wall call high reset speed (by omega)
     have := push.slow motion
     omega
   have prev := (steps (j-1) (by omega) (by omega))
