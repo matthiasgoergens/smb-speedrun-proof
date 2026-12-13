@@ -1234,6 +1234,10 @@ The limits remain assumptions, as do complete instruction fetch
 from PRG, documented opcodes and coverage of relevant indirect
 writes by the RAM clear at $90CC.
 
+One of the indexed writes, $981E, has a separate
+[castle renderer check](#can-the-castle-renderer-overwrite-the-world-number).
+The global scan still uses the common bounds above.
+
 At cold start assume $07DC is 255 after the PPU waits. Lean runs
 from $8014 to the clear call. The first score digit fails the check,
 so Y is 254. The [clear loop](../Speedrun/ClearCPU.lean) executes
@@ -1277,6 +1281,49 @@ Both movies had six initial clears and two pipe stores. The fourth
 schedule saved byte 3 and restored it to both players. The fifth
 exchanged bytes 3 and 0 five times. These are checks of particular
 executions and share input prefixes.
+
+### Can the castle renderer overwrite the world number?
+
+Yes, with a stale object cursor. The loop stores to $06A1,X,
+increments X and repeats until X equals 11. Starting at 10 writes
+one tile. Starting at 11 writes 256 bytes. The latter reaches
+both world numbers, the mode byte and much more.
+
+[CastleRender](../Speedrun/CastleRender.lean) checks the 34 object
+streams through the cartridge pointer tables. The castle handler
+uses row F with bits 4–6 of the second byte equal to 2. Among
+4,352 even offsets, two such records start the loop above row 10.
+Both start at 13 and lie beyond the stream terminator.
+
+| Pointer table index | Record address | Offset | Terminator offset |
+| ---: | ---: | ---: | ---: |
+| 1 | $AEDB | 148 | 120 |
+| 9 | $A757 | 98 | 82 |
+
+`Cursor.bound` allows a load at zero, a two-byte increment unless
+the current byte is $FD, and any of the eleven maze rewind offsets
+in any stream. Even keeping the terminator bound only for streams
+1 and 9 suffices. `RenderCode.selected` checks the code from $9806
+through the two calls that set up the row, then the loop from
+$9815 until $9831. It proves that the loop preserves every byte
+outside $06 and $06A1–$06AB. The proof assumes a normal call
+path, a slot from 0 to 2, a matching castle record in the current
+stream, a saved cursor with this history and continuity of $07
+at the loop entry. The object dispatcher and the provenance of
+each saved cursor remain to be proved.
+
+```sh
+nice ionice -c 3 uv run tools/check_castle_render.py "$rom" > castle.tsv
+```
+
+The py65 check starts at $9595 with synthetic RAM and runs through
+the dispatcher to $9831. It tests all 62 castle-shaped even offsets,
+three slots and six phases, giving 1,116 cases. The 36 ordinary
+records before their terminators start at 0 or 6. For both stale
+offsets, phase 4 writes 7 to $075F, $0766 **and** $0770. A further
+16 controls vary just the row nibble in a private copy. This shows
+why cursor provenance matters. No legal input reaching the corrupt
+state or completing a faster run has been demonstrated.
 
 ### Can a jump-table read wrap?
 
