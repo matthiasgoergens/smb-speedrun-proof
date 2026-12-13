@@ -4,7 +4,7 @@ import Speedrun.Recovery
 namespace Speedrun.Selector
 open NES World11.Accel Warps.Recovery
 
-private theorem rest_brake (v : Velocity) (p : Pace) (h t : Bool)
+theorem rest_brake (v : Velocity) (p : Pace) (h t : Bool)
     (buttons : Fin 4) (even : buttons.val % 2 = 0)
     (lo : 0 ≤ v.units) (hi : v.units ≤ 255) :
     (v.friction (physics false p h false t) buttons).units ≤ 255 := by
