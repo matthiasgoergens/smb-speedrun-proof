@@ -1,0 +1,36 @@
+diff --git a/link.T b/link.T
+index b0c262d..dcb602b 100644
+--- a/link.T
++++ b/link.T
+@@ -2 +2 @@
+-   global: retro_*;
++   global: retro_*; quicknes_mask_*;
+diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
+index 2753167..65bd64c 100644
+--- a/nes_emu/Nes_Cpu.cpp
++++ b/nes_emu/Nes_Cpu.cpp
+@@ -116,0 +117,5 @@ static const unsigned char clock_table [256] = {
++extern "C" {
++	unsigned quicknes_mask_enabled, quicknes_mask_count;
++	unsigned quicknes_mask_log[16384][8];
++}
++
+@@ -183,0 +189,18 @@ loop:
++	if ( quicknes_mask_enabled ) {
++		unsigned i = quicknes_mask_count++;
++		if ( i < 16384 ) {
++			unsigned* row = quicknes_mask_log[i];
++			row[0] = pc - 1;
++			row[1] = x;
++			row[2] = y;
++			row[3] = low_mem[0x490];
++			row[4] = low_mem[0x57];
++			row[5] = low_mem[0];
++			row[6] = low_mem[0x6d] * 256 + low_mem[0x86];
++			if ( opcode == 0x81 || opcode == 0x91 ) {
++				unsigned d = (page[pc] + (opcode == 0x81 ? x : 0)) & 255;
++				row[7] = (low_mem[d] + 256 * low_mem[(d+1)&255]
++					+ (opcode == 0x91 ? y : 0)) & 65535;
++			}
++		}
++	}
