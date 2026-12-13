@@ -27,10 +27,15 @@ theorem jumpCode : JumpCode rom := by
   rw [(stages _).1,(stages _).2.1,(stages _).2.2.1,(stages _).2.2.2]
   exact Speedrun.Warps.Skid.result impedeBlock s p test
 
-theorem skidJump (x v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) (b : Nat) :
-    type_of% (underCeiling (x := x) (b := b) (v := v) (f := f) (air := air)
+theorem skidJump (x v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) (a b : Nat) :
+    type_of% (underCeiling (a := a) (x := x) (b := b) (v := v) (f := f) (air := air)
       motionCode impedeBlock jumpCode) :=
   underCeiling motionCode impedeBlock jumpCode
+theorem skidSplit (x : Nat → Int) (ticks count elapsed : Nat) :
+    type_of% (ceilingSplit (x := x) (ticks := ticks) (count := count) (elapsed := elapsed)
+      motionCode impedeBlock jumpCode) :=
+  ceilingSplit motionCode impedeBlock jumpCode
+#print axioms skidSplit
 #print axioms jumpCode
 #print axioms skidJump
 end

@@ -226,20 +226,37 @@ can be decomposed this way.
 blocks this escape. At $DCC1 take the small-player head probe at
 Y = 172, vertical speed byte −4 and movement direction right.
 Set the used overhead block at $066E to $23, the two foot tiles
-at $067E and $067F to $52 and the spring flag to zero. The kernel
-checks horizontal positions 477–487 with arbitrary horizontal
+at $067E and $067F to $52, the tile at $067D to zero and the
+spring flag to zero. The kernel checks positions 474–487 with arbitrary horizontal
 speed and force. The head hit changes vertical speed to +1,
 the foot collision reaches $DF4B, and the resulting horizontal
 velocity is at most 255. The proof checks the full intermediate
 CPU states at the probe returns to keep kernel memory use down.
 
-A release before X = 482 can advance at most five pixels over
-nine updates. Allowing a one-pixel backward correction puts the
-pre-correction probe below X = 488. The theorem `underCeiling`
-assumes each early air call uses the stated geometry, including
-the lower limit X ≥ 477. It remains open whether every candidate
-must encounter that layout. Earlier jumps, a different tile
-state, another wall or overlapping contacts need further work.
+The theorem `column` derives this range for a potential escape
+from an impact ending at X in [466, 469). The required lead puts
+Mario at X ≥ 487 after fifteen moves. From any of the first nine
+moves he can gain at most another 3,312 subpixels by then, which
+gives the lower bound even with backward corrections.
+
+For the upper bound, at most seventeen drift ticks and two pixels
+of travel in the first five moves keep X below 488. If those five
+moves satisfy the ground bounds, the sixth packed velocity is at
+most 1,851 even on an airborne turn. Granting full acceleration
+thereafter still costs at least 7,984 subpixels over 21 moves.
+The impact costs at least 256 and each drift tick costs at least
+384, so the budget of 14,224 permits at most fifteen drift ticks.
+Travel through move nine is at most 912 subpixels, keeping the
+later probes below 488 too.
+
+`underCeiling` applies this argument inductively to the first
+possible airborne escape. It assumes that a surviving positive
+speed byte means the probe and final horizontal pixels agree.
+`ceilingSplit` gives the 1,891-frame lower bound if every relevant
+single contact has the stated impact range, a matching movement
+sequence and this geometry for its early air calls. Proving that
+coverage remains open. Earlier jumps, different tile states,
+other walls and overlapping contacts need further work.
 
 Run the cartridge proof and independent CPU checks with
 
@@ -249,9 +266,9 @@ nice ionice -c 3 uv run --no-project tools/prove_accel.py --skid "$rom"
 nice ionice -c 3 uv run --no-project tools/check_impede.py "$rom"
 ```
 
-For each of the eleven positions, py65 checks speed bytes −40
-through +40 with a varying force byte. All 891 used-block trials
-reach the correction routine. In 891 controls with the block
+For each of the fourteen positions, py65 checks speed bytes −40
+through +40 with a varying force byte. All 1,134 used-block trials
+reach the correction routine. In 1,134 controls with the block
 removed, the CPU reaches the side probes first. The controls
 stop at those probes and make no claim about the next collision.
 

@@ -112,36 +112,145 @@ theorem noEscape (code : JumpCode rom) (impede : ImpedeBlock rom)
   dsimp only at out
   split at out <;> rw [decide_eq_true_eq] at out <;> omega
 
-/-- Even allowing free airborne turns it takes more than nine
-moves to gain over five pixels. -/
-theorem nine (r : Recovery.Trace x b 27 v f) (hi : i ≤ 9) :
-    x (b+i) - x b ≤ 1280 := by
-  have h := Offsets.charge (Offsets.recovery_window r (k := i) (by omega) (by omega))
-  have all : ∀ j : Fin 10,
-      640*(j.val : Int) - Offsets.deficit Recovery.limit j.val ≤ 1280 := by decide +kernel
-  have value : 640*(i : Int) - Offsets.deficit Recovery.limit i ≤ 1280 := all ⟨i,by omega⟩
-  unfold Offsets.lost at h
+open Offsets
+
+/-- After any of the first nine moves the rest of the fifteen
+moves cannot cover more than the full recovery allowance. This
+works even when an earlier correction moved Mario backwards. -/
+theorem remaining (r : Recovery.Trace x b 27 v f) (hi : j ≤ 9) :
+    x (b+15) - x (b+j) ≤ 3312 := by
+  have w : Window x (b+j) (15-j) (fun i ↦ Recovery.limit (j+i)) := by
+    intro i time
+    rw [Nat.add_assoc b j i]
+    exact recovery_window r (k := 15) (by decide) (by decide) (j+i) (by omega)
+  have h := charge w
+  rw [show b+j+(15-j) = b+15 by omega] at h
+  have all : ∀ q : Fin 10, 640*(15-(q.val : Int)) -
+      deficit (fun i ↦ Recovery.limit (q.val+i)) (15-q.val) ≤ 3312 := by decide +kernel
+  have bound : 640*(15-(j : Int)) -
+      deficit (fun i ↦ Recovery.limit (j+i)) (15-j) ≤ 3312 := all ⟨j,by omega⟩
+  unfold lost at h
   omega
 
-/-- The geometry premise covers air calls only. A ground call can
-take any controller input admitted by the motion block. -/
+/-- Allow unrestricted acceleration after the sixth speed bound. -/
+def partialSpeed (i : Nat) : Int :=
+  if i ≤ 6 then low i else 1851 + 456*((i : Int)-6)
+
+theorem partialWindow (r : Recovery.Trace x b 27 v f)
+    (six : ∀ i ≤ 6, v i ≤ low i) (len : k ≤ 21) :
+    Window x b k (fun i ↦ partialSpeed (i+1)) := by
+  have speed : ∀ i ≤ 21, v i ≤ partialSpeed i := by
+    intro i time
+    induction i with
+    | zero => exact six 0 (by decide)
+    | succ i ih =>
+      by_cases small : i+1 ≤ 6
+      · simpa [partialSpeed,small] using six (i+1) small
+      have := (r.step i (by omega)).gain
+      have prev := ih (by omega)
+      unfold partialSpeed at prev ⊢
+      by_cases edge : i = 6
+      · subst i
+        change v 6 ≤ 1851 at prev
+        change v (6+1) ≤ 2307
+        omega
+      split at prev <;> split <;> omega
+  intro i time
+  have := speed (i+1) (by omega)
+  have := r.move i (by omega)
+  have all : ∀ j : Fin 21, 0 ≤ partialSpeed (j.val+1) ∧
+      partialSpeed (j.val+1) < 10496 := by decide +kernel
+  have bound : 0 ≤ partialSpeed (i+1) ∧ partialSpeed (i+1) < 10496 := all ⟨i,by omega⟩
+  dsimp only
+  omega
+
+/-- The opening five calls cannot reach the next head column even
+with unrestricted turns. Once these calls satisfy the ground bound,
+the 21-move charge rules out more than fifteen drift ticks. -/
+theorem column (r : Recovery.Trace x b 27 v f)
+    (target : FreezeSearch.Target x a b)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (hi : j ≤ 9) (later : 5 < j → ∀ i ≤ 6, v i ≤ low i) :
+    474*256 ≤ x (b+j) ∧ x (b+j) < 488*256 := by
+  obtain ⟨hit,pushes,_,duration,_,_,rise,budget,_⟩ := target
+  constructor
+  · have := remaining r hi
+    omega
+  by_cases early : j ≤ 5
+  · have h := charge (recovery_window r (k := j) (by omega) (by omega))
+    have all : ∀ q : Fin 6, 640*(q.val : Int) - deficit Recovery.limit q.val ≤ 512 :=
+      by decide +kernel
+    have bound : 640*(j : Int) - deficit Recovery.limit j ≤ 512 := all ⟨j,by omega⟩
+    unfold lost at h
+    omega
+  have w := fun k ↦ partialWindow (k := k) r (later (by omega))
+  have cost := charge (w (k := 21) (by decide))
+  have h := charge (w (k := j) (by omega))
+  rw [show deficit (fun i ↦ partialSpeed (i+1)) 21 = 7984 by decide +kernel] at cost
+  have all : ∀ q : Fin 10, 640*(q.val : Int) -
+      deficit (fun i ↦ partialSpeed (i+1)) q.val ≤ 912 := by decide +kernel
+  have bound : 640*(j : Int) -
+      deficit (fun i ↦ partialSpeed (i+1)) j ≤ 912 := all ⟨j,by omega⟩
+  unfold lost at cost h budget
+  omega
+
+/-- A surviving positive speed links the probe to the movement
+position. No probe position bound or release position is assumed. -/
 theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
     (jump : JumpCode rom) (seq : Sequence rom x b v f air)
-    (early : x b < 482*256)
-    (ceiling : ∀ i < 9, air i = true → ∃ (s : CPU) (pixel : Nat), 474 ≤ pixel ∧
-      256*(pixel : Int) ≤ x (b+i+1)+256 ∧
+    (target : FreezeSearch.Target x a b)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (ceiling : ∀ i < 9, air i = true → ∃ (s : CPU) (pixel : Nat),
+      (256 ≤ v (i+1) → (pixel : Int) = x (b+i+1)/256) ∧
       bounce rom (embedded s pixel) (fun u ↦ decide (u = v (i+1))) = true) :
     FreezeSearch.Protected x b := by
-  refine protectedRelease code impede seq ?_ (by omega)
-  intro i hi
-  cases e : air i with
-  | false => exact .inl rfl
-  | true =>
-    obtain ⟨s,p,low,high,out⟩ := ceiling i hi e
-    have limit := nine (seq.trace code impede) (i := i+1) (by omega)
-    rw [← Nat.add_assoc] at limit
-    exact .inr (noEscape jump impede s low (by omega) out)
+  have trace := seq.trace code impede
+  refine protectedRelease code impede seq ?_ ?_
+  · intro i
+    induction i using Nat.strongRecOn with
+    | ind i ih =>
+      intro hi
+      cases e : air i with
+      | false => exact .inl rfl
+      | true =>
+        right
+        by_cases pos : 256 ≤ v (i+1)
+        · obtain ⟨s,p,link,out⟩ := ceiling i hi e
+          have eq := link pos
+          have bounds := column trace target left right (j := i+1) (by omega) (by
+            intro late j hj
+            have data := fun k hk ↦ (Call.bounds code (seq.calls k hk)).2.2
+            have start := seq.start impede
+            have first := (data 0 (by decide)).1 (ih 0 (by omega) (by decide)) rfl start.1 start.2
+            exact (prefixSpeed trace first (n := 5)
+              (fun k hk ↦ (data k (by omega)).2 (ih k (by omega) (by omega)))
+              (by decide) hj).1)
+          rw [← Nat.add_assoc] at bounds
+          exact noEscape jump impede s (by omega) (by omega) out
+        · omega
+  · obtain ⟨_,pushes,_,duration,_⟩ := target
+    omega
+
+/-- Sufficient local conditions for the 4-2 split. Only a contact
+that meets the earlier frame rule's numerical requirements needs
+a movement sequence and a ceiling certificate. -/
+theorem ceilingSplit (code : MotionCode rom) (impede : ImpedeBlock rom)
+    (jump : JumpCode rom) (path : FourTwo.Search ticks count x)
+    (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed)
+    (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
+      FreezeSearch.Target x a b →
+      466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+      ∃ v f air, Sequence rom x b v f air ∧
+        ∀ i < 9, air i = true → ∃ (s : CPU) (pixel : Nat),
+          (256 ≤ v (i+1) → (pixel : Int) = x (b+i+1)/256) ∧
+          bounce rom (embedded s pixel) (fun u ↦ decide (u = v (i+1))) = true) :
+    1891 ≤ elapsed := by
+  refine FourTwo.split (.inr (.inl ⟨count,x,path,?_⟩)) card
+  intro one a b start finish target
+  obtain ⟨left,right,v,f,air,seq,ceiling⟩ := cover one a b start finish target
+  exact underCeiling code impede jump seq target left right ceiling
 
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.ceilingSplit
 #print axioms Speedrun.Warps.Skid.underCeiling
 #print axioms Speedrun.Warps.Skid.reset
