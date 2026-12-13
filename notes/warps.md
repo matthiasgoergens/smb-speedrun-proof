@@ -87,8 +87,16 @@ escapes every listed contact certificate. The approach deadlines
 apply when the matching movement and probe traces are supplied.
 An unclassified correction or a missing trace can evade the tests.
 The ROM checks `storeSearch`, `storeClocks` and `storePrices`
-specialise the route, timing and example results. The collision contracts in
-`globalContact` are parameters.
+specialise the route, timing and example results. The collision
+contracts in `globalContact` are parameters.
+
+[ContactCode.contactOptimal](../tools/global-contact.lean.in) in
+`tools/prove_global.py` uses the checked world stores as the transition
+relation of `MotionRun`. This joins the 17,865-frame lower bound
+and the tie restrictions to the contact classification below.
+The movement ROM and its collision contracts remain parameters.
+The witness takes the interval alternative. It does not establish
+a contact trace for a particular movie.
 
 ### Which contacts still matter for the global minimum?
 

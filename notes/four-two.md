@@ -2080,6 +2080,12 @@ count proof. They apply to the drift before recovery.
   480 subpixels lost per correction. The total of 960 contradicts
   the schedule with the extra recovery deadline at impact 200 and
   release 213 in pixel 477.
+  [SideRetreat](../Speedrun/SideRetreat.lean) derives the correction
+  from a linked airborne movement and right-wall call starting in
+  pixels 469–475 with raw X below 478 and probe Y in 72–183. The
+  wall routine leaves a negative incoming velocity alone. A
+  nonnegative speed on either side of the call suffices to show
+  that it subtracted one pixel and retained the fractional speed.
 
 The [QuickNES experiment](landing-resets.md) shows why these cases
 are separate. In HappyLee's replay the landings at ticks 7 and 11

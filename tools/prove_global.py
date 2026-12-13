@@ -85,6 +85,12 @@ def continuation(prg):
         objects=list(prg[0x2e47:0x2ec0]), enemies=list(prg[0x2171:0x219b]))
 
 
+def check_contact(directory):
+    text = Path(__file__).with_name("global-contact.lean.in").read_text()
+    check(directory, "ContactCode", scoped(text, "ContactCode"),
+          ["ContactCode.contactOptimal"], export=False)
+
+
 def prove(prg, directory):
     check(directory, "WorldCode", scoped(check_warp.generate(prg), "WorldCode"),
           ["WorldCode.recordScan", "WorldCode.stallControl", "WorldCode.exitCode",
@@ -96,6 +102,7 @@ def prove(prg, directory):
            "WorldCode.groupCode", "WorldCode.memberCode", "WorldCode.beforeFlag",
            "WorldCode.ordinarySafe", "WorldCode.ordinaryStep", "WorldCode.storeOptimal", "WorldCode.storeSound",
            "WorldCode.storeSearch", "WorldCode.storeClocks", "WorldCode.storePrices"])
+    check_contact(directory)
     check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
           ["ResumeCode.checkpoints", "ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
     check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"),

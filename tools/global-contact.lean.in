@@ -1,0 +1,21 @@
+import WorldCode
+import Speedrun.ClassifiedRun
+
+open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
+open WorldCode
+
+/-- Specialise world stores to the checked cartridge. The collision
+contracts concern the independently supplied movement projection. -/
+theorem contactOptimal (rom : Selector.ROM)
+    (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
+    (brick : LowerHeadCode rom) (clear : TopGeometry rom)
+    (gate : FootGate rom) (loop : Side.Code rom) (column : ColumnCode rom)
+    (gravity : PlayerGravity rom) (coin : CoinGate rom) :
+    MotionRun rom storeStep target [2816,768] 17865 ∧
+    ∀ ws es axe, MotionRun rom storeStep ws es axe → 17865 ≤ axe ∧
+      (axe = 17865 → ws = target ∧ ∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) := by
+  have ref := accepts firstStore fourthStore
+  exact ⟨⟨ref.1,ref.2.1,fun h ↦ .inl (ref.2.2 h)⟩,
+    fun _ _ _ ↦ motionMinimum storeSound code side floor brick clear gate loop column gravity coin⟩
+
+#print axioms contactOptimal
