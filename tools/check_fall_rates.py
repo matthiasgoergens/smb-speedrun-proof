@@ -52,7 +52,7 @@ def main():
     rows = csv.writer(sys.stdout)
     rows.writerow(("case", "y", "speed", "rate", "next_y", "next_speed", "offset"))
     rng = Random(args.seed)
-    for v in range(2048):
+    for v in range(8192):
         ram = rng.randbytes(2048)
         for rate in range(96, 145):
             prepare(cpu, ram, 0xbf59)

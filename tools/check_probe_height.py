@@ -21,16 +21,16 @@ def step(v, g):
     return 1024 if w >= 1024 and w % 256 >= 128 else w
 
 
-def tables(rates):
+def tables(rates, limit):
     # Bit y means a probe at packed height y can complete the suffix.
     # Below 207 pixels even the highest speed used here cannot wrap Y.
     mask = sum(((1 << 2816)-1) << (4096*i+1280) for i in range(13))
     mask &= (1 << (207*256))-1
-    layers = [[mask]*(2048+9*144)]
+    layers = [[mask]*(limit+1+9*144)]
     for left in range(1, 10):
         prev = layers[-1]
         current = []
-        for v in range(2048+(9-left)*144):
+        for v in range(limit+1+(9-left)*144):
             reachable = 0
             for w in {step(v, g) for g in rates}:
                 reachable |= prev[w]
@@ -92,9 +92,11 @@ def main():
     rows.writerow(("case", "y", "speed", "rate", "next_y", "next_speed", "offset"))
     for name, rates, low, high in (("dry", (96, 112, 144), 35348, 35348),
                                    ("interval", range(96, 145), 35350, 39134)):
-        layers = tables(rates)
+        layers = tables(rates, 4095 if name == "dry" else 2047)
         replay(cpu, rows, rates, layers, name, 1551, low)
         replay(cpu, rows, rates, layers, name, 2047, high)
+        if name == "dry":
+            replay(cpu, rows, rates, layers, name, 4095, high)
 
 
 if __name__ == "__main__":
