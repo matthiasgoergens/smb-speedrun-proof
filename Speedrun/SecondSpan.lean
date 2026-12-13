@@ -4,7 +4,7 @@ namespace Speedrun.Warps.WorldStore
 open Skid FreezeSearch
 
 /-- Check just one qualifying span in a loose drift. If a landing
-interrupts the descent, the existing bump checks may be used instead. -/
+interrupts the descent, check the later advance in isolation. -/
 def SecondSpan (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.Frame)
     (n a b : Nat) :=
   FirstEight rom x n a b ∧
@@ -14,7 +14,7 @@ def SecondSpan (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel
       PipeScroll.RecoveryWindow rom x b ∧
       (slip x a b ≤ 223 → ProbeSeries rom x a (a+1)) ∧
       (x (a+1) < 468*256 → Approach rom x a) ∧
-      ((∃ i j, GateSpan x a b i j) → Spanned rom x a b)))
+      ((∃ i j, RestartGate x a b i j) → Spanned rom x a b ∨ Restarted rom x a b)))
 
 theorem secondLower (code : DriftCode rom) (feet : ClearFeet rom)
     (room : RoomWith x (fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b) n count)
@@ -30,9 +30,11 @@ theorem secondLower (code : DriftCode rom) (feet : ClearFeet rom)
   rcases check short clock with old | ⟨left,right,entry,recovery,probes,approach,cover⟩
   · exact old.excluded code r short opening finish camera candidate
       (pipeBudget r short finish candidate opening camera) fail motion
-  have pair := gateSpan code r opening candidate motion left right finish camera entry recovery
+  have pair := gateRestart code r opening candidate motion left right finish camera entry recovery
     probes short clock feet approach
-  exact (cover pair).excluded code r.start opening candidate
+  rcases cover pair with flight | restart
+  · exact flight.excluded code r.start opening candidate
+  exact restart.excluded code
 
 theorem secondFour (code : DriftCode rom) (feet : ClearFeet rom)
     (room : RoomWith x (fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b) n count)

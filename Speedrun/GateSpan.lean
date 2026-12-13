@@ -76,8 +76,7 @@ theorem gateRestart (code : DriftCode rom) (room : Room x n count)
     (probes : slip x a b ≤ 223 → ProbeSeries rom x a (a+1))
     (early : n ≤ 576) (clock : (n:Int) = 574 + (x n/256 - 1348))
     (feet : ClearFeet rom) (approach : x (a+1) < 468*256 → Approach rom x a) :
-    ∃ i j, GateSpan x a b i j ∧ j ≤ i+9 ∧ x (j+1) < 479*256 ∧
-      ((33 ≤ x (j+1)-x j ∧ (65 ≤ x (j+1)-x j ∨ 33 ≤ x j-x (j-1))) ∨ j+1 = b) := by
+    ∃ i j, RestartGate x a b i j := by
   obtain ⟨miss,_,length⟩ := nextEightWindow code room opening candidate motion
     (by omega) (by omega) finish camera entry recovery probes early clock
   have pipe := room.pipe
@@ -109,7 +108,7 @@ theorem gateRestart (code : DriftCode rom) (room : Room x n count)
   have := segment cap (p := a+1) (q := i+1) (by omega) (by omega) (by omega)
   have := segment cap (p := i+1) (q := b) (by omega) (by omega) (by omega)
   have := segment cap (p := a+1) (q := j+1) (by omega) (by omega) (by omega)
-  refine ⟨i,j,⟨lo,gap,hi,first,last,by omega,by omega,?_⟩,by omega,by omega,ending⟩
+  refine ⟨i,j,⟨lo,gap,hi,first,last,by omega,by omega,?_⟩,by omega,by omega,by omega,by omega,ending⟩
   intro t l h
   have := segment cap (p := a+1) (q := t+1) (by omega) (by omega) (by omega)
   have := segment cap (p := t+1) (q := b) (by omega) (by omega) (by omega)

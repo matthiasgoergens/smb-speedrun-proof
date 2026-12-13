@@ -1,5 +1,6 @@
 import Speedrun.SpanFlight
 import Speedrun.Restart
+import Speedrun.NextDrift
 
 namespace Speedrun.Warps.WorldStore
 open Skid Selector
@@ -44,25 +45,52 @@ theorem FreshJump.rising {speed : Int} (code : DriftCode rom) (young : age ≤ 8
       omega
   exact (bound k (by omega)).2.1
 
+/-- The second advance either ends at release or is too large for
+an ordinary move retaining positive speed, even after a run-up. -/
+def RestartGate (x : Nat → Int) (a b i j : Nat) :=
+  GateSpan x a b i j ∧ j ≤ i+9 ∧ x (j+1) < 479*256 ∧
+    slip x a b < 528 ∧ b-(a+1) ≤ 15 ∧
+    ((33 ≤ x (j+1)-x j ∧ (65 ≤ x (j+1)-x j ∨ 33 ≤ x j-x (j-1))) ∨ j+1 = b)
+
+/-- Link the ordinary movement output to its own drift speed
+trace or, at release, the first velocity in the recovery. -/
+def EndLink (x : Nat → Int) (a b j : Nat) (v : Int) :=
+  if j+1 = b then ∃ r g, r 0 = v ∧ Recovery.Trace x b 21 r g
+  else ∃ vel f, vel (j+1) = v ∧ vel (a+1) ≤ (255 : Int) ∧ BurstSteps x vel f (a+1) b
+
+theorem EndLink.slow (gate : RestartGate x a b i j) (link : EndLink x a b j v) :
+    v ≤ 255 := by
+  obtain ⟨⟨lo,gap,hi,_⟩,_,_,loss,time,condition⟩ := gate
+  unfold EndLink at link
+  split at link
+  · obtain ⟨r,g,rfl,trace⟩ := link
+    exact trace.start
+  obtain ⟨vel,f,out,slow,steps⟩ := link
+  have := (steps.looseMoves slow (by omega) time (by unfold slip at loss; omega)
+    j (by omega) hi).2
+  omega
+
 /-- Test only the last selected advance. A small ordinary move at
 release must pass its resulting speed to the recovery trace. -/
-def RestartEnd (rom : ROM) (x : Nat → Int) (b j age : Nat) :=
+def RestartEnd (rom : ROM) (x : Nat → Int) (a b j age : Nat) :=
   (∃ i u v face next air, Call rom i (x j) (x (j+1)) u v face next air ∧
     ((33 ≤ x (j+1)-x j ∧ u ≤ 255) ∨
-     (j+1 = b ∧ ∃ vel f, vel 0 = v ∧ Recovery.Trace x b 21 vel f))) ∨
+     EndLink x a b j v)) ∨
   ForwardSide rom (x (j+1)) ∨
   (∃ w, FootPass rom w ∧ (FreshJump rom age w ∨
     ∃ y, OffsetPass rom y ∧ RestartProbe rom age y w))
 
-theorem RestartEnd.excluded (code : DriftCode rom) (young : age ≤ 8)
-    (gain : 0 < x (j+1)-x j) (left : 469*256 ≤ x (j+1)) (right : x (j+1) < 479*256)
-    (path : RestartEnd rom x b j age) : False := by
+theorem RestartEnd.excluded (code : DriftCode rom) (gate : RestartGate x a b i j)
+    (path : RestartEnd rom x a b j (j-i-1)) : False := by
+  obtain ⟨⟨_,gap,_,_,gain,_,_,inside⟩,time,right,_⟩ := id gate
+  have left := (inside j (by omega) (by omega)).1
+  have young : j-i-1 ≤ 8 := by omega
   rcases path with ⟨i,u,v,face,next,air,call,link⟩ | side | ⟨w,foot,probe⟩
   · obtain ⟨step,move,_⟩ := call.bounds code.pair.movement
-    rcases link with ⟨fast,slow⟩ | ⟨_,vel,f,init,trace⟩
+    rcases link with ⟨fast,slow⟩ | linked
     · have := step.gain
       omega
-    have := trace.start
+    have := linked.slow gate
     omega
   · exact side.excluded code (by omega) right
   have down := foot.down code.gate
@@ -76,6 +104,13 @@ theorem RestartEnd.excluded (code : DriftCode rom) (young : age ≤ 8)
     omega
   have := risingEight c u init step (by omega)
   omega
+
+def Restarted (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  ∃ i j, RestartGate x a b i j ∧ RestartEnd rom x a b j (j-i-1)
+
+theorem Restarted.excluded (code : DriftCode rom) (path : Restarted rom x a b) : False := by
+  obtain ⟨_,_,gate,last⟩ := path
+  exact last.excluded code gate
 
 end Speedrun.Warps.WorldStore
 #print axioms Speedrun.Warps.WorldStore.FreshJump.rising
