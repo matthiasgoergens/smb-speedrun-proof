@@ -150,6 +150,10 @@ extra drift time.
   at 466–468 the first such probe must be at 462–473. The new
   `ClearRise` alternative excludes it given the linked motion,
   vertical bound and clear left probes.
+  [ArcCoverage](four-two.md#deriving-the-rising-height-and-checking-the-coin)
+  derives the probe height from vertical movement and allows the
+  coin to remain present, provided the preceding foot trace is
+  linked to that coin.
 
 ### Could a restart spend the earlier frame rule?
 

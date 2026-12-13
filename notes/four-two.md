@@ -268,6 +268,81 @@ movie. All 1,344 clear cases reached the right iteration and all
 1,344 matched solid controls reached contact. Each CSV row records
 both outcomes. These are local routine tests with prescribed inputs.
 
+### Deriving the rising height and checking the coin
+
+[ArcCoverage](../Speedrun/RisingCoin.lean) is another way to
+discharge the same global contact obligation. It replaces the
+prescribed probe height with a launch from Y = 116–176 and
+vertical calls up to each proposed forward correction. It also
+admits the uncollected coin in column 29.
+
+[PlayerGravity](../Speedrun/PlayerGravity.lean) follows the NTSC
+player path at `$bf59`, after the spring check, with X register
+zero, through the return at `$c046`. For incoming velocity from
+−1,280 to −1 subpixels and position at least five pixels below
+the top of the page, `Integrate.rise` proves the exact update
+
+```text
+Y' = Y + V
+V' = V + G
+```
+
+The force G is an unsigned byte. The speed clamp cannot fire in
+that range, even if the update itself makes V nonnegative.
+[RisingForce](../Speedrun/RisingForce.lean) separately checks the
+non-swimming selector from `$b376` to `$b3ac`. For arbitrary button
+and height comparisons it either keeps the force or loads the fall
+byte. `GravityFeed.arc` derives the force bound when the first call
+uses the launch byte and subsequent selector calls carry these two
+bytes forward. The more general `RiseArc` also accepts direct
+evidence for any smaller nonnegative force.
+
+[RiseArc.bounds](../Speedrun/RisingHeight.lean) uses the selector's
+zero fractional Y and the slow or medium initial velocity of −1,024.
+The index of the first post-impact probe is at least two, counting
+launch as one. No more than eleven rising updates are required,
+so the earliest possible probe height is bounded below by
+116 − 11 × 4 = 72. The first two updates move up by at least
+7⅞ pixels. The integer Y can be at most 168. Reaching 168 requires
+a launch at 176, impact on the launch update and a correction on
+the next update. From update three onward Y is strictly below 168.
+
+Only Y = 168 needs the coin check. Across pixels 462–473, tile
+`$c2` in `$67d` takes the left foot straight to `$de05`. The kernel
+checks both the positive exit and the failure to reach the right
+foot call at `$dd07`. Clearing the cell at pixel 466 allows that
+call. Thus a side correction cannot use the coin as a solid tile
+when the earlier foot probe observes the same cell and coin.
+
+The remaining observations include the small-player probe setup,
+six empty cells in column 29, a matching foot trace if the coin
+is present, the 4-2 horizontal projection and uninterrupted
+gravity calls. Traces are local to each proposed correction.
+They do not establish continuous execution from power-on or cover
+a head impact that replaces vertical velocity. The existing
+`--rising` command checks the ROM contracts and `noArc`.
+
+```sh
+nice ionice -c 3 uv run tools/check_rising_gravity.py "$rom" > /tmp/arc-py65.csv
+nice ionice -c 3 uv run tools/check_rising_inputs.py "$core" "$rom" > /tmp/rise-input.csv
+```
+
+The py65 sweep checks all 61 origins, nine slow and eleven medium
+hold durations per origin, 12,322 updates in 1,220 synthetic
+jumps and twelve paired coin and empty-cell cases. The initial
+harness incorrectly applied the post-impact restriction to update
+one, when a launch from 172 also reaches 168. It now checks that
+case explicitly. All rows matched after the correction.
+
+The QuickNES run uses controller input from power-on in 1-1.
+It checks the shared launch and gravity assumptions in ordinary
+play. It does not exercise the 4-2 wall. Both directions, three
+run-up lengths and eleven hold durations give 66 runs, including
+duplicate zero-run-up inputs. All 638 checked updates matched
+across 33 slow, 22 medium and 11 fast launches. A second process
+reproduced the CSV byte for byte with core SHA-256
+`792d3bc910d6beb8a9ea310e08eb56f99b78de49acbaa66c0f0fe775f8fec25c`.
+
 ### Ruling out the seven-push witness
 
 [Recovery](../Speedrun/Recovery.lean) starts with packed velocity at
