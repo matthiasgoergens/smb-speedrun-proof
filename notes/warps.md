@@ -511,13 +511,36 @@ may carry the push mark. A timer already at 16 is harmless on a
 pass. The signed speed interpretation assumes the usual lower
 limit of −40 on entry to the handler.
 
+[ReplayApproach](../Speedrun/ReplayApproach.lean) now uses the same
+pad states for the first six moves after impact. On a move starting
+below pixel 468, a cleared speed byte together with net progress
+requires a push from the left. The incoming speed is still too low
+to pay for a backwards correction and finish ahead. Restarting the
+drift bound at the reset limits the remaining distance. Combined
+with the pipe budget, this puts the exit at pixel 463 or later.
+The one-pixel cap puts it strictly below 469.
+
+Only those advancing pushes need a geometry explanation. A side
+path is excluded by the existing column check. For a foot transfer
+the two probes must reach the correction path from `$DD0A`. The
+cartridge proof checks that two empty reads cannot do this. The
+probe column is one pixel left of the exit, so both feet read
+empty in the assumed layout. `ContactCode.footEdge` rules out
+the transfer at 467 and exhibits one at 468 with Y = 172. This
+is a local CPU witness. Its reachability from power-on is open.
+
+The replay still requires `PushGeometry` to classify such pushes
+by a foot transfer or a side path. This assumes the relevant probe
+layout, including small Mario, the height band and the cleared
+coin cell for the foot case. The separate probe witnesses match
+the column but are not yet derived from the background trace.
 The model still allows either branch at many tests and abstracts
 stores, stack traffic and some registers. It requires a bounded
 impact speed, dry ordinary movement, an unclamped scroll path,
 links across omitted instructions and preservation of the tracked
 fields from background exit to the next pad entry. A skipped recovery
 move may preserve those fields. The camera inequality, geometry,
-approach, selected contacts and pipe observations remain inputs,
+selected contacts and pipe observations remain inputs,
 as do the broader route and timing assumptions. Coverage of
 arbitrary play remains open.
 

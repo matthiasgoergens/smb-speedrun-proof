@@ -38,7 +38,9 @@ can still leave forward progress. Lean rules out such resets on
 the first 20 moves of a sufficiently fast recovery.
 [The linked replay proof](notes/warps.md#from-a-controller-state-to-a-recorded-wall-event)
 now follows scrolling, sprite writes and background collision
-through the wall handler. It still assumes an unclamped path,
+through the wall handler. It derives the first six moves after
+impact from the replay and local geometry for advancing pushes.
+It still assumes an unclamped path,
 geometry evidence and links across omitted code.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum

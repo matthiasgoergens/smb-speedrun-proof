@@ -203,7 +203,10 @@ pipe budget then give these bounds on the same contact.
 
 Any impact by update 200 is below the second threshold from the
 opening loss alone. The coverage condition matters here. A forward
-side correction is a separate case.
+side correction is a separate case. The [linked replay
+proof](warps.md#from-a-controller-state-to-a-recorded-wall-event)
+derives the six moves from the drift, with local geometry required
+only for advancing pushes. It handles both foot and side paths.
 
 The independent check uses the QuickNES frame 6783 map and calls
 the NTSC background routine in py65. It tests X = 461–468, all
