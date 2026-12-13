@@ -102,8 +102,9 @@ def Interrupted (rom : ROM) (stage : Interval) (frames k : Nat) :=
   ∃ w l goal charge n wait, Path stage w l goal charge ∧
     Attempts rom w l 40 goal n wait k ∧ 0 < k ∧ charge n + wait ≤ frames
 
-theorem extra (safe : Code rom) (h : Interrupted rom stage frames k) :
-    stage.price.ticks + stage.price.missed + 13*k ≤ frames := by
+/-- A life lost outside 8-3 costs at least one full frame rule. -/
+theorem stageLoss (safe : Code rom) (h : Interrupted rom stage frames k) :
+    stage.price.ticks + stage.price.missed + (if stage = .hammer then 13 else 21)*k ≤ frames := by
   obtain ⟨w,l,g,c,n,d,path,run,pos,time⟩ := h
   cases path
   case bonus door room =>
@@ -124,6 +125,11 @@ theorem extra (safe : Code rom) (h : Interrupted rom stage frames k) :
     simp [flag,Route.drops,Interval.price] at *
     omega
 
+
+theorem extra (safe : Code rom) (h : Interrupted rom stage frames k) :
+    stage.price.ticks + stage.price.missed + 13*k ≤ frames := by
+  have := stageLoss safe h
+  split at this <;> omega
 
 /-- Tight in this relaxation. Lose a life immediately in 8-3,
 restart at page zero, cruise, and skip the entire door walk. -/
@@ -160,6 +166,26 @@ theorem bound (safe : Code rom) (h : Schedule rom ss frames k) :
     omega
   | retry part _ ih =>
     have := extra safe part
+    simp only [sum,List.map,Charge.plus]
+    omega
+
+theorem withoutHammer (safe : Code rom) (h : Schedule rom ss frames k)
+    (other : Interval.hammer ∉ ss) :
+    (sum (ss.map Interval.price)).ticks + (sum (ss.map Interval.price)).missed +
+      21*k ≤ frames := by
+  induction h with
+  | nil => decide
+  | ordinary part _ ih =>
+    simp at other
+    have := ih other.2
+    have := price_bound part
+    simp only [sum,List.map,Charge.plus,Charge.pays] at *
+    omega
+  | retry part _ ih =>
+    simp at other
+    have := ih other.2
+    have penalty := stageLoss safe part
+    rw [ite_eq_right (Ne.symm other.1)] at penalty
     simp only [sum,List.map,Charge.plus]
     omega
 

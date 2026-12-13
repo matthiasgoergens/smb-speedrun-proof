@@ -291,7 +291,7 @@ private theorem atPrice (h : Timed (ss.map Interval.price) ss) (mem : i ∈ ss) 
       · exact part
       exact ih rest later
 
-private theorem part (mem : i ∈ course) : Project i.price i := by
+theorem part (mem : i ∈ course) : Project i.price i := by
   obtain ⟨xs,legs,total⟩ := witness
   rcases audit legs with rfl | late
   · exact atPrice legs mem
