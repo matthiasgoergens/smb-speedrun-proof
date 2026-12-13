@@ -763,12 +763,32 @@ a control transfer and requiring a JSR to target PRG. Either branch
 direction is allowed. A corrupted return address or execution in
 RAM could violate these hypotheses.
 
-`IndirectPath.highPage` singles out $90DC for writes to $0700–$07FF
-or their RAM mirrors, assuming $01 is at most 4 at the title store
-and $07 is 5 at the seven block buffer stores. These pointer bounds
-and the execution hypotheses still need a proof for arbitrary play.
-This narrows the cases for the world-number proof. It does not
-exclude writes to the lower pages containing the floor buffer.
+[IndirectPointer](../Speedrun/IndirectPointer.lean) derives the
+pointer bounds used by `IndirectPath.highPage` from local execution
+histories. `PointerCode.resetSite` singles out $90DC for writes to
+$0700–$07FF or their RAM mirrors. `PointerCode.world` applies this
+to the tracked world and menu bytes, requiring the reset contract
+only at that instruction.
+
+* Each title store has address $0300 + i with i below 314. The
+  loop starts at $870E and allows arbitrary PPU data each pass.
+* The collision probe starting at $E404 passes a five-bit column
+  to $9BE1, for any accumulator and carry. The five literal edits
+  need the resulting $07 to survive until their store.
+* The renderer either initialises the column at $900A or increments
+  and masks it at $92DB. If this column reaches $94D6 unchanged,
+  $07 remains 5 across any number of modelled row iterations.
+* The restore sets $07 to 5 from $BEE2 for every X. Excluding a
+  write to the floor cell itself still needs the slot bounds below.
+
+These proofs assume the indicated execution paths and the links
+between them. In particular, running $9BE1 with a free accumulator
+would be unsound. In py65, inputs $C0–$CF and $F0–$FF produce
+page-seven addresses or mirrors even with a zero index. The check
+below exercises all 256 direct helper inputs, 512 probe inputs,
+256 restore indices, two title data patterns and all 13 renderer
+rows after initialisation and both increment branches for every
+input byte. It uses flat memory without interrupts.
 
 For indirect writes, the key property is that the floor byte $54
 contains the bit pattern 10101. Logical shifts cannot introduce
@@ -793,6 +813,7 @@ other indirect writes. In particular a restore from stale or
 corrupted slot data is outside the linked save proof.
 
 ```sh
+nice ionice -c 3 uv run tools/check_indirect_pointer.py "$rom" > pointers.tsv
 nice ionice -c 3 uv run tools/check_indirect_path.py "$rom" > indirect.tsv
 nice ionice -c 3 uv run tools/check_floor_flow.py "$rom" > flow.tsv
 nice ionice -c 3 uv run tools/check_jump_engine.py "$rom" --verbose > jumps.txt
