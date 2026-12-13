@@ -82,6 +82,9 @@ def camera(rows, n, window):
             return "spacing", prev, a, b, lead(a), bound
         if x[first]-x[a] > 384 or x[b]-x[first] > 256*(b-first):
             return "push", a, b, x[first]-x[a], x[b]-x[first]
+        trace = recovery(rows, b)
+        if trace[0] != "ok":
+            return "trace", a, b, trace
         if b <= a+7 and window(b, 21, lambda i: 255+456*(i+1)):
             prev = b+21
         elif b+33 <= n-6 and window(b, 33, lambda i: 304+304*(i+1)):
@@ -129,6 +132,87 @@ def main_room(rows):
     if hits and hits[-1]-hits[0] >= 23:
         return "exit", n, "twice", hits[0], hits[-1], x[n], *evidence
     return "offset", n, hits
+
+
+def recovery(rows, b):
+    """Check Recovery.Trace for the 21 moves after tick b."""
+    if rows[b][1] > 255:
+        return "start", b
+    for j in range(b, b+21):
+        x, v, _, _, face = rows[j][:5]
+        y, w, _, _, new = rows[j+1][:5]
+        if w > max(0, v)+456:
+            return "gain", j
+        if 256 <= v < 6400:
+            if face == 1 and w > v+228:
+                return "right", j
+            if new != 1 and w > v+416:
+                return "turn", j
+        if y-x > max(0, 16*(w//256)):
+            return "push" if rows[j+1][7] == 16 else "move", j
+    gain = rows[b+15][0]-rows[b][0]
+    loss = 640*21-(rows[b+21][0]-rows[b][0])
+    if gain > 3312 or loss < 7104:
+        raise ValueError(("recovery contradiction", b, gain, loss))
+    return "ok", gain, loss
+
+
+def release_sweep(movie, restore, pads, rows, expected, fork):
+    """Can the unedited first contact end in the remaining time window?"""
+    first = 201
+    for k in (1, *range(8, 19)):
+        b = first+k
+        dx = expected[b][0]-expected[first][0]
+        # FreezeSearch.Target before the first recovery update.
+        possible = (8 <= k <= 17 and expected[b][1] <= 255 and
+                    1808 < dx <= 256*k and 640*k <= dx+6864 and
+                    (expected[b][0]+3312)//256-expected[first][0]//256 >= 21)
+        counts = Counter()
+        for buttons, vertical in product(PADS, (0, 16, 32, 48)):
+            mask = buttons | vertical
+            restore(pads[:b-fork]+[(mask, 0)])
+            if rows[b] != expected[b]:
+                raise ValueError(("prefix mismatch", b))
+            new = rows[b+1]
+            counts["contact" if new[7] == 16 else "free"] += 1
+            survives = possible and (new[1] > 255 or
+                                     rows[b][0]-256*(rows[first][0]//256) >= 2464)
+            counts["survives"] += int(survives)
+            print(movie.name, "release", k, dx, int(possible), expected[b][7],
+                  mask, new[7], new[0]-rows[b][0], new[1], rows[b][1], int(survives))
+        print(movie.name, "release", k, dx, possible, expected[b][7],
+              counts["free"], counts["survives"], file=sys.stderr)
+
+
+def recovery_sweep(movie, restore, pads, rows, expected, fork):
+    """Hold the approach fixed and vary each post-contact update."""
+    for first in range(fork+1, 500):
+        if expected[first][7] != 16 or expected[first-1][7] > 1:
+            continue
+        last = first
+        i = first+1
+        while expected[i][7] > 1:
+            if expected[i][7] == 16:
+                last = i
+            i += 1
+        b = max(first+1, last)
+        counts = Counter()
+        for seed in range(-1, 256):
+            rng = random.Random(seed)
+            suffix = pads[:b-fork+21]
+            if seed >= 0:
+                length = 21 if seed < 128 else 16
+                suffix[-length:] = [(rng.choice(PADS), 0) for _ in range(length)]
+            restore(suffix)
+            if rows[b] != expected[b] or (seed < 0 and rows != expected[:b+22]):
+                raise ValueError(("release restore", b))
+            result = recovery(rows, b)
+            counts[result[0]] += 1
+            print(movie.name, "recovery", b, seed, *result)
+            if result[0] != "ok" and (seed < 0 or result[0] != "push"):
+                j = result[1]
+                raise ValueError((result, rows[j:j+2]))
+        print(movie.name, "recovery", b, counts, file=sys.stderr)
 
 
 def push_sweep(movie, restore, pads, rows):
@@ -238,6 +322,8 @@ def run(core_path, path, rom, movie, start, output):
                 raise ValueError(result)
         if not roof:
             push_sweep(movie, restore, pads[root:], rows)
+            release_sweep(movie, restore, pads[root:], rows, expected, fork)
+            recovery_sweep(movie, restore, pads[root:], rows, expected, fork)
     print(movie.name, start, counts, file=sys.stderr)
     return counts["exit"] + counts["miss"] == 65
 

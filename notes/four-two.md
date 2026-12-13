@@ -102,8 +102,8 @@ The speed bounds apply cumulatively from the end of the pushes.
 least 14,656 subpixels and a single sufficient episode costs at
 least **14,560**. This leaves a 336-subpixel shortfall at tick 576.
 The new 577-tick witness uses eleven pushes from ticks 202 to 212.
-The model still excludes some possibilities, especially fast
-recovery after seven or more pushes and overlapping recoveries.
+The local movement argument below extends coverage to longer
+contacts. Overlapping recovery intervals remain outside that proof.
 
 ### Why the seventh push matters
 
@@ -116,6 +116,63 @@ of lead. Pairing this with the 475-tick roof witness admits 1,870
 frames on the card, **21 earlier**. This is a counterexample to
 the relaxed movement bound. Controller feasibility, collision
 geometry and reaching the rest of the route remain open.
+
+### Ruling out the seven-push witness
+
+[Recovery](../Speedrun/Recovery.lean) starts with packed velocity at
+most 255. Allow a gain of 456 even on the first update, when the
+absolute speed byte can still be stale. On subsequent moves from
+packed velocity 256–6,399, facing right limits the gain to 228.
+A gain above 416 in that range requires the ground running table
+and leaves Mario facing right. Thus the extra 40 cannot accumulate.
+
+Lean proves a ceiling of 335 + 416i on packed velocity after i
+moves for i ≤ 15, tightened to 295 + 416i when facing away.
+Even on move 14 the upper bound is 6,159, below the airborne
+running threshold. After move 15 grant 456 per move. Summing the
+high bytes gives at most **3,312 subpixels** in 15 moves, and a
+loss of at least 7,104 in 21. A seven-pixel drift can gain at most
+seven plus thirteen whole pixels, minus one at impact. That leaves
+the lead at most 131. `FourTwo.seven_unphysical` proves that the
+synthetic seven-push path cannot satisfy these local constraints.
+
+The [cartridge check](../tools/prove_accel.py) specialises
+[the left-wall push](../Speedrun/Impede.lean) and
+[the motion calls](../Speedrun/RecoveryCPU.lean) to the NTSC ROM.
+The push adds one pixel, sets the timer to 16 and leaves the
+force byte while clearing the speed byte. The motion proof tracks
+facing, velocity and position even when collision filtering changes
+the input to friction. It assumes the normal land tables, selector
+and animation inputs at the specified call boundaries, no spring,
+and rightward movement direction for a positive speed byte. The recovery
+argument requires that successive moves have no extra forward
+corrections. A new push can invalidate that premise.
+
+### Where an earlier frame rule could still hide
+
+[FreezeSearch](../Speedrun/FreezeSearch.lean) allows arbitrary
+contact durations without the slow recovery assumption. Each
+episode still has a 1.5-pixel impact cap, at most a pixel per
+subsequent tick on average, a 15-move freeze allowance and 21
+disjoint recovery moves. Each costs at least 7,744 subpixels.
+The opening, braking and pipe position leave only 14,224 for
+all episodes on a 576-tick main-room path.
+
+`FourTwo.threat` proves that beating 1,891 frames in this search
+model requires **exactly one episode**. Write k for updates after
+impact through the final push and d for their gain in subpixels.
+Then 8 ≤ k ≤ 17, d > 1,808 and 640k ≤ d + 6,864. The camera needs
+21 whole pixels from just after impact through recovery move 15.
+If the first recovery move also ends at packed velocity ≤ 255,
+the remaining 14 moves give at most 2,912 subpixels. The release
+must then be at least 2,464 subpixels beyond the integer pixel
+occupied just after impact.
+
+The global proof accepts these paths if the candidate interval
+is excluded, or if the earlier slowdown or camera certificates
+apply. The stronger 14,560 charge in `Offsets.narrow` uses a wider
+candidate range through k = 18. No theorem yet excludes the
+remaining intervals for arbitrary approaches.
 
 ### Alternative slowdown tests
 
@@ -214,6 +271,27 @@ None of the 256 pairs per movie reached 132 at tick 223. Leads
 ranged from 94 to 114 for HappyLee and 97 to 122 for Maru. These
 constant inputs leave arbitrary frame-by-frame changes and other
 impact states unexplored.
+
+The `release` rows test each of the 64 combinations of directions,
+A and B on the next move for k = 8–17, with k = 1 and 18 as controls.
+Both movie prefixes are fixed through tick 201 + k. Maru never
+passes the travel and reset conditions together. HappyLee passes
+at k = 13 and 14. Each set of 64 inputs then gives 32 rightward
+pushes and 32 backward corrections, all with speed byte zero.
+Neither position satisfies the delayed release bound. At k = 18
+eight inputs avoid a fresh collision on HappyLee's path.
+
+The `recovery` rows check 21 moves from HappyLee tick 219 and
+Maru ticks 202 and 370. Seed −1 replays the movie. Seeds 0–127
+randomise A, B, Left and Right independently on each move. After
+all 128 HappyLee trials received a fresh push within five moves,
+seeds 128–255 retained the first five moves and randomised the
+remaining 16. All 128 follow-ups also encountered a forward push.
+Both sets passed on both Maru releases. All three originals passed,
+with 15-move gains of 1,984, 3,104 and 3,168 subpixels respectively.
+The traces also passed for every episode in the 29 successful main
+exits. The generated trials are correlated checks of the movement
+premises. They do not estimate the probability of a faster run.
 
 The [warp check](warp-gate.md) generates the local Lean proof.
 For an independent CPU check run
