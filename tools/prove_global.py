@@ -160,7 +160,8 @@ def prove(prg, directory):
           ["VacancyCode.plants", "VacancyCode.idle", "VacancyCode.cooling",
            "VacancyCode.delay", "VacancyCode.fresh", "VacancyCode.sixthZero",
            "VacancyCode.ownerZero", "VacancyCode.newFlame", "VacancyCode.beforeFree",
-           "VacancyCode.noReload", "VacancyCode.afterFree", "VacancyCode.secondFree"])
+           "VacancyCode.Last.stalls", "VacancyCode.Last.transferred",
+           "VacancyCode.Last.empty", "VacancyCode.Last.excluded", "VacancyCode.noReload", "VacancyCode.afterFree", "VacancyCode.secondFree"])
     check(directory, "FlameCode", flame_source(prg),
           ["FlameCode.starts", "FlameCode.advance", "FlameCode.limits",
            "FlameCode.retained", "FlameCode.boundaries"])

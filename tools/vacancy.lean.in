@@ -1,5 +1,6 @@
 import Speedrun.Front
 import TimerCode
+import FishCode
 import Speedrun.ClearCPU
 import Speedrun.Setup
 import Speedrun.Selector
@@ -120,6 +121,129 @@ theorem waiting (first : Front.First x limit t) (step : Nat → Byte → (Byte �
     rw [waitFor,decide_eq_true (by omega),Bool.true_and,stable i (by omega) (by omega)]
     exact ih _ (by omega) (by omega) (fun j l => stable j (by omega))
 
+/-- The original area clear resets slot five. -/
+def sixth (s : CPU) (test : Byte → Bool) :=
+  execute code (.call 0x8fe6 0x90cc) (fun t =>
+    execute code (.rtsX 255) (fun z => test (z.ram 0x14))
+      11588 0x90cc t 0 []) 2 0x8fe4 s 0 []
+
+private theorem entry (s : CPU) (post : CPU → Bool) :
+    execute code (.call 0x8fe6 0x90cc) post 2 0x8fe4 s 0 [] = post (s.ldy 75) := by
+  slot_refl
+
+private theorem cleared (m : RAM) (test : Byte → Bool) :
+    test ((RoomClear.result m).ram 0x14) = test 0 := by
+  simp [RoomClear.result,RoomClear.cleared]
+
+private theorem full (s : CPU) (post : CPU → Bool) :
+    execute code (.rtsX 255) post 11588 0x90cc (s.ldy 75) 0 [] =
+      post (RoomClear.result s.ram) :=
+  RoomClear.runClear (by decide +kernel) post (s.ldy 75) 0 rfl
+
+theorem sixthZero (s : CPU) (test : Byte → Bool) : sixth s test = test 0 := by
+  rw [sixth,entry,full]
+  exact cleared s.ram test
+
+#print axioms sixthZero
+
+namespace Last
+open CastleCode GlobalRun.Fish
+
+/-- At and after the first flame, the sixth slot reaches the guard
+with Bowser pending. A nonzero frenzy byte is harmless on this path. -/
+def pending (s : CPU) (cursor : Byte) (test : Byte → Bool) :=
+  execute lateRom .rts (fun t => test (t.ram 0x14)) 32 0xc0cc
+    (lateStart s cursor) 5 []
+
+theorem stalls (s : CPU) (cursor : Byte)
+    (valid : cursor = 21 ∨ cursor = 27 ∨ cursor = 37 ∨ cursor = 42 ∨
+      cursor = 47 ∨ cursor = 49 ∨ cursor = 51 ∨ cursor = 53)
+    (test : Byte → Bool) : pending s cursor test = test (s.ram 0x14) := by
+  rcases valid with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> slot_refl
+
+/-- At a row-14 transfer the normal destination stores leave the
+sixth flag intact. The initial pass can also take a quiet fallback. -/
+def transfer (s : CPU) (cursor : Byte) (test : Byte → Bool) :=
+  let z := (((lateStart s cursor).store 8 5).store 0x75f 7).ldy cursor
+  execute lateRom (.rtsX 5) (fun t => test (t.ram 0x14)) 32 0xc231 z 5 []
+
+theorem transferred (s : CPU) (cursor : Byte) (valid : cursor = 9 ∨ cursor = 44)
+    (test : Byte → Bool) : transfer s cursor test = test (s.ram 0x14) := by
+  rcases valid with rfl|rfl <;> slot_refl
+
+/-- Any ordinary, group, plant or fish allocation can attempt slot 5.
+Allow queued commands after offset 74, including the stop at 82.
+Exclude other sources such as block items, vine setup and duplicates. -/
+inductive History : Byte → Prop where
+  | reset (s : CPU) (ok : ∀ test, sixth s test = test b) : History b
+  | direct (prev : History b) (s : CPU) (normal : mask s.a 15 ≠ 14)
+      (inside : s.y.toNat+1 < 58) (pass : admits s 5 = true) : History c
+  | group (prev : History b) (s : CPU) (pass : groupAllowed s 5 = true) : History c
+  | plant (prev : History b) (search : Search 5) : History c
+  | fish (prev : History b) (s : CPU) (pass : fishAllowed s 5 = true) : History c
+  | queued (prev : History b) (record : Record) (late : 37 < record.val)
+      (issue : Command record cmd) (s : CPU)
+      (stop : cmd = 10 → ∀ test, endFrenzy s test = test c) : History c
+  | idle {s : CPU} (prev : History (s.ram 0x14))
+      (done : ∀ test : Byte → Bool, execute code .rts (fun t => test (t.ram 0x14)) 8 0xc216
+        ((s.store 0x6cb 0).store 0x398 0) 5 [] = test b) : History b
+  | destination {s : CPU} {cursor : Byte} (prev : History (s.ram 0x14)) (valid : cursor = 9 ∨ cursor = 44)
+      (done : ∀ test, transfer s cursor test = test b) : History b
+  | frenzy {s : CPU} (prev : History (s.ram 0x14))
+      (done : ∀ test, pending s 53 test = test b) : History b
+  | drop (prev : History b) : History 0
+
+theorem empty (h : History b) : b = 0 := by
+  induction h with
+  | reset s ok =>
+    have := ok (fun v => v == 0)
+    rw [sixthZero] at this
+    exact eq_of_beq this.symm
+  | direct _ s normal inside pass _ =>
+    exact (Nat.lt_irrefl 5 (directLimit s 5 normal inside pass)).elim
+  | group _ s pass _ => exact (Nat.lt_irrefl 5 (groupLimit s 5 pass)).elim
+  | plant _ search _ => exact (Nat.lt_irrefl 5 (plantLimit search)).elim
+  | fish _ s pass _ => exact (Nat.not_lt.mpr (by decide : 4 ≤ 5) (fishLimit s 5 pass)).elim
+  | queued _ i late issue s stop _ =>
+    rcases (commands issue).1 with launch|done
+    · omega
+    have eq := stop done.2 (fun v => v == 0)
+    rw [stopClears] at eq
+    exact eq_of_beq eq.symm
+  | @idle b s _ done ih =>
+    have same : ∀ test : Byte → Bool, execute code .rts (fun t => test (t.ram 0x14)) 8 0xc216
+        ((s.store 0x6cb 0).store 0x398 0) 5 [] = test (s.ram 0x14) := by
+      intro test
+      slot_refl
+    have eq := done (fun v => v == 0)
+    rw [same (fun v => v == 0),ih] at eq
+    exact eq_of_beq eq.symm
+  | destination _ valid done ih =>
+    have eq := done (fun v => v == 0)
+    rw [transferred _ _ valid,ih] at eq
+    exact eq_of_beq eq.symm
+  | frenzy _ done ih =>
+    have eq := done (fun v => v == 0)
+    rw [stalls _ _ (by simp),ih] at eq
+    exact eq_of_beq eq.symm
+  | drop => rfl
+
+/-- Charge a shared indexed timer store at X = 5 to a live sixth
+slot on entry to the handler. The direct frenzy handlers remain excluded. -/
+def Access (pc : Nat) :=
+  TimerWrites.indexed pc = true ∧ ∃ b, History b ∧ b ≠ 0
+
+theorem excluded (pc : Nat) : ¬Access pc := by
+  rintro ⟨_,b,h,live⟩
+  exact live (empty h)
+
+end Last
+
+#print axioms Last.stalls
+#print axioms Last.transferred
+#print axioms Last.empty
+#print axioms Last.excluded
+
 structure Context where
   ram : Nat → CPU
   plant : Slot → Bool
@@ -129,7 +253,7 @@ structure Context where
   /-- Permit arbitrary intervening stores and at most one timer
   service per tick. The return value is the observed timer. -/
   observed : Nat → Nat → Nat
-  history : ∀ v n, ∃ k, k ≤ n ∧ TimerWrites.Trace TimerCode.image (fun _ => False) false k v (observed v n)
+  history : ∀ v n, ∃ k, k ≤ n ∧ TimerWrites.Trace TimerCode.image Last.Access false k v (observed v n)
 
 def before (c : Context) (x : Nat → Int) (u : Nat) (i : Slot) (test : Byte → Bool) :=
   clear (c.ram 116) i (c.plant i) (Front.right x 116) fun f =>
@@ -172,35 +296,10 @@ theorem afterFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
   · rfl
   apply cooling
   obtain ⟨k,small,writes⟩ := c.history timer.toNat (j-u)
-  rw [TimerCode.elapsed (fun _ h => h) writes (by simp)]
+  rw [TimerCode.elapsed Last.excluded writes (by simp)]
   have := timer.isLt
   simp [← BitVec.toNat_inj]
   omega
-
-/-- The original area clear resets slot five. -/
-def sixth (s : CPU) (test : Byte → Bool) :=
-  execute code (.call 0x8fe6 0x90cc) (fun t =>
-    execute code (.rtsX 255) (fun z => test (z.ram 0x14))
-      11588 0x90cc t 0 []) 2 0x8fe4 s 0 []
-
-private theorem entry (s : CPU) (post : CPU → Bool) :
-    execute code (.call 0x8fe6 0x90cc) post 2 0x8fe4 s 0 [] = post (s.ldy 75) := by
-  slot_refl
-
-private theorem cleared (m : RAM) (test : Byte → Bool) :
-    test ((RoomClear.result m).ram 0x14) = test 0 := by
-  simp [RoomClear.result,RoomClear.cleared]
-
-private theorem full (s : CPU) (post : CPU → Bool) :
-    execute code (.rtsX 255) post 11588 0x90cc (s.ldy 75) 0 [] =
-      post (RoomClear.result s.ram) :=
-  RoomClear.runClear (by decide +kernel) post (s.ldy 75) 0 rfl
-
-theorem sixthZero (s : CPU) (test : Byte → Bool) : sixth s test = test 0 := by
-  rw [sixth,entry,full]
-  exact cleared s.ram test
-
-#print axioms sixthZero
 
 /-- Screen setup can overwrite the front index with display data.
 Allow arbitrary RAM at the later page clear. Assume the index
@@ -243,7 +342,7 @@ theorem newFlame (c : Context) (u : Nat) (test : Byte → Bool) :
 Zero follows from the permitted store sites and index bounds. -/
 def Early (c : Context) (u : Nat) :=
   ∃ v : Byte, (∀ test, reset (c.ram 0) test = test v) ∧
-    ∃ k, TimerWrites.Trace TimerCode.image (fun _ => False) true k v.toNat ((c.ram u).ram 0x78f).toNat
+    ∃ k, TimerWrites.Trace TimerCode.image Last.Access true k v.toNat ((c.ram u).ram 0x78f).toNat
 
 theorem noReload (start : Early c u) : (c.ram u).ram 0x78f = 0 := by
   obtain ⟨v,eq,k,writes⟩ := start
@@ -251,7 +350,7 @@ theorem noReload (start : Early c u) : (c.ram u).ram 0x78f = 0 := by
   rw [fresh] at zero
   have init : v = 0 := eq_of_beq zero.symm
   subst v
-  exact BitVec.eq_of_toNat_eq ((TimerCode.elapsed (fun _ h => h) writes (fun _ => rfl)).trans (Nat.zero_sub k))
+  exact BitVec.eq_of_toNat_eq ((TimerCode.elapsed Last.excluded writes (fun _ => rfl)).trans (Nat.zero_sub k))
 
 #print axioms noReload
 def second (c : Context) (x : Nat → Int) (u t : Nat) (test : Byte → Bool) :=
