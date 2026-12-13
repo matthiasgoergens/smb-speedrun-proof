@@ -8,28 +8,28 @@ open Selector NES World11.Descent World11.Jump
 /-- Horizontal travel up to the side check and the projected
 collision. Only needed for an attempted crossing of X = 477. -/
 def TopStep (rom : ROM) (x exitX : Int) (y : Nat) :=
-  x < 477*256 → 477*256 ≤ exitX → ∃ (s u : CPU) (p : Nat),
+  x < 477*256 → 477*256 ≤ exitX → ∃ (s u : CPU) (p : Nat) (used : Bool),
     0 ≤ coord u.ram ∧
     (0 ≤ signedByte (velocity u.ram).speed → 256 ≤ coord u.ram) ∧
     coord u.ram ≤ x+256 ∧
     -40 ≤ signedByte (velocity u.ram).speed ∧
     (signedByte (velocity u.ram).speed < 0 → coord u.ram ≤ x) ∧
-    coord u.ram/256 = p ∧ topSide rom (topSetup s p y) (fun d ↦ d == u.ram 0) = true ∧
+    coord u.ram/256 = p ∧ topSide rom (topSetup s p y used) (fun d ↦ d == u.ram 0) = true ∧
     check rom (fun m ↦ decide (coord m = exitX)) 36 0xdf4b u = true
 
 /-- Obtain the crossing bounds from the land motion routine.
 Only nonnegative speed can select a negative correction, so the
 left margin already required by DriftRaw suffices. -/
 theorem TopStep.ofMotion (movement : MotionCode rom)
-    (trace : x < 477*256 → 477*256 ≤ exitX → ∃ (s u : CPU) (p : Nat),
+    (trace : x < 477*256 → 477*256 ≤ exitX → ∃ (s u : CPU) (p : Nat) (used : Bool),
       DriftRaw rom x u.ram ∧ coord u.ram/256 = p ∧
-      topSide rom (topSetup s p y) (fun d ↦ d == u.ram 0) = true ∧
+      topSide rom (topSetup s p y used) (fun d ↦ d == u.ram 0) = true ∧
       check rom (fun m ↦ decide (coord m = exitX)) 36 0xdf4b u = true) :
     TopStep rom x exitX y := by
   intro near far
-  obtain ⟨s,u,p,entry,rest⟩ := trace near far
+  obtain ⟨s,u,p,used,entry,rest⟩ := trace near far
   obtain ⟨low,cap,back,zero,margin⟩ := entry.bounds movement
-  exact ⟨s,u,p,zero,fun h ↦ margin (by omega) (.inr h),cap,low,
+  exact ⟨s,u,p,used,zero,fun h ↦ margin (by omega) (.inr h),cap,low,
     fun h ↦ back (by omega),rest⟩
 
 theorem TopStep.stays (side : TopCode rom) (wall : ImpedeBlock rom)
@@ -37,11 +37,11 @@ theorem TopStep.stays (side : TopCode rom) (wall : ImpedeBlock rom)
     (low : 120 ≤ y) (high : y ≤ 132) : exitX < 477*256 := by
   apply Int.lt_of_not_ge
   intro far
-  obtain ⟨s,u,p,zero,margin,cap,speed,back,pixel,probe,out⟩ := step start far
+  obtain ⟨s,u,p,used,zero,margin,cap,speed,back,pixel,probe,out⟩ := step start far
   rw [impede_position wall u speed (fun z ↦ decide (z = exitX)),decide_eq_true_eq] at out
   unfold collisionCorrection at out
   have lower : 476 ≤ p := by repeat' split at out <;> omega
-  rw [side s p y _ (by omega) (by omega) low high] at probe
+  rw [side s p y used _ (by omega) (by omega) low high] at probe
   simp [choose] at probe
   rw [← probe] at out
   split at out
@@ -95,7 +95,7 @@ theorem SideFinish.far (side : TopCode rom) (wall : ImpedeBlock rom)
     simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
     omega
   split at probe
-  · rw [side s p _ _ (by omega) (by omega) (by decide) (by decide)] at probe
+  · rw [side s p _ false _ (by omega) (by omega) (by decide) (by decide)] at probe
     simp [choose] at probe
   · rename_i airborne
     obtain ⟨speed,path⟩ := probe

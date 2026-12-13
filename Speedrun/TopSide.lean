@@ -5,26 +5,28 @@ namespace Speedrun.Warps.Skid
 open Selector NES
 
 /-- The top row of the first 4-2 wall. -/
-def topSetup (s : CPU) (p y : Nat) : CPU :=
+def topSetup (s : CPU) (p y : Nat) (used : Bool := false) : CPU :=
   let a := ((s.store 0x6d 1).store 0x86 (BitVec.ofNat 8 (p-256))).store 0xeb 14
-  (((a.store 0xce (BitVec.ofNat 8 y)).store 0x63d 0).store 0x64d 0).store 0x64e 0x52
+  (((a.store 0xce (BitVec.ofNat 8 y)).store 0x63d 0).store 0x64d 0).store 0x64e
+    (if used then 0x23 else 0x52)
 
 def topSide (rom : ROM) (s : CPU) (test : Byte → Bool) :=
-  let coin := go rom 0xdda4 1 0xdda9 0xdfa1 (sub rom 0xdfa1 1
-    (go rom 0xddac 1 0xddae 0xdedd (sub rom 0xdedd 1
-      (go rom 0xddb1 1 0xddff 0xdf4b (fun u ↦ test (u.ram 0))))))
+  let ix : Byte := if s.ram 0x64e == 0x23 then 0 else 1
+  let coin := go rom 0xdda4 ix 0xdda9 0xdfa1 (sub rom 0xdfa1 ix
+    (go rom 0xddac ix 0xddae 0xdedd (sub rom 0xdedd ix
+      (go rom 0xddb1 ix 0xddff 0xdf4b (fun u ↦ test (u.ram 0))))))
   let group := fun (x : Byte) next ↦ go rom 0xdf9a x 0xdf9a 0xdfb0 (fun t ↦
-    execute rom (.rtsX 1) (sub rom 0xdf9d 1 next) 10 0xdfb0 t x [])
-  let tile := go rom 0xdd83 1 0xdd9c 0xdebd (sub rom 0xdebd 1
-    (go rom 0xdd9f 1 0xdda1 0xdf9a (group 1 coin)))
+    execute rom (.rtsX ix) (sub rom 0xdf9d ix next) 10 0xdfb0 t x [])
+  let tile := go rom 0xdd83 ix 0xdd9c 0xdebd (sub rom 0xdebd ix
+    (go rom 0xdd9f ix 0xdda1 0xdf9a (group ix coin)))
   let right := go rom 0xdd95 0 0xdd73 0xe3ec (probe rom 0xe3ec
     (go rom 0xdd76 0 0xdd80 0xdf9a (group 0 tile)))
   go rom 0xdd5e 0 0xdd73 0xe3ec (probe rom 0xe3ec
     (go rom 0xdd76 0 0xdd92 0xe3ec (probe rom 0xe3ec right))) s
 
 def TopCode (rom : ROM) :=
-  ∀ s p y test, 473 ≤ p → p < 478 → 120 ≤ y → y ≤ 132 →
-    topSide rom (topSetup s p y) test =
+  ∀ s p y used test, 473 ≤ p → p < 478 → 120 ≤ y → y ≤ 132 →
+    topSide rom (topSetup s p y used) test =
       choose (inv (equal (s.ram 0x1d) 0)) (test 1)
         (choose (inv (equal (BitVec.ofNat 8 ((s.ram 0x33).toNat + 255)) 0)) (test 1) (test 1))
 
@@ -42,7 +44,7 @@ theorem TopContact.slow (code : TopCode rom) (wall : ImpedeBlock rom)
   obtain ⟨s,u,p,y,bottom,top,pixel,side,exit⟩ := hit
   obtain ⟨pos,speed⟩ := retained wall u (by omega : 256 ≤ v) exit
   have right : u.ram 0 = 1 := by
-    rw [code s p y _ (by omega) (by omega) bottom top] at side
+    rw [code s p y false _ (by omega) (by omega) bottom top] at side
     simp [choose] at side
     exact side.symm
   have result := right_wall wall u (fun p w _ ↦ decide (p = x ∧ w = v))

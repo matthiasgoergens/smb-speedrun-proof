@@ -77,15 +77,15 @@ theorem snapCode : SnapCode rom := by
     branch_refl
 #print axioms snapCode
 
-set_option maxHeartbeats 32000000 in
+set_option maxHeartbeats 75000000 in
 theorem topCode : TopCode rom := by
-  intro s p y test lo hi bottom top
+  intro s p y used test lo hi bottom top
   have cols : p = 473 ∨ p = 474 ∨ p = 475 ∨ p = 476 ∨ p = 477 := by omega
   have rows : y = 120 ∨ y = 121 ∨ y = 122 ∨ y = 123 ∨ y = 124 ∨ y = 125 ∨
       y = 126 ∨ y = 127 ∨ y = 128 ∨ y = 129 ∨ y = 130 ∨ y = 131 ∨ y = 132 := by omega
   rcases cols with rfl|rfl|rfl|rfl|rfl
   all_goals rcases rows with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
-  all_goals branch_refl
+  all_goals cases used <;> branch_refl
 #print axioms topCode
 
 def maskPages : List Nat := __MASK_PAGES__
