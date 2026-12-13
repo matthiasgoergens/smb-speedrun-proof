@@ -22,10 +22,10 @@ def Linked (rom : ROM) (v w : Int) (face next : Nat) (hot warm : Bool) :=
     SelectorEntry entry.ram f i ∧ entry.ram 0x74e ≠ 0 ∧ entry.ram 14 ≠ 7 ∧
     (∀ post, check rom post 48 0xb51c entry = post out) ∧
     limits s.ram = limits out ∧
-    BeforeMotion rom f i s.ram ∧ warm = (s.ram 0x703 != 0) ∧
+    BeforeMotion rom f i s.ram ∧
     (s.ram 0x33).toNat = f.face ∧ (s.ram 12).toNat = i.mask.val ∧
     (s.ram 12 &&& s.ram 0x490).toNat = buttons.val ∧
-    motion rom i.air s reg (fun r _ ↦ decide ((r 0x33).toNat = next ∧
+    motion rom i.air s reg (fun r _ ↦ decide (warm = (r 0x703 != 0) ∧ (r 0x33).toNat = next ∧
       ((velocity r).units = w ∨ w ≤ 255))) = true
 
 theorem selectedTable (select : Selector.Selector rom) (entry : CPU)
@@ -68,7 +68,7 @@ theorem Linked.step (code : MotionCode rom) (select : Selector.Selector rom)
     (animation : Animation rom) (h : Linked rom v w face next hot warm)
     (lo : 256 ≤ v) (hi : v < 6400) : HeatStep v w face next hot warm := by
   obtain ⟨f,i,entry,out,s,reg,buttons,ready,rfl,rfl,rfl,e,land,normal,run,table,
-    before,rfl,faceEq,raw,filter,seen⟩ := h
+    before,faceEq,raw,filter,seen⟩ := h
   have small : f.magnitude < 25 := by unfold Frame.magnitude; omega
   have dir := ready.2 lo
   have size : f.running < 256 := by rw [← e.running]; omega
@@ -78,9 +78,10 @@ theorem Linked.step (code : MotionCode rom) (select : Selector.Selector rom)
     change (limits s.ram).right.val < 128
     rw [table]
     cases f.mode i <;> simp [physics] <;> decide
-  rw [motion_facing code i.air s reg buttons filter cap
-    (fun _ u d ↦ decide (d.toNat = next ∧ (u.units = w ∨ w ≤ 255))),decide_eq_true_eq] at seen
-  obtain ⟨rfl,speed⟩ := seen
+  rw [motion_running code i.air s reg buttons filter cap
+    (fun _ u d flag ↦ decide (warm = (flag != 0) ∧ d.toNat = next ∧
+      (u.units = w ∨ w ≤ 255))),decide_eq_true_eq] at seen
+  obtain ⟨rfl,rfl,speed⟩ := seen
   have same : (facing s.ram i.air 0x33).toNat = (f.next i).face := by
     have zero : s.ram 12 = 0 ↔ i.mask.val = 0 := by simp [← BitVec.toNat_inj,raw]
     simp only [facing,Frame.next,zero]

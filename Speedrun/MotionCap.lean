@@ -15,10 +15,10 @@ def nextSpeed (m : RAM) (air : Bool) (buttons : Fin 4) :=
   if air ∧ m 12 = 0 then velocity m else (velocity m).friction (limits m) buttons
 
 private theorem travel {rom : ROM} (code : MotionCode rom) (s : CPU) (x : Byte)
-    (test : PlayerX → Velocity → Byte → Bool) :
-    moveCheck rom s x (fun r _ => test (position r) (velocity r) (r 0x33)) =
+    (test : PlayerX → Velocity → Byte → Byte → Bool) :
+    moveCheck rom s x (fun r _ => test (position r) (velocity r) (r 0x33) (r 0x703)) =
       test ((position s.ram).playerMove (velocity s.ram).speed (s.ram 0x70e).toFin).1
-        (velocity s.ram) (s.ram 0x33) := by
+        (velocity s.ram) (s.ram 0x33) (s.ram 0x703) := by
   rw [move_model code.entry code.move]
   unfold finalRAM
   split
@@ -27,13 +27,14 @@ private theorem travel {rom : ROM} (code : MotionCode rom) (s : CPU) (x : Byte)
     have nz : (s.ram 0x70e).toFin ≠ 0 := fun h => spring (BitVec.eq_of_toFin_eq h)
     simp only [velocity,PlayerX.playerMove,nz,↓reduceIte]
 
-theorem motion_facing {rom : ROM} (code : MotionCode rom)
+theorem motion_running {rom : ROM} (code : MotionCode rom)
     (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
     (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
-    (right : (s.ram 0x456).toNat < 128) (test : PlayerX → Velocity → Byte → Bool) :
+    (right : (s.ram 0x456).toNat < 128) (test : PlayerX → Velocity → Byte → Byte → Bool) :
     let w := nextSpeed s.ram air buttons
-    motion rom air s x (fun r _ => test (position r) (velocity r) (r 0x33)) =
-      test ((position s.ram).playerMove w.speed (s.ram 0x70e).toFin).1 w (facing s.ram air 0x33) := by
+    motion rom air s x (fun r _ => test (position r) (velocity r) (r 0x33) (r 0x703)) =
+      test ((position s.ram).playerMove w.speed (s.ram 0x70e).toFin).1 w
+        (facing s.ram air 0x33) (s.ram 0x703) := by
   rw [motion_calls code.calls]
   simp only [nextSpeed]
   split
@@ -50,6 +51,15 @@ theorem motion_facing {rom : ROM} (code : MotionCode rom)
     rw [friction_model code.friction _ buttons _ mask' cap,travel code]
     unfold facing
     split <;> rfl
+
+theorem motion_facing {rom : ROM} (code : MotionCode rom)
+    (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
+    (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
+    (right : (s.ram 0x456).toNat < 128) (test : PlayerX → Velocity → Byte → Bool) :
+    let w := nextSpeed s.ram air buttons
+    motion rom air s x (fun r _ => test (position r) (velocity r) (r 0x33)) =
+      test ((position s.ram).playerMove w.speed (s.ram 0x70e).toFin).1 w (facing s.ram air 0x33) := by
+  exact motion_running code air s x buttons filtered right (fun p v d _ ↦ test p v d)
 
 theorem motion_result {rom : ROM} (code : MotionCode rom)
     (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
@@ -130,3 +140,4 @@ end Speedrun.Selector
 
 #print axioms Speedrun.Selector.motion_cap
 #print axioms Speedrun.Selector.motion_opening
+#print axioms Speedrun.Selector.motion_running

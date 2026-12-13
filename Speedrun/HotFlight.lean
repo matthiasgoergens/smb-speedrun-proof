@@ -11,7 +11,7 @@ theorem Linked.hotGain (code : MotionCode rom) (select : Selector.Selector rom)
     (lo : 512 ≤ v) (hi : v ≤ 2815) (away : face ≠ 1) (later : next ≠ 1)
     (gain : v < w) : w = v + 416 := by
   obtain ⟨f,i,entry,out,s,reg,buttons,ready,rfl,rfl,hot,e,land,normal,run,table,
-    before,_,faceEq,raw,filter,seen⟩ := h
+    before,faceEq,raw,filter,seen⟩ := h
   have small : f.magnitude < 25 := by unfold Frame.magnitude; omega
   have dir := ready.2 (by omega)
   have size : f.running < 256 := by rw [← e.running]; omega
@@ -21,9 +21,10 @@ theorem Linked.hotGain (code : MotionCode rom) (select : Selector.Selector rom)
     change (limits s.ram).right.val < 128
     rw [table]
     cases f.mode i <;> simp [physics] <;> decide
-  rw [motion_facing code i.air s reg buttons filter cap
-    (fun _ u d ↦ decide (d.toNat = next ∧ (u.units = w ∨ w ≤ 255))),decide_eq_true_eq] at seen
-  obtain ⟨rfl,speed⟩ := seen
+  rw [motion_running code i.air s reg buttons filter cap
+    (fun _ u d flag ↦ decide (warm = (flag != 0) ∧ d.toNat = next ∧
+      (u.units = w ∨ w ≤ 255))),decide_eq_true_eq] at seen
+  obtain ⟨rfl,rfl,speed⟩ := seen
   have walk : f.mode i = .walk := by
     unfold Frame.mode
     split
