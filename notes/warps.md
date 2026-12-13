@@ -279,7 +279,7 @@ additional candidates are $D8BF reading $1EB5 and $DDC7 reading
 $04F0. Forcing each to execute with pointer bytes $1D and $A6
 in py65 reached the apparent world writer.
 
-[WorldWrites.excludes](../Speedrun/WorldWrites.lean) proves by
+[WorldWrites.excludes](../Speedrun/DispatchPath.lean) proves by
 induction that no incoming path reaches any of six addresses.
 
 | Destination | Possible sequential predecessor |
@@ -296,11 +296,89 @@ advance by one, two or three bytes. A return from a normal call
 may use the caller's three-byte step. The py65 jump test above
 independently recovers the same set with the disassembler.
 
-This still assumes that the JMP at $8E16 comes through the routine
-with an intact return address. Transfers through I/O or cartridge
-expansion space must already have a covered destination. There is
-no general proof against jumping into the middle of a routine or
-executing code outside PRG.
+The argument above assumes that the JMP at $8E16 comes through
+the routine with an intact return address. The following extension
+checks the approach to that JMP. Neither version covers arbitrary
+transfers through I/O or cartridge expansion space, corrupted
+returns or code execution outside PRG.
+
+### Can a jump enter the middle of the routine?
+
+The combined proof accepts either the original incoming edges or
+a [dispatch path](../Speedrun/DispatchPath.lean). The latter records
+the address of a JSR to $8E04 and keeps it while stepping through
+the dispatch instructions. A jump through RAM at $8E16 without
+such a record may go **anywhere**. `WorldBytes.tagged` proves that
+every such path to $8E16 has a recorded caller. Both world-advance
+witnesses use the new path model. The castle witness starts with
+the JSR at $83A3 and accumulator 4, which selects $8461.
+
+The proof checks all PRG offsets as possible sources of direct
+calls, jumps, relative branches and indirect jumps through PRG.
+It checks the three hardware vectors. Ordinary transfers must
+have a corresponding PRG byte pair. JumpEngine has a separate
+rule with byte wrapping. The sequential check covers the 19
+bytes from $8E04 to $8E16, plus the two bytes immediately before
+the routine. An instruction starting at $8E02 could advance to
+$8E05, but no modelled path reaches $8E02.
+
+A BRK at $8E03 would save $8E05. The vector leads to $FFF0.
+After a three-byte ORA the next opcode is $1A at $FFF3. The
+documented-opcode assumption excludes continuing past it. The
+model grants arbitrary resumption if this byte check fails.
+Replacing $1A with RTI in py65 resumed at $8E05. This is a
+limitation for an argument covering undocumented instructions.
+
+#### Recursive calls and enemy IDs
+
+Of the 4,608 injected calls, six returned to $8E04 itself. A
+second invocation would pop different stack bytes. The proof
+therefore checks the inputs of the two relevant dispatchers.
+All other call sites keep all 256 accumulator values.
+
+| Caller | Recursive A values | Enemy IDs producing them |
+| --- | --- | --- |
+| $C88F | 59, 123, 187, 251 | 79, 143, 207 |
+| $C907 | 63, 191 | 63, 191 |
+
+Assume six slots, an outer ID below 79, and that each call uses
+the ID calculation at $C882 or $C905. The
+[local proof](../tools/dispatch-path.lean.in) checks these
+calculations with unrelated state set to zero. It assumes the
+inner call comes through the ordinary handler at $C8E0 for the
+same slot. Only IDs 0 through 20 can select that handler.
+Between dispatches, allow the ID to persist or be written
+repeatedly by the erase at $C99C and the two low-bit stores at
+$D9B9 and $E02D. Lean executes the short writer fragments with
+arbitrary registers and RAM. They produce zero or one, so the
+inner ID stays at most 20. Coverage of these writers and the
+absence of interference with the stack and dispatch code remain
+assumptions.
+
+Run the isolated checks with
+
+```sh
+nice ionice -c 3 uv run tools/check_jump_entry.py "$rom"
+```
+
+The script also checks 3,072 enemy ID and slot combinations and
+4,608 writer inputs. Mutations inject six alternative transfers
+to $8E05. The QuickNES jump trace above pairs the enemy calls
+within a frame and checks the ID against observed STA $16,X
+writes in that slot. The schedules share prefixes.
+
+| Schedule | Outer calls | Inner calls | Changes at $C99C | Changes at $D9B9 |
+| --- | ---: | ---: | ---: | ---: |
+| HappyLee | 36292 | 25165 | 10 | 17 |
+| Maru | 33833 | 23389 | 11 | 16 |
+| Two players, generated | 1611 | 357 | 0 | 0 |
+| HappyLee opening, one player | 24024 | 18700 | 7 | 0 |
+| HappyLee opening, two players | 24807 | 18648 | 5 | 0 |
+
+The hypothesis that only erasure changes the ID failed on frame
+9,017 of HappyLee. The low-bit operation changed 14 to 0. All
+66 observed changes produced zero. The isolated tests also
+exercise odd inputs, which produce one at both mask sites.
 
 ### Can a continue or a player swap skip worlds?
 
