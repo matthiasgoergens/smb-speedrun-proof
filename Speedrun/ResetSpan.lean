@@ -1,4 +1,4 @@
-import Speedrun.FastSpan
+import Speedrun.FastTrace
 import Speedrun.ImpactJump
 import Speedrun.DriftAverage
 import Speedrun.ResetBrake
@@ -61,11 +61,12 @@ medium-flight phase check suffices. At 479 no phase is needed. -/
 def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
   ∀ i m j, a+1 ≤ i → i ≤ m → m+4 ≤ j → j < b →
     LargeReset x v i → LargeReset x v m → LargeReset x v j →
-    (∀ t, m < t → t ≤ b → 469*256 ≤ x t) →
+    x (m+1) < 479*256 → (∀ t, m < t → t ≤ b → 469*256 ≤ x t) →
     477*256 ≤ x b → i+7 ≤ j →
     (478*256 ≤ x b → i+8 ≤ j) → (479*256 ≤ x b → i+9 ≤ j) →
     FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j) ∨
-      FloorSpan i j (x b) ∨ (∃ y u, FastPath rom x y u i m j) ∨
+      FloorSpan i j (x b) ∨
+      ((∃ y u, FastPath rom x y u i m j) ∨ FastTrace rom x i m j) ∨
       ResetLaunch rom x a i (ResetSign rom x i)
 
 theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side.Code rom)
@@ -83,11 +84,12 @@ theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side
   have many : 8 ≤ resetCount x v (a+1) (b-(a+1)) := by
     rw [show b-(a+1)=b-a-1 by omega]
     exact eight far
-  obtain ⟨i,m,j,lo,order,room,hi,spread,first,mid,last,after⟩ :=
+  obtain ⟨i,m,j,lo,order,room,hi,spread,first,mid,last,inside,after⟩ :=
     steps.threeResets start (by omega) quiet right far many
   rw [show b-(a+1)=b-a-1 by omega] at spread many
-  rcases check i m j lo order room hi first mid last after far (by omega) (by omega) (by omega) with
-    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | phase | ⟨y,u,path⟩ | launch
+  obtain ⟨left,upper⟩ := steps.resetWindow start time right far lo (by omega) first
+  rcases check i m j lo order room hi first mid last inside after far (by omega) (by omega) (by omega) with
+    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩ | phase | fast | launch
   · obtain ⟨len,gravity,speed,late⟩ := bandSpan i j (by omega) rate down dist moves
     by_cases deep : 478*256 ≤ x b
     · have := late (by omega)
@@ -98,14 +100,16 @@ theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side
   · have := pair.close
     omega
   · exact phase.short (by omega) (by omega)
-  · apply path.blocked floor order (by omega) room
+  · obtain ⟨y,u,path⟩ := fast.elim id (fun trace ↦
+      trace.project code.movement code.wall loop column gate room first mid last left upper
+        inside (fun t l h ↦ after t l (by omega)))
+    apply path.blocked floor order (by omega) room
     intro t l h
     have pre := steps.average start (by omega : a+1+(t-a) ≤ b) (by omega)
     rw [show a+1+(t-a)=t+1 by omega] at pre
     exact ⟨after _ (by omega) (by omega),by omega⟩
   have avg := steps.average start (by omega : a+1+(b-a-1) ≤ b) (by omega)
   rw [show a+1+(b-a-1) = b by omega] at avg
-  obtain ⟨left,upper⟩ := steps.resetWindow start time right far lo (by omega) first
   apply ResetLaunch.excluded code.movement init opening candidate (by omega) lo (by omega)
   obtain ⟨t,speed,w,origin,initial,flight,probe⟩ := launch
   refine ⟨t,speed,w,origin,initial,flight,?_⟩

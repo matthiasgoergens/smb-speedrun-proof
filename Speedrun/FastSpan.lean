@@ -5,7 +5,7 @@ open Selector
 
 /-- Between the selected resets allow variable gravity and the terminal
 speed clamp. Only the suffix after the last visit below 469 needs a
-five-pixel step bound or a landing observation. -/
+bound on skipping a row or a landing observation. -/
 structure FastPath (rom : ROM) (x y u : Nat → Int) (i m j : Nat) : Prop where
   down : 0 ≤ u i
   first : 1280 ≤ y i % 4096
@@ -15,7 +15,7 @@ structure FastPath (rom : ROM) (x y u : Nat → Int) (i m j : Nat) : Prop where
   high : y j < 176*256
   step : ∀ t, i ≤ t → t < j →
     y (t+1) = y t + u t ∧ min 1024 (u t + 135) ≤ u (t+1)
-  cap : ∀ t, m ≤ t → t < j → y (t+1)/256 ≤ y t/256 + 5
+  cap : ∀ t, m ≤ t → t < j → y t%4096 + u t < 5376
   landing : ∀ t, m < t → t < j → y t%4096 < 1280 →
     LandingTrace rom (x (t+1)) (y t) (u t)
 
@@ -67,6 +67,7 @@ theorem FastPath.blocked (floor : BandCode rom) (path : FastPath rom x y u i m j
       change m ≤ t at lo
       have prev := ih (by omega)
       have cap := path.cap t lo hi
+      have move := (path.step t (by omega) hi).1
       rw [Nat.succ_eq_add_one]
       apply Int.lt_of_not_ge
       intro cross
