@@ -158,7 +158,8 @@ def check_coins(directory):
 
 def check_floor(directory):
     source = Path(__file__).with_name("floor-stop.lean.in").read_text()
-    check(directory, "StopCode", scoped(source, "StopCode"), ["StopCode.floor", "StopCode.gap"])
+    check(directory, "StopCode", scoped(source, "StopCode"),
+          ["StopCode.floor", "StopCode.gap", "StopCode.audit", "StopCode.noRefill"])
 
 
 def check_contact(directory):
@@ -211,6 +212,7 @@ def prove(prg, directory, *, contact_only=False):
     check_image(directory)
     check_layout(prg, directory)
     check_coins(directory)
+    check(directory, "TimerCode", timer_source(prg), ["TimerCode.sites", "TimerCode.elapsed"])
     check_floor(directory)
     check_contact(directory)
     if not contact_only:
@@ -291,7 +293,6 @@ def check_remaining(prg, directory):
            "GlobalRun.Third.servedEarly", "GlobalRun.Third.fourthFree",
            "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
-    check(directory, "TimerCode", timer_source(prg), ["TimerCode.sites", "TimerCode.elapsed"])
     check(directory, "FrenzyCode", frenzy_source(prg),
           ["FrenzyCode.tables", "FrenzyCode.guarded", "FrenzyCode.harmless", "FrenzyCode.blocked"])
     check(directory, "VacancyCode", vacancy_source(prg),

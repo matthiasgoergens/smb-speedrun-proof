@@ -1,5 +1,7 @@
-import Speedrun.FloorStop
+import Speedrun.FloorWrites
+import TimerCode
 import ContactImage
+import WallCheck
 
 open Speedrun Speedrun.Selector Speedrun.Warps.Skid PadMotion.Sites
 
@@ -27,3 +29,16 @@ theorem gap : GapCode Cartridge.read := by
   all_goals branch_refl
 
 #print axioms gap
+
+open FloorWrites
+
+set_option maxHeartbeats 30000000 in
+theorem audit : Audit TimerCode.image := by decide +kernel
+
+theorem noRefill {m n : RAM} {r : Nat} (trace : Trace TimerCode.image m n r)
+    (few : r ≤ 5) (before : Draw.HistoryTo Cartridge.read 11 m)
+    (after : Draw.HistoryTo Cartridge.read 11 n) : NoRefill m n :=
+  trace.noRefill audit few WallCheck.layout before after
+
+#print axioms audit
+#print axioms noRefill
