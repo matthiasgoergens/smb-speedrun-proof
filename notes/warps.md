@@ -463,6 +463,88 @@ The left-wall controls also produced 1,536 advances on 3,936
 resets. The test checks neither reachability nor which wall the
 background probes select.
 
+### From a controller state to a recorded wall event
+
+[replayOptimal](../Speedrun/ReplayRun.lean) gives the same global
+17,865-frame minimum, route and tie splits. For a main room of at
+most 576 ticks, `ReplayEvent.linked` takes one sequence of pad-entry
+CPU states spanning impact, drift and at least 21 recovery moves.
+It derives the impact and drift inequalities and the recovery
+trace on that same sequence. The position margins follow from
+the start, pipe deadline, impact at or beyond pixel 466 and the
+room speed cap. `ReplayEvent.recorded` retains the existing route
+for other evidence. Later rooms still use `FirstWallRoom`, so
+the 588-tick witness does not exercise the new replay branch.
+`ContactCode.replay` and `ContactCode.segment` check the global
+theorem and the local projection against the World NTSC image.
+
+[LinkedRecovery](../Speedrun/LinkedRecovery.lean) joins the pad
+and movement fragments to the direction routine at `$B141`. From
+`$B14C` the [scroll path](../Speedrun/RecoveryScroll.lean) follows
+calls and returns to the background entry at `$DC64`. Three indexed
+sprite stores could otherwise overwrite the X fraction at `$0400`.
+The proof checks the player index saved across the offscreen
+calculation and the relative sprite routine. A control changes
+the index to 72 and makes the `$03B8,Y` store overwrite that byte.
+[TransitWitness](../Speedrun/TransitWitness.lean) checks that the
+control path admits an unclamped execution. It uses arbitrary
+store values in the abstract parts of the path.
+
+[BackgroundRecovery](../Speedrun/BackgroundRecovery.lean) follows
+an indexed execution from `$DC64` to return, including ordinary
+helpers, head blocks and coin tails. It excludes axe and climbing
+tails and requires the block slot to be 0 or 1 on entry. Facing
+is now protected alongside direction, position, velocity and
+saved magnitude. The routine either preserves those fields or
+ends with one wall handler. Both a call and a tail transfer count.
+Only on paths reaching that handler do we interpret the exit bytes.
+
+| Exit observation | Consequence |
+| --- | --- |
+| `$00 = 255`, `$57 = 0` | Right-wall impact, subtract one pixel |
+| `$00 = 0`, `$0785 = 16`, `$57 = 0` | Push from the left, add one pixel |
+| Neither mark | No correction on an ordinary pass |
+
+[DriftReplay](../Speedrun/DriftReplay.lean) requires the last drift
+update itself to produce the push. During recovery no later wall
+may carry the push mark. A timer already at 16 is harmless on a
+pass. The signed speed interpretation assumes the usual lower
+limit of −40 on entry to the handler.
+
+The model still allows either branch at many tests and abstracts
+stores, stack traffic and some registers. It requires a bounded
+impact speed, dry ordinary movement, an unclamped scroll path,
+links across omitted instructions and preservation of the tracked
+fields from background exit to the next pad entry. A skipped recovery
+move may preserve those fields. The camera inequality, geometry,
+approach, selected contacts and pipe observations remain inputs,
+as do the broader route and timing assumptions. Coverage of
+arbitrary play remains open.
+
+### Testing the background and sprite paths
+
+Run `uv run tools/check_background_fields.py "$rom" --from-direction`
+and repeat with `--seed 917381`. The default seed is 56420.
+Redirect stdout to a TSV file to keep each observation. Omit
+`--from-direction` to isolate the background routine. The test
+executes the NTSC code in py65 and compares it with the projected
+field behaviour. It does not execute the Lean trace checker.
+
+Each seed gives 7,560 states across five paired tile layouts.
+Starting at `$B141` doubles the grid by testing both camera locks.
+All 15,120 runs per seed reached `$B15D` without a clamp. Both
+sets had 6,000 foot jumps and 1,776 side calls. Among those wall
+exits, the marks identified 4,396 impacts, 2,716 pushes and 664
+passes per seed. The remaining runs had 3,888 coin tails and
+3,456 ordinary returns. Redirecting the final mask store to the
+saved speed byte was detected. These are synthetic cases with
+reconstructed movement deltas, without a reachability claim.
+
+With a locked camera covering pixels 341–596 and neutral input,
+the clamp controls moved 340 to 341 and 596 to 580. Pixel 597
+went back to 341. The same switch occurred at both tested speeds
+and fractions. These controls take the excluded path at `$B013`.
+
 ### Does the late recovery check exclude anything?
 
 [RecoveryBoundary](../Speedrun/RecoveryBoundary.lean) constructs

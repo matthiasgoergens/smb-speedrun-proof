@@ -35,8 +35,11 @@ rules out an entire family of synthetic shortcuts.
 can supply the whole recovery trace, even with a stale saved speed
 at the wall. A [right-wall reset](notes/warps.md#can-a-wall-reset-leave-net-forward-progress)
 can still leave forward progress. Lean rules out such resets on
-the first 20 moves of a sufficiently fast recovery. The links and
-the choice of collision handler still need evidence.
+the first 20 moves of a sufficiently fast recovery.
+[The linked replay proof](notes/warps.md#from-a-controller-state-to-a-recorded-wall-event)
+now follows scrolling, sprite writes and background collision
+through the wall handler. It still assumes an unclamped path,
+geometry evidence and links across omitted code.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final
