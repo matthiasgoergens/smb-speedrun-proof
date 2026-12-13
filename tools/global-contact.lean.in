@@ -256,6 +256,11 @@ theorem segment {x a b k frames} (seg : PadMotion.Segment Cartridge.read x a b k
     PadMotion.Replay Cartridge.read x b k (PadMotion.shiftFrames frames b) :=
   seg.project pads transitCode drift.pair bounds
 
+theorem wallPass {m n} (call : PadMotion.WallExit Cartridge.read m n)
+    (noPush : ¬ PadMotion.PushMark n) (noImpact : ¬ (n 0 = 255 ∧ n 0x57 = 0)) :
+    PadMotion.EqualMotion m n :=
+  call.pass drift.pair.wall noPush noImpact
+
 theorem wallFields :
     type_of% (PadMotion.handlerKeeps drift.pair.wall) :=
   PadMotion.handlerKeeps drift.pair.wall
@@ -319,6 +324,7 @@ theorem rejectsSynthetic :
 #print axioms transitWitness
 #print axioms replay
 #print axioms segment
+#print axioms wallPass
 #print axioms wallFields
 #print axioms wallFirstWall
 #print axioms wallRecovery

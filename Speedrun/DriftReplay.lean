@@ -333,4 +333,33 @@ theorem segmentBounds {x : Nat → Int} (start : x 0 ≤ (40*256 : Int))
 
 #print axioms Segment.project
 #print axioms segmentBounds
+
+/-- When neither correction mark is present, even a wall call
+preserves the full projected state. No speed bound is needed. -/
+theorem WallExit.pass (wall : ImpedeBlock rom) (exit : WallExit rom m n)
+    (noPush : ¬ PushMark n) (noImpact : ¬ (n 0 = 255 ∧ n 0x57 = 0)) :
+    EqualMotion m n := by
+  obtain ⟨s,eq,out⟩ := exit
+  let test := fun r : RAM ↦ decide (coord r = coord n ∧ r 0x57 = n 0x57 ∧
+    r 0x705 = n 0x705 ∧ r 0x33 = n 0x33 ∧ r 0x700 = n 0x700 ∧
+    r 0x45 = n 0x45 ∧ r 0 = n 0 ∧ r 0x785 = n 0x785)
+  have ok : check rom test 36 0xdf4b s = true := by
+    rw [out]
+    simp [test]
+  have keep (d : Byte) (h : test (blockSide s.ram d) = true) : EqualMotion m n := by
+    obtain ⟨pos,speed,force,face,cache,moving,_⟩ := of_decide_eq_true h
+    have spd : s.ram 0x57 = n 0x57 := speed
+    have frc : s.ram 0x705 = n 0x705 := force
+    exact eq.trans ⟨pos,by simp only [velocity,spd,frc],face,cache,moving⟩
+  rw [wall] at ok
+  simp only [choose] at ok
+  split at ok <;> split at ok
+  · exact keep _ ok
+  · obtain ⟨_,z,_,_,_,_,a,b⟩ := of_decide_eq_true ok
+    exact (noPush ⟨a.symm,b.symm,z.symm⟩).elim
+  · exact keep _ ok
+  obtain ⟨_,z,_,_,_,_,a,_⟩ := of_decide_eq_true ok
+  exact (noImpact ⟨a.symm,z.symm⟩).elim
+
+#print axioms WallExit.pass
 end Speedrun.Warps.Skid.PadMotion
