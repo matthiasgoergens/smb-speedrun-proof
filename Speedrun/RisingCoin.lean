@@ -48,7 +48,7 @@ theorem ProbeMap.setup (gate : CoinGate rom) (obs : ProbeMap rom s p h)
 /-- The alternative to prescribing the probe heights. For each
 potential gain, follow the vertical calls from the jump selector
 and link the side probes to the resulting height. -/
-def ArcCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+def ArcUsing (probe : CPU → Nat → Nat → Prop) (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
   ∃ raw j cpu, ∃ side : Nat → CPU, RiseStart rom x raw j a b cpu ∧
     ∀ i < riseCount (cpu.ram 0x700) j a b, raw i < x (a+1+i+1) →
@@ -56,7 +56,20 @@ def ArcCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
         (FootPass rom (v (a+1+i-j)) ∨
           (SidePass rom (raw i) (x (a+1+i+1)) (side i) ∧
             (462*256 ≤ raw i → raw i < 474*256 →
-              ProbeMap rom (side i) (raw i/256).toNat (y (a+1+i-j)/256).toNat)))
+              probe (side i) (raw i/256).toNat (y (a+1+i-j)/256).toNat)))
+
+def ArcCoverage (rom : ROM) := ArcUsing (ProbeMap rom) rom
+
+theorem ArcUsing.project {probe : CPU → Nat → Nat → Prop} (cover : ArcUsing probe rom x a b)
+    (read : ∀ s p h, 462 ≤ p → p < 474 → probe s p h → ProbeMap rom s p h) :
+    ArcCoverage rom x a b := by
+  obtain ⟨l,r,raw,j,cpu,side,base,paths⟩ := cover
+  refine ⟨l,r,raw,j,cpu,side,base,?_⟩
+  intro i hi gain
+  obtain ⟨out,y,v,arc,pass⟩ := paths i hi gain
+  refine ⟨out,y,v,arc,pass.imp_right fun ⟨sidePass,obs⟩ => ⟨sidePass,?_⟩⟩
+  intro lo hi
+  exact read _ _ _ (by omega) (by omega) (obs lo hi)
 
 theorem ArcCoverage.clear (tree : JumpTree rom) (code : PlayerGravity rom)
     (feet : FootGate rom) (coin : CoinGate rom) (cover : ArcCoverage rom x a b) :

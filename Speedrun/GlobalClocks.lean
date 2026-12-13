@@ -1,4 +1,4 @@
-import Speedrun.RisingCoin
+import Speedrun.WallClock
 import Speedrun.SearchRun
 import Speedrun.NearCastle
 
@@ -92,6 +92,14 @@ def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
     (x (a+1) < 468*256 → 9+extra ≤ k ∧ 573+extra ≤ n) ∧
     (x (a+1) < 467*256+64 → 10+extra ≤ k ∧ 574+extra ≤ n) ∧
     (x (a+1) < 466*256+48 → 11+extra ≤ k ∧ 575+extra ≤ n))
+
+/-- A faster global run cannot supply a forward parser trace for
+every relevant side call of an uninterrupted rising arc. -/
+theorem Outstanding.noFieldArc (gap : Outstanding rom x a b n) :
+    ¬ ArcUsing (Skid.Draw.Observation rom) rom x a b :=
+  fun arc => gap.1 (Skid.Draw.observedArc arc)
+
+#print axioms Outstanding.noFieldArc
 
 theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     (fast : axe < 17865) (code : PairCode rom) (side : TopCode rom)

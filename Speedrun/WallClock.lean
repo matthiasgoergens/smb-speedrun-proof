@@ -167,6 +167,24 @@ theorem boundaries : (Meter 351 255 29 4 ∧ ¬ Seen 29 4) ∧
   exact ⟨⟨.scroll waitAt (d := 255) (by decide),by simp [Seen]⟩,
     ⟨0,3,.tick (.tick (.tick (.tick (.batch last)))),.inr rfl⟩,fun _ => rfl⟩
 
+/-- The renderer and movement executor can be instantiated with
+separate partial reads of the cartridge. No tile value is prescribed
+at side entry. Allow a full screen of camera lag at the probe. -/
+def Observation (rom : ROM) (s : CPU) (p h : Nat) :=
+  s.ram 0x6d = 1 ∧ s.ram 0x86 = BitVec.ofNat 8 (p-256) ∧
+  s.ram 0xeb = 14 ∧ s.ram 0xce = BitVec.ofNat 8 h ∧
+  (h = 168 → s.ram 0x67d = 0xc2 → ∃ t, secondFoot rom (coinEntry t p) = true) ∧
+  ∃ image edge r loss c t, Layout image ∧ Field image edge r loss c t s.ram ∧
+    edge ≤ p ∧ p ≤ edge+255 ∧ r+loss ≤ 110
+
+theorem observedArc (arc : ArcUsing (Observation rom) rom x a b) :
+    ArcCoverage rom x a b := by
+  apply arc.project
+  rintro s p h lo hi ⟨page,pixel,index,height,foot,image,edge,r,loss,c,t,
+    layout,path,left,right,limit⟩
+  exact (path.ready (by omega) (by omega)).probes layout page pixel index height foot
+
+#print axioms observedArc
 #print axioms Field.gate
 #print axioms Field.impact
 #print axioms boundaries

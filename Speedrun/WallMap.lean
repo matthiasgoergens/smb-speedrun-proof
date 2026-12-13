@@ -40,7 +40,7 @@ theorem History.cell (layout : Layout rom) (trace : History rom m)
     · exact .inl ((ite_eq_left h).trans (safe.resolve_right fun f => f i lo hi h.symm))
     · simpa only [ite_eq_right h] using ih
 
-theorem History.probes (layout : Layout rom) (trace : History rom s.ram)
+theorem History.probes (layout : Layout image) (trace : History image s.ram)
     (page : s.ram 0x6d = 1) (pixel : s.ram 0x86 = BitVec.ofNat 8 (p-256))
     (index : s.ram 0xeb = 14) (height : s.ram 0xce = BitVec.ofNat 8 h)
     (foot : h = 168 → s.ram 0x67d = 0xc2 →
