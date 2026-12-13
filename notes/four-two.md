@@ -353,15 +353,50 @@ available pixels. For an earlier skip, the skip and the next three
 moves together travel at least 4,096 but less than 5,376 subpixels.
 The final probe therefore lands in offsets 0–4 of the following row.
 
-The proof uses linked gravity calls between adjacent probes,
-foot Y below 207 pixels and gravity 96–144. Incoming speed may be
-at most 1,407 or in 1,536–1,551. With a fixed gravity, `FallRange`
-only needs checking at the first contact. The upper interval is
-then allowed for gravity above 128. The speed clamp tests the
-fractional byte, which can wrap before the clamp takes effect.
-`DryHistory.bounds` derives both speed and gravity from the jump
-history described below. There is no launch height, age or
-hold-length condition.
+This version uses foot Y below 207 pixels and gravity 96–144.
+It asks for an incoming speed of at most 1,407 or in 1,536–1,551
+at each of the first nine probes.
+
+[VaryingProbes](../Speedrun/VaryingProbes.lean) only needs a speed
+check at the first probe. The speed clamp tests the fractional
+byte, which can wrap before the clamp takes effect. The first
+speed may be at most 1,407 or in 1,536–1,551 with a rate above
+128. In the upper interval the next speed must be 1,024.
+`DryHistory.bounds` derives these conditions from the jump
+history described below. Each subsequent gravity call may use
+any rate in 96–144 independently. There is no launch height,
+age or hold-length condition.
+
+The key bound holds until the first row crossing. If the speed
+has just risen above 1,407 without clamping, it is at least
+1,536. The preceding move then covered at least 1,392 subpixels,
+leaving at most 1,424 to the row edge. The next move crosses it.
+This bounds the crossing speed by 1,551. The next two speeds
+can reach 1,663 and 1,807, so the old per-probe bound would be
+too strong. By the third move counting the crossing, the probe
+must still be below the next row boundary or hit offsets 0–4.
+In the former case a clamp has already occurred and the fourth
+move must land in offsets 0–4. `RapidSeries.blocked` applies this
+argument to the linked gravity calls in the global classification.
+
+The first rate matters. [FallWitness](../Speedrun/FallWitness.lean)
+checks nine synthetic calls starting at packed Y = 18,928 with
+speed 1,551. Using rates 112, 144, 112, 144, 112, 144, 112, 96,
+96 keeps all ten positions in the band. With first rate 144
+the third position has offset 1,023, outside the band. The
+first sequence violates `FallRange` on entry. No launch or
+horizontal route to that state is known.
+
+```sh
+nice ionice -c 3 uv run tools/check_fall_rates.py "$rom" > /tmp/rates.csv
+nice ionice -c 3 uv run tools/check_fall_rates.py --seed 20261213 "$rom" > /tmp/rates2.csv
+```
+
+Both py65 runs reproduced the witness and control. Each checked
+all 100,352 pairs of speeds 0–2,047 and rates 96–144 at one
+random height per pair, with random initial RAM per speed.
+All returned positions and velocities matched the clamp model.
+
 The proof does require the stated collision paths and state links.
 An intervening store that breaks a gravity link remains open.
 
@@ -482,7 +517,7 @@ with these paths. `padWindow` links nine updates between ten
 contacts on the supplied cartridge. The proof projects registers
 and RAM at call boundaries and assumes
 normal returns. It still needs the four vertical bytes to survive
-from the wall return to the next saved pad, the same fall rate
+from the wall return to the next saved pad, a permitted rate
 at each update and coverage of the stated collision alternatives.
 It does not check a full frame of enemy processing or interrupts.
 
@@ -533,8 +568,8 @@ the bounds in `Gap.object` and `Gap.indexed`, and place indirect
 RAM destinations in `$0500–$069F`. Stack writes stay in page one.
 The projection assumes documented instructions with a three-byte
 decode window inside the PRG for non-stack stores. It still needs
-a complete history, dry airborne state at return, a common fall
-rate and the stated collision paths. The audit does not establish
+a complete history, dry airborne state at return, the rate bounds
+above and the stated collision paths. The audit does not establish
 which paths enemy processing or interrupts can take.
 
 For replay, use stock QuickNES as `$core` and a separate clean
