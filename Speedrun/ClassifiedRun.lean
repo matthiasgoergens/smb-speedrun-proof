@@ -1,4 +1,5 @@
 import Speedrun.GlobalClocks
+import Speedrun.DriftRoom
 
 namespace Speedrun.Warps.WorldStore
 open AnyPercent Skid
@@ -19,16 +20,41 @@ def Classified (rom : Selector.ROM) (d : Direct axe) (x : Nat → Int) (count : 
 
 /-- The same off-route alternatives as SearchRun. Keep the contact
 classification tied to the actual 4-2 projection in the direct case. -/
-def ClassifiedRun (rom : Selector.ROM) (step : Nat → Nat → Nat → Prop)
+def ClassifiedWith (search : Nat → Nat → (Nat → Int) → Prop)
+    (rom : Selector.ROM) (step : Nat → Nat → Nat → Prop)
     (ws es : List Nat) (axe : Nat) :=
   Log step 1 ws es ∧
   (ws ≠ target → Charge ws axe ∨ Aggregate.Walk ws axe 4587) ∧
   (ws = target → Intervals CastleRoute axe ∨
     ∃ (d : Direct axe), ∃ count x s, Covered d ∧ Wall.Tunnel d.runOne ∧
-      CastleRoute d.last ∧ FourTwo.Search d.runFour count x ∧ Drop.Opening x s ∧
+      CastleRoute d.last ∧ search d.runFour count x ∧ Drop.Opening x s ∧
       Classified rom d x count)
 
+abbrev ClassifiedRun := ClassifiedWith FourTwo.Search
+
+/-- Allow arbitrary contact lengths. Supply local movement bounds
+for the first sixteen moves after each impact instead of the
+aggregate distance premise in FourTwo.Search. -/
+def MotionSearch (ticks count : Nat) (x : Nat → Int) :=
+  ∃ a b y v t, FreezeSearch.RoomWith x (FreezeSearch.MotionPrefix x) a count ∧
+    Roof.Path y v t b ∧ a+b ≤ ticks
+
+abbrev MotionRun := ClassifiedWith MotionSearch
+
 variable {step : Nat → Nat → Nat → Prop}
+
+theorem MotionRun.project (run : MotionRun rom step ws es axe) :
+    ClassifiedRun rom step ws es axe := by
+  refine ⟨run.1,run.2.1,fun direct ↦ ?_⟩
+  rcases run.2.2 direct with intervals | ⟨d,count,x,s,c,t,j,p,o,h⟩
+  · exact .inl intervals
+  obtain ⟨n,b,y,v,u,room,exit,time⟩ := p
+  by_cases short : n ≤ 576
+  · exact .inr ⟨d,count,x,s,c,t,j,⟨n,b,y,v,u,room.projectMotion o short,exit,time⟩,o,h⟩
+  have := Roof.lower exit
+  have := direct_bound d c t (FourTwo.attainable (by omega)) j
+  obtain ⟨e,m,l,ledger,journey,total⟩ := intervals_optimal.1
+  exact .inl ⟨e,m,l,ledger,journey,by omega⟩
 
 theorem ClassifiedRun.search (run : ClassifiedRun rom step ws es axe) :
     SearchRun step ws es axe := by
@@ -82,6 +108,16 @@ theorem classifiedMinimum (ok : Sound step)
     exact pipe.excluded code room (by omega) finish candidate o budget camera
   · exact f protectedTrace
 
+theorem motionMinimum (ok : Sound step)
+    (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
+    (brick : LowerHeadCode rom) (clear : TopGeometry rom)
+    (gate : FootGate rom) (loop : Side.Code rom) (column : ColumnCode rom)
+    (gravity : PlayerGravity rom) (coin : CoinGate rom)
+    (run : MotionRun rom step ws es axe) :
+    17865 ≤ axe ∧ (axe = 17865 → ws = target ∧
+      ∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) :=
+  classifiedMinimum ok code side floor brick clear gate loop column gravity coin run.project
+
 theorem classifiedAttainable (rom : Selector.ROM) (one : step 1 4 2816) (four : step 4 8 768) :
     ClassifiedRun rom step target [2816,768] 17865 := by
   have ref := accepts one four
@@ -90,3 +126,4 @@ theorem classifiedAttainable (rom : Selector.ROM) (one : step 1 4 2816) (four : 
 end Speedrun.Warps.WorldStore
 #print axioms Speedrun.Warps.WorldStore.classifiedMinimum
 #print axioms Speedrun.Warps.WorldStore.classifiedAttainable
+#print axioms Speedrun.Warps.WorldStore.motionMinimum
