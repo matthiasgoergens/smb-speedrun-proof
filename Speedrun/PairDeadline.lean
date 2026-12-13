@@ -115,7 +115,8 @@ theorem PairTrace.excluded (code : PairCode rom) (side : TopCode rom)
     intro bad
     obtain ⟨time,_,loss,_⟩ := isolatedDeadline code.movement candidate opening r calls start
       (fun i l h p ↦ bad ⟨i,l,h,p⟩)
-    exact (quick time loss).blocked code loop column gate gravity (by omega) right (by omega) (by omega)
+    exact (quick time loss).blocked code loop column gate gravity candidate opening
+      (by omega) right (by omega) (by omega)
   obtain ⟨i,l,h,fast,first,bounds⟩ :=
     firstPairInWall code.movement candidate opening left right r calls start pair
   exact fast.misses code side brick bounds (check i l h fast first bounds)

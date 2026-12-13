@@ -139,7 +139,7 @@ theorem RapidCoverage.ofPad (pad : Air.PadCode rom) (air : Air.Code rom)
     (cap : DriftCapAt x a b) (path : ContactSeries rom x a (Air.PadStep rom)) :
     RapidCoverage rom x a b := by
   have contacts := transitContacts transit air motion gravity (Air.padContacts pad path)
-  exact ⟨reset,cap,strip,offset,.inr (.inr ⟨entry,route,suffix,contacts⟩)⟩
+  exact ⟨reset,.inl cap,strip,offset,.inr (.inr ⟨entry,route,suffix,contacts⟩)⟩
 
 #print axioms RapidCoverage.ofPad
 end Speedrun.Warps.Skid

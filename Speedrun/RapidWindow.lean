@@ -333,14 +333,16 @@ theorem LinkedSeries.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
 /-- Observations needed to exclude ten consecutive rapid advances.
 The clock argument supplying their minimum speed is independent. -/
 def RapidEvidence (rom : ROM) (x : Nat → Int) (a b : Nat) :=
-  DriftCapAt x a b ∧ StripCode rom ∧ OffsetCode rom ∧
+  DriftEvidence rom x a b ∧ StripCode rom ∧ OffsetCode rom ∧
     (RapidWindow rom x a b ∨ RapidSeries rom x a ∨ LinkedSeries rom x a)
 
 theorem RapidEvidence.blocked (code : PairCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom) (gravity : PlayerGravity rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (evidence : RapidEvidence rom x a b) (left : 463*256 ≤ x (a+1))
     (right : x (a+1) < 469*256) (time : a+11 ≤ b) (slack : slip x a b ≤ 223) : False := by
-  obtain ⟨cap,strip,offset,path⟩ := evidence
+  obtain ⟨source,strip,offset,path⟩ := evidence
+  have cap := source.limit code.movement code.wall candidate opening
   have gain (i : Nat) (lo : a+1 ≤ i) (hi : i < b) : 33 ≤ x (i+1)-x i := by
     have := slipAt cap lo hi
     omega
@@ -389,7 +391,7 @@ theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
     obtain ⟨time,slack,_⟩ := slow.price code.movement room short candidate opening (by omega)
     exact ⟨left,right,time,slack⟩
   obtain ⟨left,right,time,slack⟩ := info
-  exact evidence.blocked code loop column gate gravity left right (by omega) (by omega)
+  exact evidence.blocked code loop column gate gravity candidate opening left right (by omega) (by omega)
 
 #print axioms RapidCoverage.excluded
 #print axioms RapidWindow.blocked

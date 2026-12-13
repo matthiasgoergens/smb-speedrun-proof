@@ -49,7 +49,7 @@ theorem rapidBoundary (code : PairCode rom) (loop : Side.Code rom)
   have slack : 224 ≤ slip x a b := by
     apply Int.le_of_not_gt
     intro small
-    exact evidence.blocked code loop column gate gravity left right (by omega) (by omega)
+    exact evidence.blocked code loop column gate gravity candidate opening left right (by omega) (by omega)
   have pre := candidate.2.2.1 s opening
   obtain ⟨impact,cap,_,_,_,_,camera,_⟩ := candidate.1
   unfold lost at pre cost loss ⊢
@@ -200,7 +200,8 @@ theorem RapidReset.excluded (code : PairCode rom) (loop : Side.Code rom)
     have pipe := room.pipe
     unfold lost at loss tail brake
     omega
-  have := (approach.loss code.movement code.wall feet evidence.1 (by omega)).2.1 near
+  have cap := evidence.1.limit code.movement code.wall candidate opening
+  have := (approach.loss code.movement code.wall feet cap (by omega)).2.1 near
   omega
 
 #print axioms RapidReset.excluded
