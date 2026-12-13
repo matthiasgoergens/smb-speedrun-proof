@@ -24,13 +24,13 @@ theorem FullTail.price (code : MotionCode rom) (room : FreezeSearch.Room x n cou
   omega
 
 /-- A deep release after a first-wall impact has less than three
-pixels of slack. A loss of 608 forces the last possible room tick. -/
+pixels of slack. A loss of 544 forces the last possible room tick. -/
 theorem FullTail.deep (code : MotionCode rom) (room : FreezeSearch.Room x n count)
     (short : n ≤ 576) (candidate : FourTwo.Contender x a b) (budget : PipeBudget x a b n)
     (opening : Drop.Opening x s) (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (far : 477*256 ≤ x b) (tail : FullTail rom x a b n) :
     slip x a b ≤ 767 ∧
-    (608 ≤ slip x a b → a = 200 ∧ n = 576 ∧
+    (544 ≤ slip x a b → a = 200 ∧ n = 576 ∧
       ((b = 212 ∧ x n/256 ≤ 1349) ∨ (b = 213 ∧ x n/256 = 1348 ∧ slip x a b ≤ 671))) := by
   have early := ((schedule candidate opening).2.2 left right).2.2.2.1
   have pre := candidate.2.2.1 s opening
