@@ -1,7 +1,7 @@
 import Speedrun.ResetDirection
 import Speedrun.SecondClock
 import Speedrun.RapidWindow
-import Speedrun.StaleRelease
+import Speedrun.WallSaved
 
 namespace Speedrun.Warps.Skid
 open Selector Offsets NES
@@ -58,16 +58,16 @@ def ResetSelection (rom : ROM) (v : Nat → Int) :=
     (velocity s.ram).units ≤ 255 ∧
     (s.ram 12 &&& s.ram 0x490).toNat = buttons.val ∧ (s.ram 0x456).toNat < 128 ∧
     motion rom air s reg (fun m _ ↦ decide ((velocity m).units = v 1)) = true ∧
-    motion rom air s reg (fun m _ ↦ decide (m 0x700 = one ∧ magnitude (m 0x57) < 25)) = true ∧
-    SlowMove rom one two next raw ∧ AirSelection rom two (v 3)
+    SlowReport rom s reg air one ∧
+    SlowObservation rom one two next raw ∧ AirSelection rom two (v 3)
 
 theorem ResetSelection.incompatible (code : MotionCode rom) (path : ResetSelection rom v)
     (first : 512 ≤ v 1) (third : 704 ≤ v 3) : False := by
   obtain ⟨select,s,reg,buttons,air,next,one,two,raw,start,mask,cap,observed,seen,step,last⟩ := path
   have high := last.high code select (by omega)
-  obtain ⟨_,_,eq⟩ := step.coast code high
+  obtain ⟨_,_,eq⟩ := step.move.coast code high
   have initial : SlowMove rom (s.ram 0x700) one air (s.ram 12) :=
-    ⟨s,reg,buttons,rfl,rfl,mask,cap,seen⟩
+    ⟨s,reg,buttons,rfl,rfl,mask,cap,seen.read⟩
   obtain ⟨flying,neutral,_⟩ := initial.coast code (eq.symm ▸ high)
   rw [motion_result code air s reg buttons mask cap (fun _ w ↦ decide (w.units = v 1)),
       decide_eq_true_eq] at observed
