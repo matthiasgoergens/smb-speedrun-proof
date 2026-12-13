@@ -1,4 +1,4 @@
-import Speedrun.DriftCount
+import Speedrun.ResetBrake
 import Speedrun.EntryCrossing
 
 namespace Speedrun.Warps.Skid
@@ -24,7 +24,8 @@ def ResetSpan (x v : Nat → Int) (a b : Nat) :=
 theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
     (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
     (opening : Drop.Opening x s) (right : x (a+1) < 469*256)
-    (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112) (quiet : ¬ FastFour x v (a+1) b)
+    (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112)
+    (quiet : ¬ FastFour x v (a+1) b)
     (check : ResetSpan x v a b) : x b < 477*256 := by
   apply Int.lt_of_not_ge
   intro far
@@ -50,29 +51,37 @@ The vertical checks concern only large resets, and the recovery
 probe is needed only when the release is short. -/
 def ResetCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-  (a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 →
-    ∃ v f air, Recovery.Trace x b 24 v f ∧ TailCalls rom x b v f air) ∧
   ∃ v f, Recovery.Trace x b 21 v f ∧
     (x b < 477*256 → TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2)) ∧
     (477*256 ≤ x b → ∃ u g, u (a+1) ≤ (255 : Int) ∧ BurstSteps x u g (a+1) b ∧
-      ¬ FastFour x u (a+1) b ∧ ResetSpan x u a b)
+      ResetSpan x u a b ∧
+      let tail := ∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air
+      (¬ FastFour x u (a+1) b ∧ (a = 200 → b = 213 → x b < 478*256 → tail)) ∨
+      (u b ≤ 255 ∧ BrakeAtReset rom x u (a+1) b ∧ tail))
 
 theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (cover : ResetCoverage rom x a b) : False := by
-  obtain ⟨left,right,extra,v,f,recovery,contact,deep⟩ := cover
+  obtain ⟨left,right,v,f,recovery,contact,deep⟩ := cover
   have early := ((schedule candidate opening).2.2 left right).2.2.2.1
-  have deadline (one : a = 200) (two : b = 213) (lo : 477*256 ≤ x b)
-      (hi : x b < 478*256) : lost x b ≤ 14112 := by
-    obtain ⟨_,_,_,trace,calls⟩ := extra one two lo hi
-    have := (tailDeadline code.movement room short early trace calls).1
-    omega
+  have deadline (tail : ∃ r h air, Recovery.Trace x b 24 r h ∧ TailCalls rom x b r h air) :
+      lost x b ≤ 14096 := by
+    obtain ⟨_,_,_,trace,calls⟩ := tail
+    exact (tailDeadline code.movement room short early trace calls).1
   have near : x b < 477*256 := by
     apply Int.lt_of_not_ge
     intro far
-    obtain ⟨u,g,start,steps,quiet,check⟩ := deep far
-    exact Int.not_lt.mpr far (check.near steps start candidate opening right deadline quiet)
+    obtain ⟨u,g,start,steps,check,options⟩ := deep far
+    apply Int.not_lt.mpr far
+    rcases options with ⟨quiet,extra⟩ | ⟨stop,entry,tail⟩
+    · apply check.near steps start candidate opening right _ quiet
+      intro one two _ hi
+      have := deadline (extra one two hi)
+      omega
+    have cost := deadline tail
+    have quiet := entry.quiet code.movement code.wall steps start stop candidate opening right far cost
+    exact check.near steps start candidate opening right (by intros; omega) quiet
   obtain ⟨low,high,fast⟩ := secondByTrace candidate left recovery near
   rcases contact near with top | foot
   · have := top.slow side code.wall low high

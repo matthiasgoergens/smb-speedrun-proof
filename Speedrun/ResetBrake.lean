@@ -2,15 +2,42 @@ import Speedrun.DriftCount
 import Speedrun.PushWindow
 
 namespace Speedrun.Warps.Skid
-open Selector Offsets
+open Selector Offsets NES World11.Accel
+
+/-- With no skid reset, an ordinary movement call from speed
+byte five through ten cannot gain over 64 and clear its speed.
+The backward correction would consume the whole raw move. -/
+theorem noSkidEntry (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (call : BurstCall rom x y v z face next False True)
+    (large : x+64 < y) (low : z ≤ 255) (lo : 1280 ≤ v) (hi : v < 2816) :
+    PushEntry rom v := by
+  obtain ⟨s,reg,f,pad,buttons,raw,w,ready,rfl,rfl,speed,faceEq,input,filtered,spring,
+    start,margin,land,table,observed,exit,_,keep⟩ := call
+  have bounded := f.base_bounded pad ready
+  rw [← speed] at bounded
+  have same := speed.trans (keep trivial)
+  refine ⟨s,reg,buttons,pad.air,by rw [same],bounded,filtered,land,?_⟩
+  obtain ⟨u,step,_,_,result⟩ :=
+    motion_recovery code s reg f pad ready speed faceEq input buttons filtered spring land table
+  unfold coord at observed start
+  rw [result (fun p u g ↦ decide (g = next ∧ p = raw ∧ u.units = w)),
+    decide_eq_true_eq,start] at observed
+  obtain ⟨rfl,rfl,rfl⟩ := observed
+  rw [result (fun _ u _ ↦ decide (u.units ≤ 255)),decide_eq_true_eq]
+  apply Int.le_of_not_gt
+  intro high
+  have := step.gain
+  rcases exit.cases wall (by omega) with ⟨_,same⟩ | ⟨_,⟨slow,_⟩|back⟩ <;> omega
 
 /-- Only a large reset immediately following at least four
 positive speed bytes needs the no-skid entry observation. -/
 def BrakeAtReset (rom : ROM) (x v : Nat → Int) (l b : Nat) :=
   ∀ j, l+4 ≤ j → j < b → LargeReset x v j →
-    (∀ i, j-3 ≤ i → i ≤ j → 256 ≤ v i) → 1280 ≤ v j → v j < 2816 → PushEntry rom (v j)
+    (∀ i, j-3 ≤ i → i ≤ j → 256 ≤ v i) → 1280 ≤ v j → v j < 2816 →
+      PushEntry rom (v j) ∨ ∃ face next,
+        BurstCall rom (x j) (x (j+1)) (v j) (v (j+1)) face next False True
 
-theorem BrakeAtReset.quiet (motion : MotionCode rom)
+theorem BrakeAtReset.quiet (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (entry : BrakeAtReset rom x v (a+1) b)
     (steps : BurstSteps x v f (a+1) b) (start : v (a+1) ≤ 255) (stop : v b ≤ 255)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
@@ -77,11 +104,16 @@ theorem BrakeAtReset.quiet (motion : MotionCode rom)
   have low : v j < 1280 := by
     apply Int.lt_of_not_ge
     intro speed
-    have := (entry j (by omega) (by omega) ⟨reset,high⟩ (by
+    have proof := (entry j (by omega) (by omega) ⟨reset,high⟩ (by
       intro q left right
       by_cases prior : q ≤ t+1
       · exact positive q (by omega) prior
-      exact pos q (by omega) (by omega)) speed below).slow motion
+      exact pos q (by omega) (by omega)) speed below)
+    have push : PushEntry rom (v j) := by
+      rcases proof with direct | ⟨_,_,call⟩
+      · exact direct
+      exact noSkidEntry motion wall call high reset speed below
+    have := push.slow motion
     omega
   have prev := (steps (j-1) (by omega) (by omega))
   rw [Nat.sub_add_cancel (by omega : 1 ≤ j)] at prev

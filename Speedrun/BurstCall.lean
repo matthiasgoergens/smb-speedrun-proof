@@ -11,7 +11,8 @@ def BurstExit (rom : ROM) (raw w y z : Int) :=
       check rom (fun m ↦ test (coord m) (velocity m).units) 36 0xdf4b t = test y z
 
 /-- Land movement on an arbitrary ground or airborne update. -/
-def BurstCall (rom : ROM) (x y v z : Int) (face next : Nat) (release : Prop := False) :=
+def BurstCall (rom : ROM) (x y v z : Int) (face next : Nat) (release : Prop := False)
+    (keep : Prop := False) :=
   ∃ (s : CPU) (reg : Byte) (f : Frame) (pad : Input) (buttons : Fin 4) (raw w : Int),
     f.Ready ∧ f.velocity.units = v ∧ f.face = face ∧
     velocity s.ram = f.base pad ∧ (s.ram 0x33).toNat = face ∧
@@ -21,9 +22,10 @@ def BurstCall (rom : ROM) (x y v z : Int) (face next : Nat) (release : Prop := F
     (256 ≤ v → limits s.ram = physics false (f.mode pad) f.fast false f.turn) ∧
     motion rom pad.air s reg (fun r _ ↦ decide
       ((r 0x33).toNat = next ∧ coord r = raw ∧ (velocity r).units = w)) = true ∧
-    BurstExit rom raw w y z ∧ (release → 256 ≤ raw ∧ raw < y)
+    BurstExit rom raw w y z ∧ (release → 256 ≤ raw ∧ raw < y) ∧
+    (keep → f.base pad = f.velocity)
 
-private theorem BurstExit.cases (wall : ImpedeBlock rom) (exit : BurstExit rom raw w y z)
+theorem BurstExit.cases (wall : ImpedeBlock rom) (exit : BurstExit rom raw w y z)
     (lo : -10240 ≤ w) :
     (y = raw ∧ z = w) ∨ (z ≤ 255 ∧
       ((w ≤ 255 ∧ y ≤ raw+256) ∨ y = (raw-256)%16777216)) := by
@@ -75,7 +77,7 @@ theorem BurstCall.details (code : MotionCode rom) (wall : ImpedeBlock rom)
       (z ≤ 255 → w ≤ 6575 → y-x ≤ 256) ∧
       (z ≤ 255 → 2816 ≤ v → y-x ≤ max 0 (16*(w/256)-256)) := by
   obtain ⟨s,reg,f,pad,buttons,raw,w,ready,rfl,rfl,speed,faceEq,input,filtered,spring,
-    start,margin,land,table,observed,exit,push⟩ := call
+    start,margin,land,table,observed,exit,push,_⟩ := call
   have high := fastNext s f pad buttons ready speed land
   have fast := burstNext s f pad buttons ready speed land
   have low : -10240 ≤ w ∧ (2816 ≤ f.velocity.units → 256 ≤ w) ∧
