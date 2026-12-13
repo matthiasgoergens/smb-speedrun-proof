@@ -132,4 +132,81 @@ theorem Walk.locate (sites : Code rom) (pair : PairCode rom)
     exact .inr found
 
 #print axioms Walk.locate
+
+open NES WorldStore
+
+/-- At $DCF6 retain the two CPU returns, including the saved left
+tile, and match the transfer to the actual handler RAM. No page,
+horizontal coordinate or non-empty read is assumed. -/
+def Foot (rom : ROM) (t u : RAM) :=
+  ∃ s l r : CPU, s.ram = t ∧ FootBand (t 0xce).toNat ∧
+    t 0xeb = 14 ∧ t (leftCell (t 0xce).toNat) = 0 ∧
+    (∀ test, leftFoot rom s test = test l) ∧ (∀ test, rightFoot rom l test = test r) ∧
+    ∀ test : RAM → Bool, Skid.finish rom r l.a (fun w ↦ test w.ram) = test u
+
+/-- Use the height at the side loop, which may differ from the
+height before landing. Match the second iteration to the handler
+if the first one ran to completion with selector one. -/
+def Flank (rom : ROM) (t u : RAM) :=
+  ∃ s : CPU, s.ram = t ∧ 72 ≤ (t 0xce).toNat ∧ (t 0xce).toNat < 184 ∧
+    t 0xeb = 14 ∧ t 0x61d = 0 ∧ t 0x62d = 0 ∧ t 0x63d = 0 ∧
+    t 0x64d = 0 ∧ t 0x65d = 0 ∧ t 0x66d = 0 ∧ (168 ≤ (t 0xce).toNat → t 0x67d = 0) ∧
+    (leftPass rom s (fun m ↦ m 0 == 1) = false ∨
+      ∃ m, (∀ test, leftPass rom s test = test m) ∧ Side.Route rom 0xdd66 m u)
+
+def inspect (rom : ROM) (side : Bool) := if side then Flank rom else Foot rom
+
+private theorem column (t : RAM) (lo : 256*256 ≤ coord t) (hi : coord t < 512*256) :
+    t 0x6d = 1 ∧ t 0x86 = BitVec.ofNat 8 ((coord t / 256).toNat - 256) := by
+  simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at *
+  constructor <;> rw [← BitVec.toNat_inj] <;> simp <;> omega
+
+theorem Checked.classify (sites : Code rom) (pair : PairCode rom)
+    (path : Checked rom (inspect rom) m es n) (slot : Index.Slot m)
+    (range : -40 ≤ signedByte (velocity m).speed) (mark : PushMark n)
+    (lo : 463*256 ≤ coord n) (hi : coord n < 479*256) :
+    FootTransfer rom (coord n / 256 - 1).toNat ∨ ForwardSide rom (coord n) := by
+  obtain ⟨side,u,walk,out⟩ := path
+  obtain ⟨same,t,eq,view⟩ := walk.locate sites pair slot
+  rw [same.speed] at range
+  obtain ⟨other,slow⟩ := (wallMark pair.wall u out range).mp mark
+  have speed : signedByte (velocity u.ram).speed ≤ 0 := by unfold Velocity.units at slow; omega
+  have seen := out (fun r ↦ decide (coord r = coord n))
+  have step : coord n = coord u.ram + 256 := by
+    rw [impede_position pair.wall u range (fun x ↦ decide (x = coord n))] at seen
+    have dir : (u.ram 0 == 1) = false := beq_eq_false_iff_ne.mpr other
+    simp only [collisionCorrection,dir,Bool.false_eq_true,↓reduceIte,
+      show ¬ 0 < signedByte (velocity u.ram).speed by omega,decide_true,decide_eq_true_eq] at seen
+    have bound : 0 ≤ coord u.ram ∧ coord u.ram < 16777216 := by
+      simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
+      omega
+    omega
+  have raw := eq.pos
+  obtain ⟨page,pixel⟩ := column t (by omega) (by omega)
+  cases side with
+  | false =>
+    change Foot rom t u.ram at view
+    obtain ⟨s,l,r,rfl,band,size,clear,first,second,done⟩ := view
+    left
+    rw [show coord n / 256 - 1 = coord s.ram / 256 by omega]
+    exact ⟨s,l,r,_,band,page,pixel,size,by simp,clear,first,second,done (fun _ ↦ true)⟩
+  | true =>
+    change Flank rom t u.ram at view
+    obtain ⟨s,rfl,low,high,size,a,b,c,d,e,f,g,trace⟩ := view
+    right
+    refine ⟨coord s.ram,s,_,by omega,low,high,u,raw.symm,by omega,range,by simpa using seen,?_⟩
+    have layout : sideColumn s (coord s.ram / 256).toNat (s.ram 0xce).toNat = s := by
+      have height : s.ram 0xce = BitVec.ofNat 8 (s.ram 0xce).toNat := by simp
+      unfold sideColumn sideAt
+      simp only [sameStore _ _ _ page,sameStore _ _ _ pixel,
+        sameStore _ _ _ height,sameStore _ _ _ size,
+        sameStore _ _ _ a,sameStore _ _ _ b,sameStore _ _ _ c,sameStore _ _ _ d,
+        sameStore _ _ _ e,sameStore _ _ _ f]
+      split
+      · rfl
+      exact sameStore _ _ _ (g (by omega))
+    rw [layout]
+    exact trace
+
+#print axioms Checked.classify
 end Speedrun.Warps.Skid.PadMotion.Sites
