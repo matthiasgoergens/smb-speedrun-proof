@@ -141,8 +141,8 @@ theorem RapidReset.excluded (code : PairCode rom) (side : TopCode rom) (loop : S
       exact path.incompatible code.movement fast third
     · obtain ⟨_,_,third,away,_⟩ := edge.speeds trace slow
       exact ground.incompatible code.movement third away
-    · obtain ⟨_,low,third,away,_⟩ := edge.speeds trace slow
-      exact (selected.reset code.movement low slow).incompatible code.movement third away
+    · obtain ⟨fast,low,third,away,_⟩ := edge.speeds trace slow
+      exact (selected.reset code.movement fast low slow).incompatible code.movement third away
     exact miss edge
   rcases twelve time with entry | ⟨feet,approach⟩
   · have := (clock.stationary entry).2.2.2 time
