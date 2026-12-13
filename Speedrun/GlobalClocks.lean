@@ -1,0 +1,107 @@
+import Speedrun.SearchRun
+import Speedrun.NearCastle
+
+namespace Speedrun.Warps.WorldStore
+open AnyPercent World11 Skid
+
+/-- Unique enabled transition for this segment, allowing slack
+after the required masked loads. -/
+def Takes (phase lag load elapsed tick : Nat) :=
+  Card phase lag load elapsed ∧
+  ∀ t : Nat, (t+1)%21 = phase → load+154 ≤ t+lag → t+lag ≤ elapsed → t = tick
+
+structure FastClocks (d : Direct axe) : Prop where
+  one : Takes 19 3 (542+d.runOne+48) d.warpOne 2034
+  four : Takes 19 4 (542+d.runFour+48+27+48) d.warpFour 1866
+  eight : ∃ load, SmallCastle 6000 5700 301 load ∧ Takes 1 1 load d.eight 3045
+  bullet : ∃ load, Bullet.End d.grabTwo d.doorTwo load ∧ Takes 1 1 load d.two 2142
+  hammer : ∃ load, Hammer.End d.grabThree d.doorThree ∧
+    Finish 301 d.grabThree d.doorThree load ∧ Takes 1 1 load d.three 2100
+  castle : ∀ rooms, CastlePath.Journey .start d.last rooms →
+    CastlePath.Options .start rooms d.last
+  slack : (d.first-1942) + (d.warpOne-2037) + (d.four-2061) + (d.warpFour-1870) +
+    (d.eight-3046) + (d.two-2143) + (d.three-2101) + (d.last-2644) ≤ axe-17844
+
+theorem clocks (d : Direct axe) (covered : Covered d) (tunnel : Wall.Tunnel d.runOne)
+    (castle : CastleRoute d.last) (search : FourTwo.Search d.runFour 1 x)
+    (opening : Drop.Opening x s) (fast : axe < 17865) : FastClocks d := by
+  obtain ⟨_,_,_,warp,_,bus⟩ := earlierCard d covered tunnel castle search opening fast
+  have first := normal_optimal.2 _ d.opening
+  have one := Wall.split tunnel d.toFour
+  have four := four_one d.firstCastle
+  obtain ⟨a,route,cardA⟩ := d.secondCastle
+  obtain ⟨b,enemy,cardB⟩ := covered
+  obtain ⟨c,pole,finish,cardC⟩ := d.hammer
+  have stage := eight_one route
+  have endB := Bullet.lower enemy
+  have endC := Hammer.no_improvement pole finish
+  have eight : 3046 ≤ d.eight := by obtain ⟨_,_,_,_⟩ := cardA; omega
+  have two : 2143 ≤ d.two := by obtain ⟨_,_,_,_⟩ := cardB; omega
+  have three : 2101 ≤ d.three := by obtain ⟨_,_,_,_⟩ := cardC; omega
+  obtain ⟨_,journey⟩ := castle
+  have last : 2644 ≤ d.last := CastlePath.lower journey
+  have time := d.elapsed
+  refine ⟨⟨d.toFour,?_⟩,⟨d.toEight,bus⟩,⟨a,route,cardA,?_⟩,⟨b,enemy,cardB,?_⟩,
+    ⟨c,pole,finish,cardC,?_⟩,?_,by omega⟩
+  · intro t grid lo hi
+    have := Wall.split (elapsed := t+3) tunnel ⟨t,grid,lo,by omega⟩
+    omega
+  · intro t grid lo hi; omega
+  · intro t grid lo hi; omega
+  · intro t grid lo hi; omega
+  · intro rooms h
+    exact CastlePath.near h (by decide) (by change d.last < 2644+42; omega)
+
+variable {step : Nat → Nat → Nat → Prop}
+
+/-- All constraints hold together on one world-store history and
+one choice of the per-stage witnesses. -/
+theorem globalClocks (ok : Sound step) (run : SearchRun step ws es axe)
+    (fast : axe < 17865) :
+    ws = target ∧ (∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) ∧
+    17844 ≤ axe ∧ ∃ (d : Direct axe), ∃ x s, Covered d ∧ Wall.Tunnel d.runOne ∧
+      CastleRoute d.last ∧ FourTwo.Search d.runFour 1 x ∧ Drop.Opening x s ∧
+      FastClocks d ∧ 1047 ≤ d.runFour ∧ d.runFour ≤ 1051 ∧
+      1870 ≤ d.warpFour ∧ d.warpFour < 1891 := by
+  obtain ⟨route,edges⟩ := order ok run (by omega)
+  obtain ⟨d,x,s,c,t,j,p,o,low,rest⟩ := searchOfFaster ok run fast
+  exact ⟨route,edges,low,d,x,s,c,t,j,p,o,clocks d c t j p o fast,rest⟩
+
+/-- The local coverage obligation left by the global proof.
+For a given contact the approach restriction is needed only before
+pixel 468. The approach may be omitted if another certificate applies. -/
+def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
+  let extra := x n / 256 - 1348
+  let k := (b : Int)-a-1
+  ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
+  ¬ PairCoverage rom x a b ∧ ¬ FreezeSearch.Protected x b ∧
+  (Approach rom x a → (∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256) →
+    (a ≤ 199 → 10+extra ≤ k ∧ 574+extra ≤ n) ∧
+    (x (a+1) < 468*256 → 9+extra ≤ k ∧ 573+extra ≤ n) ∧
+    (x (a+1) < 467*256+64 → 10+extra ≤ k ∧ 574+extra ≤ n) ∧
+    (x (a+1) < 466*256+48 → 11+extra ≤ k ∧ 575+extra ≤ n))
+
+theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
+    (fast : axe < 17865) (code : PairCode rom) (side : TopCode rom)
+    (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : TopGeometry rom)
+    (feet : ClearFeet rom) :
+    ws = target ∧ (∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) ∧
+    17844 ≤ axe ∧ ∃ (d : Direct axe), ∃ x s a b n,
+      FastClocks d ∧ 1047 ≤ d.runFour ∧ d.runFour ≤ 1051 ∧
+      FourTwo.Search d.runFour 1 x ∧ Drop.Opening x s ∧
+      50 ≤ a ∧ b+21 ≤ n-6 ∧ n+475 ≤ d.runFour ∧ FreezeSearch.Room x n 1 ∧
+      x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
+      FourTwo.Contender x a b ∧ PipeBudget x a b n ∧ Outstanding rom x a b n := by
+  obtain ⟨route,edges,low,d,x,s,c,t,j,p,o,clock,lo,hi,_⟩ := globalClocks ok run fast
+  obtain ⟨_,_,a,b,n,start,finish,time,room,camera,candidate,budget,i,u,v,f⟩ :=
+    fasterUncovered code side floor brick clear d c t j p o fast
+  refine ⟨route,edges,low,d,x,s,a,b,n,clock,lo,hi,p,o,start,finish,time,room,camera,
+    candidate,budget,i,u,v,f,?_⟩
+  intro entry drift
+  exact ⟨entry.early code.movement code.wall feet drift room candidate o budget camera,
+    entry.deadlines code.movement code.wall feet drift room candidate budget camera⟩
+
+end Speedrun.Warps.WorldStore
+#print axioms Speedrun.Warps.WorldStore.globalClocks
+#print axioms Speedrun.Warps.WorldStore.globalContact
+#print axioms Speedrun.Warps.WorldStore.clocks
