@@ -93,10 +93,10 @@ theorem excludeSecondWall (x : Nat → Int) (n count a b : Nat)
   noSecondWall motionCode impedeBlock
 #print axioms excludeSecondWall
 
-theorem excludeTopBand (x y w : Nat → Int) (row g : Int) (n count a b : Nat)
-    (s : Nat → Speedrun.World11.Accel.Frame) (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
-    type_of% (noTopBand (x := x) (y := y) (w := w) (row := row) (g := g) (n := n) (count := count) (a := a) (b := b)
-      (s := s) (v := v) (f := f) (air := air) motionCode impedeBlock topCode indexCode) :=
+theorem excludeTopBand (x y w : Nat → Int) (row g : Int) (a b : Nat)
+    (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) :
+    type_of% (noTopBand (x := x) (y := y) (w := w) (row := row) (g := g) (a := a) (b := b)
+      (v := v) (f := f) (air := air) motionCode impedeBlock topCode indexCode) :=
   noTopBand motionCode impedeBlock topCode indexCode
 #print axioms excludeTopBand
 

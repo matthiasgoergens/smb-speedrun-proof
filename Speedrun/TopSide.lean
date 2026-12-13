@@ -50,17 +50,13 @@ theorem TopContact.slow (code : TopCode rom) (wall : ImpedeBlock rom)
   simp only [ite_eq_right (by omega : ¬ v < 0),eq_comm (a := true),decide_eq_true_eq] at result
   omega
 
-/-- Eight pixels of drift are too few to reach the far side of
-the wall on recovery move two. A speed reset is already too late. -/
-theorem secondAtTop (motion : MotionCode rom) (wall : ImpedeBlock rom)
-    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
-    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
-    (seq : Sequence rom x b v f air) (gain : x b - x (a+1) ≤ 2048) :
+/-- From a release before pixel 477 the first two moves stay near
+the wall. A speed reset would leave too little camera travel. -/
+theorem secondBefore477 (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (candidate : FourTwo.Contender x a b)
+    (left : 466*256 ≤ x (a+1))
+    (seq : Sequence rom x b v f air) (release : x b < 477*256) :
     474*256 ≤ x (b+2) ∧ x (b+2) < 478*256 ∧ 256 ≤ v 2 := by
-  have sched := (schedule candidate opening).2.2 left right
-  have endpt : b+26 ≤ n-6 :=
-    roomForTail room opening (b := b+2) (by omega) (.inl (by omega))
   have r := seq.trace motion wall
   have trace : Recovery.Trace x b 21 v f :=
     ⟨r.start,fun j h ↦ r.step j (by omega),fun j h ↦ r.move j (by omega)⟩
@@ -72,26 +68,42 @@ theorem secondAtTop (motion : MotionCode rom) (wall : ImpedeBlock rom)
   refine ⟨by omega,by omega,?_⟩
   apply Int.le_of_not_gt
   intro slow
-  obtain ⟨clock,loss,_⟩ :=
-    secondReset motion wall room short endpt candidate opening seq (by omega)
-  unfold slip at loss
+  have shifted : Recovery.Trace x (b+2) 13 (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) := by
+    refine ⟨(by omega : v 2 ≤ 255),fun i hi ↦ r.step (2+i) (by omega),?_⟩
+    intro i hi
+    rw [Nat.add_assoc b 2 i]
+    exact r.move (2+i) (by omega)
+  have lead := Offsets.charge (Offsets.recovery_window shifted (k := 13) (by decide) (by decide))
+  rw [show Offsets.deficit Recovery.limit 13 = 5792 by decide +kernel,
+      show b+2+13=b+15 by omega] at lead
+  have init := r.start
+  have accel := (r.step 0 (by decide)).gain
+  have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := r.move 0 (by decide)
+  have second : x (b+2) - x (b+1) ≤ max 0 (16*(v 2/256)) := r.move 1 (by decide)
+  simp only [Nat.reduceAdd] at accel
+  unfold Offsets.lost at lead
   omega
 
+theorem secondAtTop (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (candidate : FourTwo.Contender x a b)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (seq : Sequence rom x b v f air) (gain : x b - x (a+1) ≤ 2048) :
+    474*256 ≤ x (b+2) ∧ x (b+2) < 478*256 ∧ 256 ≤ v 2 := by
+  exact secondBefore477 motion wall candidate left seq (by omega)
+
 theorem noTopSide (motion : MotionCode rom) (wall : ImpedeBlock rom) (side : TopCode rom)
-    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
-    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (candidate : FourTwo.Contender x a b)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (seq : Sequence rom x b v f air) (gain : x b - x (a+1) ≤ 2048) :
     ¬ TopContact rom (x (b+2)) (v 2) := by
-  obtain ⟨lo,hi,fast⟩ := secondAtTop motion wall room short candidate opening left right seq gain
+  obtain ⟨lo,hi,fast⟩ := secondAtTop motion wall candidate left right seq gain
   intro hit
   have := hit.slow side wall lo hi
   omega
 
 theorem noTopBand (motion : MotionCode rom) (wall : ImpedeBlock rom) (side : TopCode rom)
     (index : Index.Code rom bg hs pcs)
-    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
-    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (candidate : FourTwo.Contender x a b)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (seq : Sequence rom x b v f air)
     (band : FallingBand x y w a b row g) (rate : 96 ≤ g)
@@ -100,7 +112,7 @@ theorem noTopBand (motion : MotionCode rom) (wall : ImpedeBlock rom) (side : Top
       0 ≤ w i → w i ≤ 15 → MediumPhase (y i) (w i)) :
     ¬ TopContact rom (x (b+2)) (v 2) := by
   have time := candidate.1.2.2.1
-  exact noTopSide motion wall side room short candidate opening left right seq
+  exact noTopSide motion wall side candidate left right seq
     (band.eight (fun i lo hi ↦ (calls i lo hi).cap motion index) (by omega) rate phase)
 
 /-- An alternative to classifying the first fast pair. Only the second
@@ -127,15 +139,12 @@ theorem secondRooms (code : PairCode rom) (side : TopCode rom)
   intro one a b start endpt candidate
   rcases cover one a b start endpt candidate with
     ⟨left,right,⟨y,w,row,g,band,rate,calls⟩,v,f,air,seq,contact⟩ | other
-  · obtain ⟨n,_,_,_,_,room,roof,time⟩ := path
-    have := Roof.lower roof
-    have duration := candidate.1.2.2.1
+  · have duration := candidate.1.2.2.1
     have gain := band.eightOfMiss (fun i l h ↦ (calls i l h).1.cap code.movement index)
       (by omega) rate (fun limit i l h advance down near ↦ by
         obtain ⟨_,_,safe,flight⟩ := (calls i l (by omega)).2 limit h advance down near
         exact flight.miss safe down near)
-    obtain ⟨lo,hi,fast⟩ := secondAtTop code.movement code.wall room (by omega)
-      candidate opening left right seq gain
+    obtain ⟨lo,hi,fast⟩ := secondAtTop code.movement code.wall candidate left right seq gain
     exfalso
     rcases contact with top | foot
     · have := top.slow side code.wall lo hi
