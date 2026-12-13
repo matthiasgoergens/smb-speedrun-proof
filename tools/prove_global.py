@@ -156,6 +156,11 @@ def check_coins(directory):
     check(directory, "CoinCode", scoped(source, "CoinCode"), ["CoinCode.tiles"])
 
 
+def check_floor(directory):
+    source = Path(__file__).with_name("floor-stop.lean.in").read_text()
+    check(directory, "FloorCode", scoped(source, "FloorCode"), ["FloorCode.floor"])
+
+
 def check_contact(directory):
     text = Path(__file__).with_name("global-contact.lean.in").read_text()
     route = Path(__file__).with_name("foot-route.lean.in").read_text()
@@ -206,6 +211,7 @@ def prove(prg, directory, *, contact_only=False):
     check_image(directory)
     check_layout(prg, directory)
     check_coins(directory)
+    check_floor(directory)
     check_contact(directory)
     if not contact_only:
         check_remaining(prg, directory)

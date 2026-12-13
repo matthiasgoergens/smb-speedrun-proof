@@ -1,0 +1,18 @@
+import Speedrun.FloorStop
+import ContactImage
+
+open Speedrun Speedrun.Selector Speedrun.Warps.Skid PadMotion.Sites
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 30000000
+
+theorem floor : FloorStopCode Cartridge.read := by
+  rw [← MovementCode.sameImage]
+  intro s p y test lo hi low high
+  have x : p = 461 ∨ p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 := by omega
+  have h : y = 176 ∨ y = 177 ∨ y = 178 ∨ y = 179 ∨ y = 180 := by omega
+  rcases x with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases h with rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+
+#print axioms floor
