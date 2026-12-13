@@ -14,21 +14,22 @@ def SecondFoot (rom : ROM) (x : Nat → Int) (a b : Nat) :=
       ∃ air, Recovery.Trace x b 26 v f ∧
         TailCalls rom x (b+2) (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) air)
 
-theorem SecondFoot.tight (code : PairCode rom)
+/-- A reset on the second recovery move, whatever its cause. -/
+def SecondSlow (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  ∃ v f, Recovery.Trace x b 21 v f ∧ v 2 ≤ 255 ∧
+    (11 ≤ x b/256 - x (a+1)/256 →
+      ∃ air, Recovery.Trace x b 26 v f ∧
+        TailCalls rom x (b+2) (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) air)
+
+theorem SecondSlow.price (code : MotionCode rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (feet : SecondFoot rom x a b) :
+    (early : b ≤ 240) (slow : SecondSlow rom x a b) :
     b = a+12 ∧ slip x a b ≤ 192 ∧ 11 = x b/256 - x (a+1)/256 ∧
     8176 ≤ lost x a ∧ lost x a + slip x a b ≤ 8368 ∧
-    (a = 199 ∨ a = 200) ∧ 640*(a : Int) - 7984 + slip x a b ≤ x (a+1) ∧
+    640*(a : Int) - 7984 + slip x a b ≤ x (a+1) ∧
     (BrakeEvidence rom x n → lost x a + slip x a b ≤ 8352) := by
-  obtain ⟨left,right,v,f,trace,hit,later⟩ := feet
-  obtain ⟨earliest,_,_,early,_,bound,_⟩ := (schedule candidate opening).2.2 left right
-  have move := charge (recovery_window trace (k := 2) (by decide) (by decide))
-  rw [show deficit Recovery.limit 2 = 1184 by decide] at move
-  unfold lost at move
-  have reset := hit.slow code.direction code.foot code.probe code.scroll code.head code.bump
-    code.wall (secondProgress candidate trace left) (by omega)
+  obtain ⟨v,f,trace,reset,later⟩ := slow
   have gain : 11 ≤ x b/256 - x (a+1)/256 := by
     apply Int.le_of_not_gt
     intro slow
@@ -46,8 +47,8 @@ theorem SecondFoot.tight (code : PairCode rom)
     have travel := mono room.cap (Nat.zero_le n) (Nat.le_refl n)
     unfold lost at travel
     omega
-  obtain ⟨post,brake⟩ := budget24 code.movement room short endpt
-  have price := (tailPrice code.movement shifted calls).1
+  obtain ⟨post,brake⟩ := budget24 code room short endpt
+  have price := (tailPrice code shifted calls).1
   have init := trace.start
   have accel := (trace.step 0 (by decide)).gain
   have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := trace.move 0 (by decide)
@@ -56,7 +57,33 @@ theorem SecondFoot.tight (code : PairCode rom)
   have pre := candidate.2.2.1 s opening
   obtain ⟨impact,cap,_,_⟩ := candidate.1
   unfold slip lost at *
-  exact ⟨by omega,by omega,by omega,pre,by omega,by omega,by omega,fun h ↦ by have := brake h; omega⟩
+  exact ⟨by omega,by omega,by omega,pre,by omega,by omega,fun h ↦ by have := brake h; omega⟩
+
+theorem SecondFoot.tight (code : PairCode rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (feet : SecondFoot rom x a b) :
+    b = a+12 ∧ slip x a b ≤ 192 ∧ 11 = x b/256 - x (a+1)/256 ∧
+    8176 ≤ lost x a ∧ lost x a + slip x a b ≤ 8368 ∧
+    (a = 199 ∨ a = 200) ∧ 640*(a : Int) - 7984 + slip x a b ≤ x (a+1) ∧
+    (BrakeEvidence rom x n → lost x a + slip x a b ≤ 8352) := by
+  obtain ⟨left,right,v,f,trace,hit,later⟩ := feet
+  obtain ⟨earliest,_,_,early,_,bound,_⟩ := (schedule candidate opening).2.2 left right
+  have move := charge (recovery_window trace (k := 2) (by decide) (by decide))
+  rw [show deficit Recovery.limit 2 = 1184 by decide] at move
+  unfold lost at move
+  have reset := hit.slow code.direction code.foot code.probe code.scroll code.head code.bump
+    code.wall (secondProgress candidate trace left) (by omega)
+  obtain ⟨time,cost,gain,pre,budget,limit,brake⟩ :=
+    SecondSlow.price code.movement room short candidate opening (by omega)
+      ⟨v,f,trace,reset,later⟩
+  have nonneg : 0 ≤ slip x a b := by
+    have := candidate.1.2.1
+    unfold slip
+    omega
+  exact ⟨time,cost,gain,pre,budget,by omega,limit,brake⟩
+
+#print axioms SecondSlow.price
 
 def DriftCapAt (x : Nat → Int) (a b : Nat) :=
   ∀ t, a+1 ≤ t → t < b → x (t+1)-x t ≤ 256

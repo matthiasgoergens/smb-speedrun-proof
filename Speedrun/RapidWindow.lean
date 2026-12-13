@@ -1,3 +1,4 @@
+import Speedrun.WallTravel
 import Speedrun.TenProbes
 import Speedrun.SecondFoot
 import Speedrun.RapidGate
@@ -115,7 +116,8 @@ theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
 #print axioms RapidSeries.window
 
 def RapidCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
-  SecondFoot rom x a b ∧ DriftCapAt x a b ∧
+  (SecondFoot rom x a b ∨
+    (463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ SecondSlow rom x a b)) ∧ DriftCapAt x a b ∧
     StripCode rom ∧ OffsetCode rom ∧ (RapidWindow rom x a b ∨ RapidSeries rom x a)
 
 theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
@@ -124,7 +126,16 @@ theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (cover : RapidCoverage rom x a b) : False := by
   obtain ⟨feet,cap,strip,offset,path⟩ := cover
-  obtain ⟨time,slack,_⟩ := feet.tight code room short candidate opening
+  have info : 463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+      b = a+12 ∧ slip x a b ≤ 192 := by
+    rcases feet with foot | ⟨left,right,slow⟩
+    · obtain ⟨time,slack,_⟩ := foot.tight code room short candidate opening
+      have := foot.1
+      exact ⟨by omega,foot.2.1,time,slack⟩
+    have := (Draw.releaseLimit room candidate right).2
+    obtain ⟨time,slack,_⟩ := slow.price code.movement room short candidate opening (by omega)
+    exact ⟨left,right,time,slack⟩
+  obtain ⟨left,right,time,slack⟩ := info
   have gain (i : Nat) (lo : a+1 ≤ i) (hi : i < b) : 33 ≤ x (i+1)-x i := by
     have := slipAt cap lo hi
     omega
@@ -146,8 +157,6 @@ theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
       omega
   have h := bounds (k+1) (by omega)
   rw [← Nat.add_assoc] at h
-  have := feet.1
-  have := feet.2.1
   omega
 
 #print axioms RapidCoverage.excluded
