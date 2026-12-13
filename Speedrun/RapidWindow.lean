@@ -330,27 +330,17 @@ theorem LinkedSeries.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
 
 #print axioms LinkedSeries.project
 
-def RapidCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
-  (SecondFoot rom x a b ∨
-    (463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ SecondSlow rom x a b)) ∧ DriftCapAt x a b ∧
-    StripCode rom ∧ OffsetCode rom ∧ (RapidWindow rom x a b ∨ RapidSeries rom x a ∨ LinkedSeries rom x a)
+/-- Observations needed to exclude ten consecutive rapid advances.
+The clock argument supplying their minimum speed is independent. -/
+def RapidEvidence (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  DriftCapAt x a b ∧ StripCode rom ∧ OffsetCode rom ∧
+    (RapidWindow rom x a b ∨ RapidSeries rom x a ∨ LinkedSeries rom x a)
 
-theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
+theorem RapidEvidence.blocked (code : PairCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom) (gravity : PlayerGravity rom)
-    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
-    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (cover : RapidCoverage rom x a b) : False := by
-  obtain ⟨feet,cap,strip,offset,path⟩ := cover
-  have info : 463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-      b = a+12 ∧ slip x a b ≤ 192 := by
-    rcases feet with foot | ⟨left,right,slow⟩
-    · obtain ⟨time,slack,_⟩ := foot.tight code room short candidate opening
-      have := foot.1
-      exact ⟨by omega,foot.2.1,time,slack⟩
-    have := (Draw.releaseLimit room candidate right).2
-    obtain ⟨time,slack,_⟩ := slow.price code.movement room short candidate opening (by omega)
-    exact ⟨left,right,time,slack⟩
-  obtain ⟨left,right,time,slack⟩ := info
+    (evidence : RapidEvidence rom x a b) (left : 463*256 ≤ x (a+1))
+    (right : x (a+1) < 469*256) (time : a+11 ≤ b) (slack : slip x a b ≤ 223) : False := by
+  obtain ⟨cap,strip,offset,path⟩ := evidence
   have gain (i : Nat) (lo : a+1 ≤ i) (hi : i < b) : 33 ≤ x (i+1)-x i := by
     have := slipAt cap lo hi
     omega
@@ -377,6 +367,29 @@ theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
   have h := bounds (k+1) (by omega)
   rw [← Nat.add_assoc] at h
   omega
+
+def RapidCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  (SecondFoot rom x a b ∨
+    (463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ SecondSlow rom x a b)) ∧
+    RapidEvidence rom x a b
+
+theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
+    (column : ColumnCode rom) (gate : FootGate rom) (gravity : PlayerGravity rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (cover : RapidCoverage rom x a b) : False := by
+  obtain ⟨feet,evidence⟩ := cover
+  have info : 463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+      b = a+12 ∧ slip x a b ≤ 192 := by
+    rcases feet with foot | ⟨left,right,slow⟩
+    · obtain ⟨time,slack,_⟩ := foot.tight code room short candidate opening
+      have := foot.1
+      exact ⟨by omega,foot.2.1,time,slack⟩
+    have := (Draw.releaseLimit room candidate right).2
+    obtain ⟨time,slack,_⟩ := slow.price code.movement room short candidate opening (by omega)
+    exact ⟨left,right,time,slack⟩
+  obtain ⟨left,right,time,slack⟩ := info
+  exact evidence.blocked code loop column gate gravity left right (by omega) (by omega)
 
 #print axioms RapidCoverage.excluded
 #print axioms RapidWindow.blocked
