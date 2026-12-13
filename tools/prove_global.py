@@ -183,6 +183,9 @@ def prove(prg, directory):
           ["FrontCode.flame", "FrontCode.bowser", "FrontCode.tracked", "FrontCode.allocation",
            "FrontCode.selected", "FrontCode.project", "FrontCode.checked",
            "FrontCode.attainable", "FrontCode.equivalent"])
+    writes = Path(__file__).with_name("world-writes.lean.in").read_text()
+    check(directory, "WorldBytes", scoped(writes, "WorldBytes"),
+          ["WorldBytes.allowed", "WorldBytes.routes"])
     global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
@@ -197,7 +200,7 @@ def prove(prg, directory):
            "GlobalRun.allocatedInputOptimal",
            "GlobalRun.relaxedOptimal", "GlobalRun.relaxedInputOptimal",
            "GlobalRun.retryBound", "GlobalRun.noRetry",
-           "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
+           "GlobalRun.sameRoutes", "GlobalRun.axeOptimal", "GlobalRun.walk", "GlobalRun.inputOptimal"], export=False)
 
 
 def main():

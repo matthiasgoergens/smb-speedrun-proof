@@ -1,0 +1,73 @@
+import Speedrun.WorldWrites
+import TimerCode
+import WorldCode
+import ResumeCode
+
+open Speedrun.Warps Speedrun.Warps.WorldWrites WorldCode
+open Speedrun.Warps.Continue Speedrun.Selector
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 24000000 in
+theorem audit : TimerWrites.auditPages review 0x8000 TimerCode.image = true := by
+  decide +kernel
+
+theorem loop : RoomClear.loop (imageCode TimerCode.image) = true := by decide +kernel
+
+theorem allowed (h : Store TimerCode.image pc dest) :
+    advanceSite pc = true ∨ copySite pc = true ∨ pc = 0x8493 :=
+  writers audit h
+
+-- This unaligned candidate is real. Its exclusion from Store is an assumption.
+example : TimerWrites.fetch TimerCode.image 0x261d = some 0x07666e ∧
+    TimerWrites.width 0x6e = some 0 ∧ physical 0x766 0 = 0x766 := by decide +kernel
+
+theorem castle : Store TimerCode.image 0x8478 0x75f := by
+  refine ⟨⟨0x478,0x075fee,0,0,rfl,?_,?_,?_,?_,?_,?_⟩,?_,?_⟩ <;> decide +kernel
+
+theorem pipe : Store TimerCode.image 0xdf26 0x75f := by
+  refine ⟨⟨0x5f26,0x075f8c,0,0,rfl,?_,?_,?_,?_,?_,?_⟩,?_,?_⟩ <;> decide +kernel
+
+abbrev path := Origin TimerCode.image ResumeCode.rom prg controlSource
+abbrev finish := WorldWrites.Finish TimerCode.image ResumeCode.rom prg controlSource
+
+private theorem advance {a : Account} {b : Byte} (prev : path 0x75f a)
+    (event : storeStep a.world (b.toNat+1) e) : path 0x75f (a.advance b e) := by
+  have tag : ∃ pc, Store TimerCode.image pc 0x75f ∧ advanceSite pc = true ∧
+      Action prg controlSource pc a.world (b.toNat+1) e := by
+    generalize a.world = w, b.toNat+1 = u at event ⊢
+    cases event with
+    | castle s v stored => exact ⟨_,castle,rfl,.castle s v stored⟩
+    | pipe s v control stored => exact ⟨_,pipe,rfl,.pipe s v control stored⟩
+  obtain ⟨pc,h,live,act⟩ := tag
+  apply Origin.absolute prev h
+  refine ⟨fun _ => ⟨e,act,rfl⟩,?_,?_⟩
+  all_goals
+    simp [advanceSite] at live
+    rcases live with rfl|rfl <;> intro bad <;> contradiction
+
+private theorem follow {a : Account} (log : WorldStore.Log storeStep w ws es)
+    (prev : path 0x75f a) (atWorld : a.world = w) :
+    finish (a.worlds ++ ws) (a.scroll ++ es) := by
+  induction log generalizing a with
+  | axe => exact ⟨a,prev,atWorld,rfl,List.append_nil _⟩
+  | @via w u e ws es event rest ih =>
+    have range : 1 ≤ u ∧ u ≤ 36 := by
+      cases (storeSound event).1 with
+      | one h | four h => simp at h; omega
+      | _ => decide
+    let b := BitVec.ofNat 8 (u-1)
+    have val : b.toNat+1 = u := by simp [b]; omega
+    have next := advance (b := b) (e := e) prev (by rw [val,atWorld]; exact event)
+    have h := ih next val
+    simpa [Account.advance,atWorld] using h
+
+theorem routes (ws es : List Nat) : finish ws es ↔ WorldStore.Log storeStep 1 ws es := by
+  constructor
+  · exact WorldWrites.project audit loop ResumeCode.verified storeSound
+  intro log
+  exact follow log (a := fresh) .clear rfl
+
+#print axioms audit
+#print axioms loop
+#print axioms allowed
+#print axioms routes

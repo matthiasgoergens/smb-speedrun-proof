@@ -1,5 +1,6 @@
 import Speedrun.Lookahead
 import WorldCode
+import WorldBytes
 import Markers
 import CastleCode
 import FrontCode
@@ -12,7 +13,7 @@ namespace GlobalRun
 /-- For the target order, allow checkpoint restarts and a journey
 using the cartridge castle parser, including the axe tile test. -/
 def Model (ws es : List Nat) (frames : Nat) :=
-  Continue.Finish ResumeCode.rom storeStep ws es ∧
+  WorldBytes.finish ws es ∧
   (ws ≠ target → WorldStore.Charge ws frames ∨ Aggregate.Walk ws frames 4587) ∧
   (ws = target → ∃ k, Retry.Direct ResumeCode.rom FreeCastle frames k)
 
@@ -47,7 +48,7 @@ theorem budgets (frames : Nat) :
 theorem same (ws es : List Nat) (frames : Nat) :
     Model ws es frames ↔ WorldStore.Model storeStep ws es frames := by
   unfold Model
-  rw [budgets,Continue.iff_log ResumeCode.verified storeSound]
+  rw [budgets,WorldBytes.routes]
   rfl
 
 theorem axeOptimal :
@@ -70,7 +71,7 @@ theorem walk : Model Aggregate.longOrder [0,0,0,0,0,0,0] 17866 := by
     have event := WorldStore.Change.castle (source := controlSource) s _ h
     simpa [s,Speedrun.Selector.CPU.store,Nat.mod_eq_of_lt (show n < 256 by omega),
       Nat.mod_eq_of_lt (show n+1 < 256 by omega)] using event
-  refine ⟨(Continue.iff_log ResumeCode.verified storeSound).mpr ?_,?_,?_⟩
+  refine ⟨(WorldBytes.routes _ _).mpr ?_,?_,?_⟩
   · exact .via (next 0 (by decide)) (.via (next 1 (by decide))
     (.via (next 2 (by decide)) (.via (next 3 (by decide))
     (.via (next 4 (by decide)) (.via (next 5 (by decide))
@@ -78,6 +79,12 @@ theorem walk : Model Aggregate.longOrder [0,0,0,0,0,0,0] 17866 := by
   · exact fun _ => .inr ⟨rfl,44663,cruise (by decide),by decide +kernel⟩
   · intro order
     exact ((by decide : Aggregate.longOrder ≠ target) order).elim
+
+theorem sameRoutes (ws es : List Nat) :
+    WorldBytes.finish ws es ↔ Continue.Finish ResumeCode.rom storeStep ws es := by
+  rw [WorldBytes.routes,Continue.iff_log ResumeCode.verified storeSound]
+
+#print axioms sameRoutes
 
 theorem shared : Continue.Finish ResumeCode.rom storeStep target [2816,768] :=
   Continue.shared ResumeCode.verified firstStore fourthStore

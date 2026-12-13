@@ -107,13 +107,27 @@ theorem menuWriter (ok : auditPages review 0x8000 ps = true)
     simp [physical] at dest
     omega
 
+/-- Associate each advance with its own entry and exit in the ROM. -/
+inductive Action (prg : ROM) (source : Nat → Nat → Nat → Prop) :
+    Nat → Nat → Nat → Nat → Prop where
+  | castle (s : CPU) (b : Byte) (stored : Result prg (.call 0x847b 0x9c03) 11 0x8461 s b) :
+      Action prg source 0x8478 ((s.ram 0x75f).toNat+1) (b.toNat+1) 0
+  | pipe (s : CPU) (b : Byte) (control : source w edge v)
+      (stored : Result prg (.before 0xdf29) 18 0xdf0c (s.store 0x6d6 (BitVec.ofNat 8 v)) b) :
+      Action prg source 0xdf26 w (b.toNat+1) edge
+
+theorem action (h : Action prg source pc w u e) : Change prg source w u e := by
+  cases h with
+  | castle s b stored => exact .castle s b stored
+  | pipe s b control stored => exact .pipe s b control stored
+
 /-- Local assumptions about entries to the recognised routines.
 For a copy, allow *any* earlier world as the source. For advances
 use the ROM change relation with the source player's actual byte.
 Allow arbitrary output if the end-game branch is reached early. -/
-structure Effects (rom : ROM) (step : Nat → Nat → Nat → Prop)
+structure Effects (rom prg : ROM) (source : Nat → Nat → Nat → Prop)
     (pc : Nat) (a b : Account) : Prop where
-  change : advanceSite pc = true → ∃ e, step a.world b.world e ∧ b = a.advance b.id e
+  change : advanceSite pc = true → ∃ e, Action prg source pc a.world b.world e ∧ b = a.advance b.id e
   copy : copySite pc = true → b = a
   gate : pc = 0x8493 → ∃ s, a.world ≠ 8 ∧
     (a.world = 36 → MinusExit rom s) ∧ endGame rom s a.id = true
@@ -143,20 +157,20 @@ theorem clearing (loop : RoomClear.loop (imageCode ps) = true)
 predecessor, possibly from before a swap or a reset. Each dependency
 must have its own finite derivation. No chronological order between
 the two players' visits is needed. -/
-inductive Origin (ps : List Nat) (rom : ROM) (step : Nat → Nat → Nat → Prop) :
+inductive Origin (ps : List Nat) (rom prg : ROM) (source : Nat → Nat → Nat → Prop) :
     Nat → Account → Prop where
-  | clear : Origin ps rom step dest fresh
-  | indirect (prior : Origin ps rom step dest a) (high : 0x700 ≤ dest)
-      (cpu : reset ps dest a s x b) : Origin ps rom step dest (cleared dest a s.y b)
-  | absolute (prior : Origin ps rom step src a) (store : Store ps pc dest)
-      (localCode : Effects rom step pc a b) : Origin ps rom step dest b
-  | menu (prior : Origin ps rom step 0x7fc a) (s : CPU)
+  | clear : Origin ps rom prg source dest fresh
+  | indirect (prior : Origin ps rom prg source dest a) (high : 0x700 ≤ dest)
+      (cpu : reset ps dest a s x b) : Origin ps rom prg source dest (cleared dest a s.y b)
+  | absolute (prior : Origin ps rom prg source src a) (store : Store ps pc dest)
+      (localCode : Effects rom prg source pc a b) : Origin ps rom prg source dest b
+  | menu (prior : Origin ps rom prg source 0x7fc a) (s : CPU)
       (gate : run rom (.before 0x8271) (fun _ => true) 3 0x826c (s.store 0x7fc a.id) = true) :
-      Origin ps rom step dest any
+      Origin ps rom prg source dest any
 
 theorem valid (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
     (code : Code rom)
-    (sound : Sound step) (h : Origin ps rom step src a) : Valid step a ∧ (src = 0x7fc → a = fresh) := by
+    (sound : Sound (Change prg source)) (h : Origin ps rom prg source src a) : Valid (Change prg source) a ∧ (src = 0x7fc → a = fresh) := by
   induction h with
   | clear => exact ⟨start,fun _ => rfl⟩
   | indirect _ high cpu ih =>
@@ -175,19 +189,19 @@ theorem valid (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (
     refine ⟨?_,fun eq => (denied (menuWriter ok (eq ▸ store))).elim⟩
     rcases writers ok store with progress|copy|unlock
     · obtain ⟨e,event,eq⟩ := localCode.change progress
-      exact eq.symm ▸ extend sound ih.1 event
+      exact eq.symm ▸ extend sound ih.1 (action event)
     · rw [localCode.copy copy]
       exact ih.1
     exact (denied unlock).elim
 
-def Finish (ps : List Nat) (rom : ROM) (step : Nat → Nat → Nat → Prop) (ws es : List Nat) :=
-  ∃ a, Origin ps rom step 0x75f a ∧ a.world = 8 ∧ ws = a.worlds ++ [8] ∧ es = a.scroll
+def Finish (ps : List Nat) (rom prg : ROM) (source : Nat → Nat → Nat → Prop) (ws es : List Nat) :=
+  ∃ a, Origin ps rom prg source 0x75f a ∧ a.world = 8 ∧ ws = a.worlds ++ [8] ∧ es = a.scroll
 
 theorem project (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
     (code : Code rom)
-    (sound : Sound step) (h : Finish ps rom step ws es) : Log step 1 ws es := by
+    (sound : Sound (Change prg source)) (h : Finish ps rom prg source ws es) : Log (Change prg source) 1 ws es := by
   obtain ⟨a,p,last,rfl,rfl⟩ := h
-  have suffix : Log step a.world [8] [] := last.symm ▸ Log.axe
+  have suffix : Log (Change prg source) a.world [8] [] := last.symm ▸ Log.axe
   simpa using (valid ok loop code sound p).1.2 _ _ suffix
 
 -- $8F75 uses STA $07D7,Y. The first excluded value aliases the gate.
