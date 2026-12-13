@@ -79,18 +79,25 @@ def finish (rom : ROM) (s : CPU) (saved : Byte) (post : CPU → Bool) :=
       (sub rom 0xdfa1 0 (go rom 0xdd18 0 0xdd1d 0xdf9a group)) 10 0xdd0a s 0 [saved]
   else execute rom (.call 0xdd1d 0xdf9a) group 10 0xdd0a s 0 [saved]
 
+/-- In each of the four rows, offsets five through fifteen
+take the horizontal correction branch instead of landing. -/
+def FootBand (y : Nat) := 117 ≤ y ∧ y ≤ 175 ∧ 5 ≤ y % 16
+
+def leftCell (y : Nat) := 0x64d + 16*((y-112)/16)
+
 /-- Start after head processing, including a possible block-object
 call. No head tile, incoming registers or speed bytes are fixed. -/
 def footSetup (s : CPU) (pixel y : Nat) : CPU :=
   let a := ((s.store 0x6d 1).store 0x86 (BitVec.ofNat 8 (pixel-256))).store 0xeb 14
-  let b := ((a.store 0xce (BitVec.ofNat 8 y)).store 0x45 1).store 0x67d 0
-  ((b.store 0x67e 0x52).store 0x67f 0x52).store 0x70e 0
+  let b := (a.store 0xce (BitVec.ofNat 8 y)).store 0x45 1
+  let c := if pixel < 477 then b.store (leftCell y) 0 else b
+  ((c.store (leftCell y + 1) 0x52).store (leftCell y + 2) 0x52).store 0x70e 0
 
 def feet (rom : ROM) (t : CPU) (test : Byte → Bool) :=
   leftFoot rom t fun l ↦ rightFoot rom l fun r ↦ finish rom r l.a (fun u ↦ test (u.ram 0))
 
 def FeetCode (rom : ROM) :=
-  ∀ s pixel y test, 474 ≤ pixel → pixel ≤ 487 → 165 ≤ y → y ≤ 175 →
+  ∀ s pixel y test, 474 ≤ pixel → pixel ≤ 487 → FootBand y →
     feet rom (footSetup s pixel y) test = choose (s.ram 0x9f).msb false (test 1)
 
 def afterHead (s : CPU) (pixel : Nat) (phase : Phase) :=
@@ -251,12 +258,11 @@ theorem AirContact.slow (direction : DirectionBlock rom) (jump : JumpCode rom)
 spring and vertical state matter. The head tile is unrestricted. -/
 structure FootLayout (rom : ROM) (t : CPU) : Prop where
   saved : t.ram 0xeb = 14
-  low : 165 ≤ (t.ram 0xce).toNat
-  high : (t.ram 0xce).toNat ≤ 175
+  band : FootBand (t.ram 0xce).toNat
   down : (t.ram 0x9f).msb = false ∨ Background.BumpTrace rom t.ram
-  empty : t.ram 0x67d = 0
-  floor : t.ram 0x67e = 0x52
-  next : t.ram 0x67f = 0x52
+  empty : 256 + (t.ram 0x86).toNat < 477 → t.ram (leftCell (t.ram 0xce).toNat) = 0
+  floor : t.ram (leftCell (t.ram 0xce).toNat + 1) = 0x52
+  next : t.ram (leftCell (t.ram 0xce).toNat + 2) = 0x52
   spring : t.ram 0x70e = 0
 
 /-- The head routine may call the block-object handler. Trace
@@ -298,12 +304,15 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
   have pixel : t.ram 0x86 = BitVec.ofNat 8 (p - 256) := by simp [p]
   have y : t.ram 0xce = BitVec.ofNat 8 (t.ram 0xce).toNat := by simp
   have setup : footSetup t p (t.ram 0xce).toNat = t := by
+    have empty : (if p < 477 then t.store (leftCell (t.ram 0xce).toNat) 0 else t) = t := by
+      split
+      · exact sameStore t _ _ (layout.empty (by assumption))
+      · rfl
     simp only [footSetup,sameStore t _ _ page,sameStore t _ _ pixel,
       sameStore t _ _ layout.saved,sameStore t _ _ y,sameStore t _ _ right,
-      sameStore t _ _ layout.empty,sameStore t _ _ layout.floor,
-      sameStore t _ _ layout.next,sameStore t _ _ layout.spring]
+      empty,sameStore t _ _ layout.floor,sameStore t _ _ layout.next,sameStore t _ _ layout.spring]
   have side := code t p _ (fun a ↦ decide (a = 1)) (by unfold p; omega)
-    (by unfold p; omega) layout.low layout.high
+    (by unfold p; omega) layout.band
   have down : (t.ram 0x9f).msb = false := by
     rcases layout.down with down | hit
     · exact down

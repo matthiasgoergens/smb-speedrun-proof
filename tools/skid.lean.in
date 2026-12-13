@@ -207,18 +207,24 @@ theorem jumpCode : JumpCode rom := by
   rw [(stages _).1,(stages _).2.1,(stages _).2.2.1,(stages _).2.2.2]
   exact Speedrun.Warps.Skid.result impedeBlock s p phase test
 
-set_option maxHeartbeats 40000000 in
+set_option maxHeartbeats 160000000 in
 theorem feetCode : FeetCode rom := by
-  intro s pixel y test lo hi bottom top
+  intro s pixel y test lo hi band
   have h : pixel = 474 ∨ pixel = 475 ∨ pixel = 476 ∨
       pixel = 477 ∨ pixel = 478 ∨ pixel = 479 ∨ pixel = 480 ∨ pixel = 481 ∨
       pixel = 482 ∨ pixel = 483 ∨ pixel = 484 ∨ pixel = 485 ∨ pixel = 486 ∨
       pixel = 487 := by omega
-  have k : y = 165 ∨ y = 166 ∨ y = 167 ∨ y = 168 ∨ y = 169 ∨ y = 170 ∨
-      y = 171 ∨ y = 172 ∨ y = 173 ∨ y = 174 ∨ y = 175 := by omega
-  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  obtain ⟨r,i,hr,hi,rfl⟩ : ∃ r i : Nat, r ≤ 3 ∧ i ≤ 10 ∧ y = 117 + 16*r + i := by
+    unfold FootBand at band
+    exact ⟨y/16-7,y%16-5,by omega,by omega,by omega⟩
+  have row : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 := by omega
+  have k : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
+      i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 := by omega
+  rcases row with rfl|rfl|rfl|rfl
+  all_goals rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals rcases k with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
+#print axioms feetCode
 
 private theorem probeCode : ProbeCode rom :=
   ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,by decide +kernel,helperChecked⟩
