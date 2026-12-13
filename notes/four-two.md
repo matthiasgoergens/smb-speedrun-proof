@@ -735,7 +735,11 @@ with prescribed RAM. Their initial Y precedes foot processing.
 ### Bounding height through the approach
 
 [excludeHeight200](../Speedrun/CoastHeight.lean) starts at tick 198.
-With the exact opening and the four-pixel loss, a = 200 forces
+For any four-pixel loss, `FourSlip.approach` fixes the integer
+position at every tick i from 50 to a to floor(5i/2) − 32.
+Over that entire interval only sixteen subpixels of lost travel
+are affordable beyond the opening loss of 8,176. In particular,
+a = 200 forces X in 118,528–118,544 subpixels at tick 198 and
 the impact to end on pixel 469. On ticks 199–201 the approach
 budget and at most one pixel of correction put the probes in
 464–471. A return to the impact position within four drift moves
@@ -809,6 +813,26 @@ five fractions with every speed from −1,280 to 1,280. There are
 floor cases, including a removed ceiling tile and an intact coin.
 These vary RAM independently of play after taking the map from
 QuickNES. They do not prove reachability.
+
+The controller-only check uses two main-room prefixes. At tick 154
+it switches to Right+B, adding A from one of ticks 155–198 for
+1, 4, 8, 12, 16, 20, 24, 28 or 32 ticks, stopping at tick 199.
+Longer holds can coincide over this horizon. The script repeats
+the first branch to check save-state restoration.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_passage.py CORE ROM HAPPY MARU
+```
+
+The 396 HappyLee branches all reached X = 118,544 at tick 198.
+All 396 Maru branches were behind at X = 118,208. Each prefix
+gave 24 distinct integer heights from 133 to 176, with the coin
+gone in all 279 cases at Y ≥ 160. The output gives movie, start,
+hold, X, Y, packed vertical speed, coin tile, player state, engine,
+next Y and the position and entry checks. The latter uses observed
+integer motion as a partial check on the sign of the next move.
+It cannot detect a subpixel change that leaves integer Y unchanged.
+No branch failed this check. The shared prefixes limit coverage.
 
 ### Matching direction at selector entry
 

@@ -90,6 +90,28 @@ private theorem excursion (p : Nat → Int) (n : Nat) (early : n ≤ 4)
   have := out j hj
   omega
 
+/-- The approach to any four-pixel loss can afford at most sixteen
+subpixels of lost travel in total after tick 50. This fixes the
+integer X coordinate on every approach frame. -/
+theorem FourSlip.approach (schedule : FourSlip x a b)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (start : x 0 ≤ 40*256) (lo : 50 ≤ i) (order : i ≤ j) (hi : j ≤ a) :
+    8176 ≤ lost x i ∧ lost x i ≤ lost x j ∧ lost x j ≤ 8192 ∧
+    x i / 256 = 5*(i : Int)/2 - 32 ∧
+    640*((j : Int)-i)-16 ≤ x j - x i := by
+  have clock := schedule.clock
+  have cap := candidate.2.2.2
+  have cost := opening.cost
+  have first := mono cap lo (by omega)
+  have mid := mono cap order (by omega)
+  have last := mono cap hi (by omega)
+  have impact : x (a+1) - x a ≤ 384 := candidate.1.1
+  have pixel := schedule.pixel
+  have fraction := schedule.fraction
+  have parity := schedule.parity
+  unfold lost at *
+  omega
+
 theorem Passage.height (code : HeightCode rom) (trace : Passage rom x y w coin)
     (opening : Drop.Opening x s) (start : x 0 ≤ 40*256)
     (candidate : FourTwo.Contender x 200 b) (schedule : FourSlip x 200 b)
@@ -98,14 +120,10 @@ theorem Passage.height (code : HeightCode rom) (trace : Passage rom x y w coin)
       x (201+i+1) = (x (201+i)+256)%16777216) : InPassage (y (4+n)) (w (4+n)) (coin (4+n)) := by
   have hit : x 201 / 256 = 469 := by simpa using schedule.pixel
   have path := excursion (fun i ↦ x (201+i)) n early back hit step
-  have clock := schedule.clock
-  have cap := candidate.2.2.2
-  have cost := opening.cost
-  have before := mono cap (by decide : 50 ≤ 199) (by omega)
-  have last := mono cap (by decide : 50 ≤ 200) (by omega)
-  have advance : x 200 ≤ x 199 + 640 := cap 199 (by omega)
-  have impact : x 201 - x 200 ≤ 384 := candidate.1.1
-  unfold lost at *
+  have before : x 199 / 256 = 465 := (schedule.approach candidate opening start
+    (by decide : 50 ≤ 199) (by decide : 199 ≤ 200) (by decide)).2.2.2.1
+  have last : x 200 / 256 = 468 := (schedule.approach candidate opening start
+    (by decide : 50 ≤ 200) (by decide : 200 ≤ 200) (by decide)).2.2.2.1
   have range (j : Nat) (h : j < 4+n) :
       ∃ pixel : Nat, 464 ≤ pixel ∧ pixel ≤ 471 ∧
         HeightStep rom pixel (y j) (y (j+1)) (w j) (w (j+1)) (coin j) (coin (j+1)) := by
@@ -167,3 +185,4 @@ theorem excludeHeight200 (code : MotionCode rom) (wall : ImpedeBlock rom)
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.HeightStep.preserve
 #print axioms Speedrun.Warps.Skid.excludeHeight200
+#print axioms Speedrun.Warps.Skid.FourSlip.approach
