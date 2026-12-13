@@ -289,6 +289,14 @@ private def blockPCs : List Nat :=
 
 private theorem blockChecked : BlockWrites.checked rom blockPCs = true := by decide +kernel
 
+private theorem indexChecked : Index.checked rom blockPCs = true := by decide +kernel
+
+private theorem indexCode : Index.Code rom bgPCs helperPCs blockPCs :=
+  ⟨bgChecked,helperChecked,blockChecked,indexChecked,headDispatch,impedeBlock⟩
+
+private theorem setupCode : Setup.Code rom := by
+  constructor <;> intro fuel s test <;> branch_refl
+
 theorem padBlock : PadBlock rom := by intro s post; branch_refl
 #print axioms padBlock
 
@@ -537,11 +545,6 @@ theorem footProbe : type_of% (Mouth.foot footFront bufferCode) :=
 theorem pipeTests : type_of% (Mouth.pair mouthCode) := Mouth.pair mouthCode
 #print axioms pipeTests
 
-private theorem indexChecked : Index.checked rom blockPCs = true := by decide +kernel
-
-private theorem indexCode : Index.Code rom bgPCs helperPCs blockPCs :=
-  ⟨bgChecked,helperChecked,blockChecked,indexChecked,headDispatch,impedeBlock⟩
-
 theorem indexCap {es} : type_of% (Index.cap (es := es) motionCode indexCode) :=
   Index.cap motionCode indexCode
 #print axioms indexCap
@@ -557,9 +560,6 @@ theorem slotPreserved {es m n} (path : Background.Path rom 0xdc64 es)
 example : Index.valid (fun p => if p = 0xbd7f then 2 else rom p) 0xbd7e = false := by decide +kernel
 example : Index.valid (fun p => if p = 0xbb7c then 9 else rom p) 0xbb7b = false := by decide +kernel
 example : Index.valid (fun p => if p = 0xbb8e then 0xf0 else rom p) 0xbb8e = false := by decide +kernel
-
-private theorem setupCode : Setup.Code rom := by
-  constructor <;> intro fuel s test <;> branch_refl
 
 theorem pageCleared : type_of% (Setup.clear_page setupCode) :=
   Setup.clear_page setupCode

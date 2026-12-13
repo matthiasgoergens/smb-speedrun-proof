@@ -137,15 +137,36 @@ private def afterBumpPCs := blockPCs.filter fun p ↦
   p < 0xbced || (0xbd7b ≤ p && p ≤ 0xbd83) || (0xbdb1 ≤ p && p < 0xbe02) || 0xbe1f ≤ p
 
 private theorem bumpCode : BumpCode rom := by
-  refine ⟨?_,?_,afterBumpPCs,by decide +kernel,by decide +kernel,by decide +kernel⟩
-  · rintro s x test (rfl|rfl) <;> branch_refl
+  refine ⟨setupCode,⟨_,_,_,indexCode⟩,?_,?_,?_,afterBumpPCs,by decide +kernel,
+    by decide +kernel,by decide +kernel⟩
+  · intro s x test
+    branch_refl
   · intro s test
     branch_refl
+  · intro s addr test
+    branch_refl
+
+theorem bumpSlot {m x} (h : Index.BumpEntry rom m x) : x = 0 ∨ x = 1 :=
+  h.slot setupCode indexCode
+#print axioms bumpSlot
+
+theorem bumpStopped {m} (h : BumpTrace rom m) : m 0x9f = 0 ∨ m 0x57 = 0 :=
+  h.stopped bumpCode headDispatch
+#print axioms bumpStopped
+
+-- Redirecting either load of the slot invalidates the register proof.
+example : Index.valid (fun p ↦ if p = 0xbe20 then 0xef else rom p) 0xbe1f = false :=
+  by decide +kernel
+example : Index.valid (fun p ↦ if p = 0xbe3b then 0xef else rom p) 0xbe3a = false :=
+  by decide +kernel
 
 -- Outside the slot invariant, STA $A8,X can wrap onto $9F.
 example (s : CPU) (test : Byte → Bool) :
     execute rom (.before 0xbdb1) (fun t ↦ test (t.ram 0x9f)) 8 0xbda2 s 247 [] =
       test 254 := by branch_refl
+
+example (s : CPU) (test : Byte → Bool) :
+    bumpStore rom s 175 0x57 test = test 254 := by branch_refl
 
 theorem dropRooms (x : Nat → Int) (ticks count : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) :

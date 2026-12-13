@@ -305,8 +305,12 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
   have down : (t.ram 0x9f).msb = false := by
     rcases layout.down with down | hit
     · exact down
-    · rw [hit.zero bump blocks.1]
-      rfl
+    · rcases hit.stopped bump blocks.1 with stop | stopped
+      · rw [stop]
+        rfl
+      · have pos : 256 ≤ (velocity t.ram).units := by rw [vel,atV]; omega
+        simp [velocity,Velocity.units,signedByte,stopped] at pos
+        omega
   rw [setup,path,down] at side
   simp [choose] at side
   have result := right_wall impede u (fun _ w _ ↦ decide (w = v))
