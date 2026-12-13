@@ -17,7 +17,7 @@ def Interrupted (rom : ROM) (x : Nat → Int) (a b : Nat) :=
       PairContact rom x b v i ∨ LowerPair rom x b v i)
 
 theorem Interrupted.excluded (code : PairCode rom) (side : TopCode rom)
-    (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : ClearCode rom)
+    (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : TopGeometry rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (cover : Interrupted rom x a b) : False := by
@@ -31,7 +31,7 @@ theorem Interrupted.excluded (code : PairCode rom) (side : TopCode rom)
   exact w.noLowerPair code brick lower
 
 theorem interruptedRooms (code : PairCode rom) (side : TopCode rom)
-    (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : ClearCode rom)
+    (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : TopGeometry rom)
     (path : FourTwo.Search ticks count x) (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FourTwo.Contender x a b → Interrupted rom x a b ∨

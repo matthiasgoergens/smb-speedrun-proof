@@ -38,6 +38,37 @@ def ClearCode (rom : ROM) :=
       let same := test (coord (clearSetup s p y).ram)
       if y < 112 then same else choose (s.ram 0x9f).msb same false
 
+/-- At the only heights where the feet can read the top brick,
+follow the head probe up to the first foot instruction. -/
+def emptyHead (rom : ROM) (s : CPU) (p y : Nat) (test : Byte → Bool) :=
+  go rom 0xdcc1 0 0xdcc1 0xe3e9 (probe rom 0xe3e9 fun t ↦
+    execute rom (.before 0xdcf6) (fun u ↦ test (u.ram 0x9f)) 2 0xdcc4 t 0 [])
+    { clearSetup s p y with y := 14 }
+
+def EmptyHeadCode (rom : ROM) :=
+  ∀ s p y test, 476 ≤ p → p ≤ 482 → 112 ≤ y → y < 120 →
+    emptyHead rom s p y test = test (s.ram 0x9f)
+
+structure TopGeometry (rom : ROM) : Prop where
+  feet : ClearCode rom
+  head : EmptyHeadCode rom
+
+/-- Project the flight velocity at the head probe and read the
+vertical speed byte again at the foot entry. -/
+def HeadLink (rom : ROM) (p : Nat) (y v : Int) (out : Byte) :=
+  ∃ s : CPU, verticalSpeed s.ram = v ∧
+    emptyHead rom s p (y/256).toNat (fun b ↦ b == out) = true
+
+theorem HeadLink.up (code : EmptyHeadCode rom) (link : HeadLink rom p y v out)
+    (lo : 476 ≤ p) (hi : p ≤ 482) (bottom : 112*256 ≤ y) (top : y < 120*256)
+    (rise : v < 0) : out.msb = true := by
+  obtain ⟨s,rfl,probe⟩ := link
+  rw [code s p _ _ lo hi (by omega) (by omega),beq_iff_eq] at probe
+  have sign : ∀ b : Byte, signedByte b.toFin < 0 → b.msb = true := by decide +kernel
+  rw [← probe]
+  unfold verticalSpeed at rise
+  exact sign _ (by omega)
+
 /-- A final forward correction, on the ordinary small-player map.
 Project the actual foot entry onto the map bytes used by clearPath.
 If the evaluator reaches a return its final X must agree with the
@@ -46,7 +77,7 @@ def LastProbe (rom : ROM) (exitX y v : Int) :=
   ∃ (s u : CPU) (p : Nat),
     let t := clearSetup s p (y/256).toNat
     coord t.ram / 256 = p ∧
-    (112*256 ≤ y → y < 120*256 → v < 0 → (s.ram 0x9f).msb = true) ∧
+    (112*256 ≤ y → y < 120*256 → HeadLink rom p y v (s.ram 0x9f)) ∧
     Background.ProbeTrace rom t.ram u.ram 0xdcf6 ∧
     -40 ≤ signedByte (velocity u.ram).speed ∧ (velocity u.ram).units ≤ 255 ∧
     check rom (fun m ↦ decide (coord m = exitX)) 36 0xdf4b (u.store 0 2) = true ∧
@@ -54,7 +85,7 @@ def LastProbe (rom : ROM) (exitX y v : Int) :=
 
 /-- The wall handler requires a one-pixel change. A direct return
 has unchanged position, excluding even a fractional crossing. -/
-theorem LastProbe.height (clear : ClearCode rom) (wall : ImpedeBlock rom)
+theorem LastProbe.height (clear : TopGeometry rom) (wall : ImpedeBlock rom)
     (code : Background.ProbeCode rom) (last : LastProbe rom exitX y v)
     (lo : 477*256 ≤ exitX) (hi : exitX < 484*256)
     (bottom : 75*256 ≤ y) (rising : 112*256 ≤ y → v < 0) : 120*256 ≤ y := by
@@ -66,13 +97,15 @@ theorem LastProbe.height (clear : ClearCode rom) (wall : ImpedeBlock rom)
   have limit : coord u.ram < 16777216 := by
     simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
     omega
-  rw [clear s p _ _ (by omega) (by omega) (by omega) (by omega)] at seen
+  rw [clear.feet s p _ _ (by omega) (by omega) (by omega) (by omega)] at seen
   have diff : decide (coord (clearSetup s p (y/256).toNat).ram ≠ exitX) = true :=
     decide_eq_true (by omega)
   rw [diff] at seen
   split at seen
   · exact Bool.noConfusion seen
-  · rw [sign (by omega) high (rising (by omega))] at seen
+  · have up := (sign (by omega) high).up clear.head (by omega) (by omega)
+      (by omega) high (rising (by omega))
+    rw [up] at seen
     simp [choose] at seen
 
 end Speedrun.Warps.Skid

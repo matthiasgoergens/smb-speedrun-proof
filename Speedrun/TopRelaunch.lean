@@ -69,7 +69,7 @@ def TopInterruption (rom : ROM) (x : Nat → Int) (a b : Nat) :=
     (let last := flight c 128 hold (b-d)
      d < b → 477*256 ≤ x b → LastProbe rom (x b) last.y last.v)
 
-theorem TopInterruption.bound (side : TopCode rom) (code : PairCode rom) (clear : ClearCode rom)
+theorem TopInterruption.bound (side : TopCode rom) (code : PairCode rom) (clear : TopGeometry rom)
     (floor : BandCode rom) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (leftImpact : 466*256 ≤ x (a+1)) (rightImpact : x (a+1) < 469*256)
     (trace : TopInterruption rom x a b) : x b < 477*256 := by
@@ -103,7 +103,7 @@ theorem TopInterruption.bound (side : TopCode rom) (code : PairCode rom) (clear 
   exact Int.not_lt.mpr far (jump b delay (by omega))
 
 theorem Escape.noTopInterruption (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
-    (clear : ClearCode rom) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (clear : TopGeometry rom) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (witness : Escape rom x a b v f air i)
     (hit : TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2)) :
     ¬ TopInterruption rom x a b :=

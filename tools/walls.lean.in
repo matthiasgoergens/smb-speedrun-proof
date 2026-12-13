@@ -1,6 +1,17 @@
 section
 open Speedrun.Warps.Skid Speedrun.Warps.MaskSpan
 
+set_option maxHeartbeats 24000000 in
+theorem emptyHeadCode : EmptyHeadCode rom := by
+  intro s p y test lo hi bottom top
+  have pixel : p = 476 ∨ p = 477 ∨ p = 478 ∨ p = 479 ∨ p = 480 ∨ p = 481 ∨ p = 482 := by omega
+  have row : y = 112 ∨ y = 113 ∨ y = 114 ∨ y = 115 ∨
+      y = 116 ∨ y = 117 ∨ y = 118 ∨ y = 119 := by omega
+  rcases pixel with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases row with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms emptyHeadCode
+
 set_option maxHeartbeats 240000000 in
 theorem clearCode : ClearCode rom := by
   intro s p y test lo hi bottom top
@@ -14,6 +25,9 @@ theorem clearCode : ClearCode rom := by
   all_goals rcases off with rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 #print axioms clearCode
+
+theorem topGeometry : TopGeometry rom := ⟨clearCode,emptyHeadCode⟩
+#print axioms topGeometry
 
 set_option maxHeartbeats 180000000 in
 theorem lowerHeadCode : LowerHeadCode rom := by
