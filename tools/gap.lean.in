@@ -1,4 +1,4 @@
-import Speedrun.GapWrites
+import Speedrun.PageHistory
 
 open Speedrun.Selector Speedrun.Warps.Skid Speedrun.Warps.TimerWrites
 
@@ -24,3 +24,15 @@ theorem gapContacts (rom : ROM) (x : Nat → Int) (a : Nat)
     ContactSeries rom x a (Air.PadStep rom) :=
   Gap.contacts gapAudit path
 #print axioms gapContacts
+
+
+theorem pageAudit : PageHistory.Audit image := by decide +kernel
+#print axioms pageAudit
+
+example : PageHistory.review 0x9000 0x08b58d = false := by decide +kernel
+
+theorem pageNext (rom : ROM) (code : PageGate.Code rom) (t : CPU) (m : RAM)
+    (pass : PageGate.gate rom t = true) (history : PageHistory.Writes image t.ram m) :
+    m 0xb5 = 1 :=
+  PageHistory.nextPage pageAudit code pass history
+#print axioms pageNext

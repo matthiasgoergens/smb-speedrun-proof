@@ -116,7 +116,9 @@ def main():
         elif args.gap:
             if "'gapAudit' does not depend on any axioms" not in result.stdout.splitlines():
                 raise ValueError("unexpected gap audit axioms")
-            required = ("gapSites", "gapContacts")
+            if "'pageAudit' does not depend on any axioms" not in result.stdout.splitlines():
+                raise ValueError("unexpected page audit axioms")
+            required = ("gapSites", "gapContacts", "pageNext")
         elif args.foot_route:
             required = foot_checks + ("impedeBlock",)
         elif args.rising:

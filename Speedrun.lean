@@ -1,3 +1,4 @@
+import Speedrun.PageHistory
 import Speedrun.FallWitness
 import Speedrun.GapWrites
 import Speedrun.AirPad
