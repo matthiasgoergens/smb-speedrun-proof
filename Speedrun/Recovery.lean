@@ -11,6 +11,12 @@ structure Step (v w : Int) (face next : Nat) : Prop where
   right : 256 ≤ v → v < 6400 → face = 1 → w ≤ v + 228
   turn : 256 ≤ v → v < 6400 → next ≠ 1 → w ≤ v + 416
 
+/-- Extra restrictions on a ground update. The first applies to
+the speed byte and movement direction left by a push to the right. -/
+structure Ground (v w : Int) (moving face next : Nat) : Prop where
+  first : 0 ≤ v → v ≤ 255 → moving = 2 → w ≤ 456
+  skid : 256 ≤ v → v < 2816 → next ≠ 1 → w ≤ 456 ∨ (face ≠ 1 ∧ w ≤ v)
+
 /-- The effective friction buttons can differ from the raw buttons
 used by the selector and facing update. Only the upper gain matters. -/
 theorem ofGain (r : Rule k s t m u a p) (gain : w ≤ max (u+a) 0) :

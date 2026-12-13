@@ -4,6 +4,59 @@ import Speedrun.Recovery
 namespace Speedrun.Selector
 open NES World11.Accel Warps.Recovery
 
+private theorem rest_brake (v : Velocity) (p : Pace) (h t : Bool)
+    (buttons : Fin 4) (even : buttons.val % 2 = 0)
+    (lo : 0 ≤ v.units) (hi : v.units ≤ 255) :
+    (v.friction (physics false p h false t) buttons).units ≤ 255 := by
+  have zero : v.speed.val = 0 := by
+    simp only [Velocity.units,signedByte] at lo hi
+    split at hi <;> split at lo <;> omega
+  simp only [Velocity.friction,zero,even,show decide (0 = (1:Nat)) = false by decide,↓reduceIte]
+  split
+  · exact hi
+  · obtain ⟨l,n,r,m,a⟩ := physics_limits false p h false t
+    simp [speedLimit] at l m
+    have ex := v.adjust_exact (physics false p h false t) false
+      (by simp [signedByte,zero]) (by omega) (by omega) a
+    simp only [Bool.false_eq_true,↓reduceIte] at ex
+    unfold Velocity.units
+    omega
+
+private theorem ground_step (f : Frame) (i : Input) (ready : f.Ready)
+    (p : Pace) (h t : Bool) (ok : p ≠ .swim)
+    (buttons : Fin 4) (ground : i.air = false)
+    (mask : i.mask.val % 2 = 0 → buttons.val % 2 = 0) :
+    Ground f.velocity.units ((f.base i).friction (physics false p h false t) buttons).units
+      f.moving f.face (f.next i).face := by
+  have rule := f.rule i 22 ready (by omega)
+  have skid := rule.skid
+  have reset := rule.reset
+  simp only [Frame.project,Frame.next,ground,Bool.false_eq_true,false_or] at skid reset
+  have change := friction_change (f.base i) p h t buttons ok (f.base_bounded i ready)
+  have gain := change.gain
+  have small : (physics false p h false t).adder ≤ 456 := by
+    cases p <;> cases h <;> cases t <;> decide
+  constructor
+  · intro lo hi left
+    by_cases even : i.mask.val % 2 = 0
+    · have := rest_brake (f.base i) p h t buttons (mask even) (by omega) (by omega)
+      omega
+    · have := skid trivial (by omega) (by omega) lo (by omega)
+      omega
+  · intro pos low away
+    have dir := ready.2 pos
+    by_cases zero : i.mask.val = 0
+    · have same : (f.next i).face = f.face := by simp [Frame.next,zero]
+      by_cases sameSpeed : (f.base i).units = f.velocity.units
+      · have := change.brake (by omega) (mask (by omega))
+        omega
+      · omega
+    · have ne : i.mask.val ≠ f.moving := by
+        intro eq
+        simp [Frame.next,ground,eq,dir] at away
+      have := skid trivial zero ne (by omega) low
+      omega
+
 /-- At a reset, the saved absolute speed may be stale, so accept
 either land table. At positive speed require the ordinary selector.
 The filtered buttons may differ from those used for facing. -/
@@ -18,6 +71,7 @@ theorem motion_recovery (code : MotionCode rom) (s : CPU) (x : Byte)
     (table : 256 ≤ f.velocity.units →
       limits s.ram = physics false (f.mode i) f.fast false f.turn) :
     ∃ w : Velocity, Step f.velocity.units w.units f.face (f.next i).face ∧
+      (i.air = false → Ground f.velocity.units w.units f.moving f.face (f.next i).face) ∧
       ∀ test : Int → Velocity → Nat → Bool,
         motion rom i.air s x (fun r _ ↦ test (position r).position.units (velocity r)
           (r 0x33).toNat) =
@@ -36,7 +90,7 @@ theorem motion_recovery (code : MotionCode rom) (s : CPU) (x : Byte)
       exact (friction_change _ _ _ _ _ ok bounded).gain
   obtain ⟨p,h,t,ok,eq⟩ := land
   have rule := f.rule i 22 ready (by omega)
-  refine ⟨w,?_,?_⟩
+  refine ⟨w,?_,?_,?_⟩
   · by_cases pos : 256 ≤ f.velocity.units
     · have pace : f.mode i ≠ .swim := by
         rcases rule.pace with e|e <;> simp [e]
@@ -47,6 +101,23 @@ theorem motion_recovery (code : MotionCode rom) (s : CPU) (x : Byte)
       have small : (physics false p h false t).adder ≤ 456 := by
         cases p <;> cases h <;> cases t <;> decide
       constructor <;> intros <;> omega
+  · intro ground
+    have noRight : i.mask.val % 2 = 0 → buttons.val % 2 = 0 := by
+      rw [← raw,← filtered]
+      generalize s.ram 12 = d
+      have bit (u : Byte) : u.getLsbD 0 = decide (u.toNat % 2 = 1) := by
+        revert u
+        decide +kernel
+      have eq := bit (d &&& s.ram 0x490)
+      rw [BitVec.getLsbD_and,bit d] at eq
+      intro even
+      by_cases odd : (d &&& s.ram 0x490).toNat % 2 = 1
+      · rw [odd,even] at eq
+        simp at eq
+      · omega
+    unfold w nextSpeed
+    simp only [ground,Bool.false_eq_true,false_and,↓reduceIte,speed,eq]
+    exact ground_step f i ready p h t ok buttons ground noRight
   · intro test
     have right : (s.ram 0x456).toNat < 128 := by
       change (limits s.ram).right.val < 128
