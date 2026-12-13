@@ -13,7 +13,7 @@ def FastTrace (rom : ROM) (x : Nat → Int) (i m j : Nat) :=
     0 ≤ frac ∧ frac < 256 ∧
     let s := fun t ↦ (launch hold).after (age+(t-i))
     let y := fun t ↦ 256*pixel + frac + (s t).y
-    RapidStep rom (x i) (x (i+1)) (y i) (s i).v ∧
+    (j = m+6 → RapidChoice rom (x i) (x (i+1)) (FootPass rom (s i).v)) ∧
     RapidStep rom (x m) (x (m+1)) (y m) (s m).v ∧
     (OffsetPass rom (y j) ∨ (x (j+1) < 479*256 ∧
       RapidStep rom (x j) (x (j+1)) (y j) (s j).v)) ∧
@@ -61,19 +61,17 @@ theorem skipNeighbour {y u : Nat → Int} (room : m+6 ≤ j)
 
 theorem FastTrace.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
-    (trace : FastTrace rom x i m j) (order : i ≤ m) (room : m+6 ≤ j)
+    (trace : FastTrace rom x i m j) (order : i ≤ m) (wide : i+7 ≤ j) (room : m+6 ≤ j)
     (first : LargeReset x v i) (mid : LargeReset x v m) (last : LargeReset x v j)
     (left : 463*256 ≤ x (i+1)) (right : x (i+1) < 477*256)
     (inside : x (m+1) < 479*256) (after : ∀ t, m < t → t ≤ j+1 → 469*256 ≤ x t) :
-    ∃ y u, FastPath rom x y u i m j := by
+    ∃ y u, FastPath rom x y u m j := by
   obtain ⟨strip,offset,hold,age,pixel,frac,lo,hi,l,h,entry,middle,exit,
     low,high,land⟩ := trace
   let s := fun t ↦ (launch hold).after (age+(t-i))
   let y := fun t ↦ 256*pixel + frac + (s t).y
-  obtain ⟨_,down,band⟩ := entry.foot motion wall loop column strip gate offset
-    (by have := first.2; omega) left (by omega)
-  have deep := (middle.foot motion wall loop column strip gate offset
-    (by have := mid.2; omega) (by have := after (m+1) (by omega) (by omega); omega) inside).2.2
+  obtain ⟨_,down,deep⟩ := middle.foot motion wall loop column strip gate offset
+    (by have := mid.2; omega) (by have := after (m+1) (by omega) (by omega); omega) inside
   have endBand : 1280 ≤ y j%4096 := by
     rcases exit with seen | ⟨bound,seen⟩
     · exact seen.band offset
@@ -84,21 +82,30 @@ theorem FastTrace.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
     unfold s
     rw [show age+(t+1-i)=age+(t-i)+1 by omega,Flight.after_add]
     rfl
-  have fall (t : Nat) (a : i ≤ t) : 0 ≤ (s t).v ∧ (s t).hold = 0 := by
+  have fall (p : Nat) (base : i ≤ p) (sign : 0 ≤ (s p).v) (t : Nat) (a : p ≤ t) : 0 ≤ (s t).v ∧ (s t).hold = 0 := by
     have exp : (s t).hold = 0 ∨ (s t).v + 40*((s t).hold : Int) ≤ 0 := fastExpired hi _
     suffices 0 ≤ (s t).v by omega
     clear exp
     induction a with
-    | refl => exact down
+    | refl => exact sign
     | @step t a ih =>
-      rw [Nat.succ_eq_add_one,next t a]
+      change p ≤ t at a
+      rw [Nat.succ_eq_add_one,next t (by omega)]
       simp only [Flight.step]
       repeat' split <;> omega
-  refine ⟨y,fun t ↦ (s t).v,down,band,deep,endBand,low,high,?_,?_,land⟩
+  have quick (short : j = m+6) : 132 ≤ (s m).v := by
+    have early := ((entry short).required motion wall loop column strip
+      (by have := first.2; omega) left (by omega)).down gate
+    have prev := fall i (by omega) early (m-1) (by omega)
+    rw [show s m = (s (m-1)).step by
+      simpa only [show m-1+1=m by omega] using next (m-1) (by omega)]
+    simp only [Flight.step,prev.2,↓reduceIte]
+    split <;> omega
+  refine ⟨y,fun t ↦ (s t).v,down,quick,deep,endBand,low,high,?_,?_,land⟩
   · intro t a _
     unfold y
-    rw [next t a]
-    simp only [Flight.step,(fall t a).2,↓reduceIte,Int.add_assoc,true_and]
+    rw [next t (by omega)]
+    simp only [Flight.step,(fall m order down t a).2,↓reduceIte,Int.add_assoc,true_and]
     split <;> omega
   · intro t a z
     by_cases safe : y t%4096 + (s t).v < 5376
@@ -111,7 +118,7 @@ theorem FastTrace.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
     have later : i ≤ r := by omega
     unfold y
     rw [next r later]
-    simp only [Flight.step,(fall r later).2,↓reduceIte,Int.add_assoc,nextSpeedY,and_self]
+    simp only [Flight.step,(fall m order down r le).2,↓reduceIte,Int.add_assoc,nextSpeedY,and_self]
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.skipNeighbour

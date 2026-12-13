@@ -66,7 +66,7 @@ def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
     (478*256 ≤ x b → i+8 ≤ j) → (479*256 ≤ x b → i+9 ≤ j) →
     FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j) ∨
       FloorSpan i j (x b) ∨
-      ((∃ y u, FastPath rom x y u i m j) ∨ FastTrace rom x i m j) ∨
+      ((∃ y u, FastPath rom x y u m j) ∨ FastTrace rom x i m j) ∨
       ResetLaunch rom x a i (ResetSign rom x i)
 
 theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side.Code rom)
@@ -108,9 +108,9 @@ theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side
     omega
   · exact phase.short (by omega) (by omega)
   · obtain ⟨y,u,path⟩ := fast.elim id (fun trace ↦
-      trace.project code.movement code.wall loop column gate order room first mid last left upper
+      trace.project code.movement code.wall loop column gate order (by omega) room first mid last left upper
         inside (fun t l h ↦ after t l (by omega)))
-    apply path.blocked floor order (by omega) (by omega)
+    apply path.blocked floor room
     intro t l h
     have pre := steps.average start (by omega : a+1+(t-a) ≤ b) (by omega)
     rw [show a+1+(t-a)=t+1 by omega] at pre
