@@ -105,8 +105,10 @@ The first flame turns on the frenzy at $06CB. Subsequent out-of-range
 visits can now write ID 21 even to an empty slot. The important byte
 is the live flag. The following facts keep slot 1 free.
 
-* The area clear at $90CC resets the front index at $0368. The loop
-  at $8FE9 clears the timer at $078F. Assume the index stays unchanged.
+* The area clear at $90CC resets slot 5. The loop at $8FE9 clears
+  the timer at $078F. Screen setup can overwrite the front index
+  at $0368. The later loop at $9077 clears it again. Assume the
+  index stays unchanged from this second clear to the first flame.
   The [store history](#which-writes-can-change-the-flame-timer)
   keeps the timer zero until the first flame.
 * At $C5A3 the ROM checks the indexed ID. Slot 0 now contains ID 21,
@@ -150,7 +152,7 @@ This assumes the projected trace describes the slot visits.
 The proof skips sound, random Y setup, vertical movement, graphics
 and collision calls. It assumes these and other slots preserve
 the relevant flag, ID and horizontal position. It does not derive
-the full call sequence or exclusion of other writes from reset.
+the full call sequence or exclusion of other writes after setup.
 
 The [py65 test](../tools/check_flame.py) runs the parser and 13
 isolated slot updates for 384 combinations of initial camera
@@ -490,3 +492,10 @@ core. Each generated suffix replaces the final room inputs with
 
 All four reached maxima of 14 and 26 in the two index bands.
 Each loaded 207 once and decremented once per frame thereafter.
+
+The front index at $0368 changed from zero to 36 on frame 17474
+for both HappyLee starts and 17485 for both Maru starts. The store
+at $9077 with Y = 104 cleared it on frames 17490 and 17501 respectively.
+This contradicts the earlier assumption that the index remained zero
+from the initial room clear. The current model allows arbitrary RAM
+on entry to the later page clear.

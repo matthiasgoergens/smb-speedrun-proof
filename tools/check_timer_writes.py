@@ -19,19 +19,37 @@ def inspect(prg, events, start, end):
     reload = None
     indirect = absolute = 0
     decrements = []
+    owners = []
+    dispatches = {}
+    cleared = None
     maxima = [0, 0]
     for frame, row in events:
-        pc, op, a, x, y, old, pointer = row
+        pc, op, a, x, y, old, pointer, owner, sixth, queue, cursor, obj = row
+        if sixth or queue or (cleared and owner):
+            raise ValueError(("slot or owner", frame, row))
+        if not owners or owners[-1][1] != owner:
+            owners.append((frame, owner))
+        if pc == 0x9077 and y == 0x68:
+            if a or cleared:
+                raise ValueError(("owner reset", frame, row))
+            cleared = frame
+        if pc == 0xC047 and x == 5:
+            dispatches[cursor] = dispatches.get(cursor, 0) + 1
         if old != timer or not 0x8000 <= pc <= 0xFFFD or prg[pc-0x8000] != op:
             raise ValueError(("timer or fetch", frame, row, timer))
         if pc == 0xC208 and a == 45:
+            if not cleared or [v for _, v in owners] != [0, 36, 0]:
+                raise ValueError(("missing owner clear", frame, owners))
+            if not dispatches.get(53) or set(dispatches) - {9, 21, 27, 37, 49, 51, 53}:
+                raise ValueError(("unexpected slot 5 records", dispatches))
             if reload is None or frame != end or x != 1:
                 raise ValueError(("Bowser", frame, row))
+            print("owner", owners, "cleared", cleared, "slot 5", dispatches)
             print("reset", start, "reload", reload, "Bowser", frame, "timer", timer,
                   "absolute", absolute, "indirect", indirect, "max indices", maxima,
                   "decrements", decrements)
             return
-        if op == 0x95:
+        if op in (0x95, 0xB5):
             continue
         if op in (0x81, 0x91):
             addr = (pointer + (y if op == 0x91 else 0)) % 65536
@@ -71,7 +89,7 @@ def inspect(prg, events, start, end):
 def compare(args, path, rom, pads, end):
     core = c.CDLL(str(args.traced.resolve()))
     count = c.c_uint.in_dll(core, "retro_timer_count")
-    samples = ((c.c_uint * 7) * 8192).in_dll(core, "retro_timer_samples")
+    samples = ((c.c_uint * 12) * 8192).in_dll(core, "retro_timer_samples")
     reference = []
     for _ in replay(args.stock, path, rom, pads, after_frame=lambda _, r: reference.append(bytes(r))):
         pass

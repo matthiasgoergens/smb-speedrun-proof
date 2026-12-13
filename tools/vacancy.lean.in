@@ -1,6 +1,7 @@
 import Speedrun.Front
 import TimerCode
 import Speedrun.ClearCPU
+import Speedrun.Setup
 import Speedrun.Selector
 import Lean
 
@@ -16,6 +17,7 @@ def code (pc : Nat) :=
   else if 0xd1d1 ≤ pc ∧ pc < 0xd1eb then (#TIMER : Array Nat)[pc-0xd1d1]!
   else if 0x8fe4 ≤ pc ∧ pc < 0x8ff3 then (#RESET : Array Nat)[pc-0x8fe4]!
   else if 0x90cc ≤ pc ∧ pc < 0x90e7 then (#ROOM : Array Nat)[pc-0x90cc]!
+  else if 0x9071 ≤ pc ∧ pc < 0x907d then (#PAGE : Array Nat)[pc-0x9071]!
   else 256
 
 elab "slot_refl" : tactic => Lean.Elab.Tactic.withMainContext do
@@ -175,12 +177,10 @@ theorem afterFree (c : Context) (p : Front.Pace x) (a : Front.First x 4640 u)
   simp [← BitVec.toNat_inj]
   omega
 
-/-- Carry the front index from area setup to the first flame.
-Assume no intervening writes to $0368. Slot zero has just received
-ID 21, so the test for an existing ID 45 must fail. -/
-def owner (s : CPU) (test : Byte → Bool) :=
+/-- The original area clear resets slot five. -/
+def sixth (s : CPU) (test : Byte → Bool) :=
   execute code (.call 0x8fe6 0x90cc) (fun t =>
-    execute code (.rtsX 255) (fun z => test (z.ram 0x368))
+    execute code (.rtsX 255) (fun z => test (z.ram 0x14))
       11588 0x90cc t 0 []) 2 0x8fe4 s 0 []
 
 private theorem entry (s : CPU) (post : CPU → Bool) :
@@ -188,7 +188,7 @@ private theorem entry (s : CPU) (post : CPU → Bool) :
   slot_refl
 
 private theorem cleared (m : RAM) (test : Byte → Bool) :
-    test ((RoomClear.result m).ram 0x368) = test 0 := by
+    test ((RoomClear.result m).ram 0x14) = test 0 := by
   simp [RoomClear.result,RoomClear.cleared]
 
 private theorem full (s : CPU) (post : CPU → Bool) :
@@ -196,12 +196,28 @@ private theorem full (s : CPU) (post : CPU → Bool) :
       post (RoomClear.result s.ram) :=
   RoomClear.runClear (by decide +kernel) post (s.ldy 75) 0 rfl
 
-theorem ownerZero (s : CPU) (test : Byte → Bool) : owner s test = test 0 := by
-  rw [owner,entry,full]
+theorem sixthZero (s : CPU) (test : Byte → Bool) : sixth s test = test 0 := by
+  rw [sixth,entry,full]
   exact cleared s.ram test
 
+#print axioms sixthZero
+
+/-- Screen setup can overwrite the front index with display data.
+Allow arbitrary RAM at the later page clear. Assume the index
+then survives until the first flame. -/
+def owner (s : CPU) (test : Byte → Bool) :=
+  run code (.before 0x907d) (fun m => test (m 0x368)) 772 0x9071 s
+
+theorem ownerZero (s : CPU) (test : Byte → Bool) : owner s test = test 0 := by
+  have setup : Setup.Code code := by
+    constructor <;> intro fuel t post <;> slot_refl
+  rw [owner,Setup.clear_page setup]
+  rfl
+
+#print axioms ownerZero
+
 def initialise (c : Context) (u : Nat) (v : Byte) (test : Byte → Bool) :=
-  owner (c.ram 0) fun i =>
+  owner (c.ram 1) fun i =>
     let s := (((c.ram u).store 0x368 i).store 0x16 21).store 0x78f v
     execute code (.call 0xc5bb 0xd1d9) (fun t => setTimer t c.table c.hard test)
       14 0xc5a3 s 0 []
