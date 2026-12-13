@@ -1,0 +1,49 @@
+import Speedrun.FloorFlow
+import WorldBytes
+import WallCheck
+
+open Speedrun Speedrun.Selector Speedrun.Warps Speedrun.Warps.WorldWrites
+open Speedrun.Warps.Skid Speedrun.Warps.Skid.PadMotion.Sites
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 30000000
+
+theorem blocked (pc : Nat) (entry : WorldWrites.Covered TimerCode.image pc) :
+    avoid pc = true := by
+  have edge : Incoming TimerCode.image pc := by
+    rcases entry with direct|⟨_,trail⟩
+    · exact direct
+    exact (DispatchPath.project WorldBytes.checked trail).1
+  simpa [avoid] using WorldBytes.noEntry edge
+
+theorem stores (entry : WorldWrites.Covered TimerCode.image pc) :
+    pc ≠ 0x9d7b ∧ pc ≠ 0x9d7f := by
+  constructor <;> rintro rfl <;> have bad := blocked _ entry <;> contradiction
+
+/-- This dispatcher target is possible with a free accumulator.
+Predecessor exclusion alone would lose this case. -/
+theorem decrement : JumpEngine.Reaches TimerCode.image 0xa410 := by
+  let s : CPU := ⟨fun _ ↦ 0,82,0,false,false,false⟩
+  refine ⟨0x304c,s,0,[],by decide +kernel,?_⟩
+  intro test
+  rw [WorldBytes.engine.2.2.2 _ (by unfold JumpEngine.covers; decide)]
+  unfold s
+  exact congrArg test (by decide +kernel)
+
+theorem dead : FloorFlow.DeadEnd TimerCode.image := by
+  unfold FloorFlow.DeadEnd
+  decide +kernel
+
+theorem code : FloorFlow.Code TimerCode.image :=
+  ⟨by decide +kernel,dead,blocked⟩
+
+theorem noRefill {m n : RAM} (trace : FloorFlow.Trace TimerCode.image m n)
+    (before : Draw.HistoryTo Cartridge.read 11 m)
+    (after : Draw.HistoryTo Cartridge.read 11 n) : NoRefill m n :=
+  trace.noRefill code WallCheck.layout before after
+
+#print axioms stores
+#print axioms decrement
+#print axioms dead
+#print axioms code
+#print axioms noRefill

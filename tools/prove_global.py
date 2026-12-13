@@ -156,6 +156,24 @@ def check_coins(directory):
     check(directory, "CoinCode", scoped(source, "CoinCode"), ["CoinCode.tiles"])
 
 
+def check_flow(prg, directory):
+    check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
+          ["ResumeCode.checkpoints", "ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
+    entry = Path(__file__).with_name("dispatch-path.lean.in").read_text()
+    check(directory, "EntryCode", scoped(entry, "EntryCode"),
+          ["EntryCode.nested", "EntryCode.heads", "EntryCode.last"])
+    writes = Path(__file__).with_name("world-writes.lean.in").read_text()
+    writes = writes.replace("#ENGINE", "#" + str(list(prg[0xe04:0xe19])))
+    check(directory, "WorldBytes", scoped(writes, "WorldBytes"),
+          ["WorldBytes.tagged", "WorldBytes.onlyRAMJump", "WorldBytes.otherRAM", "WorldBytes.engine",
+           "WorldBytes.wrapped", "WorldBytes.isolatedData", "WorldBytes.started",
+           "WorldBytes.allowed", "WorldBytes.routes"])
+    flow = Path(__file__).with_name("floor-flow.lean.in").read_text()
+    check(directory, "FlowCode", scoped(flow, "FlowCode"),
+          ["FlowCode.stores", "FlowCode.decrement", "FlowCode.dead",
+           "FlowCode.code", "FlowCode.noRefill"])
+
+
 def check_floor(directory):
     source = Path(__file__).with_name("floor-stop.lean.in").read_text()
     check(directory, "StopCode", scoped(source, "StopCode"),
@@ -213,6 +231,7 @@ def prove(prg, directory, *, contact_only=False):
     check_layout(prg, directory)
     check_coins(directory)
     check(directory, "TimerCode", timer_source(prg), ["TimerCode.sites", "TimerCode.elapsed"])
+    check_flow(prg, directory)
     check_floor(directory)
     check_contact(directory)
     if not contact_only:
@@ -220,8 +239,6 @@ def prove(prg, directory, *, contact_only=False):
 
 
 def check_remaining(prg, directory):
-    check(directory, "ResumeCode", scoped(continuation(prg), "ResumeCode"),
-          ["ResumeCode.checkpoints", "ResumeCode.menu", "ResumeCode.underwater", "ResumeCode.verified"])
     check(directory, "Markers", scoped(check_world_three.generate(prg), "Markers"),
           ["Markers.mazeCode", "Markers.mazePages"])
     check(directory, "CastleCode", scoped(check_castle_path.generate(prg), "CastleCode"),
@@ -309,15 +326,6 @@ def check_remaining(prg, directory):
           ["FrontCode.flame", "FrontCode.bowser", "FrontCode.tracked", "FrontCode.allocation",
            "FrontCode.selected", "FrontCode.project", "FrontCode.checked",
            "FrontCode.attainable", "FrontCode.equivalent"])
-    entry = Path(__file__).with_name("dispatch-path.lean.in").read_text()
-    check(directory, "EntryCode", scoped(entry, "EntryCode"),
-          ["EntryCode.nested", "EntryCode.heads", "EntryCode.last"])
-    writes = Path(__file__).with_name("world-writes.lean.in").read_text()
-    writes = writes.replace("#ENGINE", "#" + str(list(prg[0xe04:0xe19])))
-    check(directory, "WorldBytes", scoped(writes, "WorldBytes"),
-          ["WorldBytes.tagged", "WorldBytes.onlyRAMJump", "WorldBytes.otherRAM", "WorldBytes.engine",
-           "WorldBytes.wrapped", "WorldBytes.isolatedData", "WorldBytes.started",
-           "WorldBytes.allowed", "WorldBytes.routes"])
     global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()
