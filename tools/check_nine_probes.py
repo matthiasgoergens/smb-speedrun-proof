@@ -41,9 +41,13 @@ def record(window, counts, y, v, fixture):
     if not (0 <= v and 1280 <= y % 4096 and 0 <= y < 207*256):
         window.clear()
         return
+    if len(window) == 7:
+        counts[fixture[0], 8] += 1
+        if fixture[0] == "fast":
+            raise ValueError(("eight fast probes", fixture, list(window), y))
     window.append(y // 4096)
     if len(window) == 7:
-        counts[fixture[0]] += 1
+        counts[fixture[0], 7] += 1
         if window[0] != window[-1]:
             raise ValueError(("seven probes crossed rows", fixture, list(window)))
 
@@ -104,9 +108,11 @@ def main():
     found = []
     for case in product(CLASSES, range(116, 188), range(1, 33)):
         found.extend(check(cpu, *case, counts))
-    print('Seven-probe windows', dict(counts), file=sys.stderr)
-    if not all(counts[kind] for kind in CLASSES):
-        raise ValueError('missing seven-probe class')
+    print("Probe windows", dict(counts), file=sys.stderr)
+    if not all(counts[kind, 7] for kind in CLASSES):
+        raise ValueError("missing seven-probe class")
+    if not all(counts[kind, 8] for kind in ("slow", "medium")):
+        raise ValueError("missing eight-probe control")
     if found != [("medium", 186, 28, 30), ("medium", 187, 31, 32)]:
         raise ValueError(("nine probes", found))
     print(found, file=sys.stderr)
