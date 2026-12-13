@@ -66,7 +66,8 @@ private theorem resetHeight (code : PairCode rom) (gravity : PlayerGravity rom)
   exact seen.first code.jump gravity (by omega) (by omega)
 
 def BackBefore (x : Nat → Int) (u : Nat → LowerState) (d b : Nat) :=
-  ∃ l, d < l ∧ l ≤ b ∧ l ≤ d+6 ∧ x l < 477*256 ∧ Resumed (u l)
+  ∃ l, d < l ∧ l ≤ b ∧ l ≤ d+6 ∧
+    ((u l).belowTop ∨ (x l < 477*256 ∧ (u l).y = 128 ∧ (u l).mode = 0))
 
 /-- The first wall handler clears positive speed. If the first
 move collects the coin, the next rising move must use the wall. -/
@@ -76,10 +77,10 @@ theorem ResetCalls.first (code : PairCode rom) (gravity : PlayerGravity rom)
     (row : (u d).y = 144 ∨ (u d).y = 160 ∨ (u d).y = 176)
     (time : d < b) (far : 477*256 ≤ x b)
     (after : ∀ t, d ≤ t → t ≤ b → 469*256 ≤ x t)
-    (cap : ∀ t, d ≤ t → t < b → x (t+1)-x t ≤ 256)
+    (cap : ∀ t, d ≤ t → t < b → x (t+1)-x t ≤ 640)
     (bad : ¬ BackBefore x u d b) :
     ∃ r : Nat, (r = 1 ∨ (r = 2 ∧ (u d).y = 176 ∧ pickup = 0)) ∧
-      d+r ≤ b ∧ RisingThrough u d r ∧ v r ≤ 255 ∧ x (d+r) < 473*256 ∧
+      d+r ≤ b ∧ RisingThrough u d r ∧ v r ≤ 255 ∧ x (d+r) < 474*256 ∧
       ((u d).y = 144 → x (d+r) < 472*256) := by
   have beginRise : RisingThrough u d 0 := by intro j hj; omega
   have one := calls.move 0 (by decide) (by omega) (by omega) time beginRise
@@ -87,23 +88,25 @@ theorem ResetCalls.first (code : PairCode rom) (gravity : PlayerGravity rom)
   rcases one.general code brick loop column calls.strip calls.corner row
       (resetHeight code gravity row (by decide) (by omega)) (by omega)
       (after _ (by omega) (by omega)) near (.inl rfl) with done | ⟨up,left,kind⟩
-  · have := cap d (by omega) time
-    exact (bad ⟨d+1,by omega,time,by omega,by omega,done⟩).elim
+  · exact (bad ⟨d+1,by omega,time,by omega,.inl (done.2 rfl)⟩).elim
   have early : x (d+1) < 472*256 := left rfl
   have rising := beginRise.next up
-  rcases kind with ⟨coin,base,_⟩ | ⟨_,reset⟩
+  rcases kind with ⟨coin,base,_⟩ | ⟨limit,_,reset⟩
   · have more : d+1 < b := by
       by_cases eq : d+1 = b
       · rw [← eq] at far; omega
       omega
     have two := calls.move 1 (by decide) (by omega) (by omega) more rising
-    have stepCap : x (d+2)-x (d+1) ≤ 256 := cap (d+1) (by omega) more
+    have stepCap : x (d+2)-x (d+1) ≤ 640 := cap (d+1) (by omega) more
     rcases two.general code brick loop column calls.strip calls.corner row
         (resetHeight code gravity row (by decide) (by omega)) (by omega)
         (after _ (by omega) (by omega)) (by omega) (by omega) with done | ⟨up,_,kind⟩
-    · exact (bad ⟨d+2,by omega,more,by omega,by omega,done⟩).elim
-    rcases kind with ⟨again,_⟩ | ⟨_,reset⟩
+    · apply (bad ?_).elim
+      refine ⟨d+2,by omega,more,by omega,?_⟩
+      exact done.1.imp_right (fun ground ↦ ⟨by omega,ground⟩)
+    rcases kind with ⟨again,_⟩ | ⟨limit,_,reset⟩
     · omega
+    change x (d+2) ≤ x (d+1)+384 at limit
     exact ⟨2,.inr ⟨rfl,base,coin⟩,more,rising.next up,reset,by omega,by omega⟩
   exact ⟨1,.inl rfl,time,rising,reset,by omega,by omega⟩
 
@@ -118,7 +121,7 @@ theorem CornerRetreat.advance (code : PairCode rom) (gravity : PlayerGravity rom
     (strip : StripCode rom) (corner : CornerCode rom)
     (row : base = 144 ∨ base = 160 ∨ base = 176)
     (first : r = 1 ∨ (r = 2 ∧ base = 176 ∧ pickup = 0))
-    (near : origin < 473*256) (short : base = 144 → origin < 472*256)
+    (near : origin < 474*256) (short : base = 144 → origin < 472*256)
     (time : j < 4) (small : base = 144 → j < 3)
     (prior : CornerRetreat base r j pickup origin x v) (left : 469*256 ≤ x)
     (path : CornerCall (CornerHeight rom base (r+j)) rom base (r+j) pickup x stop v next out) :
@@ -141,18 +144,29 @@ theorem CornerRetreat.advance (code : PairCode rom) (gravity : PlayerGravity rom
   refine ⟨moving,by omega,fun _ ↦ reset,?_,fun _ ↦ reset⟩
   split at bound <;> split <;> omega
 
+/-- Allow the prefix through the reset and the suffix after four
+more moves a combined 16 extra subpixels. Only needed if the jump
+is still rising three moves after the reset. -/
+def OuterProgress (x : Nat → Int) (u : Nat → LowerState) (i d b : Nat) :=
+  ∀ r : Nat, (r = 1 ∨ (r = 2 ∧ (u d).y = 176)) → d+r+4 ≤ b →
+    RisingThrough u d (r+3) →
+    x (d+r)-x i + (x b-x (d+r+4)) ≤ 256*((b : Int)-i-4)+16
+
 /-- Count the loss from the first collision that resets speed, even
 if the launch or a pickup before that collision makes rapid progress. -/
-theorem CornerReset.returns (code : PairCode rom) (gravity : PlayerGravity rom)
+theorem CornerReset.aggregate (code : PairCode rom) (gravity : PlayerGravity rom)
     (brick : LowerHeadCode rom) (loop : Side.Code rom) (column : ColumnCode rom)
     (gate : FootGate rom)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
     (start : a+1 ≤ i) (before : x i < 469*256) (walk : i ≤ d) (time : d < b)
     (after : ∀ t, d ≤ t → t ≤ b → 469*256 ≤ x t)
-    (cap : ∀ t, i ≤ t → t < b → x (t+1)-x t ≤ 256)
+    (outside : OuterProgress x u i d b)
     (initial : (u d).belowTop) (jump : CornerReset rom x u d b) :
     BackBefore x u d b := by
+  have cap (t : Nat) (_ : i ≤ t) (h : t < b) : x (t+1)-x t ≤ 640 := by
+    have := candidate.2.2.2 t h
+    omega
   obtain ⟨v,pickup,calls⟩ := jump
   have row := (initial.resolve_right (fun air ↦ air.1 calls.start)).2
   apply Classical.byContradiction
@@ -177,7 +191,9 @@ theorem CornerReset.returns (code : PairCode rom) (gravity : PlayerGravity rom)
           first near short count small (after _ (by omega) (by omega)) path with done | ⟨up,next⟩
       · have bound := state.travel
         have := cap (d+r+j) (by omega) (by omega)
-        exact (bad ⟨d+r+j+1,by omega,by omega,by omega,by split at bound <;> omega,done⟩).elim
+        apply (bad ?_).elim
+        refine ⟨d+r+j+1,by omega,by omega,by omega,?_⟩
+        exact done.imp_right (fun ground ↦ ⟨by split at bound <;> omega,ground⟩)
       rw [Nat.add_assoc d r j] at up
       exact ⟨prior.next up,next⟩
   have enough : d+r+4 ≤ b := by
@@ -186,8 +202,11 @@ theorem CornerReset.returns (code : PairCode rom) (gravity : PlayerGravity rom)
     have bound := (live (b-(d+r)) (by omega) (by omega) (by omega)).2.travel
     rw [show d+r+(b-(d+r)) = b by omega] at bound
     split at bound <;> omega
-  have loss := windowLoss candidate opening left right far start before
-    (show i ≤ d+r by omega) (by omega) enough cap
+  have active := (live 3 (by omega) (by omega) (by omega)).1
+  have loss : 256*((↑(d+r+4) : Int)-↑(d+r)) - (x (d+r+4)-x (d+r)) < 1040 := by
+    have := outside r (by omega) enough active
+    have := lastCrossingLoss candidate opening left right far start before
+    omega
   by_cases top : (u d).y = 144
   · have eq : r = 1 := by omega
     subst r
@@ -195,7 +214,7 @@ theorem CornerReset.returns (code : PairCode rom) (gravity : PlayerGravity rom)
     have bound := state.travel
     rw [ite_eq_right (by omega)] at bound
     change x (d+4) ≤ x (d+1) - 16*(3 : Int) + 0 at bound
-    change 256*((↑(d+5) : Int)-↑(d+1)) - (x (d+5)-x (d+1)) < 1024 at loss
+    change 256*((↑(d+5) : Int)-↑(d+1)) - (x (d+5)-x (d+1)) < 1040 at loss
     have launch := short top
     have tail := calls.last top (by omega) up
     have := tail.bound code loop column gate (after _ (by omega) (by omega))
@@ -204,5 +223,36 @@ theorem CornerReset.returns (code : PairCode rom) (gravity : PlayerGravity rom)
   have bound := (live 4 (by omega) (by omega) enough).2.travel
   split at bound <;> omega
 
+theorem OuterProgress.ofCap (walk : i ≤ d)
+    (cap : ∀ t, i ≤ t → t < b → x (t+1)-x t ≤ 256) : OuterProgress x u i d b := by
+  intro r _ time _
+  have travel (l j : Nat) (first : i ≤ l) (le : l ≤ j) (h : j ≤ b) :
+      x j - x l ≤ 256*((j : Int)-l) := by
+    induction le with
+    | refl => omega
+    | @step j le ih =>
+      change l ≤ j at le
+      have := ih (by omega)
+      have := cap j (by omega) h
+      rw [Nat.succ_eq_add_one]
+      omega
+  have := travel i (d+r) (by omega) (by omega) (by omega)
+  have := travel (d+r+4) b (by omega) time (by omega)
+  omega
+
+theorem CornerReset.returns (code : PairCode rom) (gravity : PlayerGravity rom)
+    (brick : LowerHeadCode rom) (loop : Side.Code rom) (column : ColumnCode rom)
+    (gate : FootGate rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256) (far : 477*256 ≤ x b)
+    (start : a+1 ≤ i) (before : x i < 469*256) (walk : i ≤ d) (time : d < b)
+    (after : ∀ t, d ≤ t → t ≤ b → 469*256 ≤ x t)
+    (cap : ∀ t, i ≤ t → t < b → x (t+1)-x t ≤ 256)
+    (initial : (u d).belowTop) (jump : CornerReset rom x u d b) :
+    BackBefore x u d b := by
+  exact jump.aggregate code gravity brick loop column gate candidate opening left right far
+    start before walk time after (.ofCap walk cap) initial
+
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.CornerReset.aggregate
 #print axioms Speedrun.Warps.Skid.CornerReset.returns

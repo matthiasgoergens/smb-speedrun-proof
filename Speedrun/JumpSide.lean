@@ -71,7 +71,7 @@ theorem JumpSide.reset (wall : ImpedeBlock rom) (loop : Side.Code rom)
     (top : 72 ≤ y) (bottom : y < 184)
     (pos : raw = x + 16*(w/256))
     (left : 462*256 ≤ raw) (right : raw < 478*256) :
-    stop ≤ raw ∧ (w ≤ 4095 → stop ≤ x-16) ∧ next ≤ 255 := by
+    stop ≤ raw ∧ (raw ≤ x+640 → stop ≤ x+384) ∧ (w ≤ 4095 → stop ≤ x-16) ∧ next ≤ 255 := by
   obtain ⟨s,u,m,rfl,rfl,seen,route,exit⟩ := path
   have first : leftPass rom (sideColumn s (coord u.ram/256).toNat y) (fun m ↦ m 0 == 1) = true := by
     by_cases early : (coord u.ram/256).toNat < 474
@@ -90,7 +90,7 @@ theorem JumpSide.wide (wall : ImpedeBlock rom) (loop : Side.Code rom)
     (pos : raw = x + 16*(w/256)) (slow : w ≤ 4095)
     (left : 462*256 ≤ raw) (right : raw < 477*256) :
     stop ≤ raw ∧ stop ≤ x-16 ∧ next ≤ 255 := by
-  obtain ⟨push,back,reset⟩ := path.reset wall loop column strip top bottom pos left (by omega)
+  obtain ⟨push,_,back,reset⟩ := path.reset wall loop column strip top bottom pos left (by omega)
   exact ⟨push,back slow,reset⟩
 
 theorem JumpSide.retreat (wall : ImpedeBlock rom) (loop : Side.Code rom)

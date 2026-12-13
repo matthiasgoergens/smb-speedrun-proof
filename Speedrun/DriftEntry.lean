@@ -95,11 +95,55 @@ theorem Enter469.classify (code : PairCode rom) (gate : FootGate rom)
   · exact .inr (.inl ⟨top,mode⟩)
   exact .inr (.inr (.inr (.inl ⟨mode,by omega⟩)))
 
+/-- A lower entry can use ordinary updates and jumps with a reset.
+No single-move drift cap is needed. The outside progress check is
+requested only on the reset branch. -/
+def ResetWalk (rom : ROM) (x : Nat → Int) (i b : Nat) (last : LowerState) :=
+  ∃ u : Nat → LowerState, u b = last ∧ (u (i+1)).belowTop ∧
+    GroundSteps rom x u (i+1) b ∧
+    ∀ t, i < t → t < b → (u t).belowTop →
+      (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∨
+      (CornerReset rom x u t b ∧ OuterProgress x u i t b)
+
+theorem ResetWalk.lower (code : PairCode rom) (side : TopCode rom)
+    (brick : LowerHeadCode rom) (gate : FootGate rom) (loop : Side.Code rom)
+    (column : ColumnCode rom) (clear : TopGeometry rom) (gravity : PlayerGravity rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (leftImpact : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (low : 477*256 ≤ x b) (high : x b < 484*256)
+    (lo : a+1 ≤ i) (time : i < b) (left : x i < 469*256)
+    (after : ∀ t, i < t → t ≤ b → 469*256 ≤ x t)
+    (path : ResetWalk rom x i b last) : last.belowTop := by
+  obtain ⟨u,rfl,initial,ground,move⟩ := path
+  have duration := (shortlist candidate opening).1
+  suffices ∀ n d, b-d ≤ n → i < d → d ≤ b → (u d).belowTop → (u b).belowTop from
+    this b (i+1) (by omega) (by omega) time initial
+  intro n
+  induction n with
+  | zero =>
+    intro d len beg finish here
+    rwa [show b = d by omega]
+  | succ n ih =>
+    intro d len beg finish here
+    by_cases eq : d = b
+    · exact eq ▸ here
+    have h : d < b := by omega
+    rcases move d beg h here with ⟨_,⟨step⟩⟩ | ⟨jump,outside⟩
+    · exact ih (d+1) (by omega) (by omega) h (step.belowTop code brick here).1
+    obtain ⟨j,later,bound,_,resume⟩ :=
+      jump.aggregate code gravity brick loop column gate candidate opening leftImpact right low
+        lo left (by omega) h (fun t a c ↦ after t (by omega) c) outside here
+    rcases resume with lower | ⟨near,top⟩
+    · exact ih j (by omega) (by omega) bound lower
+    exact (ground.near code side clear (by omega : i+1 ≤ j) bound
+      (by omega) top near low high).elim
+
 /-- Evidence before the last crossing is irrelevant. Both regions
 use the same sequence of observed states until release. -/
 def LocalDrift (rom : ROM) (x : Nat → Int) (a b : Nat) (last : LowerState) :=
   ∀ i, a+1 ≤ i → i < b → x i < 469*256 →
     (∀ t, i < t → t ≤ b → 469*256 ≤ x t) →
+    ResetWalk rom x i b last ∨
     x (i+1) - x i ≤ 256 ∧
     ∃ (u : Nat → LowerState), ∃ y v g,
       u b = last ∧ Enter469 rom (x i) (x (i+1)) (u (i+1)) (y (i+1)) (v (i+1)) ∧
@@ -120,7 +164,9 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
     by_cases eq : i = b
     · subst i; omega
     omega
-  obtain ⟨gain,u,y,v,g,rfl,entry,walk,above⟩ := path i lo time left after
+  rcases path i lo time left after with reset | ⟨gain,u,y,v,g,rfl,entry,walk,above⟩
+  · exact .inr (reset.lower code side brick gate loop column clear gravity candidate opening
+      leftImpact right low high lo time left after)
   have := after (i+1) (by omega) (by omega)
   rcases entry.classify code gate loop column (by omega) (by omega) with top | ground | fall | lower
   · left
@@ -140,22 +186,20 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
     exact jump.excluded code loop column gate candidate opening leftImpact right low
       lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap
   intro d l h initial jump
-  have back : ∃ j, d < j ∧ j ≤ b ∧ x j < 477*256 ∧ Resumed (u j) := by
+  have back : BackBefore x u d b := by
     rcases jump with slow | flight | reset
-    · obtain ⟨j,later,finish,_,near,resume⟩ :=
+    · obtain ⟨j,later,finish,duration,near,resume⟩ :=
         slow.returns code brick loop column candidate opening leftImpact right low
           lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap initial
-      exact ⟨j,later,finish,near,resume⟩
-    · obtain ⟨j,later,finish,_,near,resume⟩ :=
+      exact ⟨j,later,finish,by omega,resume.imp_right (fun g ↦ ⟨near,g⟩)⟩
+    · obtain ⟨j,later,finish,duration,near,resume⟩ :=
         flight.returns code gravity brick loop column candidate opening leftImpact right low
           lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap initial
-      exact ⟨j,later,finish,near,resume⟩
-    obtain ⟨j,later,finish,_,near,resume⟩ :=
-      reset.returns code gravity brick loop column gate candidate opening leftImpact right low
+      exact ⟨j,later,finish,by omega,resume.imp_right (fun g ↦ ⟨near,g⟩)⟩
+    exact reset.returns code gravity brick loop column gate candidate opening leftImpact right low
         lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap initial
-    exact ⟨j,later,finish,near,resume⟩
-  obtain ⟨j,later,finish,near,resume⟩ := back
-  rcases resume with lower | ground
+  obtain ⟨j,later,finish,_,resume⟩ := back
+  rcases resume with lower | ⟨near,ground⟩
   · exact ⟨j,later,finish,lower⟩
   exact (walk.ground.near code side clear (by omega : i+1 ≤ j) finish
     (by omega) ground near low high).elim
@@ -163,3 +207,4 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.LocalDrift.region
 #print axioms Speedrun.Warps.Skid.HighSide.blocked
+#print axioms Speedrun.Warps.Skid.ResetWalk.lower

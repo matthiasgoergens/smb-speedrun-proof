@@ -52,9 +52,9 @@ theorem CornerCall.general {evidence : Nat → Prop} (code : PairCode rom) (bric
     (edge : base = 144 → k = 3 → v ≤ 255 ∧ x < 472*256-32)
     (left : 469*256 ≤ x) (right : x < 476*256) (safe : k = 0 ∨ x < 475*256 ∨ v ≤ 3639)
     (step : CornerCall evidence rom base k pickup x stop v next out) :
-    Resumed out ∨ (out.vy.msb = true ∧ (k = 0 → stop < 472*256) ∧
+    (Resumed out ∧ (k = 0 → out.belowTop)) ∨ (out.vy.msb = true ∧ (k = 0 → stop < 472*256) ∧
       ((pickup = k ∧ base = 176 ∧ stop ≤ x + 16*((max v 0 + 456)/256) ∧
-        next ≤ max v 0 + 456) ∨ ((v ≤ 3639 → stop ≤ x-16) ∧ next ≤ 255))) := by
+        next ≤ max v 0 + 456) ∨ (stop ≤ x+384 ∧ (v ≤ 3639 → stop ≤ x-16) ∧ next ≤ 255))) := by
   obtain ⟨raw,w,h,head,motion,seen,hit,empty,rise,fall⟩ := step
   obtain ⟨bottom,high,jump,aboveCond⟩ := height h seen
   obtain ⟨pos,gain,lo,hi⟩ := motion.range code.movement left right
@@ -70,16 +70,20 @@ theorem CornerCall.general {evidence : Nat → Prop} (code : PairCode rom) (bric
       have := cornerRise corner (by omega) (by omega) (by omega) above (empty above short)
       simp [sign] at this
     have cap : h ≤ 175 := by omega
-    clear row
     obtain ⟨snap,keep⟩ := fall sign
     left
     by_cases land : h%16 < 5
     · obtain ⟨_,height,mode⟩ := (snap land).result code.snap
       by_cases top : out.y = 128
-      · exact .inr ⟨top,mode⟩
-      exact .inl (.inl ⟨mode,by omega⟩)
+      · refine ⟨.inr ⟨top,mode⟩,?_⟩
+        intro eq
+        have := jump eq
+        omega
+      have below : out.belowTop := .inl ⟨mode,by omega⟩
+      exact ⟨.inl below,fun _ ↦ below⟩
     obtain ⟨eq,air,vy⟩ := keep (by omega)
-    exact .inl (.inr ⟨air,by omega,by omega,vy ▸ sign⟩)
+    have below : out.belowTop := .inr ⟨air,by omega,by omega,vy ▸ sign⟩
+    exact ⟨.inl below,fun _ ↦ below⟩
   | true =>
     have first : k = 0 → raw < 472*256 := by
       intro zero
@@ -91,9 +95,9 @@ theorem CornerCall.general {evidence : Nat → Prop} (code : PairCode rom) (bric
     obtain ⟨moving,coin|side⟩ := rise sign
     · obtain ⟨eq,coin,advance,retain⟩ := coin
       exact .inr ⟨moving,by omega,.inl ⟨eq,by omega,by omega,by omega⟩⟩
-    obtain ⟨push,retreat,reset⟩ :=
+    obtain ⟨push,limit,retreat,reset⟩ :=
       side.reset code.wall loop column strip (by omega) (by omega) pos lo (by omega)
-    exact .inr ⟨moving,by omega,.inr ⟨fun h ↦ retreat (by omega),reset⟩⟩
+    exact .inr ⟨moving,by omega,.inr ⟨limit hi,fun h ↦ retreat (by omega),reset⟩⟩
 
 theorem CornerCall.result {evidence : Nat → Prop} (code : PairCode rom) (brick : LowerHeadCode rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
@@ -107,7 +111,7 @@ theorem CornerCall.result {evidence : Nat → Prop} (code : PairCode rom) (brick
       ((pickup = k ∧ base = 176 ∧ stop ≤ x + 16*((max v 0 + 456)/256) ∧
         next ≤ max v 0 + 456) ∨ (stop ≤ x-16 ∧ next ≤ 255))) := by
   rcases step.general code brick loop column strip corner row height edge left right
-      (.inr (.inr slow)) with done | ⟨moving,first,coin|⟨retreat,reset⟩⟩
+      (.inr (.inr slow)) with ⟨done,_⟩ | ⟨moving,first,coin|⟨_,retreat,reset⟩⟩
   · exact .inl done
   · exact .inr ⟨moving,first,.inl coin⟩
   exact .inr ⟨moving,first,.inr ⟨retreat slow,reset⟩⟩
