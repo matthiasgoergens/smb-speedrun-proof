@@ -30,6 +30,14 @@ def flame_source(prg):
     return scoped(text, "FlameCode")
 
 
+def timer_source(prg):
+    if len(prg) != 32768:
+        raise ValueError("expected 32 KiB PRG")
+    pages = [int.from_bytes(prg[i:i+256], "little") for i in range(0, len(prg), 256)]
+    text = Path(__file__).with_name("timer-writes.lean.in").read_text()
+    return scoped(text.replace("PAGES", str(pages)), "TimerCode")
+
+
 def vacancy_source(prg):
     text = Path(__file__).with_name("vacancy.lean.in").read_text()
     for name, start, end in (("LIMIT", 0xd67a, 0xd6d6), ("CLEAR", 0xc998, 0xc9b0),
@@ -147,6 +155,7 @@ def prove(prg, directory):
            "GlobalRun.Third.servedEarly", "GlobalRun.Third.fourthFree",
            "GlobalRun.Third.budget", "GlobalRun.Third.bypass",
            "GlobalRun.Third.blocked", "GlobalRun.Third.limit", "GlobalRun.Third.only"])
+    check(directory, "TimerCode", timer_source(prg), ["TimerCode.sites"])
     check(directory, "VacancyCode", vacancy_source(prg),
           ["VacancyCode.plants", "VacancyCode.idle", "VacancyCode.cooling",
            "VacancyCode.delay", "VacancyCode.fresh", "VacancyCode.newFlame", "VacancyCode.beforeFree",
