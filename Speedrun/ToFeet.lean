@@ -1,12 +1,13 @@
+import Speedrun.PageGate
 import Speedrun.ScrollFrame
 import Speedrun.FootEntry
 
 namespace Speedrun.Warps.Skid.ToFeet
 open Selector Selector.Background
 
-def view (m : RAM) := (packedY m, verticalSpeed m)
+def view (m : RAM) := (packedY m, verticalSpeed m, m 0xb5)
 
-abbrev Test := Int × Int → Bool
+abbrev Test := Int × Int × Byte → Bool
 
 /-- The sprite code saves Y across the subroutine which computes
 the off-screen flags. Track the saved value through the stack. -/
@@ -50,6 +51,7 @@ def flow (rom : ROM) (p : Nat) : Flow :=
 and prefixes ending inside a callee. A rising head hit may change
 the entire vertical state. -/
 inductive Path (rom : ROM) : Nat → RAM → RAM → Prop where
+  | atGate : Path rom 0xdc86 m m
   | feet : Path rom 0xdcf6 m m
   | done : flow rom p = .ret → Path rom p m m
   | pass : flow rom p = .edges xs → (.pass,q) ∈ xs →
@@ -72,7 +74,7 @@ inductive Path (rom : ROM) : Nat → RAM → RAM → Prop where
 
 def safe (addr width : Nat) :=
   decide (addr + width < 2048) &&
-    [0xce,0x416,0x9f,0x433].all (fun i ↦ decide (i < addr ∨ addr+width < i))
+    [0xce,0x416,0x9f,0x433,0xb5].all (fun i ↦ decide (i < addr ∨ addr+width < i))
 
 def edge (rom : ROM) (pcs : List Nat) (p : Nat) (e : Event × Nat) :=
   pcs.contains e.2 && match e.1 with
@@ -95,7 +97,8 @@ private theorem keep (m : RAM) (b : Byte) (index : k ≤ width) (ok : safe a wid
   simp [safe] at ok
   have eq (i : Nat) (h : i < a ∨ a+width < i) : i ≠ (a+k)%2048 := by omega
   simp only [view,packedY,verticalSpeed,write,ite_eq_right (eq _ ok.2.1),
-    ite_eq_right (eq _ ok.2.2.1),ite_eq_right (eq _ ok.2.2.2.1),ite_eq_right (eq _ ok.2.2.2.2)]
+    ite_eq_right (eq _ ok.2.2.1),ite_eq_right (eq _ ok.2.2.2.1),ite_eq_right (eq _ ok.2.2.2.2.1),
+    ite_eq_right (eq _ ok.2.2.2.2.2)]
 
 theorem Path.preserve (code : Code rom) (path : Path rom 0xb12e m n)
     (down : 0 ≤ verticalSpeed m) : view m = view n := by
@@ -105,11 +108,11 @@ theorem Path.preserve (code : Code rom) (path : Path rom 0xb12e m n)
     have := List.all_eq_true.mp check p hp
     simp only [valid,f] at this
     exact List.all_eq_true.mp this _ mem
-  suffices ∀ p m n, Path rom p m n → p ∈ pcs → 0 ≤ (view m).2 → view m = view n by
+  suffices ∀ p m n, Path rom p m n → p ∈ pcs → 0 ≤ (view m).2.1 → view m = view n by
     exact this _ _ _ path start down
   intro p r t trace
   induction trace with
-  | feet | done => intros; rfl
+  | atGate | feet | done => intros; rfl
   | pass f mem _ ih =>
     intro hp
     have h := next hp f mem
@@ -159,5 +162,22 @@ theorem Path.preserve (code : Code rom) (path : Path rom 0xb12e m n)
     · exact of_decide_eq_true h
     contradiction
 
+/-- Supply the page link from the end of gravity to the collision
+gate using the same prefix grammar as the foot projection. -/
+theorem pageStep (code : Code rom) (s t : CPU) (m : RAM)
+    (page : s.ram 0xb5 ≠ 0)
+    (position : PageGate.pageCall rom s (fun p ↦ p == m 0xb5) = true)
+    (motion : gravityCall rom s (fun p f u r ↦ decide
+      (256*p.toNat + (f.toNat : Int) = packedY m ∧
+       256*NES.signedByte u.toFin + (r.toNat : Int) = verticalSpeed m)) = true)
+    (prefixPath : Path rom 0xb12e m t.ram)
+    (down : 0 ≤ verticalSpeed m) (hit : PageGate.gate rom t = true) :
+    PageGate.Step rom (packedY s.ram) (verticalSpeed s.ram)
+      (packedY m) (verticalSpeed m) (s.ram 0x709).toNat := by
+  have link : m 0xb5 = t.ram 0xb5 :=
+    congrArg (fun r ↦ r.2.2) (prefixPath.preserve code down)
+  exact ⟨s,t,rfl,rfl,rfl,motion,page,by rwa [← link],hit⟩
+
+#print axioms pageStep
 #print axioms Path.preserve
 end Speedrun.Warps.Skid.ToFeet

@@ -292,7 +292,8 @@ theorem ToFeet.Step.integrate (code : ToFeet.Code rom) (air : Air.Code rom)
   obtain ⟨_,_,_,hi,rebased⟩ := update.rebase gravity
   have speed := (rebased.descendAtFoot gravity hi down range).2
   have kept := path.preserve code (by omega)
-  obtain ⟨pos,vel⟩ := Prod.mk.inj kept
+  obtain ⟨pos,pair⟩ := Prod.mk.inj kept
+  have vel := (Prod.mk.inj pair).1
   rwa [← pos,← vel]
 
 theorem transitContacts (code : ToFeet.Code rom) (air : Air.Code rom)

@@ -166,6 +166,14 @@ theorem toFeet (m n : RAM) (path : ToFeet.Path rom 0xb12e m n)
   path.preserve transitCode down
 #print axioms toFeet
 
+theorem pageToGate : type_of% (ToFeet.pageStep transitCode) :=
+  ToFeet.pageStep transitCode
+#print axioms pageToGate
+
+-- Redirect the direction store at $B14A to the vertical page.
+example : transitPCs.all (ToFeet.valid
+    (fun pc ↦ if pc = 0xb14b then 0xb5 else rom pc) transitPCs) = false := by decide +kernel
+
 -- Redirect the bounding-box index store to the player's Y fraction.
 example : transitPCs.all (ToFeet.valid
     (fun pc ↦ if pc = 0xb13f then 0x16 else rom pc) transitPCs) = false := by decide +kernel
