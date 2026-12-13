@@ -32,21 +32,44 @@ def compare(args, path, rom, pads, expected):
     pending = []
     source = None
     ids = Counter()
+    outer = None
+    changes = Counter()
+    writes = Counter()
 
     def capture(frame, ram):
-        nonlocal frames, source
+        nonlocal frames, source, outer
         frames += 1
         if count.value > 2048 or bytes(ram) != reference[frame-1]:
             raise ValueError(("trace mismatch or overflow", frame, count.value))
         for row in ROW.iter_unpack(memoryview(events)[:5*count.value]):
             pc, sp, reg, ret, dest = row
+            if prg[pc-0x8000:pc-0x7FFE] == bytes((0x95, 0x16)):
+                # STA $16,X. The last three fields here are X, old ID and A.
+                if outer and outer[:2] == (frame, reg):
+                    if ret != outer[3]:
+                        raise ValueError(("unexplained change before store", frame, row, outer))
+                    outer = (*outer[:3], dest, outer[4] + [(pc, ret, dest)])
+                continue
             if pc in (0xC882, 0xC905):
                 slot, enemy = reg, ret
                 if pending or source or slot >= 6 or prg[pc-0x8000] != dest:
                     raise ValueError(("enemy routine", frame, row, source))
                 if pc == 0xC882 and enemy < 79:
+                    outer = (frame, slot, enemy, enemy, [])
                     source = (0xC88F, (sp-2) % 256, max(0, enemy-20))
                 elif pc == 0xC905 and enemy < 63:
+                    if not outer or outer[:2] != (frame, slot) or outer[2] > 20 or outer[3] != enemy:
+                        raise ValueError(("unexplained nested ID", frame, row, outer))
+                    for writer, old, new in outer[4]:
+                        limit = {0xC99C: 0, 0xD9B9: 1, 0xE02D: 1}.get(writer, -1)
+                        if new > limit:
+                            raise ValueError(("unexpected nested writer", frame, outer))
+                        writes[hex(writer), old, new] += 1
+                        if args.verbose:
+                            print(frame, "writer", hex(writer), slot, old, new)
+                    if outer[2] != enemy:
+                        changes[outer[2], enemy] += 1
+                    outer = None
                     source = (0xC907, (sp-2) % 256, enemy)
                 else:
                     raise ValueError(("enemy ID", frame, row))
@@ -77,6 +100,8 @@ def compare(args, path, rom, pads, expected):
             # Check the actual JMP destination and the pointer saved at $04.
             if row != (JMP, (stack+2) % 256, hi, pointer, target):
                 raise ValueError(("indirect JMP", frame, pending, row, target))
+            if caller == 0xC88F and dest != 0xC8E0:
+                outer = None
             calls[caller, a, dest] += 1
             if args.verbose:
                 print(frame, hex(caller), stack, a, hex(ret), hex(dest))
@@ -89,6 +114,7 @@ def compare(args, path, rom, pads, expected):
         raise ValueError(("incomplete trace", frames, pending, sum(calls.values()), expected))
     print("frames", frames, "indirect jumps", sum(calls.values()),
           "wrapped high bytes", sum(n for (_, a, _), n in calls.items() if a % 128 == 127))
+    print("nested stores", sorted(writes.items()), "changes", sorted(changes.items()))
     for start in (0xC882, 0xC905):
         print(f"${start:04X} enemy IDs", sorted((e, n) for (pc, e), n in ids.items() if pc == start))
     for caller in sorted(callers):

@@ -1,5 +1,5 @@
 diff --git a/nes_emu/Nes_Cpu.cpp b/nes_emu/Nes_Cpu.cpp
-index 2753167..6f13d6e 100644
+index 2753167..b03b30d 100644
 --- a/nes_emu/Nes_Cpu.cpp
 +++ b/nes_emu/Nes_Cpu.cpp
 @@ -11,0 +12,17 @@
@@ -20,21 +20,23 @@ index 2753167..6f13d6e 100644
 +    row[4] = dest;
 +}
 +
-@@ -184,0 +202,6 @@ loop:
+@@ -184,0 +202,8 @@ loop:
++    if (opcode == 0x95 && page[pc] == 0x16)
++        trace_jump(pc - 1, GET_SP(), x, low_mem[0x16+x], a);
 +    if (pc - 1 == 0xc882 || pc - 1 == 0xc905) {
 +        unsigned slot = pc - 1 == 0xc882 ? low_mem[8] : x;
 +        trace_jump(pc - 1, GET_SP(), slot, low_mem[0x16 + slot], opcode);
 +    }
 +    if (pc - 1 == 0x8e04)
 +        trace_jump(pc - 1, GET_SP(), a, low_mem[sp] + 256 * low_mem[0x100 | ((sp + 1) & 255)], opcode);
-@@ -303,0 +327,2 @@ imm##op:                                \
+@@ -303,0 +329,2 @@ imm##op:                                \
 +        if (pc == 0x8e04)
 +            trace_jump(temp - 2, GET_SP(), a, temp, pc);
-@@ -845 +870,2 @@ imm##op:                                \
+@@ -845 +872,2 @@ imm##op:                                \
 -	case 0x6C: // JMP (ind)
 +	case 0x6C: { // JMP (ind)
 +        unsigned from = pc - 1;
-@@ -848,0 +875 @@ imm##op:                                \
+@@ -848,0 +877 @@ imm##op:                                \
 +        trace_jump(from, GET_SP(), y, low_mem[4] + 256 * low_mem[5], pc);
-@@ -849,0 +877 @@ imm##op:                                \
+@@ -849,0 +879 @@ imm##op:                                \
 +    }

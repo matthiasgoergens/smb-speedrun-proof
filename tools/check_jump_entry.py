@@ -121,6 +121,19 @@ def enemy_inputs(cpu, targets, verbose):
         print(f"${caller:04X} 6 slots x 256 IDs, recursive IDs {expected}")
 
 
+def id_stores(cpu):
+    for pc, end in ((0xC998, 0xC99E), (0xD9B7, 0xD9BB), (0xE02B, 0xE02F)):
+        for slot in range(6):
+            for a in range(256):
+                cpu.pc, cpu.a, cpu.x, cpu.p = pc, a, slot, cpu.UNUSED
+                cpu.memory[0x16+slot] = 0xFF
+                for _ in range(3 if pc == 0xC998 else 2):
+                    cpu.step()
+                expected = 0 if pc == 0xC998 else a & 1
+                equal(f"ID store at ${pc:04X}", (cpu.pc, cpu.memory[0x16+slot]), (end, expected))
+        print(f"${pc:04X} ID store checked for 6 slots x 256 A")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
@@ -152,6 +165,7 @@ def main():
     for (pc, a), dest in hits.items():
         print(f"${pc:04X} A={a} -> ${dest:04X}")
     enemy_inputs(cpu, targets, args.verbose)
+    id_stores(cpu)
     brk(prg)
     mutations(prg)
 
