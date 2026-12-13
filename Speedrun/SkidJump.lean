@@ -421,6 +421,76 @@ theorem rightPrefix (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
       have := positive (k+1) (by omega) hk
       omega
 
+/-- The only airborne moves that need a collision check. The first
+can exploit a stale selector. Later moves must accelerate past 711
+while continuing to face away from Right. -/
+def FastAir (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) (i : Nat) :=
+  air i = true ∧ ((i = 0 ∧ 456 < v 1) ∨
+    (0 < i ∧ 256 ≤ v i ∧ v i ≤ 711 ∧ f i ≠ 1 ∧ f (i+1) ≠ 1 ∧ 711 < v (i+1)))
+
+theorem fastAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
+    (calls : Calls rom x b v f air 8) (start : 0 ≤ v 0)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s) :
+    ∃ i < 4, FastAir v f air i := by
+  apply Classical.byContradiction
+  intro none
+  have first : v 1 ≤ 456 := by
+    have g := (Call.bounds code (calls 0 (by decide))).2.2.1
+    cases e : air 0 with
+    | false => exact g (.inl e) rfl start trace.start
+    | true =>
+      apply Int.le_of_not_gt
+      exact fun h ↦ none ⟨0,by decide,e,.inl ⟨rfl,h⟩⟩
+  have bounds : ∀ i ≤ 4, v i ≤ low i ∧ (f i ≠ 1 → v i ≤ 711) := by
+    intro i
+    induction i with
+    | zero =>
+      have := trace.start
+      simp [low]
+      omega
+    | succ i ih =>
+      intro time
+      by_cases zero : i = 0
+      · subst i
+        simp [low]
+        omega
+      obtain ⟨upper,away⟩ := ih (by omega)
+      have gain := (trace.step i (by omega)).gain
+      have right := (trace.step i (by omega)).right
+      have small : v i < 2816 := by
+        unfold low at upper
+        repeat' split at upper
+        all_goals omega
+      constructor
+      · unfold low at upper ⊢
+        repeat' split at upper
+        all_goals repeat' split
+        all_goals omega
+      · intro next
+        apply Int.le_of_not_gt
+        intro high
+        have pos : 256 ≤ v i := by omega
+        have data := Call.details code (calls i (by omega))
+        have back : f i ≠ 1 := by
+          intro face
+          have := data.1 pos small face next
+          omega
+        cases e : air i with
+        | false =>
+          have := data.2.2.2.2 (.inl e) pos small next
+          omega
+        | true =>
+          exact none ⟨i,time,e,.inr ⟨by omega,pos,away back,back,next,high⟩⟩
+  have budget := candidate.2 s opening
+  by_cases face : f 4 = 1
+  · have positive := (shortlist candidate opening).2.2 v f trace
+    have := eightPrice trace candidate.1 (rightPrefix code trace calls positive
+      (j := 4) (by decide) (fun i hi ↦ (bounds i hi).1) (positive 4 (by decide) (by decide)) face)
+    omega
+  · have := fourPrice trace candidate.1 (fun i hi ↦ (bounds i (by omega)).1)
+      ((bounds 4 (by decide)).2 face)
+    omega
+
 /-- The exact opening needs only eight movement calls and a 21-move
 recovery trace. No extra room between recovery and braking is needed.
 This is a direct certificate for the global route proof. -/
@@ -433,7 +503,9 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       640*((b-a-1 : Nat) : Int) ≤ x b - x (a+1) + 6080 →
       ∃ v f air, Recovery.Trace x b 21 v f ∧ Calls rom x b v f air 8 ∧
         ((∃ j, 2 ≤ j ∧ j ≤ 8 ∧ (∀ k ≤ j, v k ≤ low k) ∧ 256 ≤ v j ∧ f j = 1) ∨
-         (466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ 0 ≤ v 0 ∧ Contacts rom x b v air 2 8))) :
+         (0 ≤ v 0 ∧ ((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ Contacts rom x b v air 2 4) ∨
+          (∀ i < 4, FastAir v f air i → 466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+            AirContact rom (x (b+i+1)) (v (i+1))))))) :
     FourTwo.Rooms ticks := by
   refine .inr (.inl ⟨count,x,path,?_⟩)
   intro one a b start finish candidate
@@ -441,19 +513,26 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
     cover one a b start finish candidate.1 duration drift
   have budget := candidate.2 s opening
-  rcases covering with ⟨j,start,_,bounds,moving,face⟩ | ⟨left,right,nonneg,ceiling⟩
+  rcases covering with ⟨j,start,_,bounds,moving,face⟩ | ⟨nonneg,checks⟩
   · have := eightPrice trace candidate.1
       (rightPrefix code trace calls (fast v f trace) start bounds moving face)
     omega
-  have g := grounded code impede direction jump stores scroll trace nonneg calls
-    (by decide) candidate.1 left right (fun k lo hi ↦ fast v f trace (k+1) (by omega) (by omega))
-    ceiling
-  have data := fun k hk ↦ (Call.bounds code (calls k hk)).2.2
-  have first := (data 0 (by decide)).1 (g 0 (by decide)) rfl nonneg trace.start
-  have price := eightPrice trace candidate.1 (fun j hj ↦
-    (prefixSpeed trace (by decide) first (n := 8)
-      (fun k hk ↦ (data k hk).2 (g k hk)) (by decide) hj).1)
-  omega
+  obtain ⟨i,hi,escape⟩ := fastAir code trace calls nonneg candidate opening
+  have high : 255 < v (i+1) := by
+    rcases escape.2 with ⟨rfl,h⟩ | h
+    · exact Int.lt_trans (by decide) h
+    · omega
+  rcases checks with ⟨left,right,ceiling⟩ | specific
+  · have g := grounded code impede direction jump stores scroll trace nonneg
+      (len := 4) (fun k hk ↦ calls k (by omega)) (by decide) candidate.1 left right
+      (fun k lo hi ↦ fast v f trace (k+1) (by omega) (by omega)) ceiling
+    have := (g i hi).resolve_left (by simp [escape.1])
+    omega
+  · obtain ⟨left,right,contact⟩ := specific i hi escape
+    have bounds := column trace candidate.1 left right (j := i+1) (by omega) (by omega)
+    rw [← Nat.add_assoc] at bounds
+    have := contact.slow direction jump stores scroll impede bounds.1 bounds.2
+    omega
 
 /-- Sufficient local conditions for the 4-2 split. Only a contact
 that meets the earlier frame rule's numerical requirements needs
@@ -479,4 +558,5 @@ end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.AirContact.slow
 #print axioms Speedrun.Warps.Skid.reset
 #print axioms Speedrun.Warps.Skid.rightPrefix
+#print axioms Speedrun.Warps.Skid.fastAir
 #print axioms Speedrun.Warps.Skid.openingRooms
