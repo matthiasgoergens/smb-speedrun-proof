@@ -15,9 +15,9 @@ def JumpMotion (rom : ROM) (x raw v w : Int) :=
     (256 ≤ v → limits s.ram = physics false (f.mode pad) f.fast false f.turn) ∧
     motion rom pad.air s reg (fun m _ ↦ decide (coord m = raw ∧ (velocity m).units = w)) = true
 
-theorem JumpMotion.bounds (code : MotionCode rom) (path : JumpMotion rom x raw v w)
-    (lo : 469*256 ≤ x) (hi : x < 474*256) (slow : v ≤ 711) :
-    raw = x + 16*(w/256) ∧ w ≤ max v 0 + 456 ∧ 462*256 ≤ raw ∧ raw < 475*256 := by
+theorem JumpMotion.wide (code : MotionCode rom) (path : JumpMotion rom x raw v w)
+    (lo : 469*256 ≤ x) (hi : x < 476*256) (slow : v ≤ 3639) :
+    raw = x + 16*(w/256) ∧ w ≤ max v 0 + 456 ∧ 462*256 ≤ raw ∧ raw < 477*256 := by
   obtain ⟨s,reg,f,pad,buttons,ready,rfl,_,speed,face,input,filtered,spring,rfl,
     land,table,seen⟩ := path
   obtain ⟨z,step,_,_,result⟩ :=
@@ -45,6 +45,12 @@ theorem JumpMotion.bounds (code : MotionCode rom) (path : JumpMotion rom x raw v
   unfold coord at *
   omega
 
+theorem JumpMotion.bounds (code : MotionCode rom) (path : JumpMotion rom x raw v w)
+    (lo : 469*256 ≤ x) (hi : x < 474*256) (slow : v ≤ 711) :
+    raw = x + 16*(w/256) ∧ w ≤ max v 0 + 456 ∧ 462*256 ≤ raw ∧ raw < 475*256 := by
+  obtain ⟨pos,gain,left,_⟩ := path.wide code lo (by omega) (by omega)
+  exact ⟨pos,gain,left,by omega⟩
+
 /-- A right-wall collision after the two left probes pass. The selector
 at the wall handler is derived from the observed side loop. -/
 def JumpSide (rom : ROM) (raw w stop next : Int) (y : Nat) :=
@@ -53,11 +59,11 @@ def JumpSide (rom : ROM) (raw w stop next : Int) (y : Nat) :=
     Side.Route rom 0xdd66 m u.ram ∧
     check rom (fun r ↦ decide (coord r = stop ∧ (velocity r).units = next)) 36 0xdf4b u = true
 
-theorem JumpSide.retreat (wall : ImpedeBlock rom) (loop : Side.Code rom)
+theorem JumpSide.wide (wall : ImpedeBlock rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (strip : StripCode rom) (path : JumpSide rom raw w stop next y)
     (top : 72 ≤ y) (bottom : y < 184)
-    (pos : raw = x + 16*(w/256)) (slow : w ≤ 1167)
-    (left : 462*256 ≤ raw) (right : raw < 475*256) :
+    (pos : raw = x + 16*(w/256)) (slow : w ≤ 4095)
+    (left : 462*256 ≤ raw) (right : raw < 477*256) :
     stop ≤ raw ∧ stop ≤ x-16 ∧ next ≤ 255 := by
   obtain ⟨s,u,m,rfl,rfl,seen,route,exit⟩ := path
   have first : leftPass rom (sideColumn s (coord u.ram/256).toNat y) (fun m ↦ m 0 == 1) = true := by
@@ -70,6 +76,14 @@ theorem JumpSide.retreat (wall : ImpedeBlock rom) (loop : Side.Code rom)
   rw [sameStore u _ _ rightSide,exit] at result
   dsimp only at result
   split at result <;> simp only [eq_comm (a := true),decide_eq_true_eq] at result <;> omega
+
+theorem JumpSide.retreat (wall : ImpedeBlock rom) (loop : Side.Code rom)
+    (column : ColumnCode rom) (strip : StripCode rom) (path : JumpSide rom raw w stop next y)
+    (top : 72 ≤ y) (bottom : y < 184)
+    (pos : raw = x + 16*(w/256)) (slow : w ≤ 1167)
+    (left : 462*256 ≤ raw) (right : raw < 475*256) :
+    stop ≤ raw ∧ stop ≤ x-16 ∧ next ≤ 255 := by
+  exact path.wide wall loop column strip top bottom pos (by omega) left (by omega)
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.JumpSide.retreat
