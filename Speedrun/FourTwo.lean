@@ -1,6 +1,7 @@
 import Speedrun.Vine
 import Speedrun.WarpEdges
 import Speedrun.FreezeSearch
+import Speedrun.Drop50
 import Speedrun.RoofWitness
 import Speedrun.Tunnel
 
@@ -76,22 +77,46 @@ those not yet ruled out by the optimality proof. -/
 def Search (ticks count : Nat) (x : Nat → Int) :=
   ∃ a b y v t, FreezeSearch.Room x a count ∧ Roof.Path y v t b ∧ a+b ≤ ticks
 
+/-- An opening trace, when available, reduces the budget without
+restricting paths that only satisfy the older displacement window. -/
+def Contender (x : Nat → Int) (a b : Nat) :=
+  FreezeSearch.Target x a b ∧
+    (∀ s, Drop.Opening x s → lost x (b+21) ≤ lost x a + 13440)
+
+theorem contender (path : Search ticks count x)
+    (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ ticks ∧
+      Contender x a b ∧ ¬ FreezeSearch.Protected x b := by
+  obtain ⟨main,roof,_,_,_,room,exit,time⟩ := path
+  obtain ⟨_,grid,lo,hi⟩ := card
+  have := Roof.lower exit
+  obtain ⟨one,a,b,start,finish,target,fail⟩ := FreezeSearch.earlier room (by omega)
+  have := room.room
+  refine ⟨one,a,b,start,by omega,⟨target,?_⟩,fail⟩
+  intro s opening
+  have first := opening.cost
+  have last := charge room.brake
+  rw [show deficit stop 6 = 1936 by decide,show main-6+6 = main by omega] at last
+  have := room.start
+  have := room.pipe
+  have := target.2.2.1
+  have pre := mono room.cap start (by omega)
+  have post := mono room.cap finish (by omega)
+  unfold lost at *
+  omega
+
 theorem threat (path : Search ticks count x)
     (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
     count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ ticks ∧
       FreezeSearch.Target x a b ∧ ¬ FreezeSearch.Protected x b := by
-  obtain ⟨main,roof,_,_,_,room,exit,time⟩ := path
-  obtain ⟨_,grid,lo,hi⟩ := card
-  have := Roof.lower exit
-  obtain ⟨one,a,b,start,finish,target⟩ := FreezeSearch.earlier room (by omega)
-  have := room.room
-  exact ⟨one,a,b,start,by omega,target⟩
+  obtain ⟨one,a,b,start,finish,target,fail⟩ := contender path card fast
+  exact ⟨one,a,b,start,finish,target.1,fail⟩
 
 def Rooms (ticks : Nat) :=
   (∃ a b x y v t, Main x a ∧ Roof.Path y v t b ∧ a+b ≤ ticks) ∨
   (∃ count x, Search ticks count x ∧
     (count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
-      FreezeSearch.Target x a b → FreezeSearch.Protected x b)) ∨
+      Contender x a b → FreezeSearch.Protected x b)) ∨
   -- Refund the entire intermediate transfer charged by the card.
   WarpEdges.Late (ticks+75) ∨ Vine.Route (ticks+75) ∨ Vine.Direct.Path (ticks+75)
 
@@ -102,7 +127,7 @@ theorem lower (path : Rooms ticks) : 1052 ≤ ticks := by
     intro fast
     have card : Card 19 4 (542 + ticks + 48 + 27 + 48) 1870 :=
       ⟨1866,by decide,by omega,by decide⟩
-    obtain ⟨one,a,b,start,finish,target,unprotected⟩ := threat search card (by decide)
+    obtain ⟨one,a,b,start,finish,target,unprotected⟩ := contender search card (by decide)
     exact unprotected (safe one a b start finish target)
   case inr.inr =>
     rcases bypass with late | vine | direct

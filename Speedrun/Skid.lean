@@ -19,7 +19,8 @@ def low (i : Nat) : Int :=
 
 /-- A prefix of n ground restrictions also bounds speed one move
 later, since a fast path must already be facing right. -/
-theorem prefixSpeed (r : Recovery.Trace x b 27 v f) (first : v 1 ≤ 456)
+theorem prefixSpeed (r : Recovery.Trace x b duration v f) (time : 10 ≤ duration)
+    (first : v 1 ≤ 456)
     (skids : ∀ j < n, 256 ≤ v j → v j < 2816 → f (j+1) ≠ 1 →
       v (j+1) ≤ 456 ∨ (f j ≠ 1 ∧ v (j+1) ≤ v j))
     (len : n ≤ 9) (hi : i ≤ n+1) :
@@ -47,38 +48,48 @@ theorem prefixSpeed (r : Recovery.Trace x b 27 v f) (first : v 1 ≤ 456)
 
 theorem Run.ground (r : Run x b v f) (hi : i ≤ 10) :
     v i ≤ low i ∧ (i ≤ 9 → f i ≠ 1 → v i ≤ 711) :=
-  prefixSpeed r.toTrace r.first r.skid (by decide) hi
+  prefixSpeed r.toTrace (by decide) r.first r.skid (by decide) hi
 
-/-- From tick ten allow immediate airborne turns with the full
-running flag. Stop charging turn costs after tick nineteen. -/
-def speed (i : Nat) : Int :=
-  if i ≤ 10 then low i
-  else 2803 + 416*min 9 ((i : Int)-10) + 456*max 0 ((i : Int)-19)
+/-- After the last speed bound obtained from the ground prefix,
+grant airborne turns with the full running flag. Stop charging
+turn costs after tick nineteen. -/
+def freeSpeed (last i : Nat) : Int :=
+  if i ≤ last then low i
+  else 523 + 228*last + 416*min (19-(last : Int)) ((i : Int)-last) +
+    456*max 0 ((i : Int)-19)
 
-theorem Run.high (r : Run x b v f) (hi : i ≤ 27) :
-    v i ≤ speed i ∧ (10 < i → i ≤ 19 → f i ≠ 1 → v i ≤ speed i - 40) := by
+theorem highAfter (r : Recovery.Trace x b duration v f)
+    (prefixBound : ∀ j ≤ last, v j ≤ low j)
+    (range : last = 9 ∨ last = 10) (hi : i ≤ duration) :
+    v i ≤ freeSpeed last i ∧
+    (last < i → i ≤ 19 → f i ≠ 1 → v i ≤ freeSpeed last i - 40) := by
   induction i with
   | zero =>
     have := r.start
-    simp [speed,low]
+    simp [freeSpeed,low]
     omega
   | succ i ih =>
-    by_cases small : i+1 ≤ 10
-    · simp only [speed,small,↓reduceIte]
-      have := (r.ground small).1
+    by_cases small : i+1 ≤ last
+    · simp only [freeSpeed,small,↓reduceIte]
+      have := prefixBound (i+1) small
       omega
     obtain ⟨upper,away⟩ := ih (by omega)
     have s := r.step i (by omega)
     have gain := s.gain
     have right := s.right
     have turn := s.turn
-    simp only [speed] at upper away ⊢
-    by_cases edge : i = 10
+    simp only [freeSpeed] at upper away ⊢
+    by_cases edge : i = last
     · subst i
-      simp only [low] at upper ⊢
-      omega
-    simp only [show ¬ i ≤ 10 by omega,show ¬ i+1 ≤ 10 by omega,↓reduceIte] at upper away ⊢
+      rcases range with rfl|rfl <;> simp only [low] at upper ⊢ <;> omega
+    simp only [show ¬ i ≤ last by omega,show ¬ i+1 ≤ last by omega,↓reduceIte] at upper away ⊢
     omega
+
+def speed := freeSpeed 10
+
+theorem Run.high (r : Run x b v f) (hi : i ≤ 27) :
+    v i ≤ speed i ∧ (10 < i → i ≤ 19 → f i ≠ 1 → v i ≤ speed i - 40) :=
+  highAfter r.toTrace (fun _ h ↦ (r.ground h).1) (.inr rfl) hi
 
 def envelope (i : Nat) := speed (i+1)
 

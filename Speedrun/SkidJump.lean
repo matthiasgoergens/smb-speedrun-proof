@@ -351,7 +351,7 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
             have data := fun k hk ↦ (Call.bounds code (seq.calls k hk)).2.2
             have start := seq.start impede
             have first := (data 0 (by decide)).1 (ih 0 (by omega) (by decide)) rfl start.1 start.2
-            exact (prefixSpeed trace first (n := 5)
+            exact (prefixSpeed trace (by decide) first (n := 5)
               (fun k hk ↦ (data k (by omega)).2 (ih k (by omega) (by omega)))
               (by decide) hj).1)
           rw [← Nat.add_assoc] at bounds
@@ -374,7 +374,7 @@ theorem ceilingSplit (code : MotionCode rom) (impede : ImpedeBlock rom)
         Ceiling rom x b v air) :
     1891 ≤ elapsed := by
   refine FourTwo.split (.inr (.inl ⟨count,x,path,?_⟩)) card
-  intro one a b start finish target
+  intro one a b start finish ⟨target,_⟩
   obtain ⟨left,right,v,f,air,seq,ceiling⟩ := cover one a b start finish target
   exact underCeiling code impede direction jump stores scroll seq target left right ceiling
 
