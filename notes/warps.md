@@ -101,6 +101,17 @@ that meets the timing, camera and pipe tests. Different candidates
 may use different certificates. This imposes no greedy choice at
 the level boundaries.
 
+The [descent certificate](four-two.md#descending-into-the-first-wall)
+takes the release height and follows the vertical updates at the
+first wall. For lower entries the proof finds the first qualifying
+pair of airborne moves itself. The two moves cannot both keep a
+positive speed byte in the model. The proof permits a
+[coin pickup](four-two.md#coin-pickup-on-a-recovery-move) to bypass
+one expected collision. It still needs the impact position, a
+descending release in the foot band, the trace links and the
+height-specific timing or drift evidence. Other certificates can
+cover releases outside those conditions.
+
 The [pipe certificate](four-two.md#ruling-out-a-second-recovery-reset)
 covers a second recovery reset using the final pipe pixel and
 recovery timing. This avoids classifying the intervening drift
