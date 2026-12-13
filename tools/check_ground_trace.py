@@ -26,6 +26,9 @@ LENGTH = 24
 GROUND, AIR, FEET, HEIGHT, CLEAR = 0xb35d, 0xb3ac, 0xdcf6, 0xdd4b, 0xdd5c
 COMMON = {FEET, HEIGHT, CLEAR}
 LANDING = (0xdc73, 0xdc86, FEET, 0xdd0a, 0xdd32, 0xdd37, 0xdd47, HEIGHT, 0xdd5a, CLEAR)
+MOVE = (0xbf09, 0xbf0c, 0xbf0e)
+SPRING = 0x70e
+SPRING_SITES = {0xb8ff, 0xb91a, 0xded9}
 
 
 def branches(pads, first_seed):
@@ -73,8 +76,9 @@ def trace(core_path, path, rom, pads, mask, first_seed):
         else:
             events = tuple((row[0], row[6], row[9], row[7]) for i in range(count.value)
                            if (row := log[i])[0] in COMMON)
-        # Keep the two pieces either side of the frame boundary.
+        # Also retain the previous movement up to the spring branch.
         stores = None
+        spring = None
         if mask:
             pcs = list(pcs)
             if pcs.count(0xb12e) != 1 or pcs.count(0xb15d) != 1:
@@ -85,7 +89,15 @@ def trace(core_path, path, rom, pads, mask, first_seed):
                 raise ValueError("reversed collision return")
             data = memoryview(log).cast("B")
             stores = (bytes(data[:32*stop]), bytes(data[32*start:32*count.value]))
-        return bytes(ram), events, stores
+            if pcs.count(MOVE[0]) == pcs.count(0xdd32) == 1:
+                move, gate = pcs.index(MOVE[0]), pcs.index(0xdd32)
+                if (tuple(pcs[move:move+3]) == MOVE and move < stop < gate < start
+                        and pcs[gate:gate+3] == [0xdd32, 0xdd35, 0xdd37]):
+                    spring = bytes(data[32*move:32*gate])
+        else:
+            spring = tuple((row[0], row[13]) for i in range(count.value)
+                           if (row := log[i])[0] in COMMON)
+        return bytes(ram), events, stores, spring
 
     with closing(replay(core_path, path, rom, schedule(), after_frame=capture)) as frames:
         for _ in range(ROOT-1):
@@ -166,8 +178,46 @@ def gap_stores(prg, block, seen):
             seen[pc, kind, base, k] += 1
 
 
-def verify_writes(seen):
-    lines = ["import Speedrun.GapWrites", "open Speedrun.Warps.Skid.Gap"]
+def spring_safe(pc, kind, base, k):
+    if kind == "fixed":
+        return pc not in SPRING_SITES and base % 2048 != SPRING
+    if kind == "indexed":
+        return base+k < SPRING or (SPRING < base and base+k < 0x800)
+    if kind == "buffer":
+        return 0x500 <= k < 0x6a0
+    return kind == "object"  # Zero-page addressing wraps at 256.
+
+
+def spring_proofs(prg, seen):
+    pages = [int.from_bytes(prg[i:i+256], "little") for i in range(0, len(prg), 256)]
+    yield f"def image : List Nat := {pages}"
+    yield "set_option maxRecDepth 8192"
+    for (pc, kind, base, k), count in sorted(seen.items()):
+        i = pc - 0x8000
+        word = int.from_bytes(prg[i:i+3], "little")
+        args = f"(i := {i}) (w := {word})"
+        if kind == "fixed":
+            addr = base % 2048
+            term = f".fixed {args} (a := {base})"
+        elif kind == "indexed":
+            addr = (base+k) % 2048
+            term = f".indexed {args} (k := {k})"
+        elif kind == "buffer":
+            addr = k
+            term = f".buffer {args}"
+        elif kind == "object":
+            addr = (base+k) % 256
+            term = ".low"
+        else:
+            raise ValueError(kind)
+        yield (f"theorem spring_{pc:x}_{k} : Spring.Store image {addr} := by "
+               f"apply Spring.Store{term} <;> (try unfold Gap.fetched) <;> decide +kernel")
+        print("spring", hex(pc), kind, base, k, count, file=sys.stderr)
+
+
+def verify_writes(seen, prg, spring_seen):
+    lines = ["import Speedrun.Spring", "open Speedrun.Warps.Skid Speedrun.Warps.Skid.Gap"]
+    lines.extend(spring_proofs(prg, spring_seen))
     for (pc, kind, base, k), count in sorted(seen.items()):
         goal = {"fixed": f"{pc} ∉ directSites", "buffer": f"0x500 ≤ {k} ∧ {k} < 0x6a0",
                 "object": f"object {base} {k}", "indexed": f"indexed {base} {k}"}[kind]
@@ -188,10 +238,11 @@ def run(args, path, rom):
     masks = list(trace(args.mask, path, rom, pads, True, args.first_seed))
     stats = Counter()
     seen = Counter()
+    spring_seen = Counter()
     prg = rom[16:32784]
-    print("trial tick pad caller x previous_pc_y_state_speed entry_y mode foot_y_speed writes result")
+    print("trial tick pad caller x previous_pc_y_state_speed entry_y mode foot_y_speed writes spring_stores move_speed_byte result")
     for mask, gap in zip(masks, trace(args.gap, path, rom, pads, False, args.first_seed), strict=True):
-        trial, tick, (pad, _), (ram, pcs, blocks) = mask
+        trial, tick, (pad, _), (ram, pcs, blocks, spring) = mask
         events = gap[3][1]
         if mask[:3] != gap[:3] or ram != gap[3][0]:
             raise ValueError(("RAM mismatch", trial, tick))
@@ -206,21 +257,36 @@ def run(args, path, rom):
                 raise ValueError(("probe before caller", trial, tick, pcs))
             feet = [(y, v) for pc, y, _, v in events if pc == FEET]
             result = classify(previous, y0, mode, feet) if dispatch[0] == GROUND else "air"
+            spring_count = speed = "-"
             if result == "ok":
                 if prior_path != LANDING or pcs.count(0xb33e) != 1 or pcs.index(0xb33e) > pcs.index(GROUND):
                     raise ValueError(("ground path", trial, tick, prior_path, pcs))
                 gap_stores(prg, tail, seen)
                 gap_stores(prg, blocks[0], seen)
+                if (movement is None or flags != ((FEET, 0), (HEIGHT, 0), (CLEAR, 0))
+                        or boundary_flag):
+                    raise ValueError(("spring path", trial, tick, flags, boundary_flag))
+                interval = Counter()
+                gap_stores(prg, movement, interval)
+                rejected = [key for key in interval if not spring_safe(*key)]
+                if not interval or rejected:
+                    raise ValueError(("spring stores", trial, tick, rejected))
+                spring_count = sum(interval.values())
+                speed = memoryview(movement).cast("I")[4]
+                spring_seen.update(interval)
             stats[result] += 1
             if result == "air" and feet and feet[0][0] % 4096 >= 1280:
                 stats["air_high_offset"] += 1
             print(trial, tick, pad, hex(dispatch[0]), 256*ram[0x6d]+ram[0x86],
                   ",".join(f"{pc:x}/{y}/{m}/{v}" for pc, y, m, v in previous) or "-", y0, mode,
-                  ",".join(f"{y}/{v}" for y, v in feet) or "-", ",".join(hex(pc) for pc, _, _, _ in writes) or "-", result)
+                  ",".join(f"{y}/{v}" for y, v in feet) or "-",
+                  ",".join(hex(pc) for pc, _, _, _ in writes) or "-", spring_count, speed, result)
         prior_path = tuple(pc for pc in pcs if pc in LANDING)
+        movement, flags, boundary_flag = spring, gap[3][3], ram[SPRING]
         tail = blocks[1]
         previous, y0, mode = writes, 256*ram[0xce]+ram[0x416], ram[0x1d]
-    verify_writes(seen)
+    verify_writes(seen, prg, spring_seen)
+    print("spring writes", sum(spring_seen.values()), "distinct", len(spring_seen), file=sys.stderr)
     print("writes", sum(seen.values()), "distinct", len(seen), file=sys.stderr)
     print(args.movie.name, sorted(stats.items()), file=sys.stderr)
     if not stats["ok"] or not stats["air_high_offset"] or stats["ok"]+stats["air"] != 49*LENGTH:
@@ -233,6 +299,10 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("--first-seed", type=int, default=420240)
     args = parser.parse_args()
+    if (any(spring_safe(pc, "fixed", SPRING, 0) for pc in SPRING_SITES)
+            or spring_safe(0, "indexed", SPRING-1, 1)
+            or spring_safe(0, "buffer", 0, SPRING)):
+        raise ValueError("insensitive spring control")
     snap = ((HEIGHT, 4353, 2, 384), (CLEAR, 4097, 2, 0))
     for previous, y, feet, expected in (
             (snap, 4097, [(4097, 0)], "ok"),
