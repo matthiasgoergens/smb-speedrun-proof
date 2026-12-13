@@ -74,7 +74,6 @@ top falls use packed vertical coordinates. The phase check is needed
 only for the slowest medium jump near its apex. -/
 structure DriftWalk (rom : ROM) (x : Nat → Int) (u : Nat → LowerState)
     (r b : Nat) (y v : Nat → Int) (g : Int) : Prop where
-  cap : ∀ t, r ≤ t → t < b → x (t+1) - x t ≤ 256
   lower : ∀ t, r ≤ t → t < b → (u t).belowTop →
     (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∨
       EarlyTakeoff rom x t b ∨ CornerJump rom x u t b ∨ CornerFlight rom x u t b ∨
@@ -93,6 +92,7 @@ structure DriftWalk (rom : ROM) (x : Nat → Int) (u : Nat → LowerState)
 
 theorem DriftWalk.near (code : PairCode rom) (side : TopCode rom)
     (clear : TopGeometry rom) (walk : DriftWalk rom x u r b y v g)
+    (limit : ∀ t, r ≤ t → t < b → x (t+1) - x t ≤ 256)
     (start : (u r).topFall) (first : x r < 470*256)
     (time : r ≤ b) (duration : b ≤ r+14)
     (low : 477*256 ≤ x b) (high : x b < 484*256) : False := by
@@ -112,7 +112,7 @@ theorem DriftWalk.near (code : PairCode rom) (side : TopCode rom)
           by_cases eq : j = t+1
           · exact eq.symm ▸ next
           exact prior j a (by omega)
-        have cap := walk.cap t beg endTime
+        have cap := limit t beg endTime
         refine ⟨next,?_,by omega,all⟩
         have short : DescentPair r (t+1) := by
           have p := walk.pixel r (by omega) (by omega) start

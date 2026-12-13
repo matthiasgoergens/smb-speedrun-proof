@@ -1,4 +1,5 @@
 import Speedrun.WallAscent
+import Speedrun.DriftChain
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -98,12 +99,12 @@ theorem Enter469.classify (code : PairCode rom) (gate : FootGate rom)
 /-- A lower entry can use ordinary updates and jumps with a reset.
 No single-move drift cap is needed. The outside progress check is
 requested only on the reset branch. -/
-def ResetWalk (rom : ROM) (x : Nat → Int) (i b : Nat) (last : LowerState) :=
+def ResetWalk (rom : ROM) (x : Nat → Int) (a i b : Nat) (last : LowerState) :=
   ∃ u : Nat → LowerState, u b = last ∧ (u (i+1)).belowTop ∧
     GroundSteps rom x u (i+1) b ∧
     ∀ t, i < t → t < b → (u t).belowTop →
       (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∨
-      (CornerReset rom x u t b ∧ OuterProgress x u i t b)
+      (CornerReset rom x u t b ∧ (OuterProgress x u i t b ∨ DriftChain rom x a b))
 
 theorem ResetWalk.lower (code : PairCode rom) (side : TopCode rom)
     (brick : LowerHeadCode rom) (gate : FootGate rom) (loop : Side.Code rom)
@@ -113,7 +114,7 @@ theorem ResetWalk.lower (code : PairCode rom) (side : TopCode rom)
     (low : 477*256 ≤ x b) (high : x b < 484*256)
     (lo : a+1 ≤ i) (time : i < b) (left : x i < 469*256)
     (after : ∀ t, i < t → t ≤ b → 469*256 ≤ x t)
-    (path : ResetWalk rom x i b last) : last.belowTop := by
+    (path : ResetWalk rom x a i b last) : last.belowTop := by
   obtain ⟨u,rfl,initial,ground,move⟩ := path
   have duration := (shortlist candidate opening).1
   suffices ∀ n d, b-d ≤ n → i < d → d ≤ b → (u d).belowTop → (u b).belowTop from
@@ -130,9 +131,14 @@ theorem ResetWalk.lower (code : PairCode rom) (side : TopCode rom)
     have h : d < b := by omega
     rcases move d beg h here with ⟨_,⟨step⟩⟩ | ⟨jump,outside⟩
     · exact ih (d+1) (by omega) (by omega) h (step.belowTop code brick here).1
+    have progress : OuterProgress x u i d b := by
+      rcases outside with direct | chain
+      · exact direct
+      have limit := chain.cap code.movement code.wall candidate opening leftImpact right low
+      exact .ofCap (by omega) (fun t l h ↦ limit t (by omega) h)
     obtain ⟨j,later,bound,_,resume⟩ :=
       jump.aggregate code gravity brick loop column gate candidate opening leftImpact right low
-        lo left (by omega) h (fun t a c ↦ after t (by omega) c) outside here
+        lo left (by omega) h (fun t a c ↦ after t (by omega) c) progress here
     rcases resume with lower | ⟨near,top⟩
     · exact ih j (by omega) (by omega) bound lower
     exact (ground.near code side clear (by omega : i+1 ≤ j) bound
@@ -143,8 +149,8 @@ use the same sequence of observed states until release. -/
 def LocalDrift (rom : ROM) (x : Nat → Int) (a b : Nat) (last : LowerState) :=
   ∀ i, a+1 ≤ i → i < b → x i < 469*256 →
     (∀ t, i < t → t ≤ b → 469*256 ≤ x t) →
-    ResetWalk rom x i b last ∨
-    x (i+1) - x i ≤ 256 ∧
+    ResetWalk rom x a i b last ∨
+    (DriftChain rom x a b ∨ ∀ t, i ≤ t → t < b → x (t+1)-x t ≤ 256) ∧
     ∃ (u : Nat → LowerState), ∃ y v g,
       u b = last ∧ Enter469 rom (x i) (x (i+1)) (u (i+1)) (y (i+1)) (v (i+1)) ∧
       DriftWalk rom x u (i+1) b y v g ∧ AboveWalk rom u (i+1) b y v
@@ -167,7 +173,13 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
   rcases path i lo time left after with reset | ⟨gain,u,y,v,g,rfl,entry,walk,above⟩
   · exact .inr (reset.lower code side brick gate loop column clear gravity candidate opening
       leftImpact right low high lo time left after)
+  have stepCap (t : Nat) (beg : i ≤ t) (endTime : t < b) : x (t+1)-x t ≤ 256 := by
+    rcases gain with chain | direct
+    · exact chain.cap code.movement code.wall candidate opening leftImpact right low
+        t (by omega) endTime
+    exact direct t beg endTime
   have := after (i+1) (by omega) (by omega)
+  have := stepCap i (by omega) time
   rcases entry.classify code gate loop column (by omega) (by omega) with top | ground | fall | lower
   · left
     rcases above.stays code gravity time top with small | ⟨height,up,_⟩
@@ -175,12 +187,9 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
     exact ⟨height,fun _ ↦ up⟩
   · exact (walk.ground.near code side clear (Nat.le_refl _) time (by omega)
       ground (by omega) low high).elim
-  · exact (walk.near code side clear fall (by omega) time (by omega) low high).elim
+  · exact (walk.near code side clear (fun t l h ↦ stepCap t (by omega) h)
+      fall (by omega) time (by omega) low high).elim
   right
-  have stepCap (t : Nat) (beginTime : i ≤ t) (endTime : t < b) : x (t+1)-x t ≤ 256 := by
-    by_cases eq : t = i
-    · exact eq.symm ▸ gain
-    exact walk.cap t (by omega) endTime
   apply walk.staysLower code brick lower time
   · intro d l h jump
     exact jump.excluded code loop column gate candidate opening leftImpact right low
