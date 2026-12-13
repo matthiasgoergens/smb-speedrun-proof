@@ -19,7 +19,9 @@ rule absorbs the saving. The repository includes the controller
 edits and Lean witnesses for both rooms. The [split proof](notes/warps.md#which-splits-are-forced-on-a-tie)
 fixes all eight stage times on ties under the direct-route
 assumptions, while allowing different movement times within a
-frame rule.
+frame rule. The [recorded-contact proof](notes/warps.md#which-contacts-does-the-run-actually-need-to-explain)
+keeps the same minimum and splits while requiring a collision
+explanation only for the impact recorded in an early 4-2 run.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final

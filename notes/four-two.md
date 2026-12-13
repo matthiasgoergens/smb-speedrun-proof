@@ -2259,7 +2259,7 @@ arrive in time. One pixel is 256 subpixels.
    speed, for a net gain of at most 256.
 3. Link a dry jump to probe 203 through uninterrupted vertical
    speed updates using the selected rates. The allowed initial
-   speeds and rates put launch at move 161–196. The saved speed
+   speeds paired with their rates put launch at move 167–196. The saved speed
    therefore selects falling force 144. The [first linked falling
    update](../Speedrun/RetreatSpeed.lean) gives speed at least
    144 at 204. Even allowing gravity 96 thereafter, the seven
@@ -2279,6 +2279,125 @@ needs neither the launch frame nor a speed history.
 4-2 witness as the global search. It does not prove that every
 earlier play supplies these calls. Changes of row, interrupted
 flights and other contact patterns remain open.
+
+#### Can eight rapid moves cross the wall?
+
+[EightContact](../Speedrun/EightContact.lean) allows any impact
+time. Consider a drift of exactly eight moves after impact in
+pixels 463–470. The camera needs 21 whole pixels. The first
+15 recovery moves can supply at most 3,280 subpixels and the
+starting fraction at most 255. The drift must therefore supply
+at least 1,841 of the possible 2,048 subpixels.
+
+[TightBurst](../Speedrun/TightBurst.lean) handles drifts of up to
+15 moves from a cleared speed byte. If the loss against one pixel
+per move is at most 223, every move ends at packed speed at most
+255. A suffix of positive speed bytes starting just after the
+last reset costs at least 224 by the acceleration table. Removing
+the final reset cannot increase the loss. Repeating the argument
+backwards establishes the one-pixel cap throughout. Each gain is
+therefore at least 33 subpixels, or at least 49 for the eight-move
+case. Longer drifts with loss at most 223 also qualify.
+
+The proof uses the first eight moves in that case. It also accepts
+any eight consecutive moves within a drift with gains of at least
+33 and end pixels in 463–478. The observations still required are
+as follows.
+
+* Link the dry jump selector to the first probe by vertical speed
+  and the selected gravity rates. If a slower launch occurred before
+  impact, supply its horizontal approach through impact as
+  `ImpactRun`. The first descending probe would then be too early
+  under the room budget. A jump after impact is also too young.
+  This forces falling gravity 144 for the surviving launch.
+* Supply the ordinary, side or foot path for the first probe and,
+  for the fast jump, the seven following probes. The large gains
+  force foot contacts. [EightPassage](../Speedrun/EightPassage.lean)
+  follows the two foot reads through wall return, then airborne
+  movement and the path back to the next probe. The vertical state
+  must be linked at these boundaries. The entry height, downward
+  sign, offset 5–15 and preservation across the wall handler follow
+  from the code checks.
+* The first four falling calls use the launch rate. The remaining
+  three may use any rate from 96 to 144. The [row proof](../Speedrun/VaryingProbes.lean)
+  shows that seven or more consecutive qualifying probes stay in
+  one row under its speed and clamp bounds. Across eight probes
+  the minimum descent is 2,880 subpixels, exceeding the available
+  2,815. No launch height, fixed button hold or common row needs
+  to be supplied.
+
+The [move 203 alternative](../Speedrun/NineDrift.lean) uses the
+saved-speed proof above in place of `ImpactRun`. Assume impact at
+200, X at 201 at least 120,000 and X at 203 at most 120,031.
+Under the linked probes, reaching pixel 476 at 211 requires
+breaking at least one of the first four falling-rate links. Reaching pixel 477
+at 212 is impossible even if only the first rate is linked.
+Both statements concern intervals still in drift. Neither needs
+a prescribed retreat on move 202. [DriftEndpoint](../Speedrun/DriftEndpoint.lean)
+derives the one-pixel cap for either proposed crossing from the
+horizontal motion prefix. Without a reset at 203, 204 or 205,
+moves 203 and 204 lose at least 304 subpixels, while the last
+two can recover at most 64.
+
+The py65 check in `tools/check_nine_probes.py` above also tests
+the row argument. The six-probe control starts at packed height
+30,618 with downward speed 1,000 and gravity 144. The probes visit
+rows 7, 7, 7, 8, 8, 8 before the seventh hits a landing offset.
+This is a prescribed state. The sweep uses the three dry launch
+classes, integer origins 116–187, holds 1–32 and 64 updates per
+trajectory. All 442,368 gravity updates matched. The table counts
+overlapping windows at heights below 207 pixels, independently
+of the older nine-probe filter.
+
+| Launch | Seven probes | Crossing rows | Eight probes |
+| --- | ---: | ---: | ---: |
+| Slow | 598 | 0 | 102 |
+| Medium | 922 | 0 | 271 |
+| Fast | 146 | 0 | 0 |
+
+These windows test the vertical routine in isolation. Whether
+cartridge play supplies the horizontal, selector and contact links
+for every relevant drift remains open.
+
+#### How much does the first eight-probe check buy?
+
+[FirstEight](../Speedrun/FirstEight.lean) tests a weaker model
+that needs no contact classification for later room clocks.
+Write h for whole pixels past 1,348 at the pipe. For a main room
+of at most 576 updates, assume the following only if it finishes
+by 573 + h.
+
+* The recorded impact ends in pixels 463–470.
+* The entry pixel has already been reached on the preceding
+  update, or the linked pipe checks imply this.
+* The 21-move recovery includes the five calls in
+  `PipeScroll.RecoveryWindow`.
+* The first eight drift moves supply `ProbeSeries`, including the
+  launch and foot observations above.
+
+The camera and recovery budget then allow only 8 + h drift moves
+with at most 207 subpixels of loss or 9 + h with at most 192.
+Both force eight rapid moves. The exclusion therefore raises
+the main-room bound to **574 + h**. Including the roof gives
+**1,049 + h** movement updates for any attempt meeting the
+1,051-update deadline. That leaves h at most two. The earliest
+frame rule is still open.
+
+At exactly 574 + h, supply the same observations, with the probe
+series required only if loss is at most 223. `nextEightWindow`
+leaves these possibilities.
+
+| Drift length | Loss in subpixels |
+| --- | ---: |
+| 9 + h | 224–463 |
+| 10 + h | 224–448 |
+
+[NextDrift](../Speedrun/NextDrift.lean) proves the one-pixel cap
+throughout either window. Three or more consecutive positive speed
+bytes would cost at least 528 subpixels. Two moves gaining at most
+32 each would already cost at least 448. Each of those two must
+gain at least 17 and all other moves at least 241. Thus a retreat
+and a second gain of at most 32 cannot occur together here.
 
 #### Testing the speed byte in QuickNES
 

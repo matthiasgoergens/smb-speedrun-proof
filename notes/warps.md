@@ -140,7 +140,33 @@ the other levels. The roof needs at least 475 more updates.
 The witness uses 588 and 475. It gives no reason to assume the
 contact evidence is available on every faster cartridge trajectory.
 
-This distinction matters at equality. [shiftedTie](../Speedrun/ContactTie.lean)
+### Which contacts does the run actually need to explain?
+
+[RecordedRun](../Speedrun/RecordedRun.lean) gives the same
+17,865-frame minimum and tie splits while asking for evidence
+only at impacts recorded by the main-room camera model.
+`TimedRun.recorded` converts every earlier timed record.
+
+The difference concerns the quantifiers. A pair of times can pass
+the timing and distance tests without being a contact in the run.
+[RecordedBump](../Speedrun/RecordedBump.lean) carries evidence on
+each recorded impact and release. If the pipe is reached by
+update 576, the camera and displacement budgets force exactly
+one such pair. The proof recovers its motion prefix, camera lead,
+recovery trace and evidence from the same series. It no longer
+needs an explanation for other candidate pairs.
+
+`BumpEvidence` accepts the earlier contact arguments, linked
+retreats and the [eight-move check](four-two.md#can-eight-rapid-moves-cross-the-wall).
+`ContactCode.recorded` specialises the global theorem to the
+World NTSC cartridge. The split witness takes 588 updates to the
+pipe, so it does not exercise the early-contact condition.
+`ContactCode.rejectsRecorded` checks that the synthetic 574-update
+position history cannot supply a valid record. The remaining
+problem is to derive the model's event series and one of the
+allowed explanations from arbitrary play.
+
+The earlier clock condition matters at equality. [shiftedTie](../Speedrun/ContactTie.lean)
 exhibits an artificial tie in the older clock-dependent projection.
 The synthetic eight-push trace fits its local displacement and
 recovery bounds. It spends 1,870 frames in 4-2 and 2,665 in 8-4.
@@ -174,6 +200,13 @@ from local movement inequalities after each impact. It still
 requires the contact classification, camera, recovery and other
 room assumptions, as well as the route and timing projections.
 There is no proof yet that every controller history admits them.
+
+With only the [first eight probes](four-two.md#how-much-does-the-first-eight-probe-check-buy)
+and the specified pipe, impact and short recovery conditions at
+the earliest room clock, `ContactCode.eightClock` raises the lower
+end of the 4-2 movement window from 1,047 to 1,049 plus whole
+pixels of pipe overshoot. This intermediate result leaves open
+the rest of the earlier frame rule.
 
 The [descent certificate](four-two.md#descending-into-the-first-wall)
 takes the release height and follows the vertical updates at the
