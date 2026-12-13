@@ -56,7 +56,7 @@ def main_project(r):
     parser = (r[0xe9]+256*r[0xea], r[0x739], r[0x73a], r[0x75f],
               256*r[0x71b]+r[0x71d])
     return (*project(r), 256*r[0x71a]+r[0x71c], r[0x785], r[0x750], r[0x751], parser, r[0x3ee],
-            r[0x45], 256*r[0x701]+r[0x702])
+            r[0x45], 256*r[0x701]+r[0x702], r[0x703], r[0x700])
 
 
 def camera(rows, n, window):
@@ -220,8 +220,31 @@ def selector_check(movie, trial, seed, j, rows):
         raise ValueError(("matched release", j, seed, rows[j:j+2]))
 
 
+def heat_check(movie, seed, rows, b):
+    """Compare HeatStep with frame boundaries, including fresh pushes."""
+    for i in range(1, 14):
+        before, after = rows[b+i:b+i+2]
+        v, face, (flag, saved) = before[1], before[4], before[14:16]
+        w, new, out = after[1], after[4], after[14]
+        if not 256 <= v < 6400:
+            status = "range"
+        elif saved != v//256:
+            status = "stale"
+        elif before[12] != 1:
+            status = "direction"
+        else:
+            status = "checked"
+        print(movie.name, "heat" if i >= 5 else "early-heat", b, seed, i+1, status, v, w, face, new,
+              flag, out, saved, before[12], before[5], after[5])
+        if status != "checked":
+            continue
+        if ((not flag and out) or (face != 1 and new == 1 and out) or
+                (not flag and new != 1 and w > v+(152 if face == 1 else 304))):
+            raise ValueError(("running flag", movie.name, seed, b, i, before, after))
+
+
 def flight_check(movie, seed, rows, b, gain, loss):
-    """Project the five-move theorem onto eligible recovery traces.
+    """Project the flight theorems onto eligible recovery traces.
 
     The actual gain and loss imply the same speed bounds as the camera
     and time requirements. Player state is logged separately because
@@ -243,8 +266,16 @@ def flight_check(movie, seed, rows, b, gain, loss):
             high >= (2 if speeds[1] <= 671 else 1))
     print(movie.name, "flight", b, seed, gain, loss, int(required), int(fits),
           *speeds, *faces, *(r[5] for r in first), *(r[13] for r in first[1:6]))
-    if required and not fits:
-        raise ValueError(("flight", movie.name, b, seed, first))
+    seven = (fits and first[5][14] and first[6][14] and faces[6] != 1
+             and rows[b+7][4] != 1 and rows[b+7][1] > 2791)
+    print(movie.name, "seventh", b, seed, int(required), int(bool(seven)),
+          rows[b+7][1], rows[b+7][4], rows[b+7][5])
+    gains = [rows[b+i+1][1]-rows[b+i][1] for i in range(1, 7)]
+    flags = [rows[b+i][14] for i in range(1, 7)]
+    hot = bool(seven) and all(flags) and gains == [416]*6
+    print(movie.name, "hot-flight", b, seed, int(required), int(hot), *flags, *gains)
+    if required and not hot:
+        raise ValueError(("hot-flight", movie.name, b, seed, rows[b:b+8]))
 
 
 def recovery_sweep(movie, restore, pads, rows, expected, fork):
@@ -273,6 +304,7 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
             # the air routine, so retain both states without filtering.
             matches = 0
             selector_check(movie, "recovery", seed, b, rows)
+            heat_check(movie, seed, rows, b)
             # Check Call.details even if another push breaks the trace.
             for j in range(b, b+21):
                 check_drift(movie, "recovery", b, seed, j, rows)
