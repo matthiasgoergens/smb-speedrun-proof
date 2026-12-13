@@ -27,11 +27,17 @@ private theorem pairedGains {x : Nat → Int} (long : a+11 ≤ b) (loss : slip x
   unfold slip at loss
   omega
 
+/-- Only three pairs need consideration. Both gains exceed the
+ordinary movement bound even without a preceding rapid move. -/
+def DeepPair (x : Nat → Int) (a b i : Nat) :=
+  a+1 ≤ i ∧ i ≤ a+3 ∧ 65 ≤ x (i+1)-x i ∧ 65 ≤ x (i+7+1)-x (i+7) ∧
+    RestartGate x a b i (i+7)
+
 theorem deepGate (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (motion : FreezeSearch.MotionPrefix x a b) (right : x (a+1) < 469*256)
     (long : a+11 ≤ b) (loss : slip x a b < 528)
     (margin : 467*256 ≤ x (a+1) - slip x a b) :
-    ∃ i j, RestartGate x a b i j := by
+    ∃ i, DeepPair x a b i := by
   have time := (Skid.shortlist candidate opening).1
   obtain ⟨v,f,slow,steps⟩ := motion
   rw [show min b (a+17) = b by omega] at steps
@@ -47,7 +53,7 @@ theorem deepGate (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x
   have := seg (a+1) (i+1) (by omega) (by omega) (by omega)
   have := seg (i+1) b (by omega) (by omega) (by omega)
   have := seg (a+1) (i+7+1) (by omega) (by omega) (by omega)
-  refine ⟨i,i+7,⟨lo,by omega,by omega,.inl (by omega),by omega,by omega,by omega,?_⟩,
+  refine ⟨i,lo,hi,first,last,⟨lo,by omega,by omega,.inl (by omega),by omega,by omega,by omega,?_⟩,
     by omega,by omega,loss,by omega,.inl ⟨by omega,.inl last⟩⟩
   intro t lt le
   have := seg (a+1) (t+1) (by omega) (by omega) (by omega)

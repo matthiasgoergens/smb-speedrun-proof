@@ -14,7 +14,7 @@ theorem deepPrice (code : DriftCode rom) (room : Room x n count)
     (far : p*256 ≤ x b) (budget : PipeBudget x a b n) (short : n ≤ 576)
     (feet : ClearFeet rom) (approach : x (a+1)<468*256 → Approach rom x a)
     (tail : PipeScroll.FullTail rom x a b n) :
-    (∃ i j, RestartGate x a b i j) ∧ slip x a b ≤ 511 ∧
+    (∃ i, DeepPair x a b i) ∧ slip x a b ≤ 511 ∧
       (464 ≤ slip x a b → a = 200 ∧ n = 576 ∧ (b:Int) = p-266 ∧
         468*256+208 ≤ x (a+1) ∧ x b < p*256+48) := by
   have early := ((schedule candidate opening).2.2 left right).2.2.2.1
