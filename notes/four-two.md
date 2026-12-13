@@ -259,6 +259,63 @@ selector. Two processes produced identical rows. Of 24,576 cases,
 None of the 5,376 cases above 711 pushed. These are isolated routine
 calls with prescribed contact, so reachability remains separate.
 
+### What if the second recovery move meets the wall?
+
+[EntryCrossing](../Speedrun/EntryCrossing.lean) checks the last
+crossing of pixel 469. Reaching 477 from below 469 requires another
+advance at least eight updates after that crossing, assuming the
+one-pixel cap. An ordinary movement call making positive progress
+needs a positive speed byte on exit. The foot routine at 469 rules
+that out under `FootLayout` and `FootRun`, with the same exit
+position and velocity. The private `--rising` proof checks all 44
+probe heights at 469. The bottom band needs the coin cleared. A
+separate argument handles a continued fall or two descending probes
+in the same row under the stated gravity and launch assumptions.
+This exclusion uses a covered top or foot contact on recovery move
+two and a 21-move recovery trace.
+
+[SecondFoot](../Speedrun/SecondFoot.lean) handles a foot contact on
+that recovery move even when the crossing is unknown. For impacts
+in [466,469), a reset on move two leaves at most 2,528 subpixels of
+travel over the next thirteen moves. The first two can add only 32.
+Gaining the required 21 whole camera pixels therefore requires at
+least eleven whole pixels between impact and release.
+
+For gains of eleven or more, extend the recovery trace to 26 moves
+and check five late movement calls after the reset. The 576-update
+room budget forces exactly eleven drift updates and at most 192
+subpixels of lost progress relative to one pixel per update. Impact
+must occur on update 199 or 200. A single ordinary movement from a
+cleared speed byte loses at least 224 under the per-update cap.
+
+With that cap and `Approach`, the first move rules out 199. Impact
+on update 200 must leave X at least 120,016 subpixels on update 201.
+Release must be at 212. The total drift loss can now be at most 47,
+so **each of the eleven moves gains at least 209 subpixels**.
+
+The first nine start in pixels 468–476. If these rapid advances
+are descending probes at offsets 5–15 in one uninterrupted jump
+from Y ≤ 185, `noNineProbes` rules them out. The proof works for
+all three jump classes, holds of 1–32 updates and arbitrary delay.
+It uses the integer vertical step bound to prevent skipping all
+five landing offsets. The resulting obstruction is part of
+`classifiedMinimum`. Side pushes, interruptions and unclassified
+recovery contacts still need separate arguments.
+
+```sh
+nice ionice -c 3 uv run tools/check_nine_probes.py "$rom" > /tmp/nine-probes.txt
+```
+
+The independent check invokes the cartridge's vertical movement
+routine at `$bf4d` with prescribed gravity. It compares packed Y
+and velocity on the first 64 updates of all 6,912 combinations of
+class, hold and launch pixel 116–187. Two processes produced
+identical output. All 442,368 updates agreed. For the 6,720
+launches through 185 the longest streak was eight, achieved 104
+times. The two nine-probe controls at 186 and 187 matched the
+[vertical examples](#which-side-of-x--478). This checks vertical
+arithmetic independently of collision detection and input selection.
+
 ### Can ordinary rising motion replace a foot push?
 
 [RisingGain](../Speedrun/RisingGain.lean) starts with the slow or
