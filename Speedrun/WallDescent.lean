@@ -1,4 +1,5 @@
 import Speedrun.TopSpan
+import Speedrun.CoinPassage
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -79,7 +80,7 @@ def WallDescent (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
       Nonempty (LowerUpdate rom (u 0) (u 1) (air 0)) ∧
       TopFollow rom (u 1) (x (b+2)) (v 2)) ∧
     (133 ≤ (u 0).y → Calls rom x b v f air 10 ∧ 0 ≤ v 0 ∧
-      PairTiming rom x a b n v f ∧ LowerSteps rom x b v air u)
+      PairTiming rom x a b n v f ∧ (LowerSteps rom x b v air u ∨ CoinSteps rom x b v air u))
 
 theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
     (floor : BandCode rom) (brick : LowerHeadCode rom) (loop : Side.Code rom)
@@ -105,10 +106,16 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
       code.wall lo (by omega)
     omega
   obtain ⟨calls,start,timing,updates⟩ := lower (by omega)
-  have passage : LowerPassage rom x b v air :=
-    ⟨u,.inr ⟨mode,by omega,by omega,down⟩,updates⟩
-  exact (passage.pairTrace code brick left right trace calls start timing).excluded
-    code side brick loop column gate gravity room short finish candidate opening budget
+  have initial : (u 0).belowTop := .inr ⟨mode,by omega,by omega,down⟩
+  have pair : PairTrace rom x a b n := by
+    rcases updates with normal | pickup
+    · have passage : LowerPassage rom x b v air := ⟨u,initial,normal⟩
+      exact passage.pairTrace code brick left right trace calls start timing
+    refine ⟨left,right,v,f,air,trace,calls,start,timing,?_⟩
+    intro i lo hi fast first bounds
+    have move := firstPairStep code.movement trace calls start lo hi fast first
+    exact pickup.observe code brick loop initial lo hi fast bounds move.2
+  exact pair.excluded code side brick loop column gate gravity room short finish candidate opening budget
 
 #print axioms WallDescent.excluded
 end Speedrun.Warps.Skid
