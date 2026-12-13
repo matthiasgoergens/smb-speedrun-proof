@@ -9,16 +9,11 @@ displacement evidence when calls on the pipe tick are unavailable. -/
 def BrakeEvidence (rom : ROM) (x : Nat → Int) (n : Nat) :=
   lost x (n-6) + 1952 ≤ lost x n ∨ BrakeCalls rom x (n-6)
 
-theorem tailDeadline (code : MotionCode rom) (room : FreezeSearch.Room x n count)
-    (short : n ≤ 576) (early : b ≤ 216)
-    (r : Recovery.Trace x b 24 v f) (calls : TailCalls rom x b v f air) :
-    lost x b ≤ 14096 ∧ (BrakeEvidence rom x n → lost x b ≤ 14080) := by
-  have start := room.start
-  have pipe := room.pipe
-  have travel := mono room.cap (Nat.zero_le n) (Nat.le_refl n)
-  have endpt : b+24 ≤ n-6 := by unfold lost at travel; omega
+theorem budget24 {b : Nat} (code : MotionCode rom) (room : FreezeSearch.Room x n count)
+    (short : n ≤ 576) (endpt : b+24 ≤ n-6) :
+    lost x (b+24) ≤ 21616 ∧ (BrakeEvidence rom x n → lost x (b+24) ≤ 21600) := by
   have post := mono room.cap endpt (by omega)
-  have recovery := (tailPrice code r calls).1
+  have pipe := room.pipe
   have stopCost := charge room.brake
   rw [show deficit stop 6 = 1936 by decide,show n-6+6=n by omega] at stopCost
   have endLoss : lost x n ≤ 23552 := by unfold lost; omega
@@ -30,6 +25,19 @@ theorem tailDeadline (code : MotionCode rom) (room : FreezeSearch.Room x n count
     have := pipeBrake code room.brake h
     rwa [show n-6+6=n by omega] at this
   omega
+
+theorem tailDeadline (code : MotionCode rom) (room : FreezeSearch.Room x n count)
+    (short : n ≤ 576) (early : b ≤ 216)
+    (r : Recovery.Trace x b 24 v f) (calls : TailCalls rom x b v f air) :
+    lost x b ≤ 14096 ∧ (BrakeEvidence rom x n → lost x b ≤ 14080) := by
+  have start := room.start
+  have pipe := room.pipe
+  have travel := mono room.cap (Nat.zero_le n) (Nat.le_refl n)
+  have endpt : b+24 ≤ n-6 := by unfold lost at travel; omega
+  have post := mono room.cap endpt (by omega)
+  have budget := budget24 code room short endpt
+  have recovery := (tailPrice code r calls).1
+  exact ⟨by omega,fun brake ↦ by have := budget.2 brake; omega⟩
 
 /-- All three four-pixel-shortfall schedules at the first wall miss
 the deadline. No running-flag continuity or vertical data needed. -/
