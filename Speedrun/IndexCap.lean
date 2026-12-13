@@ -98,6 +98,22 @@ private theorem ordinary {r : ROM} (code : Code r bg hs pcs) (slot : Slot m)
     simp [write]
     grind
 
+/-- Before a head call all earlier events in this invocation are
+ordinary. A wall correction or an external tail would end the path. -/
+theorem beforeHead {r : ROM} (code : Code r bg hs pcs)
+    (path : Path r 0xdc64 (es ++ (.call 0xbced :: tail)))
+    (slot : Slot m) (run : Execution r es m n) : Slot n := by
+  have ok := safe code.background path
+  clear path
+  induction run with
+  | done => exact slot
+  | step first _ ih =>
+    simp only [List.cons_append] at ok
+    generalize h : _ ++ (.call 0xbced :: tail) = rest at ok
+    cases ok with
+    | helper good more => subst rest; exact ih (ordinary code slot good first).2 more
+    | _ => simp_all
+
 theorem through {r : ROM} (code : Code r bg hs pcs)
     (path : Path r 0xdc64 es) (normal : OrdinaryOrCoin es)
     (slot : Slot m) (run : Execution r es m n) :

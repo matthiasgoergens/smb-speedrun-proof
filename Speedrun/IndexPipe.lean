@@ -18,6 +18,47 @@ theorem initial_slot {r : ROM} (setup : Setup.Code r) (began : InitialSlot r m) 
   rw [Setup.clear_page setup] at eq
   exact of_decide_eq_true (eq.symm.trans (by rfl))
 
+/-- Only the slot byte needs to agree between consecutive background
+calls. The final call can still be in progress at the observation. -/
+inductive SlotHistory (r : ROM) : RAM → Prop where
+  | clear : InitialSlot r m → SlotHistory r m
+  | next : SlotHistory r m → Background.Path r 0xdc64 es →
+      BlockWrites.OrdinaryOrCoin es → Execution r es m n →
+      n 0x3ee = u 0x3ee → SlotHistory r u
+
+theorem SlotHistory.slot (setup : Setup.Code r) (code : Code r bg hs pcs)
+    (h : SlotHistory r m) : Slot m := by
+  induction h with
+  | clear began => exact initial_slot setup began
+  | next _ path normal run same ih =>
+    unfold Slot
+    rw [← same]
+    exact (through code path normal ih run).2
+
+/-- Observe the state inside BumpBlock, before the speed stores.
+The X register is unconstrained on entry to the block handler. -/
+def BumpEntry (r : ROM) (m : RAM) (x : Byte) :=
+  ∃ first es tail before s t, SlotHistory r first ∧
+    Background.Path r 0xdc64 (es ++ (.call 0xbced :: tail)) ∧
+    Execution r es first before ∧ Prefix r 0xbda2 m t 0xbced before s ∧ t.x = x
+
+theorem BumpEntry.slot (setup : Setup.Code r) (code : Code r bg hs pcs)
+    (h : BumpEntry r m x) : x = 0 ∨ x = 1 := by
+  obtain ⟨first,es,tail,before,s,t,history,path,events,run,rfl⟩ := h
+  have ready := beforeHead code path (history.slot setup code) events
+  have mem : 0xbced ∈ pcs := by
+    have flow := code.blocks
+    simp only [BlockWrites.checked,Bool.and_eq_true,List.contains_iff_mem] at flow
+    exact flow.1.1.1
+  have start : Fits (pre 0xbced false) before s := by
+    change Fits {} before s
+    refine ⟨?_,trivial,?_,?_,ready⟩ <;> simp <;> omega
+  obtain ⟨c,bounds⟩ := run.fits code.blocks code.index code.jump mem false rfl start
+  have small : t.x.toNat ≤ 1 := by cases c <;> exact bounds.1
+  rw [← BitVec.toNat_inj,← BitVec.toNat_inj]
+  change t.x.toNat = 0 ∨ t.x.toNat = 1
+  omega
+
 theorem motion_slot {r : ROM} (code : MotionCode r)
     (air : Bool) (s : CPU) (x : Byte) (buttons : Fin 4)
     (filtered : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
@@ -115,4 +156,5 @@ theorem pipe {r : ROM} (setup : Setup.Code r) (movement : MotionCode r)
 
 end Speedrun.Selector.Index
 
+#print axioms Speedrun.Selector.Index.BumpEntry.slot
 #print axioms Speedrun.Selector.Index.pipe
