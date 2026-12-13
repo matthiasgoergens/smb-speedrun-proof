@@ -314,8 +314,9 @@ private theorem opened (h : opening peak pipe n) :
   have := crossed b
   omega
 
-theorem bypass_cost (dest : Selected r s edge) (b : Bypass r s edge n) :
-    remaining r < n + transfer r + remaining s := by
+theorem bypass_margin (dest : Selected r s edge) (b : Bypass r s edge n) :
+    remaining r + (if r = raised ∨ (r = start ∧ s = turn) then 3 else 1) ≤
+      n + transfer r + remaining s := by
   obtain ⟨x,mem,time⟩ := dest
   cases b with
   | first lead lip run =>
@@ -338,6 +339,11 @@ theorem bypass_cost (dest : Selected r s edge) (b : Bypass r s edge n) :
     have := run_bound run
     simp [land,address,remaining,transfer] at mem ⊢
     omega
+
+theorem bypass_cost (dest : Selected r s edge) (b : Bypass r s edge n) :
+    remaining r < n + transfer r + remaining s := by
+  have := bypass_margin dest b
+  split at this <;> omega
 
 /-- The axe marker at column 301 has to be available before
 contact. Grant a full extra page of camera lookahead. -/
