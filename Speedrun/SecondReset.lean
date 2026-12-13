@@ -1,7 +1,7 @@
 import Speedrun.WallSchedule
 
 namespace Speedrun.Warps.Skid
-open Selector Offsets
+open Selector Offsets NES
 
 private theorem lateCalls (seq : Sequence rom x b v f air) :
     TailCalls rom x (b+2) (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) (fun i ↦ air (2+i)) := by
@@ -16,8 +16,10 @@ Twelve would use too much time on the way to the pipe. -/
 theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576) (endpt : b+26 ≤ n-6)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
-    (seq : Sequence rom x b v f air) (brake : BrakeEvidence rom x n) (reset : v 2 ≤ 255) :
-    b = a+12 ∧ slip x a b ≤ 176 ∧ slip x a b - 144 ≤ x (b+2) - x b ∧
+    (seq : Sequence rom x b v f air) (reset : v 2 ≤ 255) :
+    b = a+12 ∧ slip x a b ≤ 192 ∧ slip x a b - 160 ≤ x (b+2) - x b ∧
+      (x (b+2) - x b ≤ slip x a b - 144 → 248 ≤ v 2) ∧
+      (BrakeEvidence rom x n → slip x a b ≤ 176 ∧ slip x a b - 144 ≤ x (b+2) - x b) ∧
       512 ≤ v 3 ∧ f 3 ≠ 1 := by
   have r := seq.trace code wall
   have shifted : Recovery.Trace x (b+2) 24 (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) := by
@@ -38,11 +40,11 @@ theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
   rw [show deficit Recovery.limit 13 = 5792 by decide +kernel,
       show b+2+13=b+15 by omega] at lead
   have calls := lateCalls seq
-  have post := (budget24 (b := b+2) code room short (by omega)).2 brake
+  obtain ⟨post,better⟩ := budget24 (b := b+2) code room short (by omega)
   have price := (tailPrice code shifted calls).1
   have pre := candidate.2.2.1 s opening
   obtain ⟨hit,pushes,duration,_,_,_,rise,_⟩ := candidate.1
-  have tight : lost x (b+2) + 7696 ≥ lost x (b+2+24) := by
+  have tight : lost x (b+2) + 7712 ≥ lost x (b+2+24) := by
     unfold lost at *
     omega
   have fast : 512 ≤ v 3 ∧ f 3 ≠ 1 := by
@@ -61,9 +63,57 @@ theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
     have tail := (tailLoss code shifted calls).1
     unfold lost at tight tail
     omega
-  unfold lost at *
+  have force : x (b+2) - x b ≤ slip x a b - 144 → 248 ≤ v 2 := by
+    intro back
+    apply (fastForce code shifted calls ?_).2.1
+    unfold slip at back
+    unfold lost at *
+    omega
+  refine ⟨?_,?_,?_,force,?_,fast⟩
+  all_goals unfold lost at *
+  · omega
+  · unfold slip
+    omega
+  · unfold slip
+    omega
+  intro brake
+  have := better brake
   unfold slip
-  exact ⟨by omega,by omega,by omega,fast⟩
+  omega
+
+/-- Observe move two immediately before and after the right-wall
+routine. The first call here is the pre-correction observation of
+move two. Its speed bound follows from the motion code. -/
+def SecondWall (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
+    (f : Nat → Nat) (air : Nat → Bool) :=
+  ∃ t : CPU, 256 ≤ coord t.ram ∧ 0 ≤ (velocity t.ram).units ∧
+    Call rom 1 (x (b+1)) (coord t.ram) (v 1) (velocity t.ram).units (f 1) (f 2) (air 1) ∧
+    check rom (fun m ↦ decide (coord m = x (b+2) ∧ (velocity m).units = v 2))
+      36 0xdf4b (t.store 0 1) = true
+
+theorem noSecondWall (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576) (endpt : b+26 ≤ n-6)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (seq : Sequence rom x b v f air) :
+    ¬ SecondWall rom x b v f air := by
+  rintro ⟨t,margin,forward,call,seen⟩
+  rw [right_wall wall t (fun p u _ ↦ decide (p = x (b+2) ∧ u = v 2))] at seen
+  simp only [ite_eq_right (Int.not_lt.mpr forward),decide_eq_true_eq] at seen
+  have reset : v 2 ≤ 255 := by omega
+  obtain ⟨_,_,enough,force,_⟩ := secondReset code wall room short endpt candidate opening seq reset
+  have pushes := candidate.1.2.1
+  unfold slip at enough force
+  have r := seq.trace code wall
+  have start := r.start
+  have gain : v 1 ≤ max (v 0) 0 + 456 := (r.step 0 (by decide)).gain
+  have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := r.move 0 (by decide)
+  have second := (call.bounds code).1.gain
+  have travel := (call.bounds code).2.1
+  have range : coord t.ram < 16777216 := by
+    simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin]
+    omega
+  omega
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.secondReset
+#print axioms Speedrun.Warps.Skid.noSecondWall
