@@ -49,7 +49,7 @@ theorem rightPrice (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
   unfold lost at *
   omega
 
-private theorem Call.groundedTurn (code : MotionCode rom)
+theorem Call.groundedTurn (code : MotionCode rom)
     (call : Call rom i x y v w face next air) (right : face = 1) (away : next ≠ 1) :
     air = false := by
   obtain ⟨s,reg,f,pad,buttons,_,_,_,_,_,ram,_,filter,_,_,_,⟨p,h,t,_,table⟩,_,rfl,seen⟩ := call

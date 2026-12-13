@@ -195,6 +195,18 @@ theorem hotMoves {x b v f air a hot}
   hotFlight motionCode selector animation r calls start candidate urgent linked
 #print axioms hotMoves
 
+theorem fourPixelSchedule {x n count s a b v f air}
+    (room : Speedrun.Warps.FreezeSearch.Room x n count)
+    (short : n ≤ 576) (endpt : b+24 ≤ n-6)
+    (candidate : Speedrun.Warps.FourTwo.Contender x a b)
+    (opening : Speedrun.Warps.Drop.Opening x s)
+    (r : Speedrun.Warps.Recovery.Trace x b 24 v f)
+    (calls : TailCalls rom x b v f air)
+    (brake : BrakeEvidence rom x n) (high : 1024 ≤ slip x a b) :
+    FourSlip x a b ∧ HighRecovery rom v f air :=
+  fourSlipForce motionCode impedeBlock selector room short endpt candidate opening r calls brake high
+#print axioms fourPixelSchedule
+
 theorem excludeFourPixels {x n count s a b v f air}
     (room : Speedrun.Warps.FreezeSearch.Room x n count)
     (short : n ≤ 576) (opening : Speedrun.Warps.Drop.Opening x s)

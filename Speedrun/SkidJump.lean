@@ -1,4 +1,4 @@
-import Speedrun.DriftDeadline
+import Speedrun.WallSchedule
 import Speedrun.HotFlight
 import Speedrun.DriftCap
 import Speedrun.DriftForce
@@ -638,6 +638,10 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
       Schedule x a b →
       ∀ n, n ≤ 576 → FreezeSearch.Room x n count →
+        (∀ v f air, (b ≤ 525 ∨ x b ≤ 1273*256) →
+          Recovery.Trace x b 24 v f → TailCalls rom x b v f air → BrakeEvidence rom x n →
+          b-a-1 ≤ 14 ∧ slip x a b ≤ 1040 ∧
+          (1024 ≤ slip x a b → FourSlip x a b ∧ HighRecovery rom v f air)) →
         (∀ v f air, b ≤ 216 → Recovery.Trace x b 24 v f → TailCalls rom x b v f air →
           lost x b ≤ 14096 ∧ (BrakeEvidence rom x n → lost x b ≤ 14080)) →
         (∀ v f air, 466*256 ≤ x (a+1) → x (a+1) < 469*256 →
@@ -675,8 +679,18 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
   obtain ⟨n,m,y,u,t,room,roof,time⟩ := path
   have := Roof.lower roof
   have short : n ≤ 576 := by omega
+  have anywhere (v f air) (early : b ≤ 525 ∨ x b ≤ 1273*256)
+      (r : Recovery.Trace x b 24 v f) (calls : TailCalls rom x b v f air)
+      (brake : BrakeEvidence rom x n) :
+      b-a-1 ≤ 14 ∧ slip x a b ≤ 1040 ∧
+      (1024 ≤ slip x a b → FourSlip x a b ∧ HighRecovery rom v f air) := by
+    have endpt := roomForTail room opening (by omega) early
+    have := (budget24 code room short endpt).2 brake
+    have := (tailPrice code r calls).1
+    obtain ⟨_,length,loss,_⟩ := wallSchedule candidate opening (by omega)
+    exact ⟨length,loss,fourSlipForce code impede select room short endpt candidate opening r calls brake⟩
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
-    cover one a b start finish candidate.1 duration (schedule candidate opening) n short room
+    cover one a b start finish candidate.1 duration (schedule candidate opening) n short room anywhere
       (fun _ _ _ early r calls ↦ tailDeadline code room short early r calls)
       (fun _ _ _ left right r calls brake ↦
         excludeFour code room short opening candidate left right r calls brake)
