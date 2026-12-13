@@ -11,7 +11,8 @@ structure EightContact (rom : ROM) (x : Nat → Int) (i : Nat)
     (y v : Nat → Int) (rate : Nat) : Prop where
   probe : ∀ k < 8, (0 < k → rate = 144) → RapidStep rom (x (i+k)) (x (i+k+1)) (y k) (v k)
   step : rate = 144 → ∀ k < 7, 0 ≤ v k → v k ≤ 1807 → 1280 ≤ y k%4096 →
-    (k < 4 → Air.Step rom (y k) (v k) (y (k+1)) (v (k+1)) rate) ∧
+    (k < 4 → Air.Step rom (y k) (v k) (y (k+1)) (v (k+1)) rate ∨
+      Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) rate) ∧
     (4 ≤ k → ∃ g, 96 ≤ g ∧ g ≤ 144 ∧ Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) g)
 
 theorem EightContact.blocked (code : WorldStore.ContactCode rom) (air : Air.Code rom)
@@ -30,7 +31,7 @@ theorem EightContact.blocked (code : WorldStore.ContactCode rom) (air : Air.Code
     obtain ⟨height,down,band⟩ := foot k (by omega)
     obtain ⟨first,later⟩ := path.step rfl k h down cap band
     by_cases early : k < 4
-    · have call := (first early).integrate air code.pair.movement down
+    · have call := (first early).elim (fun path ↦ path.integrate air code.pair.movement down) id
       obtain ⟨pos,speed⟩ := call.descendAtFoot code.gravity height down (by omega)
       exact ⟨pos,by unfold FallUpdate; omega,by omega⟩
     obtain ⟨g,lo,hi,call⟩ := later (by omega)
@@ -153,12 +154,22 @@ theorem ProbeLaunch.forced {speed : Int} (code : WorldStore.ContactCode rom) (st
 def RapidEight (x : Nat → Int) (i : Nat) :=
   ∀ k < 8, 33 ≤ x (i+k+1)-x (i+k) ∧ 463*256 ≤ x (i+k+1) ∧ x (i+k+1) < 479*256
 
+def EightRegion (x : Nat → Int) (a b i : Nat) :=
+  RapidEight x i ∨ (i = a+1 ∧ (b = a+9 ∨ slip x a b ≤ 223) ∧
+    463*256 ≤ x (a+1) ∧ x (a+1) < 471*256)
+
+theorem EightRegion.rapid (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (motion : FreezeSearch.MotionPrefix x a b) (region : EightRegion x a b i) : RapidEight x i := by
+  rcases region with done | ⟨rfl,time,left,right⟩
+  · exact done
+  intro k h
+  obtain ⟨gain,range⟩ := eightGains candidate opening motion time left right k h
+  exact ⟨by omega,range⟩
+
 /-- Allow any eight-move interval after impact. If it fills the
 whole drift, only the impact pixel is needed to identify the strip. -/
 def EightCheck (rom : ROM) (x : Nat → Int) (a b : Nat) :=
-  ∃ i y v g, a+1 ≤ i ∧ i+8 ≤ b ∧
-    (RapidEight x i ∨ (i = a+1 ∧ (b = a+9 ∨ slip x a b ≤ 223) ∧
-      463*256 ≤ x (a+1) ∧ x (a+1) < 471*256)) ∧
+  ∃ i y v g, a+1 ≤ i ∧ i+8 ≤ b ∧ EightRegion x a b i ∧
     ProbeLaunch rom x a i (v 0) g ∧ EightContact rom x i y v g
 
 theorem EightCheck.excluded (code : WorldStore.ContactCode rom) (air : Air.Code rom)
@@ -167,12 +178,7 @@ theorem EightCheck.excluded (code : WorldStore.ContactCode rom) (air : Air.Code 
     (candidate : FourTwo.Contender x a b) (motion : FreezeSearch.MotionPrefix x a b)
     (path : EightCheck rom x a b) : False := by
   obtain ⟨i,y,v,g,lo,early,region,jump,contacts⟩ := path
-  have rapid : RapidEight x i := by
-    rcases region with done | ⟨rfl,time,left,right⟩
-    · exact done
-    intro k h
-    obtain ⟨gain,range⟩ := eightGains candidate opening motion time left right k h
-    exact ⟨by omega,range⟩
+  have rapid := region.rapid candidate opening motion
   obtain ⟨gain,left,right⟩ := rapid 0 (by decide)
   have down := ((contacts.probe 0 (by decide) (by omega)).foot code.pair.movement
     code.pair.wall code.loop code.column strip code.gate offset gain left right).2.1
