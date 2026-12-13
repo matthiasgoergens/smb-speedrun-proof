@@ -33,7 +33,7 @@ def clearPath (rom : ROM) (s : CPU) (test : Int → Bool) :=
     else execute rom (.call 0xdd1d 0xdf9a) group 10 0xdd0a r 0 [l.a]
 
 def ClearCode (rom : ROM) :=
-  ∀ s p y test, 476 ≤ p → p ≤ 482 → 75 ≤ y → y < 120 →
+  ∀ s p y test, 473 ≤ p → p ≤ 482 → 75 ≤ y → y < 120 →
     clearPath rom (clearSetup s p y) test =
       let same := test (coord (clearSetup s p y).ram)
       if y < 112 then same else choose (s.ram 0x9f).msb same false
@@ -46,7 +46,7 @@ def emptyHead (rom : ROM) (s : CPU) (p y : Nat) (test : Byte → Bool) :=
     { clearSetup s p y with y := 14 }
 
 def EmptyHeadCode (rom : ROM) :=
-  ∀ s p y test, 476 ≤ p → p ≤ 482 → 112 ≤ y → y < 120 →
+  ∀ s p y test, 473 ≤ p → p ≤ 482 → 112 ≤ y → y < 120 →
     emptyHead rom s p y test = test (s.ram 0x9f)
 
 structure TopGeometry (rom : ROM) : Prop where
@@ -60,7 +60,7 @@ def HeadLink (rom : ROM) (p : Nat) (y v : Int) (out : Byte) :=
     emptyHead rom s p (y/256).toNat (fun b ↦ b == out) = true
 
 theorem HeadLink.up (code : EmptyHeadCode rom) (link : HeadLink rom p y v out)
-    (lo : 476 ≤ p) (hi : p ≤ 482) (bottom : 112*256 ≤ y) (top : y < 120*256)
+    (lo : 473 ≤ p) (hi : p ≤ 482) (bottom : 112*256 ≤ y) (top : y < 120*256)
     (rise : v < 0) : out.msb = true := by
   obtain ⟨s,rfl,probe⟩ := link
   rw [code s p _ _ lo hi (by omega) (by omega),beq_iff_eq] at probe
@@ -87,7 +87,7 @@ def LastProbe (rom : ROM) (exitX y v : Int) :=
 has unchanged position, excluding even a fractional crossing. -/
 theorem LastProbe.height (clear : TopGeometry rom) (wall : ImpedeBlock rom)
     (code : Background.ProbeCode rom) (last : LastProbe rom exitX y v)
-    (lo : 477*256 ≤ exitX) (hi : exitX < 484*256)
+    (lo : 474*256 ≤ exitX) (hi : exitX < 484*256)
     (bottom : 75*256 ≤ y) (rising : 112*256 ≤ y → v < 0) : 120*256 ≤ y := by
   apply Int.le_of_not_gt
   intro high

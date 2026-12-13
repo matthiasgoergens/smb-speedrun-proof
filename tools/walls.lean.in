@@ -1,26 +1,28 @@
 section
 open Speedrun.Warps.Skid Speedrun.Warps.MaskSpan
 
-set_option maxHeartbeats 24000000 in
+set_option maxHeartbeats 36000000 in
 theorem emptyHeadCode : EmptyHeadCode rom := by
   intro s p y test lo hi bottom top
-  have pixel : p = 476 ∨ p = 477 ∨ p = 478 ∨ p = 479 ∨ p = 480 ∨ p = 481 ∨ p = 482 := by omega
+  have pixel : p = 473 ∨ p = 474 ∨ p = 475 ∨ p = 476 ∨ p = 477 ∨
+      p = 478 ∨ p = 479 ∨ p = 480 ∨ p = 481 ∨ p = 482 := by omega
   have row : y = 112 ∨ y = 113 ∨ y = 114 ∨ y = 115 ∨
       y = 116 ∨ y = 117 ∨ y = 118 ∨ y = 119 := by omega
-  rcases pixel with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  rcases pixel with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals rcases row with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 #print axioms emptyHeadCode
 
-set_option maxHeartbeats 240000000 in
+set_option maxHeartbeats 400000000 in
 theorem clearCode : ClearCode rom := by
   intro s p y test lo hi bottom top
-  have pixel : p = 476 ∨ p = 477 ∨ p = 478 ∨ p = 479 ∨ p = 480 ∨ p = 481 ∨ p = 482 := by omega
+  have pixel : p = 473 ∨ p = 474 ∨ p = 475 ∨ p = 476 ∨ p = 477 ∨
+      p = 478 ∨ p = 479 ∨ p = 480 ∨ p = 481 ∨ p = 482 := by omega
   obtain ⟨r,k,hr,hk,rfl⟩ : ∃ r k : Nat, r ≤ 8 ∧ k ≤ 4 ∧ y = 75 + 5*r + k :=
     ⟨(y-75)/5,(y-75)%5,by omega,by omega,by omega⟩
   have row : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 := by omega
   have off : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
-  rcases pixel with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  rcases pixel with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals rcases row with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals rcases off with rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
@@ -28,6 +30,14 @@ theorem clearCode : ClearCode rom := by
 
 theorem topGeometry : TopGeometry rom := ⟨clearCode,emptyHeadCode⟩
 #print axioms topGeometry
+
+theorem lastProbeHeight (exitX y v : Int) :
+    type_of% (LastProbe.height (exitX := exitX) (y := y) (v := v)
+      topGeometry impedeBlock
+      ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,by decide +kernel,helperChecked⟩) :=
+  LastProbe.height topGeometry impedeBlock
+    ⟨bgPCs,helperPCs,bgChecked,by decide +kernel,by decide +kernel,helperChecked⟩
+#print axioms lastProbeHeight
 
 set_option maxHeartbeats 180000000 in
 theorem lowerHeadCode : LowerHeadCode rom := by
@@ -59,10 +69,10 @@ theorem snapCode : SnapCode rom := by
 set_option maxHeartbeats 32000000 in
 theorem topCode : TopCode rom := by
   intro s p y test lo hi bottom top
-  have cols : p = 474 ∨ p = 475 ∨ p = 476 ∨ p = 477 := by omega
+  have cols : p = 473 ∨ p = 474 ∨ p = 475 ∨ p = 476 ∨ p = 477 := by omega
   have rows : y = 120 ∨ y = 121 ∨ y = 122 ∨ y = 123 ∨ y = 124 ∨ y = 125 ∨
       y = 126 ∨ y = 127 ∨ y = 128 ∨ y = 129 ∨ y = 130 ∨ y = 131 ∨ y = 132 := by omega
-  rcases cols with rfl|rfl|rfl|rfl
+  rcases cols with rfl|rfl|rfl|rfl|rfl
   all_goals rcases rows with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 #print axioms topCode

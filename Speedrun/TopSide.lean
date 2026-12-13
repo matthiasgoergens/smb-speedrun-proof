@@ -23,7 +23,7 @@ def topSide (rom : ROM) (s : CPU) (test : Byte → Bool) :=
     (go rom 0xdd76 0 0xdd92 0xe3ec (probe rom 0xe3ec right))) s
 
 def TopCode (rom : ROM) :=
-  ∀ s p y test, 474 ≤ p → p < 478 → 120 ≤ y → y ≤ 132 →
+  ∀ s p y test, 473 ≤ p → p < 478 → 120 ≤ y → y ≤ 132 →
     topSide rom (topSetup s p y) test =
       choose (inv (equal (s.ram 0x1d) 0)) (test 1)
         (choose (inv (equal (BitVec.ofNat 8 ((s.ram 0x33).toNat + 255)) 0)) (test 1) (test 1))
