@@ -115,5 +115,27 @@ theorem driftForce (code : MotionCode rom) (wall : ImpedeBlock rom)
     obtain ⟨fly,zero,_⟩ := coast i hi
     exact ((step i hi).2 fly zero (by omega) (by omega)).trans prev
 
+/-- Optional observations for the thirteen calls after impact at 199.
+Link the release force to the recovery trace and $0700 to the selector. -/
+def ImpactRestriction (rom : ROM) (force first : Int) :=
+  ∀ (v : Nat → Int) (saved : Nat → Byte) (air : Nat → Bool) (raw : Nat → Byte),
+    0 ≤ v 0 ∧ v 0 ≤ 255 → v 13 = force →
+    (∀ i < 13, DriftMotion rom (v i) (v (i+1)) (saved i) (saved (i+1)) (air i) (raw i)) →
+    AirSelection rom (saved 13) first →
+    240 ≤ v 0 ∧ 25 ≤ saved 0 ∧ (∀ i ≤ 13, v i = v 0) ∧
+      (∀ i < 13, air i = true ∧ raw i = 0 ∧ saved i = saved 13)
+
+theorem impactRestriction (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (select : Selector.Selector rom) (high : 240 ≤ force) (fast : 696 ≤ first) :
+    ImpactRestriction rom force first := by
+  intro v saved air raw start eq moves release
+  obtain ⟨same,coast⟩ := driftForce code wall select v saved air raw (n := 13)
+    (by decide) start moves release (by omega)
+  have := same 13 (by decide)
+  refine ⟨by omega,?_,same,coast⟩
+  rw [(coast 0 (by decide)).2.2]
+  exact release.high code select (by omega)
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.driftForce
+#print axioms Speedrun.Warps.Skid.impactRestriction

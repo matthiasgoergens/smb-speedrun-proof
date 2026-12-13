@@ -1,6 +1,6 @@
 import Speedrun.HotFlight
 import Speedrun.DriftCap
-import Speedrun.ReleasePrice
+import Speedrun.DriftForce
 import Speedrun.ImpedeKeep
 import Speedrun.SkidProbe
 import Speedrun.SkidScroll
@@ -649,7 +649,8 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
               FlightSeven v f air ∧ hot 5 = true ∧ hot 6 = true) →
             (∀ hot, Urgent x a b → HotCalls rom v f hot → HotFlight v hot) →
             (a = 199 → b = 213 → x b ≤ 121872 →
-              696 ≤ v 1 ∧ 240 ≤ v 0 ∧ (∀ saved, AirSelection rom saved (v 1) → 25 ≤ saved)) →
+              696 ≤ v 1 ∧ 240 ≤ v 0 ∧ ImpactRestriction rom (v 0) (v 1) ∧
+              (∀ saved, AirSelection rom saved (v 1) → 25 ≤ saved)) →
             (i = 0 ∧ Matched rom (v 1)) ∨
             466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
             (∃ j < 8, (j = i ∨ 2 ≤ j ∨ Urgent x a b) ∧
@@ -690,12 +691,13 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       (hotFlight code select animation trace (air := air) (fun j hj ↦ calls j (by omega))
         nonneg candidate urgent linked).2
     have row (ha : a = 199) (hb : b = 213) (pos : x b ≤ 121872) :
-        696 ≤ v 1 ∧ 240 ≤ v 0 ∧ (∀ saved, AirSelection rom saved (v 1) → 25 ≤ saved) := by
+        696 ≤ v 1 ∧ 240 ≤ v 0 ∧ ImpactRestriction rom (v 0) (v 1) ∧
+              (∀ saved, AirSelection rom saved (v 1) → 25 ≤ saved) := by
       subst a b
       have urgent : Urgent x 199 213 := .inr (by unfold lost; omega)
       have away : f 3 ≠ 1 := ((flight urgent).2.2 2 (by decide)).2.1
       obtain ⟨first,force⟩ := narrowRelease trace candidate pos away
-      exact ⟨first,force,fun _ h ↦ h.high code select (by omega)⟩
+      exact ⟨first,force,impactRestriction code impede select force first,fun _ h ↦ h.high code select (by omega)⟩
     rcases specific i hi escape late evidence seven full row with
       ⟨rfl,matched⟩ | ⟨left,right,j,hj,choice,contact⟩
     · have := matched.slow code select
