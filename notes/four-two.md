@@ -711,24 +711,89 @@ the facing and movement state free. At X = 478 this conclusion can
 fail. A jump can retain speed without landing again.
 
 For a single falling band, nine advancing ticks require a vertical
-speed of 0–15 subpixels per tick at the first advance. Over eight
-intervals gravity alone adds at least 2,688 subpixels of displacement.
-The first height modulo 16 pixels must therefore be in [5, 5.5).
-[MediumFlight.lean](../Speedrun/MediumFlight.lean) starts at a
-multiple of 16 pixels with speed −1,024, adds the incoming speed
-to Y and allows any number of +30 updates before switching to +96.
-By induction and finite enumeration none of its slow descending
-states lie in that interval. This phase assumption is needed only
-for gravity bounds 96–100. Faster falls already rule out nine gains.
+speed v of 0–15 subpixels per tick at the first advance. Over eight
+intervals the downward displacement is at least 2,688 + 8v subpixels.
+The first height relative to the row must therefore be at least
+1,280 and strictly below 1,408 − 8v.
 
-With at most eight pixels of drift and the 27-call sequence,
-`secondAtTop` forces recovery move two to finish in pixels 474–477
-with packed speed at least 256. Thus neither the top side contact
-nor a covered foot correction can occur there. `secondRooms` allows
-each contender to use this argument, the pair argument or the
-existing protection proof. Completeness of these cases remains open.
-In particular the single-band argument does not cover a change of
-row, an interrupted jump or an arbitrary launch height.
+[MediumFlight.lean](../Speedrun/MediumFlight.lean) now allows any
+integer launch pixel. It adds the incoming speed to Y, starting at
+−1,024, with any number of +30 updates before switching to +96.
+Induction and kernel enumeration leave only two possibilities
+relative to the row top.
+
+| Launch pixel | Initial probe height in subpixels | Initial downward speed |
+| ---: | ---: | ---: |
+| 74 | 1,340 | 8 |
+| 75 | 1,312 | 2 |
+
+The first row starts at Y = 112. Even here the launch would have
+to be at Y = 186 or 187, below the usual floor at Y = 176. The
+kernel checked that both exceptions really give nine descending
+probes in Y = 117–127 in the vertical model alone. They use holds
+of 28 and 31 and start at updates 30 and 32 respectively. Neither
+example establishes that Mario can launch there or gain nine pixels.
+
+### The last crossing of X = 469
+
+[TerminalFall.lean](../Speedrun/TerminalFall.lean) permits arbitrary
+earlier changes of row, landings and relaunches. Start at the last
+position below 469 before release. At most fifteen updates remain.
+If release reaches 477, the one-pixel cap requires two advances
+at least eight updates apart, the first at this last crossing.
+
+Assume that advances are descending foot probes in the four wall
+bands and that the fall continues between those two advances.
+The first change of row must hit offsets 0–4 because integer Y
+increases by at most five. This must be a non-advancing update.
+Its exit pixel is at least 469 by the choice of crossing and below
+483 since at most fourteen moves have elapsed. Given the landing
+trace described above, the ROM clears vertical speed there. The
+continuing fall requires positive speed. This leaves one row,
+where the eight-pixel bound forces release strictly before 477.
+
+[TerminalFlight.lean](../Speedrun/TerminalFlight.lean) derives the
+fall inequalities and the phase condition from the existing jump
+model for all three classes, hold lengths 1–32, any initial delay
+and integer launch Y at most 185. The proof allows the fractional
+overshoot of the fast jump. Horizontal caps, advancing probe
+locations and the landing observations still need separate evidence.
+An interrupted fall after the last crossing can evade this argument.
+
+For impacts from pixel 466 onwards, a release before 477 forces
+recovery move two into pixels 474–477 with packed speed at least
+256. Otherwise the first two moves gain at most 32 subpixels and
+the next thirteen at most 2,528. Together they gain only ten
+pixels, too little for the camera. This calculation no longer
+needs the room deadline. The top side probe or a covered foot
+correction on move two therefore excludes the candidate.
+`secondRooms` accepts either descent argument, the fast-pair
+argument or the existing protection proof for each contender.
+
+### What a faster direct run would need
+
+[AnyPercent.fasterFour](../Speedrun/FasterFour.lean) assumes the
+direct route, the other splits' coverage, the 1-2 tunnel and 8-4
+castle models, a 4-2 search and opening, and a link from each
+unprotected contender to an impact at pixel 466–468 and 27
+recovery calls. It leaves the vertical and collision coverage open.
+An axe time below 17,865 then requires a 4-2 split below 1,891
+and exactly one episode. The same episode must meet all of these
+conditions.
+
+* A qualifying airborne pair inside the wall escapes the landing
+  classification and neither move has a covered foot correction.
+* If recovery move two has a covered foot or top side contact,
+  release reaches at least 477 and the final descent argument fails.
+* If move two ends with packed speed at most 255, release reaches
+  at least 477 after eleven drift ticks with at most 192 subpixels
+  lost from the one-pixel-per-tick allowance.
+
+The private `--walls` check instantiates `excludeTopTerminal` with
+the NTSC PRG. The whole-run theorem is parametric in the code
+certificates. It does not establish that all cartridge executions
+project to the assumed movement traces.
+
 
 ### QuickNES controls for the boundary
 
