@@ -141,13 +141,17 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
       lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap
   intro d l h initial jump
   have back : ∃ j, d < j ∧ j ≤ b ∧ x j < 477*256 ∧ Resumed (u j) := by
-    rcases jump with slow | flight
+    rcases jump with slow | flight | reset
     · obtain ⟨j,later,finish,_,near,resume⟩ :=
         slow.returns code brick loop column candidate opening leftImpact right low
           lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap initial
       exact ⟨j,later,finish,near,resume⟩
+    · obtain ⟨j,later,finish,_,near,resume⟩ :=
+        flight.returns code gravity brick loop column candidate opening leftImpact right low
+          lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap initial
+      exact ⟨j,later,finish,near,resume⟩
     obtain ⟨j,later,finish,_,near,resume⟩ :=
-      flight.returns code gravity brick loop column candidate opening leftImpact right low
+      reset.returns code gravity brick loop column gate candidate opening leftImpact right low
         lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap initial
     exact ⟨j,later,finish,near,resume⟩
   obtain ⟨j,later,finish,near,resume⟩ := back
