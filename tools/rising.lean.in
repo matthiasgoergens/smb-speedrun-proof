@@ -175,3 +175,11 @@ theorem airborneWindow (x : Nat → Int) (a : Nat)
     (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False :=
   linkedFootWindow x a (airContacts airCode motionCode path) gain pixels
 #print axioms airborneWindow
+
+theorem postMovementWindow (x : Nat → Int) (a : Nat)
+    (path : ContactSeries rom x a (ToFeet.Step rom))
+    (gain : ∀ k < 10, 33 ≤ x (a+1+k+1) - x (a+1+k))
+    (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False :=
+  linkedFootWindow x a (transitContacts transitCode airCode motionCode playerGravity path)
+    gain pixels
+#print axioms postMovementWindow

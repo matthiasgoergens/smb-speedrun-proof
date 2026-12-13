@@ -84,16 +84,19 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        rise_checks = ("footRoute", "bothFeet", "directFoot", "forceCode", "coinExit", "playerGravity", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
+        foot_checks = ("footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
+                       "airCode", "playerGravity", "historyBounds", "airHistory", "toFeet")
+        rise_checks = foot_checks + ("forceCode", "coinExit", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
                        "pushEntry", "wallEntry", "shortPush", "entryFeet", "stripCode", "offsetCode",
-                       "rapidWindow", "selectedRate", "rapidSeries", "linkedFootWindow")
+                       "rapidWindow", "selectedRate", "rapidSeries", "linkedFootWindow",
+                       "airborneWindow", "postMovementWindow")
         required = rise_checks + ("feetCode", "pickupCode", "height200", "ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
                     "bandCode", "clearFeet", "footBoundary", "rejectEightExample", "approachDeadlines", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode", "clearCode", "topGeometry", "lastProbeHeight", "excludeTopInterruption", "pairedRooms", "dropRooms")
         if args.foot_route:
-            required = ("footRoute", "bothFeet", "directFoot", "impedeBlock")
+            required = foot_checks + ("impedeBlock",)
         elif args.rising:
             required = rise_checks + ("jumpTree", "motionRecovery", "impedeBlock")
         elif args.walls:

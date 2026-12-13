@@ -1,3 +1,4 @@
+import Speedrun.ToFeet
 import Speedrun.AirFeed
 import Speedrun.FootEntry
 import Speedrun.WallTravel
@@ -154,7 +155,7 @@ theorem SeriesStart.bounds (gravity : PlayerGravity rom) (start : SeriesStart ro
 def RapidSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
   ∃ y v : Nat → Int, ∃ g, SeriesStart rom (v 0) g ∧
     (∀ k < 10, RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k)) ∧
-    (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 →
+    (∀ k < 9, 0 ≤ v k → 1280 ≤ y k%4096 → FallRange (v k) g →
       Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) g)
 
 theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
@@ -174,9 +175,9 @@ theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
     | zero => exact init
     | succ k ih =>
       obtain ⟨hi,down,inside⟩ := band k (by omega)
-      exact (ih (by omega)).next gravity (calls k h down inside) hi down rate
+      exact (ih (by omega)).next gravity (calls k h down inside (ih (by omega))) hi down rate
   exact ⟨y,v,fun k h _ _ ↦ path k h,fun k h _ _ _ d e ↦
-    ⟨by have := range k (by omega); unfold FallRange at this; omega,g,.inl rate,calls k h d e⟩⟩
+    ⟨by have := range k (by omega); unfold FallRange at this; omega,g,.inl rate,calls k h d e (range k (by omega))⟩⟩
 
 #print axioms RapidSeries.window
 
@@ -192,14 +193,41 @@ def ContactSeries (rom : ROM) (x : Nat → Int) (a : Nat)
     (∀ k < 9, step (z k) (w k) (y (k+1)) (v (k+1)) g)
 
 def FootSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
-  ContactSeries rom x a (fun y v z w g ↦ 0 ≤ v → Integrate rom y v z w g)
+  ContactSeries rom x a (fun y v z w g ↦ 0 ≤ v → FallRange v g → Integrate rom y v z w g)
 
 theorem airContacts (code : Air.Code rom) (move : MotionCode rom)
     (path : ContactSeries rom x a (Air.Step rom)) : FootSeries rom x a := by
   obtain ⟨y,v,z,w,g,source,paths,calls⟩ := path
-  exact ⟨y,v,z,w,g,source,paths,fun k h ↦ (calls k h).integrate code move⟩
+  exact ⟨y,v,z,w,g,source,paths,fun k h down _ ↦ (calls k h).integrate code move down⟩
 
 #print axioms airContacts
+
+/-- Run airborne movement and then the post-movement code until
+the next probe. Only the vertical bytes cross the return boundary. -/
+def ToFeet.Step (rom : ROM) (y v z w : Int) (g : Nat) :=
+  ∃ m n, Air.Step rom y v (packedY m) (verticalSpeed m) g ∧
+    ToFeet.Path rom 0xb12e m n ∧ packedY n = z ∧ verticalSpeed n = w
+
+theorem ToFeet.Step.integrate (code : ToFeet.Code rom) (air : Air.Code rom)
+    (motion : MotionCode rom) (gravity : PlayerGravity rom)
+    (step : ToFeet.Step rom y v z w g) (down : 0 ≤ v) (range : FallRange v g) :
+    Integrate rom y v z w g := by
+  obtain ⟨m,n,call,path,rfl,rfl⟩ := step
+  have update := call.integrate air motion down
+  obtain ⟨_,_,_,hi,rebased⟩ := update.rebase gravity
+  have bound : v < 1792 := by unfold FallRange at range; omega
+  have speed := (rebased.descendAtFoot gravity hi down bound).2
+  have kept := path.preserve code (by omega)
+  obtain ⟨pos,vel⟩ := Prod.mk.inj kept
+  rwa [← pos,← vel]
+
+theorem transitContacts (code : ToFeet.Code rom) (air : Air.Code rom)
+    (motion : MotionCode rom) (gravity : PlayerGravity rom)
+    (path : ContactSeries rom x a (ToFeet.Step rom)) : FootSeries rom x a := by
+  obtain ⟨y,v,z,w,g,source,paths,calls⟩ := path
+  exact ⟨y,v,z,w,g,source,paths,fun k h ↦ (calls k h).integrate code air motion gravity⟩
+
+#print axioms transitContacts
 
 def LinkedSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
   FootRoute.EntryCode rom ∧ FootRoute.Code rom ∧ FootRoute.Suffix rom ∧ FootSeries rom x a
@@ -220,10 +248,10 @@ theorem LinkedSeries.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
     obtain ⟨sign,depth,pos,speed⟩ := foot.result entry code suffix wall
     exact ⟨.inr (.inr ⟨foot.height entry,sign,depth⟩),pos,speed⟩
   refine ⟨y,v,g,source,fun k h ↦ (fixed k h).1,?_⟩
-  intro k h down _
+  intro k h down _ range
   obtain ⟨_,pos,speed⟩ := fixed k (by omega)
   rw [← pos,← speed]
-  exact calls k h (speed.symm ▸ down)
+  exact calls k h (speed.symm ▸ down) (speed.symm ▸ range)
 
 #print axioms LinkedSeries.project
 

@@ -152,3 +152,16 @@ theorem toFeet (m n : RAM) (path : ToFeet.Path rom 0xb12e m n)
     (down : 0 ≤ verticalSpeed m) : ToFeet.view m = ToFeet.view n :=
   path.preserve transitCode down
 #print axioms toFeet
+
+-- Redirect the bounding-box index store to the player's Y fraction.
+example : transitPCs.all (ToFeet.valid
+    (fun pc ↦ if pc = 0xb13f then 0x16 else rom pc) transitPCs) = false := by decide +kernel
+
+-- A non-player index can alias the same byte through $03B8,Y.
+example : ToFeet.relative (fun pc ↦ if pc = 0xf12d then 0x5e else rom pc)
+    ⟨fun i ↦ if i = 0x416 then 1 else 0,0,0,false,false,false⟩
+    (fun z ↦ decide (z.1 = 1)) = false := by decide +kernel
+
+-- Reversing BPL sends zero speed to the head-hit logic.
+example (s : CPU) : ToFeet.rising (fun pc ↦ if pc = 0xdccd then 0x30 else rom pc)
+    (s.store 0x9f 0) = true := by branch_refl
