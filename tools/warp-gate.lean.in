@@ -1,3 +1,4 @@
+import Speedrun.PipeWindow
 import Speedrun.ClearCPU
 import Lean
 import Speedrun.WorldStore
@@ -604,6 +605,40 @@ def parserRom (pc : Nat) :=
   else if 0x9720 ≤ pc ∧ pc < 0x9820 then (#{queueCode} : Array Nat)[pc-0x9720]!
   else if 0x9ffa ≤ pc ∧ pc < 0xa133 then (#{enemyData} : Array Nat)[pc-0x9ffa]!
   else 256
+
+section
+open Speedrun.Warps.PipeWindow
+
+-- Give the kernel Eq.refl true directly. Elaborating the expanded
+-- execution tree first would unfold branches that are never taken.
+set_option maxHeartbeats 4000000 in
+theorem pipeCrosses : Crosses parserRom := by
+  intro s e i lo hi slot
+  have edges : e = 1217 ∨ e = 1218 ∨ e = 1219 := by omega
+  have slots : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 := by omega
+  rcases edges with rfl|rfl|rfl <;> rcases slots with rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals run_tac
+    Lean.Elab.Tactic.closeMainGoal `transfer (← Lean.Meta.mkEqRefl (Lean.mkConst ``true))
+
+set_option maxHeartbeats 2000000 in
+theorem pipeWaits : Waits parserRom := by
+  intro s i slot
+  have slots : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 := by omega
+  rcases slots with rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals run_tac
+    Lean.Elab.Tactic.closeMainGoal `wait (← Lean.Meta.mkEqRefl (Lean.mkConst ``true))
+
+#print axioms pipeCrosses
+#print axioms pipeWaits
+
+theorem pipeBuild (path : Retained parserRom edge)
+    (moves : Speedrun.Warps.Offsets.Lead x t lead)
+    (entry : x (t+6)/256 ≤ (edge : Int) + max 112 lead) :
+    Speedrun.Warps.Offsets.Build x t :=
+  Speedrun.Warps.PipeWindow.build pipeCrosses path moves entry
+
+#print axioms pipeBuild
+end
 
 /-- Suffixes after the page store, the group loop, the transfer
 join, and ordinary enemy initialisation. The caller supplies the

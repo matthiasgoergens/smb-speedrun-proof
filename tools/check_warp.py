@@ -147,6 +147,7 @@ def prove(rom, directory):
     for name in ("fromCode", "four", "gateCredit", "colAdvance", "contact", "drawLip", "stage",
                  "saveCell", "restoreCell", "warpLookup", "textWrite", "allWarps", "storedHop", "activation", "advance", "initialise", "spawnHop", "dispatch34",
                  "noFirstLoop", "loopSafe", "recordScan", "exitCode", "stallControl", "oneActivation", "rewindControl", "cursorHop",
+                 "pipeCrosses", "pipeWaits", "pipeBuild",
                  "headAt", "headTrigger", "cpuHead", "headerPair",
                  "startClear", "shortClear", "preparePair", "loadedPair", "finishPair", "loadedHead",
                  "groupCode", "memberCode", "beforeFlag", "ordinarySafe", "ordinaryStep",

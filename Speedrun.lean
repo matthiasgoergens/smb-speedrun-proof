@@ -36,6 +36,7 @@ import Speedrun.Snapshot
 import Speedrun.WorldStore
 import Speedrun.AnyPercent
 import Speedrun.FourTwo
+import Speedrun.PipeWindow
 import Speedrun.Warpless
 import Speedrun.Tunnel
 import Speedrun.Warps
