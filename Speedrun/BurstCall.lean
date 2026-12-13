@@ -11,7 +11,7 @@ def BurstExit (rom : ROM) (raw w y z : Int) :=
       check rom (fun m ↦ test (coord m) (velocity m).units) 36 0xdf4b t = test y z
 
 /-- Land movement on an arbitrary ground or airborne update. -/
-def BurstCall (rom : ROM) (x y v z : Int) (face next : Nat) :=
+def BurstCall (rom : ROM) (x y v z : Int) (face next : Nat) (release : Prop := False) :=
   ∃ (s : CPU) (reg : Byte) (f : Frame) (pad : Input) (buttons : Fin 4) (raw w : Int),
     f.Ready ∧ f.velocity.units = v ∧ f.face = face ∧
     velocity s.ram = f.base pad ∧ (s.ram 0x33).toNat = face ∧
@@ -21,7 +21,7 @@ def BurstCall (rom : ROM) (x y v z : Int) (face next : Nat) :=
     (256 ≤ v → limits s.ram = physics false (f.mode pad) f.fast false f.turn) ∧
     motion rom pad.air s reg (fun r _ ↦ decide
       ((r 0x33).toNat = next ∧ coord r = raw ∧ (velocity r).units = w)) = true ∧
-    BurstExit rom raw w y z
+    BurstExit rom raw w y z ∧ (release → 256 ≤ raw ∧ raw < y)
 
 private theorem BurstExit.cases (wall : ImpedeBlock rom) (exit : BurstExit rom raw w y z)
     (lo : -10240 ≤ w) :
@@ -66,16 +66,20 @@ private theorem BurstExit.cases (wall : ImpedeBlock rom) (exit : BurstExit rom r
 /-- A high approach must still be moving right after friction.
 Clearing the speed on that move therefore costs a full pixel at
 the wall. At a retained positive speed no correction was made. -/
-theorem BurstCall.bound (code : MotionCode rom) (wall : ImpedeBlock rom)
-    (call : BurstCall rom x y v z face next) :
+theorem BurstCall.details (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (call : BurstCall rom x y v z face next release) :
+    (4352 ≤ v → z < 2816 → z ≤ 255) ∧
+    (release → v < 2816 ∧ z ≤ 255) ∧
     ∃ w : Int, Recovery.Step v w face next ∧ z ≤ max w 255 ∧
       (256 ≤ z → y-x ≤ 16*(z/256)) ∧
       (z ≤ 255 → w ≤ 6575 → y-x ≤ 256) ∧
       (z ≤ 255 → 2816 ≤ v → y-x ≤ max 0 (16*(w/256)-256)) := by
   obtain ⟨s,reg,f,pad,buttons,raw,w,ready,rfl,rfl,speed,faceEq,input,filtered,spring,
-    start,margin,land,table,observed,exit⟩ := call
+    start,margin,land,table,observed,exit,push⟩ := call
   have high := fastNext s f pad buttons ready speed land
-  have low : -10240 ≤ w ∧ (2816 ≤ f.velocity.units → 256 ≤ w) := by
+  have fast := burstNext s f pad buttons ready speed land
+  have low : -10240 ≤ w ∧ (2816 ≤ f.velocity.units → 256 ≤ w) ∧
+      (4352 ≤ f.velocity.units → 2816 ≤ w) := by
     obtain ⟨p,h,t,_,eq⟩ := land
     have base := f.base_bounded pad ready
     rw [← speed] at base
@@ -86,16 +90,30 @@ theorem BurstCall.bound (code : MotionCode rom) (wall : ImpedeBlock rom)
     rw [result,decide_eq_true_eq] at observed
     rw [← observed.2.2]
     have bound : -40 ≤ signedByte (nextSpeed s.ram pad.air buttons).speed := range.1
-    exact ⟨by unfold Velocity.units; omega,high⟩
+    exact ⟨by unfold Velocity.units; omega,high,fast⟩
   obtain ⟨u,step,_,_,result⟩ :=
     motion_recovery code s reg f pad ready speed faceEq input buttons filtered spring land table
   unfold coord at observed start
   rw [result (fun p u g ↦ decide (g = next ∧ p = raw ∧ u.units = w)),
     decide_eq_true_eq,start] at observed
   obtain ⟨rfl,rfl,rfl⟩ := observed
-  refine ⟨u.units,step,?_⟩
+  have cases := exit.cases wall low.1
+  refine ⟨?_,?_,u.units,step,?_⟩
+  · rcases cases with ⟨_,same⟩ | ⟨small,_⟩ <;> omega
+  · intro last
+    have := push last
+    rcases cases with ⟨same,_⟩ | ⟨small,⟨slow,_⟩|back⟩ <;> omega
   rcases exit.cases wall low.1 with ⟨rfl,rfl⟩ | ⟨small,⟨slow,pos⟩|back⟩
   all_goals omega
 
+theorem BurstCall.bound (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (call : BurstCall rom x y v z face next) :
+    ∃ w : Int, Recovery.Step v w face next ∧ z ≤ max w 255 ∧
+      (256 ≤ z → y-x ≤ 16*(z/256)) ∧
+      (z ≤ 255 → w ≤ 6575 → y-x ≤ 256) ∧
+      (z ≤ 255 → 2816 ≤ v → y-x ≤ max 0 (16*(w/256)-256)) := by
+  exact (call.details code wall).2.2
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.BurstCall.bound
+#print axioms Speedrun.Warps.Skid.BurstCall.details
