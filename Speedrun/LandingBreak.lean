@@ -51,7 +51,7 @@ speed is negative, link the preceding mask or check the descent
 up to one later advance. A head collision may change its initial speed.
 A nonnegative speed requires no evidence after the landing. -/
 def LandingWall (rom : ROM) (x v : Nat → Int) (a b d : Nat) :=
-  469*256 ≤ x d ∧ x d < 476*256 ∧
+  465*256 ≤ x d ∧ x d < 477*256 ∧
   ∃ raw w h, JumpMotion rom (x d) raw (v d) w ∧
     JumpSide rom raw w (x (d+1)) (v (d+1)) h ∧
     72 ≤ h ∧ h < 184 ∧ raw < 478*256 ∧
@@ -73,7 +73,7 @@ theorem LandingWall.excluded (code : WorldStore.DriftCode rom)
     (time : b-(a+1) ≤ 15) (cost : slip x a b ≤ 463) (lo : a+1 ≤ d) (hi : d < b)
     (path : LandingWall rom x v a b d) : False := by
   obtain ⟨left,right,raw,w,h,move,side,top,bottom,edge,bump⟩ := path
-  obtain ⟨pos,gain,margin,_⟩ := move.range code.pair.movement left right
+  obtain ⟨pos,gain,margin,_⟩ := move.stripRange code.pair.movement left right
   rcases side.effect code.pair.wall code.loop code.column code.strip top bottom margin edge with
     ⟨neg,same,_⟩ | ⟨_,back,clear⟩
   · rcases bump neg with ⟨later,prior⟩ | ⟨k,inside,fall⟩

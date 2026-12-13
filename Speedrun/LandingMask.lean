@@ -20,7 +20,7 @@ def BeforeLanding (rom : ROM) (start stop speed nextSpeed : Int) :=
         motion rom air s reg (fun m _ ↦ decide ((velocity m).units = nextSpeed)) = true)
 
 theorem BeforeLanding.forward {speed nextSpeed : Int} (code : PairCode rom)
-    (slow : speed ≤ 255) (large : start+64 < stop) (right : stop < 476*256)
+    (slow : speed ≤ 255) (large : start+64 < stop) (right : stop < 477*256)
     (path : BeforeLanding rom start stop speed nextSpeed) : 0 ≤ nextSpeed := by
   obtain ⟨i,raw,u,face,next,air,move,link⟩ := path
   obtain ⟨step,travel,_⟩ := move.bounds code.movement

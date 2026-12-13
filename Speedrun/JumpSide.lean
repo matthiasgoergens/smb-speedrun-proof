@@ -15,8 +15,8 @@ def JumpMotion (rom : ROM) (x raw v w : Int) :=
     (256 ≤ v → limits s.ram = physics false (f.mode pad) f.fast false f.turn) ∧
     motion rom pad.air s reg (fun m _ ↦ decide (coord m = raw ∧ (velocity m).units = w)) = true
 
-theorem JumpMotion.range (code : MotionCode rom) (path : JumpMotion rom x raw v w)
-    (lo : 469*256 ≤ x) (hi : x < 476*256) :
+theorem JumpMotion.stripRange (code : MotionCode rom) (path : JumpMotion rom x raw v w)
+    (lo : 465*256 ≤ x) (hi : x < 477*256) :
     raw = x + 16*(w/256) ∧ w ≤ max v 0 + 456 ∧ 462*256 ≤ raw ∧ raw ≤ x+640 := by
   obtain ⟨s,reg,f,pad,buttons,ready,rfl,_,speed,face,input,filtered,spring,rfl,
     land,table,seen⟩ := path
@@ -45,6 +45,11 @@ theorem JumpMotion.range (code : MotionCode rom) (path : JumpMotion rom x raw v 
     split <;> omega
   unfold coord at *
   omega
+
+theorem JumpMotion.range (code : MotionCode rom) (path : JumpMotion rom x raw v w)
+    (lo : 469*256 ≤ x) (hi : x < 476*256) :
+    raw = x + 16*(w/256) ∧ w ≤ max v 0 + 456 ∧ 462*256 ≤ raw ∧ raw ≤ x+640 := by
+  exact path.stripRange code (by omega) (by omega)
 
 theorem JumpMotion.wide (code : MotionCode rom) (path : JumpMotion rom x raw v w)
     (lo : 469*256 ≤ x) (hi : x < 476*256) (slow : v ≤ 3639) :
