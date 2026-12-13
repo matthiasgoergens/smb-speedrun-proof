@@ -131,14 +131,22 @@ theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
       ground (by omega) low high).elim
   · exact (walk.near code side clear fall (by omega) time (by omega) low high).elim
   right
+  have stepCap (t : Nat) (beginTime : i ≤ t) (endTime : t < b) : x (t+1)-x t ≤ 256 := by
+    by_cases eq : t = i
+    · exact eq.symm ▸ gain
+    exact walk.cap t (by omega) endTime
   apply walk.staysLower code brick lower time
-  intro d l h jump
-  refine jump.excluded code loop column gate candidate opening leftImpact right low
-    lo left (by omega) h (fun t a c ↦ after t (by omega) c) ?_
-  intro t beginTime endTime
-  by_cases eq : t = i
-  · exact eq.symm ▸ gain
-  exact walk.cap t (by omega) endTime
+  · intro d l h jump
+    exact jump.excluded code loop column gate candidate opening leftImpact right low
+      lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap
+  intro d l h initial jump
+  obtain ⟨j,later,finish,_,near,resume⟩ :=
+    jump.returns code brick loop column candidate opening leftImpact right low
+      lo left (by omega) h (fun t a c ↦ after t (by omega) c) stepCap initial
+  rcases resume with lower | ground
+  · exact ⟨j,later,finish,lower⟩
+  exact (walk.ground.near code side clear (by omega : i+1 ≤ j) finish
+    (by omega) ground near low high).elim
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.LocalDrift.region

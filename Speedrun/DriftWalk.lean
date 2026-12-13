@@ -1,4 +1,4 @@
-import Speedrun.EarlyTakeoff
+import Speedrun.CornerJump
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -77,7 +77,7 @@ structure DriftWalk (rom : ROM) (x : Nat → Int) (u : Nat → LowerState)
   cap : ∀ t, r ≤ t → t < b → x (t+1) - x t ≤ 256
   lower : ∀ t, r ≤ t → t < b → (u t).belowTop →
     (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∨
-      EarlyTakeoff rom x t b
+      EarlyTakeoff rom x t b ∨ CornerJump rom x u t b
   top : ∀ t, r ≤ t → t < b → (u t).topFall →
     (∃ air, Nonempty (LowerUpdate rom (u t) (u (t+1)) air)) ∧
     ((u (t+1)).onTop → TopStep rom (x t) (x (t+1)) 128)
@@ -131,18 +131,27 @@ theorem DriftWalk.near (code : PairCode rom) (side : TopCode rom)
 
 theorem DriftWalk.staysLower (code : PairCode rom) (brick : LowerHeadCode rom)
     (walk : DriftWalk rom x u r b y v g) (start : (u r).belowTop)
-    (time : r ≤ b) (blocked : ∀ t, r ≤ t → t < b → ¬ EarlyTakeoff rom x t b) :
+    (time : r ≤ b) (blocked : ∀ t, r ≤ t → t < b → ¬ EarlyTakeoff rom x t b)
+    (resume : ∀ t, r ≤ t → t < b → (u t).belowTop → CornerJump rom x u t b →
+      ∃ l, t < l ∧ l ≤ b ∧ (u l).belowTop) :
     (u b).belowTop := by
-  have live (t : Nat) (beg : r ≤ t) (endTime : t ≤ b) : (u t).belowTop := by
-    induction beg with
-    | refl => exact start
-    | @step t beg ih =>
-      change r ≤ t at beg
-      rw [Nat.succ_eq_add_one]
-      have prev := ih (by omega)
-      obtain ⟨_,⟨step⟩⟩ := (walk.lower t beg endTime prev).resolve_right (blocked t beg endTime)
-      exact (step.belowTop code brick prev).1
-  exact live b time (by omega)
+  suffices ∀ n t, b-t ≤ n → r ≤ t → t ≤ b → (u t).belowTop → (u b).belowTop from
+    this (b-r) r (by omega) (by omega) time start
+  intro n
+  induction n with
+  | zero =>
+    intro t len beg finish here
+    rwa [show b = t by omega]
+  | succ n ih =>
+    intro t len beg finish here
+    by_cases eq : t = b
+    · exact eq ▸ here
+    have next : t < b := by omega
+    rcases walk.lower t beg next here with ⟨_,⟨step⟩⟩ | early | jump
+    · exact ih (t+1) (by omega) (by omega) next (step.belowTop code brick here).1
+    · exact (blocked t beg next early).elim
+    obtain ⟨l,later,bound,lower⟩ := resume t beg next here jump
+    exact ih l (by omega) (by omega) bound lower
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.DriftWalk.near
