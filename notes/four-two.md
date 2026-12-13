@@ -828,8 +828,18 @@ sequence reaches any of them with the required camera lead.
 ### Interrupted descents
 
 [interruptedRooms](../Speedrun/InterruptedRooms.lean) accepts two
-additional ways of excluding a contender. Both use the same sequence
-of 27 recovery calls as the required airborne pair.
+additional ways of excluding a contender. The lower landing case
+uses the same 27 recovery calls as the required airborne pair. The
+top landing case ends at release.
+
+In the same file, `AnyPercent.fasterUncovered` leaves the 4-2
+search open and keeps the other direct splits. With the opening
+trace and the stated code contracts, an axe before 17,865 requires
+one contact episode and a 4-2 split below 1,891. A single contender
+in that episode must evade all four tests, including both kinds of
+interrupted descent. This implication assumes neither an impact
+range nor a recovery sequence. A missing trace can itself prevent
+classification.
 
 **Lower landings.** At base Y = 144, 160 or 176, start with the
 ordinary landing trace. [LowerJump.lean](../Speedrun/LowerJump.lean)

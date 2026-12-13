@@ -51,3 +51,40 @@ theorem interruptedRooms (code : PairCode rom) (side : TopCode rom)
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.interruptedRooms
+
+namespace Speedrun.Warps.AnyPercent
+open Skid
+
+/-- Keep the other direct splits but allow a 4-2 search with no
+coverage assumption and no recovery sequence. A faster axe requires
+one and the same candidate to evade every room certificate. -/
+theorem fasterUncovered (code : PairCode rom) (side : TopCode rom)
+    (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : TopGeometry rom)
+    (d : Direct axe) (covered : Covered d) (tunnel : Wall.Tunnel d.runOne)
+    (castle : CastleRoute d.last) (path : FourTwo.Search d.runFour count x)
+    (opening : Drop.Opening x s) (improve : axe < 17865) :
+    count = 1 ∧ d.warpFour < 1891 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ d.runFour ∧
+      FourTwo.Contender x a b ∧ ¬ Interrupted rom x a b ∧
+      ¬ SecondCoverage rom x a b ∧ ¬ PairCoverage rom x a b ∧
+      ¬ FreezeSearch.Protected x b := by
+  have fast : d.warpFour < 1891 := by
+    have := remaining_budget covered
+    have := Wall.split tunnel d.toFour
+    obtain ⟨_,journey⟩ := castle
+    have last : 2644 ≤ d.last := CastlePath.lower journey
+    omega
+  refine ⟨(FourTwo.contender path d.toEight fast).1,fast,?_⟩
+  apply Classical.byContradiction
+  intro none
+  apply Nat.not_le_of_gt improve
+  apply direct_bound d covered tunnel _ castle
+  apply interruptedRooms code side floor brick clear path opening
+  intro _ a b start finish candidate
+  apply Classical.byContradiction
+  intro missed
+  exact none ⟨a,b,start,finish,candidate,fun h ↦ missed (.inl h),
+    fun h ↦ missed (.inr (.inl h)),fun h ↦ missed (.inr (.inr (.inl h))),
+    fun h ↦ missed (.inr (.inr (.inr h)))⟩
+
+end Speedrun.Warps.AnyPercent
+#print axioms Speedrun.Warps.AnyPercent.fasterUncovered
