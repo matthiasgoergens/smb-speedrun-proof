@@ -8,6 +8,7 @@ import hashlib
 from pathlib import Path
 
 from py65.devices.mpu6502 import MPU
+from py65.disassembler import Disassembler
 
 from prove_accel import PRG_DIGEST
 from replay import read_rom
@@ -39,6 +40,43 @@ def run(cpu, start, stops):
 def equal(label, actual, expected):
     if actual != expected:
         raise ValueError(f"{label}: got {actual!r}, expected {expected!r}")
+
+
+def incoming(cpu, dest):
+    memory = cpu.memory
+    dis = Disassembler(cpu)
+    for pc in range(0x8000, 0xFFFF):
+        op, arg = memory[pc:pc+2]
+        if op + 256*arg == dest:
+            yield ("pair", pc)
+        if op % 32 == 16:
+            # Force each conditional branch to be taken in py65.
+            flag = (cpu.NEGATIVE, cpu.OVERFLOW, cpu.CARRY, cpu.ZERO)[op >> 6]
+            cpu.pc, cpu.p = pc, flag if op & 32 else 0
+            cpu.step()
+            if cpu.pc == dest:
+                yield ("branch", pc)
+    for pc in range(dest-3, dest):
+        size, name = dis.instruction_at(pc)
+        if name != "???" and pc + size == dest:
+            yield ("next", pc)
+
+
+def check_edges(cpu):
+    dest = 0xA61D
+    equal("extra world writer", list(incoming(cpu, dest)), [])
+    for pc, data, kind in ((0xA61A, [0x20], "next"), (0xA618, [0xD0, 3], "branch"),
+                           (0xA630, [0xB0, 235], "branch"), (0xA620, [29, 166], "pair")):
+        old = cpu.memory[pc:pc+len(data)]
+        try:
+            cpu.memory[pc:pc+len(data)] = data
+            equal(f"{kind} mutation at ${pc:04X}", list(incoming(cpu, dest)), [(kind, pc)])
+        finally:
+            cpu.memory[pc:pc+len(data)] = old
+    cpu.pc, cpu.p, cpu.memory[0x766] = dest, 0, 6
+    cpu.step()
+    equal("forced ROR", cpu.memory[0x766], 3)
+    print("no incoming edge to $A61D, detected four injected edges and forced ROR")
 
 
 def clear_pages(cpu):
@@ -127,6 +165,7 @@ def main():
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         parser.error("expected the World NTSC PRG")
     cpu = MPU(memory=[0] * 0x8000 + list(prg))
+    check_edges(cpu)
     clear_pages(cpu)
     for world in range(256):
         for timer in range(256):

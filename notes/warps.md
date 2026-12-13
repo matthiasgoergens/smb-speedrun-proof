@@ -122,9 +122,27 @@ The table gives every candidate under the index bounds.
 | $07FC menu | $8493 |
 | $07FD saved | $9254 |
 
-**$A61D decodes as ROR $0766.** The model excludes execution at
-this address. Neither the scan nor the five traces below proves
-it unreachable. The other sites require the local behaviour of
+**$A61D decodes as ROR $0766.** Forcing execution here in py65
+rotated 6 to 3 with carry clear. `WorldBytes.isolatedData` proves
+there is no incoming edge under three control-flow assumptions.
+
+* Sequential execution advances by one to three bytes. At $A61A
+  AND takes two bytes. At $A61B the opcode is undocumented. At
+  $A61C a JSR would return to $A61F. None lands at $A61D.
+* Relative branches use a signed byte displacement from the next
+  instruction. Lean checks every offset, even inside other code.
+* Other transfers take a consecutive little-endian address pair
+  from PRG or resume ordinary execution. The pair does not occur
+  anywhere in PRG. This covers direct jumps and calls, vectors and
+  table entries. It assumes normal returns and excludes arbitrary
+  destinations computed in RAM or supplied by a corrupted stack.
+
+The py65 check takes every candidate branch and uses the disassembler
+for instruction lengths. Mutations introduced a forward branch, a
+backward branch, a return address and an address pair. All four
+introduced the expected incoming edge.
+
+The other sites require the local behaviour of
 the corresponding routine. In particular, the two advances require
 the matching victory or pipe execution, and copies must carry an
 earlier byte. Reaching the unlock branch early permits arbitrary

@@ -69,6 +69,61 @@ theorem locations (ok : auditPages review 0x8000 ps = true)
 
 open Speedrun.Warps.Continue WorldStore Speedrun.Selector
 
+/-- Permit destinations from *any* consecutive pair of PRG bytes,
+including vectors, direct operands and unaligned jump table entries.
+For a normal return use the fall-through of the original JSR.
+For RTI use the interrupted instruction's original incoming edge. -/
+def branchTarget (pc w : Nat) :=
+  (pc + 2 + 65536 + ((w/256%256 + 128)%256) - 128)%65536
+
+def lengthOK (op n : Nat) :=
+  match op with
+  | 0x31 => n = 2 -- AND (zp),Y
+  | 0x0f => False -- undocumented
+  | 0x20 => n = 3 -- JSR
+  | _ => True
+
+inductive Incoming (ps : List Nat) : Nat → Prop where
+  | pair (read : fetch ps i = some w) : Incoming ps (w%65536)
+  | branch (read : fetch ps i = some w) (op : w%32 = 16) :
+      Incoming ps (branchTarget (0x8000+i) w)
+  | next (read : fetch ps i = some w) (size : 1 ≤ n ∧ n ≤ 3)
+      (length : lengthOK (w%256) n) : Incoming ps (0x8000+i+n)
+
+def targets (pc w : Nat) :=
+  w%65536 != 0xa61d && (w%32 != 16 || branchTarget pc w != 0xa61d)
+
+theorem isolated (ok : auditPages targets 0x8000 ps = true)
+    (localBytes : fetch ps 0x261a = some 0x200f31 ∧
+      fetch ps 0x261b = some 0x6e200f ∧ fetch ps 0x261c = some 0x666e20)
+    (edge : Incoming ps pc) : pc ≠ 0xa61d := by
+  cases edge with
+  | pair read =>
+    have h := verified ok read
+    simp [targets] at h
+    exact h.1
+  | branch read op =>
+    have h := verified ok read
+    simp [targets,op] at h
+    exact h.2
+  | @next i w n read size length =>
+    intro eq
+    have cases : i = 0x261a ∨ i = 0x261b ∨ i = 0x261c := by omega
+    rcases cases with rfl|rfl|rfl
+    · rw [localBytes.1] at read
+      cases read
+      change n = 2 at length
+      omega
+    · rw [localBytes.2.1] at read
+      cases read
+      exact length
+    · rw [localBytes.2.2] at read
+      cases read
+      change n = 3 at length
+      omega
+
+def Isolated (ps : List Nat) := ∀ ⦃pc⦄, Incoming ps pc → pc ≠ 0xa61d
+
 /-- A documented absolute RAM write in cartridge code. -/
 structure Store (ps : List Nat) (pc dest : Nat) : Prop where
   fetched : ∃ i w hi k, pc = 0x8000+i ∧ fetch ps i = some w ∧
@@ -76,16 +131,17 @@ structure Store (ps : List Nat) (pc dest : Nat) : Prop where
     (w/256 < 8192 → k < cap (w/256%2048)) ∧
     (w/256+k)%65536 < 8192 ∧ dest = physical (w/256) k
   monitored : tracked dest = true
-  aligned : pc ≠ 0xa61d
+  edge : Incoming ps pc
 
 def advanceSite (pc : Nat) := pc == 0x8478 || pc == 0xdf26
 
 def copySite (pc : Nat) :=
   pc == 0x830e || pc == 0x8311 || pc == 0x9254 || pc == 0x929e || pc == 0x92a2
 
-theorem writers (ok : auditPages review 0x8000 ps = true) (s : Store ps pc dest) :
+theorem writers (isolates : Isolated ps) (ok : auditPages review 0x8000 ps = true) (s : Store ps pc dest) :
     advanceSite pc = true ∨ copySite pc = true ∨ pc = 0x8493 := by
-  obtain ⟨⟨i,w,hi,k,rfl,read,mode,index,bounded,ram,rfl⟩,hit,aligned⟩ := s
+  obtain ⟨⟨i,w,hi,k,rfl,read,mode,index,bounded,ram,rfl⟩,hit,edge⟩ := s
+  have aligned := isolates edge
   have actual := locations ok read mode index bounded ram hit
   unfold site at actual
   split at actual <;> simp_all only [advanceSite,copySite,beq_self_eq_true,
@@ -94,7 +150,7 @@ theorem writers (ok : auditPages review 0x8000 ps = true) (s : Store ps pc dest)
 
 theorem menuWriter (ok : auditPages review 0x8000 ps = true)
     (s : Store ps pc 0x7fc) : pc = 0x8493 := by
-  obtain ⟨⟨i,w,hi,k,rfl,read,mode,index,bounded,ram,dest⟩,hit,aligned⟩ := s
+  obtain ⟨⟨i,w,hi,k,rfl,read,mode,index,bounded,ram,dest⟩,hit,edge⟩ := s
   have actual := locations ok read mode index bounded ram (dest ▸ hit)
   unfold site at actual
   split at actual <;> first | assumption | contradiction | skip
@@ -201,7 +257,7 @@ inductive Origin (ps : List Nat) (rom prg : ROM) (source : Nat → Nat → Nat �
       (gate : run rom (.before 0x8271) (fun _ => true) 3 0x826c (s.store 0x7fc a.id) = true) :
       Origin ps rom prg source dest any
 
-theorem valid (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
+theorem valid (isolates : Isolated ps) (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
     (cold : Cold ps) (code : Code rom)
     (sound : Sound (Change prg source)) (h : Origin ps rom prg source src a) : Valid (Change prg source) a ∧ (src = 0x7fc → a = fresh) := by
   induction h with
@@ -222,7 +278,7 @@ theorem valid (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (
       have upper := ih.1.1
       exact code.waterClosed s (exit (by omega))
     refine ⟨?_,fun eq => (denied (menuWriter ok (eq ▸ store))).elim⟩
-    rcases writers ok store with progress|copy|unlock
+    rcases writers isolates ok store with progress|copy|unlock
     · obtain ⟨e,event,eq⟩ := localCode.change progress
       exact eq.symm ▸ extend sound ih.1 (action event)
     · rw [localCode.copy copy]
@@ -232,12 +288,12 @@ theorem valid (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (
 def Finish (ps : List Nat) (rom prg : ROM) (source : Nat → Nat → Nat → Prop) (ws es : List Nat) :=
   ∃ a, Origin ps rom prg source 0x75f a ∧ a.world = 8 ∧ ws = a.worlds ++ [8] ∧ es = a.scroll
 
-theorem project (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
+theorem project (isolates : Isolated ps) (ok : auditPages review 0x8000 ps = true) (loop : RoomClear.loop (imageCode ps) = true)
     (cold : Cold ps) (code : Code rom)
     (sound : Sound (Change prg source)) (h : Finish ps rom prg source ws es) : Log (Change prg source) 1 ws es := by
   obtain ⟨a,p,last,rfl,rfl⟩ := h
   have suffix : Log (Change prg source) a.world [8] [] := last.symm ▸ Log.axe
-  simpa using (valid ok loop cold code sound p).1.2 _ _ suffix
+  simpa using (valid isolates ok loop cold code sound p).1.2 _ _ suffix
 
 -- $8F75 uses STA $07D7,Y. The first excluded value aliases the gate.
 example : cap 0x7d7 = 37 ∧ physical 0x7d7 36 = 0x7fb ∧

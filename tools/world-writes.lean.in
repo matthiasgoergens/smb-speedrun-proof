@@ -29,19 +29,30 @@ example : execute (imageCode TimerCode.image) (.call 0x802b 0x90cc)
 
 #print axioms started
 
+set_option maxHeartbeats 24000000 in
+theorem edges : TimerWrites.auditPages targets 0x8000 TimerCode.image = true := by
+  decide +kernel
+
+theorem isolatedData : Isolated TimerCode.image :=
+  fun _ => isolated edges (by decide +kernel)
+
+#print axioms isolatedData
+
 theorem allowed (h : Store TimerCode.image pc dest) :
     advanceSite pc = true ∨ copySite pc = true ∨ pc = 0x8493 :=
-  writers audit h
+  writers isolatedData audit h
 
--- This unaligned candidate is real. Its exclusion from Store is an assumption.
+-- A real opcode if entered, but no incoming edge in the model.
 example : TimerWrites.fetch TimerCode.image 0x261d = some 0x07666e ∧
     TimerWrites.width 0x6e = some 0 ∧ physical 0x766 0 = 0x766 := by decide +kernel
 
 theorem castle : Store TimerCode.image 0x8478 0x75f := by
-  refine ⟨⟨0x478,0x075fee,0,0,rfl,?_,?_,?_,?_,?_,?_⟩,?_,?_⟩ <;> decide +kernel
+  refine ⟨⟨0x478,0x075fee,0,0,rfl,?_,?_,?_,?_,?_,?_⟩,?_,
+    .next (i := 0x475) (n := 3) (w := 0x07728d) ?_ ?_ trivial⟩ <;> decide +kernel
 
 theorem pipe : Store TimerCode.image 0xdf26 0x75f := by
-  refine ⟨⟨0x5f26,0x075f8c,0,0,rfl,?_,?_,?_,?_,?_,?_⟩,?_,?_⟩ <;> decide +kernel
+  refine ⟨⟨0x5f26,0x075f8c,0,0,rfl,?_,?_,?_,?_,?_,?_⟩,?_,
+    .next (i := 0x5f25) (n := 1) (w := 0x5f8c88) ?_ ?_ trivial⟩ <;> decide +kernel
 
 abbrev path := Origin TimerCode.image ResumeCode.rom prg controlSource
 abbrev finish := WorldWrites.Finish TimerCode.image ResumeCode.rom prg controlSource
@@ -79,7 +90,7 @@ private theorem follow {a : Account} (log : WorldStore.Log storeStep w ws es)
 
 theorem routes (ws es : List Nat) : finish ws es ↔ WorldStore.Log storeStep 1 ws es := by
   constructor
-  · exact WorldWrites.project audit loop cold ResumeCode.verified storeSound
+  · exact WorldWrites.project isolatedData audit loop cold ResumeCode.verified storeSound
   intro log
   have initial : path 0x75f fresh :=
     .clear (b := 0) (started.mpr ⟨by decide,rfl⟩)
