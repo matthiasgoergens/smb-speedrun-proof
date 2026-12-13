@@ -51,13 +51,11 @@ theorem separated {x : Nat → Int} {a b k : Nat} (cap : ∀ i, a+1 ≤ i → i 
   have := reach b (by omega) (by omega)
   omega
 
-private theorem spread (band : FallingBand x y v a b row g)
-    (i j : Nat) (start : a+1 ≤ i) (gap : i+7 ≤ j) (finish : j < b)
-    (one : x i < x (i+1)) (two : x j < x (j+1)) (rate : 96 ≤ g) :
+theorem bandSpan {y v : Nat → Int} {g : Int} (i j : Nat) (gap : i+7 ≤ j)
+    (rate : 96 ≤ g) (initial : 0 ≤ v i) (distance : y j - y i < 2816)
+    (step : ∀ t, i ≤ t → t < j →
+      y t + v t ≤ y (t+1) ∧ min 1024 (v t + g) ≤ v (t+1)) :
     j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15) := by
-  have step := band.fall i j start (by omega) finish one two
-  obtain ⟨low,_,initial⟩ := band.band i start (by omega) one
-  have high := (band.band j (by omega) finish two).2.1
   have mono (t : Nat) (lo : i ≤ t) (hi : t ≤ j) : 0 ≤ v t ∧ y t ≤ y j := by
     have forward (r : Nat) (l : i ≤ r) (h : r ≤ j) : 0 ≤ v r ∧ (t ≤ r → y t ≤ y r) := by
       induction l with
@@ -93,6 +91,15 @@ private theorem spread (band : FallingBand x y v a b row g)
       omega
     exact ⟨by omega,by omega,by omega⟩
   exact ⟨by omega,by omega,by omega,by intro longer; exact (edge longer).2⟩
+
+private theorem spread (band : FallingBand x y v a b row g)
+    (i j : Nat) (start : a+1 ≤ i) (gap : i+7 ≤ j) (finish : j < b)
+    (one : x i < x (i+1)) (two : x j < x (j+1)) (rate : 96 ≤ g) :
+    j ≤ i+8 ∧ g < 135 ∧ v i ≤ 114 ∧ (i+8 ≤ j → g ≤ 100 ∧ v i ≤ 15) := by
+  have step := band.fall i j start (by omega) finish one two
+  obtain ⟨low,_,initial⟩ := band.band i start (by omega) one
+  have high := (band.band j (by omega) finish two).2.1
+  exact bandSpan i j gap rate initial (by omega) step
 
 /-- Even the slowest of the three dry-land falling adders leaves
 room for at most nine advancing ticks. At 112 the limit is eight,
