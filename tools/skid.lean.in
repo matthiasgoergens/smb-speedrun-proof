@@ -56,37 +56,7 @@ example (s : CPU) :
   dsimp only
   branch_refl
 
-private def sidePCs : List Nat := [0xde05,0xde2e] ++ bgPCs.filter (fun p ↦ p ≥ 0xdd66) ++
-      helperPCs.filter (fun p ↦ p < 0x9c00 || (0xdebd ≤ p && p < 0xdec4) ||
-        (0xdedd ≤ p && p < 0xdee8) || 0xdf8f ≤ p)
-
--- Redirect STY $EB to the side selector.
-example : sidePCs.all (Side.safe (fun pc ↦ if pc = 0xdd68 then 0 else rom pc) sidePCs) =
-    false := by decide +kernel
-
-private theorem sideLoop : Side.Code rom := by
-  refine ⟨⟨sidePCs,by decide +kernel,by decide +kernel⟩,?_⟩
-  intro s
-  branch_refl
-
-theorem footGate : FootGate rom := by
-  intro s
-  branch_refl
-#print axioms footGate
-
--- Reversing the branch lets a rising player through the gate.
-example (s : CPU) :
-    execute (fun pc ↦ if pc = 0xdd24 then 0x10 else rom pc)
-      (.before 0xdd26) (fun _ ↦ true) 4 0xdd20
-      {s.store 0x9f 255 with carry := false} 0 [] = true := by
-  branch_refl
-
-theorem requiredSideCorrection (x raw : Nat → Int) (j a b : Nat) (cpu : CPU)
-    (side : Nat → CPU) (s : Nat → Speedrun.World11.Accel.Frame) :
-    type_of% (RisePath.required (x := x) (raw := raw) (j := j) (a := a) (b := b)
-      (cpu := cpu) (side := side) (s := s) motionCode jumpTree footGate impedeBlock sideLoop) :=
-  RisePath.required motionCode jumpTree footGate impedeBlock sideLoop
-#print axioms requiredSideCorrection
+__RISING__
 
 set_option maxHeartbeats 40000000 in
 theorem sideCode : SideCode rom := by

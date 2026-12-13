@@ -1,0 +1,55 @@
+private def sidePCs : List Nat := [0xde05,0xde2e] ++ bgPCs.filter (fun p ↦ p ≥ 0xdd66) ++
+      helperPCs.filter (fun p ↦ p < 0x9c00 || (0xdebd ≤ p && p < 0xdec4) ||
+        (0xdedd ≤ p && p < 0xdee8) || 0xdf8f ≤ p)
+
+-- Redirect STY $EB to the side selector.
+example : sidePCs.all (Side.safe (fun pc ↦ if pc = 0xdd68 then 0 else rom pc) sidePCs) =
+    false := by decide +kernel
+
+private theorem sideLoop : Side.Code rom := by
+  refine ⟨⟨sidePCs,by decide +kernel,by decide +kernel⟩,?_⟩
+  intro s
+  branch_refl
+
+theorem footGate : FootGate rom := by
+  intro s
+  branch_refl
+#print axioms footGate
+
+-- Reversing the branch lets a rising player through the gate.
+example (s : CPU) :
+    execute (fun pc ↦ if pc = 0xdd24 then 0x10 else rom pc)
+      (.before 0xdd26) (fun _ ↦ true) 4 0xdd20
+      {s.store 0x9f 255 with carry := false} 0 [] = true := by
+  branch_refl
+
+theorem requiredSideCorrection (x raw : Nat → Int) (j a b : Nat) (cpu : CPU)
+    (side : Nat → CPU) (s : Nat → Speedrun.World11.Accel.Frame) :
+    type_of% (RisePath.required (x := x) (raw := raw) (j := j) (a := a) (b := b)
+      (cpu := cpu) (side := side) (s := s) motionCode jumpTree footGate impedeBlock sideLoop) :=
+  RisePath.required motionCode jumpTree footGate impedeBlock sideLoop
+#print axioms requiredSideCorrection
+
+set_option maxHeartbeats 600000000 in
+theorem columnCode : ColumnCode rom := by
+  intro s pixel y left right lo hi
+  have pixels : pixel = 462 ∨ pixel = 463 ∨ pixel = 464 ∨ pixel = 465 ∨
+      pixel = 466 ∨ pixel = 467 ∨ pixel = 468 ∨ pixel = 469 ∨
+      pixel = 470 ∨ pixel = 471 ∨ pixel = 472 ∨ pixel = 473 := by omega
+  have k : ∃ r c : Nat, y = 72 + 16*r + c ∧ r < 7 ∧ c < 16 :=
+    ⟨(y-72)/16,(y-72)%16,by omega⟩
+  obtain ⟨r,c,rfl,hr,hc⟩ := k
+  have rows : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 := by omega
+  have offsets : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7 ∨
+      c = 8 ∨ c = 9 ∨ c = 10 ∨ c = 11 ∨ c = 12 ∨ c = 13 ∨ c = 14 ∨ c = 15 := by omega
+  rcases rows with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases offsets with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases pixels with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals branch_refl
+#print axioms columnCode
+
+theorem noClearRise (x : Nat → Int) (a b : Nat) (s : Nat → Speedrun.World11.Accel.Frame) :
+    type_of% (ClearRise.excluded (x := x) (a := a) (b := b) (s := s)
+      motionCode jumpTree footGate impedeBlock sideLoop columnCode) :=
+  ClearRise.excluded motionCode jumpTree footGate impedeBlock sideLoop columnCode
+#print axioms noClearRise
