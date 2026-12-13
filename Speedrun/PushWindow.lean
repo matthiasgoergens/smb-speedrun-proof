@@ -42,6 +42,28 @@ theorem PushEntry.slow (movement : MotionCode rom) (entry : PushEntry rom v) : v
     exact slow _ seen
   exact slow _ seen
 
+/-- A forward change at the wall routine certifies the speed observation.
+The lower margin excludes a backwards correction wrapping through zero. -/
+theorem PushEntry.ofWall (wall : ImpedeBlock rom)
+    (s u : CPU) (reg : Byte) (buttons : Fin 4) (air : Bool)
+    (bounded : (velocity s.ram).bounded false)
+    (mask : (s.ram 12 &&& s.ram 0x490).toNat = buttons.val)
+    (table : ∃ p h t, p ≠ Pace.swim ∧ limits s.ram = physics false p h false t)
+    (link : ∀ test : Int → Bool,
+      motion rom air s reg (fun m _ => test (velocity m).units) = test (velocity u.ram).units)
+    (margin : 256 ≤ coord u.ram)
+    (range : -40 ≤ signedByte (velocity u.ram).speed)
+    (push : check rom (fun m => decide (coord u.ram < coord m)) 36 0xdf4b u = true) :
+    PushEntry rom (velocity s.ram).units := by
+  refine ⟨s,reg,buttons,air,rfl,bounded,mask,table,?_⟩
+  rw [link (fun z => decide (z ≤ 255)),decide_eq_true_eq]
+  rw [impede_position wall u range (fun z => decide (coord u.ram < z)),decide_eq_true_eq] at push
+  have slow : signedByte (velocity u.ram).speed ≤ 0 := by
+    unfold collisionCorrection at push
+    split at push <;> split at push <;> omega
+  unfold Velocity.units
+  omega
+
 /-- q ordinary moves before the first push. Only the last ordinary
 move needs the connection to the first push. -/
 def RunUp (rom : ROM) (x : Nat → Int) (a q : Nat) :=

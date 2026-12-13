@@ -98,3 +98,16 @@ theorem noFieldArc (x : Nat → Int) (a b : Nat) (s : Nat → Speedrun.World11.A
     (arc : ArcUsing (Speedrun.Warps.Skid.Draw.Observation rom) rom x a b) : False :=
   noArc x a b s start opening candidate (Speedrun.Warps.Skid.Draw.observedArc arc)
 #print axioms noFieldArc
+
+theorem pushEntry (v : Int) (entry : PushEntry rom v) : v ≤ 711 :=
+  entry.slow motionCode
+#print axioms pushEntry
+
+theorem wallEntry : type_of% (PushEntry.ofWall impedeBlock) :=
+  PushEntry.ofWall impedeBlock
+#print axioms wallEntry
+
+theorem shortPush (x : Nat → Int) (a q b : Nat) (s : Nat → Speedrun.World11.Accel.Frame) :
+    type_of% (RunUp.short (x := x) (a := a) (q := q) (b := b) (s := s) motionCode) :=
+  RunUp.short motionCode
+#print axioms shortPush

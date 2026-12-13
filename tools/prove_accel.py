@@ -79,7 +79,8 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        rise_checks = ("forceCode", "coinExit", "playerGravity", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise")
+        rise_checks = ("forceCode", "coinExit", "playerGravity", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
+                       "pushEntry", "wallEntry", "shortPush")
         required = rise_checks + ("feetCode", "pickupCode", "height200", "ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
