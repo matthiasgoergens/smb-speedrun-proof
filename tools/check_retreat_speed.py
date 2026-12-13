@@ -20,20 +20,21 @@ FORK = ROOT + 50
 LENGTH = 150
 
 
-def cases(pads):
+def cases(pads, offset):
     yield -1, pads[FORK:FORK+LENGTH]
-    for seed in range(64):
+    for index in range(64):
+        seed = offset + index
         rng = random.Random(seed)
         trial = []
         for _ in range(LENGTH):
             # Keep some runs near full speed. Other runs include reversals,
             # neutral coasting and opposed directions.
-            mask = rng.randrange(16) if seed < 32 else rng.choice((10, 10, 11, 8, 0))
+            mask = rng.randrange(16) if index < 32 else rng.choice((10, 10, 11, 8, 0))
             trial.append((PADS[mask], 0))
         yield seed, trial
 
 
-def branches(core_path, path, rom, pads, trace):
+def branches(core_path, path, rom, pads, trace, offset):
     core = state_api(core_path)
     if trace:
         enable = c.c_uint.in_dll(core, "quicknes_mask_enabled")
@@ -64,7 +65,7 @@ def branches(core_path, path, rom, pads, trace):
         if trace:
             enable.value = 1
         try:
-            for seed, inputs in cases(pads):
+            for seed, inputs in cases(pads, offset):
                 if not core.retro_unserialize(save, size) or bytes(ram) != root:
                     raise ValueError("restore failed")
                 pending.extend(inputs)
@@ -93,14 +94,14 @@ def position(m):
 
 def run(args, path, rom):
     pads = read_movie(args.movie, rom)[2:]
-    reference = [row[:5] for row in branches(args.stock, path, rom, pads, False)]
+    reference = [row[:5] for row in branches(args.stock, path, rom, pads, False, args.seed_start)]
     if len(reference) != 65*LENGTH:
         raise ValueError("incomplete reference")
     counts = Counter()
     failures = []
     print("seed index pad dx cache0 cache1 speed raw_cache rate0 rate1 gravity state0 state1 "
           "select friction move integrate wall checks")
-    for ref, row in zip(reference, branches(args.trace, path, rom, pads, True), strict=True):
+    for ref, row in zip(reference, branches(args.trace, path, rom, pads, True, args.seed_start), strict=True):
         seed, i, pad, before, after, marks = row
         if ref != row[:5]:
             raise ValueError(("instrumentation changed RAM", seed, i))
@@ -127,6 +128,8 @@ def run(args, path, rom):
                     counts["stale"] += 1
             if dx > 16*speed:
                 counts["forward-correction"] += 1
+                if hits[0xdf4b] != 1 or speed > 0 or dx != 16*speed + 256:
+                    flags.append("forward")
             elif dx >= 432:
                 counts["fast"] += 1
                 if saved < 27 and (hits[0xb5cc] or saved != before[0x700]):
@@ -164,7 +167,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("stock", "trace", "rom", "movie"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--seed-start", type=int, default=0)
     args = parser.parse_args()
+    if args.seed_start < 0:
+        parser.error("expected non-negative starting seed")
     rom = read_rom(args.rom)
     if hashlib.sha256(rom[16:32784]).hexdigest() != PRG_DIGEST:
         parser.error("expected World NTSC PRG")
