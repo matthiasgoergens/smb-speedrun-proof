@@ -16,7 +16,10 @@ A [475-tick warp room](notes/four-two.md#replaying-the-475-tick-warp-room)
 saves one movement tick over HappyLee in 4-2. Two power-on QuickNES
 movies use this route and tie the 17,865-frame axe time. The frame
 rule absorbs the saving. The repository includes the controller
-edits and a Lean witness for the room.
+edits and Lean witnesses for both rooms. The [split proof](notes/warps.md#which-splits-are-forced-on-a-tie)
+fixes all eight stage times on ties under the direct-route
+assumptions, while allowing different movement times within a
+frame rule.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final

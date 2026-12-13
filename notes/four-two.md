@@ -3950,9 +3950,28 @@ tested separately.
 
 ```sh
 nice ionice -c 3 uv run --no-project tools/roof_splice.py \
-  "$core" "$rom" "$happy" "$out/roof.trace" --output-dir "$out"
+  "$core" "$rom" "$happy" "$out/roof.trace" --output-dir "$out" \
+  --main-trace "$out/main.trace"
 nice ionice -c 3 lake env lean --run tools/roof_splice.lean "$out/roof.trace"
+nice ionice -c 3 lake env lean --run tools/main_splice.lean "$out/main.trace"
 ```
+
+[MainWitness](../Speedrun/MainWitness.lean) checks the 588-update
+main room of the revised 8-1 run. The comparison uses all 589
+positions from frames 6582–7170. It checks speed, facing, direction,
+running state, timer and pad in the opening and recovery windows,
+plus drift speed, facing and the frozen camera origin of 357.
+The impact ends at update 201. Eighteen drift moves include two
+retreats, at 208 and 212. Recovery starts from the state at 219.
+Lean checks the displacement inequalities during drift and uses
+the horizontal frame model for the first 50 and the 40 recovery
+moves. The witness does not reconstruct the block contacts from
+controller inputs.
+
+The original and both successful edits matched all eight
+[split boundaries](warps.md#which-splits-are-forced-on-a-tie)
+in stock QuickNES. The unrepaired edit still misses the axe.
+These replays share inputs and serve as consistency checks.
 
 ## QuickNES checks
 

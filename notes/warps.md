@@ -95,8 +95,57 @@ contracts in `globalContact` are parameters.
 relation of `MotionRun`. This joins the 17,865-frame lower bound
 and the tie restrictions to the contact classification below.
 The movement ROM and its collision contracts remain parameters.
-The witness takes the interval alternative. It does not establish
-a contact trace for a particular movie.
+The witness now supplies the [replayed 4-2 rooms](four-two.md#replaying-the-475-tick-warp-room)
+and a direct clock with 1,063 movement updates. Its 4-2 card uses
+tick 1887, so it needs no classification for the earlier tick 1866.
+
+### Which splits are forced on a tie?
+
+[ContactClock](../Speedrun/ContactClock.lean) proves the following
+split times for every tie with a direct record in the original
+`FourTwo.Rooms` model, including the vine and late-warp alternatives.
+The same result holds in `TimedRun`, where the direct record must
+include both rooms and the 4-2 contact condition is local. This
+model has no interval alternative. Detours retain the aggregate
+or walk charges.
+
+| Leg | Frames charged | End frame | Boundary |
+| --- | ---: | ---: | --- |
+| 1-1 from power-on | 1,942 | 1,942 | 1-2 intro load |
+| 1-2 | 2,037 | 3,979 | 4-1 control |
+| 4-1 | 2,061 | 6,040 | 4-2 intro load |
+| 4-2 | 1,891 | 7,931 | 8-1 control |
+| 8-1 | 3,046 | 10,977 | 8-2 control |
+| 8-2 | 2,143 | 13,120 | 8-3 control |
+| 8-3 | 2,101 | 15,221 | 8-4 control |
+| 8-4 | 2,644 | 17,865 | Axe |
+
+`directSchedule` forces the two enabled transition ticks to 2034
+and 1887. Movement can take 1,273–1,293 updates in 1-2 and
+1,052–1,072 in 4-2. These are necessary windows. The theorem
+does not establish feasibility at every integer in each window.
+The castle must use the five-room itinerary.
+
+`RoomCoverage.lower` requires contact evidence for every qualifying
+candidate at the actual pipe tick if that tick is at most 576.
+The result is a 577-update main-room lower bound independent of
+the other levels. The roof needs at least 475 more updates.
+The witness uses 588 and 475. It gives no reason to assume the
+contact evidence is available on every faster cartridge trajectory.
+
+This distinction matters at equality. [shiftedTie](../Speedrun/ContactTie.lean)
+exhibits an artificial tie in the older clock-dependent projection.
+The synthetic eight-push trace fits its local displacement and
+recovery bounds. It spends 1,870 frames in 4-2 and 2,665 in 8-4.
+The late castle makes `FastClocks` false, so `Classified` requires
+no evidence about the early pipe. `syntheticUncovered` proves that
+the same trace cannot satisfy room-local coverage under the code
+contracts. This is a limit of the older model's tie conclusions.
+It gives no controller sequence and does not beat the minimum.
+
+After `lake build`, run the world-store and contact checks alone with
+`uv run --no-project tools/prove_global.py --contact-only "$rom"` or
+omit the flag for the full suite.
 
 ### Which contacts still matter for the global minimum?
 
