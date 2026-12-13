@@ -1,6 +1,16 @@
 section
 open Speedrun.Warps.Skid Speedrun.Warps.MaskSpan
 
+theorem snapCode : SnapCode rom := by
+  refine ⟨?_,?_,?_⟩
+  · intro s x
+    branch_refl
+  · intro s x test
+    branch_refl
+  · intro s x test
+    branch_refl
+#print axioms snapCode
+
 def maskPages : List Nat := __MASK_PAGES__
 
 set_option maxHeartbeats 16000000 in
