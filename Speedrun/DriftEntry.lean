@@ -1,0 +1,125 @@
+import Speedrun.DriftWalk
+
+namespace Speedrun.Warps.Skid
+open Selector NES
+
+def EntryClear (rom : ROM) :=
+  ∀ x : Int, x/256 = 469 → EmptyApproach rom x
+
+/-- The left edge of column 30 is clear above the brick. -/
+def HighSideCode (rom : ROM) :=
+  ∀ s p y, 478 ≤ p → p ≤ 482 → 72 ≤ y → y ≤ 112 →
+    leftPass rom (clearSetup s p y) (fun m ↦ m 0 == 1) = true
+
+def HighSide (rom : ROM) (x : Int) (y : Nat) :=
+  HighSideCode rom ∧ 72 ≤ y ∧ ∃ raw s, raw < x ∧
+    SidePass rom raw x (clearSetup s (raw/256).toNat y)
+
+theorem HighSide.blocked (code : PairCode rom) (loop : Side.Code rom)
+    (path : HighSide rom x y) (lo : 479*256 ≤ x) (hi : x < 484*256)
+    (top : y ≤ 112) : False := by
+  obtain ⟨check,bottom,raw,s,advance,pass⟩ := path
+  obtain ⟨pos,bad⟩ := pass.left code.wall loop advance
+  rw [check s _ _ (by omega) (by omega) bottom top] at bad
+  contradiction
+
+/-- Ordinary movement above the bricks. A grounded frame at 112
+can wait or jump. The first descending move into 113–116 takes
+the landing path. No restriction on upward acceleration. -/
+def AboveStep (rom : ROM) (y w : Nat) :=
+  ∃ z speed frac, 5 ≤ y ∧ HeightSpeed speed frac ∧
+    VerticalMove rom y z speed frac ∧ (y = 112 → speed ≤ 0) ∧
+    ((z ≤ 112 ∧ w = z) ∨ ∃ mode, Snapped rom z w mode)
+
+theorem AboveStep.stays (code : PairCode rom) (step : AboveStep rom y w) (high : y ≤ 112) :
+    w ≤ 112 := by
+  obtain ⟨z,v,f,lo,speed,move,ground,same|⟨mode,land⟩⟩ := step
+  · omega
+  have bound := move.pageBounds code.gravity lo (by omega) speed
+  have := (land.result code.snap).2.1
+  by_cases edge : y = 112
+  · have := bound.2.2.2 (ground edge)
+    omega
+  omega
+
+def AboveWalk (rom : ROM) (u : Nat → LowerState) (r b : Nat) :=
+  ∀ t, r ≤ t → t < b → (u t).y ≤ 112 → AboveStep rom (u t).y (u (t+1)).y
+
+theorem AboveWalk.stays (code : PairCode rom) (path : AboveWalk rom u r b)
+    (time : r ≤ b) (entry : (u r).y ≤ 112) : (u b).y ≤ 112 := by
+  have bound (t : Nat) (lo : r ≤ t) (hi : t ≤ b) : (u t).y ≤ 112 := by
+    induction lo with
+    | refl => exact entry
+    | @step t h ih =>
+      have prev := ih (by omega)
+      exact (path t h hi prev).stays code prev
+  exact bound b time (by omega)
+
+/-- The last approach to 469 can have arbitrary earlier reversals.
+At the crossing, project the actual correction, ordinary contact
+or vertical state. The lower alternative also admits a coin pickup. -/
+def Enter469 (rom : ROM) (start stop : Int) (u : LowerState) :=
+  (EntryClear rom ∧ ReleaseCode rom ∧ ∃ speed, ReleaseFoot rom stop speed u) ∨
+  (FeetAt rom 469 ∧ OrdinaryEntry rom start stop) ∨
+  (∃ raw s h, raw < stop ∧ 72 ≤ h ∧ h < 184 ∧
+    SidePass rom raw stop (sideColumn s (raw/256).toNat h)) ∨
+  u.y ≤ 112 ∨ u.belowTop ∨ (∃ y, 128 ≤ y ∧ y ≤ 180 ∧ Snapped rom y u.y u.mode)
+
+theorem Enter469.classify (code : PairCode rom) (gate : FootGate rom)
+    (loop : Side.Code rom) (column : ColumnCode rom)
+    (entry : Enter469 rom start stop u) (gain : start < stop) (pixel : stop/256 = 469) :
+    u.y ≤ 112 ∨ u.onTop ∨ u.topFall ∨ u.belowTop := by
+  rcases entry with ⟨empty,checks,speed,foot⟩ | ⟨feet,ordinary⟩ |
+    ⟨raw,s,h,advance,lo,hi,path⟩ | high | lower | ⟨y,lo,hi,snap⟩
+  · obtain ⟨band,mode,down,_⟩ := foot.atPixel code checks gate (empty stop pixel) (by omega)
+    unfold FootBand at band
+    right; right
+    by_cases top : u.y < 128
+    · exact .inl ⟨mode,by omega,by omega,down⟩
+    exact .inr (.inr ⟨mode,by omega,by omega,down⟩)
+  · have := ordinary.stopped code feet pixel
+    omega
+  · obtain ⟨pos,fail⟩ := path.left code.wall loop advance
+    rw [column s _ h (by omega) (by omega) lo hi] at fail
+    contradiction
+  · exact .inl high
+  · exact .inr (.inr (.inr lower))
+  obtain ⟨_,base,mode⟩ := snap.result code.snap
+  by_cases top : u.y = 128
+  · exact .inr (.inl ⟨top,mode⟩)
+  exact .inr (.inr (.inr (.inl ⟨mode,by omega⟩)))
+
+/-- Evidence before the last crossing is irrelevant. Both regions
+use the same sequence of observed states until release. -/
+def LocalDrift (rom : ROM) (x : Nat → Int) (a b : Nat) (last : LowerState) :=
+  ∀ i, a+1 ≤ i → i < b → x i < 469*256 →
+    (∀ t, i < t → t ≤ b → 469*256 ≤ x t) →
+    x (i+1) - x i ≤ 256 ∧ ∃ (u : Nat → LowerState), ∃ y v g,
+      u b = last ∧ Enter469 rom (x i) (x (i+1)) (u (i+1)) ∧
+      DriftWalk rom x u (i+1) b y v g ∧ AboveWalk rom u (i+1) b
+
+theorem LocalDrift.region (code : PairCode rom) (side : TopCode rom)
+    (brick : LowerHeadCode rom) (gate : FootGate rom) (loop : Side.Code rom)
+    (column : ColumnCode rom) (clear : TopGeometry rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (right : x (a+1) < 469*256) (low : 477*256 ≤ x b) (high : x b < 484*256)
+    (path : LocalDrift rom x a b last) : last.y ≤ 112 ∨ last.belowTop := by
+  have len := candidate.1.2.2.1
+  have cap := (shortlist candidate opening).1
+  obtain ⟨i,lo,hi,left,after⟩ := lastBelow (b := b) (by omega) right
+  have time : i < b := by
+    by_cases eq : i = b
+    · subst i; omega
+    omega
+  obtain ⟨gain,u,y,v,g,rfl,entry,walk,above⟩ := path i lo time left after
+  have := after (i+1) (by omega) (by omega)
+  rcases entry.classify code gate loop column (by omega) (by omega) with top | ground | fall | lower
+  · exact .inl (above.stays code time top)
+  · exact (walk.ground.near code side clear (Nat.le_refl _) time (by omega)
+      ground (by omega) low high).elim
+  · exact (walk.near code side clear fall (by omega) time (by omega) low high).elim
+  exact .inr (walk.staysLower code brick lower time)
+
+end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.LocalDrift.region
+#print axioms Speedrun.Warps.Skid.HighSide.blocked

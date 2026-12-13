@@ -26,8 +26,8 @@ def VerticalMove (rom : ROM) (y z : Nat) (v : Int) (frac : Nat) :=
     execute rom (.before 0xbfef) (fun t ↦ decide ((t.ram 0xce).toNat = z))
       16 0xbfd7 s 0 [] = true
 
-theorem VerticalMove.bounds (code : GravityCode rom) (move : VerticalMove rom y z v frac)
-    (low : 73 ≤ y) (high : y ≤ 176) (speed : HeightSpeed v frac) :
+theorem VerticalMove.pageBounds (code : GravityCode rom) (move : VerticalMove rom y z v frac)
+    (low : 5 ≤ y) (high : y ≤ 176) (speed : HeightSpeed v frac) :
     y ≤ z+5 ∧ z ≤ y+5 ∧ (0 ≤ v → y ≤ z) ∧ (v ≤ 0 → z ≤ y) := by
   obtain ⟨up,down⟩ := speed
   rcases move with ⟨rfl,_⟩ | ⟨s,rfl,rfl,rfl,run⟩
@@ -46,6 +46,11 @@ theorem VerticalMove.bounds (code : GravityCode rom) (move : VerticalMove rom y 
   simp only [Bool.false_eq_true,↓reduceIte] at run
   repeat' split at run
   all_goals omega
+
+theorem VerticalMove.bounds (code : GravityCode rom) (move : VerticalMove rom y z v frac)
+    (low : 73 ≤ y) (high : y ≤ 176) (speed : HeightSpeed v frac) :
+    y ≤ z+5 ∧ z ≤ y+5 ∧ (0 ≤ v → y ≤ z) ∧ (v ≤ 0 → z ≤ y) := by
+  exact move.pageBounds code (by omega) high speed
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.VerticalMove.bounds

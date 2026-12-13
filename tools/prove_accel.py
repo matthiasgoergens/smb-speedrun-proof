@@ -12,7 +12,7 @@ from replay import read_rom
 PRG_DIGEST = "5374abb64cfb9b5d961856c60166cedc55859164cf2b8867730e144fa2bdd594"
 
 
-def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=False, page_gate=False):
+def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=False, page_gate=False, drift_entry=False):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
     if gap:
@@ -50,12 +50,17 @@ def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=
     rising_proofs = rising_proofs.replace("__GAP_PAGES__", str(pages))
     foot_proofs = Path(__file__).with_name("foot-route.lean.in").read_text()
     page_proofs = Path(__file__).with_name("page-gate.lean.in").read_text()
+    drift_proofs = Path(__file__).with_name("drift-entry.lean.in").read_text()
+    if drift_entry:
+        prefix = movement[:movement.index("theorem jumpTree")]
+        return (prefix + "open Speedrun.Warps.Skid\n" + drift_proofs).replace(
+            "__ROM__", "\n  ".join(lookup))
     if page_gate:
         prefix = movement[:movement.index("theorem jumpTree")]
         gravity = foot_proofs[foot_proofs.index("theorem playerGravity"):foot_proofs.index("theorem historyBounds")]
         return (prefix + "open Speedrun.Warps.Skid\n" + gravity + page_proofs).replace(
             "__ROM__", "\n  ".join(lookup))
-    foot_proofs += "\n" + page_proofs
+    foot_proofs += "\n" + page_proofs + "\n" + drift_proofs
     rising_proofs = foot_proofs + "\n" + ("" if foot_route else rising_proofs)
     if rising or foot_route:
         prefix = movement[:movement.index("private theorem setupCode")]
@@ -75,6 +80,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
     scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--drift-entry", action="store_true",
+                       help="check empty probes at the wall crossing and above the top surface")
     scope.add_argument("--page-gate", action="store_true",
                        help="check the vertical page gate and uncapped height bound")
     scope.add_argument("--gap", action="store_true",
@@ -92,7 +99,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="smb-selector-") as directory:
         path = Path(directory) / "SelectorProof.lean"
         path.write_text(source(prg, skid=args.skid, walls=args.walls, rising=args.rising,
-                               foot_route=args.foot_route, gap=args.gap, page_gate=args.page_gate))
+                               foot_route=args.foot_route, gap=args.gap, page_gate=args.page_gate,
+                               drift_entry=args.drift_entry))
         result = subprocess.run(
             ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(path)],
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -100,7 +108,8 @@ def main():
         print(result.stdout, end="")
         result.check_returncode()
         page_checks = ("pageCode", "noPageWrap", "uncappedHeight", "playerGravity")
-        foot_checks = page_checks + ("releaseMode", "modePathCode", "offsetCode", "releaseChecks", "footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
+        drift_checks = ("entryClear", "highSideCode")
+        foot_checks = page_checks + drift_checks + ("releaseMode", "modePathCode", "offsetCode", "releaseChecks", "footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
                        "airCode", "historyBounds", "historyCap", "airHistory", "toFeet", "pageToGate", "dispatchAir", "airPad", "fromPad")
         rise_checks = foot_checks + ("forceCode", "coinExit", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
                        "pushEntry", "wallEntry", "shortPush", "entryFeet", "stripCode",
@@ -111,7 +120,9 @@ def main():
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
                     "bandCode", "clearFeet", "footBoundary", "rejectEightExample", "approachDeadlines", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode", "clearCode", "topGeometry", "lastProbeHeight", "excludeTopInterruption", "pairedRooms", "dropRooms")
-        if args.page_gate:
+        if args.drift_entry:
+            required = drift_checks
+        elif args.page_gate:
             required = page_checks
         elif args.gap:
             if "'gapAudit' does not depend on any axioms" not in result.stdout.splitlines():
@@ -137,7 +148,7 @@ def main():
                 "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
                 "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
                 "parserHelpers", "warpMeter", "queueInvariant", "queuePipe")
-        if not (args.rising or args.foot_route or args.gap or args.page_gate) and "'maskAudit' does not depend on any axioms" not in result.stdout.splitlines():
+        if not (args.rising or args.foot_route or args.gap or args.page_gate or args.drift_entry) and "'maskAudit' does not depend on any axioms" not in result.stdout.splitlines():
             raise ValueError("missing or unexpected axiom report for maskAudit")
         for name in required:
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
