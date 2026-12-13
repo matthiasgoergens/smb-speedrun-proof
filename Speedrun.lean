@@ -91,6 +91,7 @@ import Speedrun.PadTrace
 import Speedrun.WallRecovery
 import Speedrun.BackgroundRecovery
 import Speedrun.RecoveryScroll
+import Speedrun.LinkedRecovery
 import Speedrun.SecondSpan
 import Speedrun.RoutePrices
 import Speedrun.SearchRetries
