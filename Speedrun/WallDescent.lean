@@ -1,4 +1,4 @@
-import Speedrun.DriftWalk
+import Speedrun.DriftEntry
 
 namespace Speedrun.Warps.Skid
 open Selector NES
@@ -49,7 +49,9 @@ def DescentStart (rom : ROM) (x v : Int) (u : LowerState) :=
 For a side push, the history is only needed on a far release. -/
 def WallStart (rom : ROM) (x : Nat → Int) (a b : Nat) (v : Int) (u : LowerState) :=
   DescentStart rom (x b) v u ∨
-    (ReleaseSide rom (x b) v u ∧ (479*256 ≤ x b → SideHistory rom x a b u))
+    (ReleaseSide rom (x b) v u ∧ (479*256 ≤ x b →
+      SideHistory rom x a b u ∨
+      (LocalDrift rom x a b u ∧ (u.y ≤ 112 → HighSide rom (x b) u.y))))
 
 /-- Only request evidence for the actual height at release.
 For a lower entry, follow ten steps, including waits and relaunches.
@@ -59,8 +61,9 @@ def WallDescent (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
   ∃ (u : Nat → LowerState), ∃ v f air,
     WallStart rom x a b (v 0) (u 0) ∧
     Recovery.Trace x b 21 v f ∧
-    ((u 0).y < 128 →
-      (x b < 477*256 ∨ TerminalCoverage rom x a b ∨ TopSpan rom x a b (u 0)) ∧
+    (117 ≤ (u 0).y → (u 0).y < 128 →
+      (x b < 477*256 ∨ TerminalCoverage rom x a b ∨ TopSpan rom x a b (u 0) ∨
+        LocalDrift rom x a b (u 0)) ∧
       Nonempty (LowerUpdate rom (u 0) (u 1) (air 0)) ∧
       TopFollow rom (u 1) (x (b+2)) (v 2)) ∧
     (133 ≤ (u 0).y → Calls rom x b v f air 10 ∧
@@ -87,16 +90,27 @@ theorem WallDescent.excluded (code : PairCode rom) (side : TopCode rom)
       · exact .inl ⟨mode,by omega,by omega,down⟩
       exact .inr ⟨.inr ⟨mode,by omega,by omega,down⟩,initialSpeed (by omega)⟩
     obtain ⟨far,start,_⟩ := push.far code loop column (by omega)
-    exact .inr ⟨(history far).lower code brick side clear candidate opening right far
-      (by omega),start⟩
+    refine .inr ⟨?_,start⟩
+    rcases history far with past | ⟨walk,above⟩
+    · exact past.lower code brick side clear candidate opening right far (by omega)
+    rcases walk.region code side brick gate loop column clear candidate opening right
+        (by omega) (by omega) with high | lower
+    · exact ((above high).blocked code loop far (by omega) high).elim
+    exact lower
   rcases cases with start | ⟨initial,start⟩
   · obtain ⟨mode,low,high,down⟩ := start
-    obtain ⟨near,⟨one⟩,next⟩ := top (by omega)
+    obtain ⟨near,⟨one⟩,next⟩ := top low (by omega)
     have pos : x b < 477*256 := by
-      rcases near with pos | fall | span
+      rcases near with pos | fall | span | walk
       · exact pos
       · exact fall.bound floor candidate opening right
-      exact span.release code brick candidate opening right low (by omega)
+      · exact span.release code brick candidate opening right low (by omega)
+      apply Int.lt_of_not_ge
+      intro far
+      rcases walk.region code side brick gate loop column clear candidate opening right
+          far (by omega) with above | lower
+      · omega
+      rcases lower with ground | falling <;> omega
     obtain ⟨lo,hi,fast⟩ := secondByTrace candidate left trace pos
     have start : (u 0).topFall := ⟨mode,low,high,down⟩
     rcases next.contact code start one with hit | hit
