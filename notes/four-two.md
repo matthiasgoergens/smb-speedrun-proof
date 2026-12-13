@@ -1709,7 +1709,9 @@ alternative to giving a complete height history at release. Take
 the last update from X below 469 to X at least 469. Its exit
 pixel must be 469 under the one-pixel cap. Earlier positions can
 move backwards and forwards. The proof needs the crossing and
-local update observations only from this point on.
+local update observations only from this point on. A separate
+[lower entry argument](#counting-from-the-first-wall-reset)
+allows a crossing past 469 and individual moves over one pixel.
 
 * A forward side correction cannot cross here on the clear map.
   The ordinary descending foot contact at 469 would clear positive
@@ -1822,6 +1824,57 @@ lost pixels would require at least thirteen updates from below
 469. The impact time and recovery bound then force a later
 release than the position permits. This rules out the early jump
 even without a speed cap on the drift before the crossing.
+
+#### Counting from the first wall reset
+
+[CornerReset](../Speedrun/CornerReset.lean) accepts every launch
+speed in the ordinary movement model at X < 476. The first move
+either stops rising or has raw X < 472. In the latter case the
+side handler clears positive speed unless a pickup bypasses it.
+The pickup can occur only on the lowest launch. If it happens
+first, the next rising move must reach the wall handler. A
+speed byte of 40 gives at most 640 subpixels before correction
+and 384 after the wall, so either reset leaves X < 474.
+
+Count four more moves from that reset. Four ordinary retreats
+cost at least 1,088 subpixels relative to a pixel per move. A
+pickup after the reset can save at most 48. From the highest
+launch the fifth move can clear the wall. Here the first three
+retreats after reset cost at least 816, and a last gain of at
+most 32 costs another 224. This last bound needs a side trace
+or ordinary rising foot evidence only for a forward correction.
+The common lower bound is **1,040 subpixels**. If the rise ends
+earlier, follow the resulting lower state or top landing.
+
+[ResetWalk](../Speedrun/DriftEntry.lean) starts from a lower
+state just after the last crossing and uses ordinary lower
+updates or these jumps. The 640-subpixel movement limit in
+`FourTwo.Contender` still applies. If three moves after the
+reset are still rising and four moves fit before release,
+`OuterProgress` bounds total progress in the prefix from the
+crossing through the reset plus the suffix after the four moves
+through release. Together they may gain 16 subpixels more than
+one pixel per update. Subtracting 16 from 1,040 still exhausts
+the budget. The old individual cap implies this condition.
+Establishing it for every competitive run remains open.
+
+Run `uv run tools/check_corner_reset.py CORE ROM MARU_FM2` with
+and without `--allow-bursts`. The grid crosses 81 speed bytes
+from −40 to 40 with three launch rows, eight positions, two
+directions, both coin states, four jump profiles and two speeds
+after collision. With X 469, Y 144, launch speed −4 and
+horizontal byte 33, the first side collision leaves X 470
+plus 16 subpixels. This violates the old cap by 16.
+
+Of 62,208 synthetic starts, 11,320 exceeded the individual cap.
+Continuing these cases gave 9,992 stops, 664 recrossings and
+664 complete windows. Across the unrestricted sweep of 123,688
+paired calls, 8,968 windows completed and the smallest loss
+was 1,088. The tests prescribe horizontal bytes, including
+combinations that may be unreachable. They check local movement
+and collisions. They cannot check the outside progress condition
+without a full drift or establish that the controller can
+produce a cap violation.
 
 Thus the covered far releases are either above the wall (Y ≤ 112
 or rising through Y 113–119) or in the lower rows. The upper case

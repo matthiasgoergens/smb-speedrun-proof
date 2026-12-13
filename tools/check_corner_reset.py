@@ -33,6 +33,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "rom", "maru"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--allow-bursts", action="store_true",
+                        help="continue past a move gaining more than one pixel")
     args = parser.parse_args()
     rom = read_rom(args.rom)
     prg = rom[16:32784]
@@ -73,7 +75,7 @@ def main():
             pickups += pickup
             if stop < 469*256:
                 test = "recross"
-            elif stop > pos+256:
+            elif stop > pos+256 and not args.allow_bursts:
                 test = "cap"
             elif out[0x9f] < 128:
                 resumed = (mode == 0 and height in (128, 144, 160, 176) or
@@ -90,14 +92,14 @@ def main():
                   and velocity == min(speed, 0) % 256):
                 if not wall:
                     wall, anchor = k, stop
-                test = "wall"
+                test = "wall" if stop-pos <= 384 else "unexpected"
             elif base == 144 and k == 5 and stop <= raw:
                 test = "clear"
             else:
                 test = "unexpected"
             loss = 256*(k-wall) - (stop-anchor) if wall else 0
             if test in ("coin", "wall", "clear") and wall and k == wall+4:
-                test = "complete" if loss >= 1024 else "unexpected"
+                test = "complete" if loss >= 1040 else "unexpected"
             counts[k, test] += 1
             print(base, coin, start, direction, *profile, initial, reset, k, speed, raw,
                   y, vy, *result, out[0x9f], stop, pickup, wall, loss, test)
@@ -108,9 +110,10 @@ def main():
         else:
             raise ValueError("no reset within two rising moves")
     print(dict(counts), file=sys.stderr)
-    if any(test == "unexpected" for _, test in counts) or not all(
-            counts[key] for key in ((1, "coin"), (1, "cap"), (1, "recross"),
-                                    (1, "resume"), (5, "complete"), (6, "complete"))):
+    controls = [(1, "coin"), (1, "recross"), (1, "resume"), (5, "complete"), (6, "complete")]
+    if not args.allow_bursts:
+        controls.append((1, "cap"))
+    if any(test == "unexpected" for _, test in counts) or not all(counts[key] for key in controls):
         raise ValueError("check corner reset observations")
 
 

@@ -121,8 +121,11 @@ Four rising moves against the wall cost at least 1,040 subpixels
 even with one pickup for a cleared speed byte. With more speed
 at launch, the linked gravity proof allows five moves on the
 coin row and proves a loss of at least 1,120 subpixels if all
-five keep rising. Other certificates can
-cover releases outside those conditions.
+five keep rising. A [lower entry proof](four-two.md#counting-from-the-first-wall-reset)
+allows all ordinary launch speeds and counts four moves from
+the first wall reset. It replaces the one-pixel limit on each
+drift move with a bound on total progress outside that window.
+Other certificates can cover releases outside those conditions.
 
 The [pipe certificate](four-two.md#ruling-out-a-second-recovery-reset)
 covers a second recovery reset using the final pipe pixel and
