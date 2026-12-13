@@ -118,7 +118,10 @@ ordinary ascent bounds apply, exceeding the budget for a release
 at X ≥ 477. The proof also handles repeated jumps stopped by
 the brick within four moves under the local probe assumptions.
 Four rising moves against the wall cost at least 1,040 subpixels
-even with one pickup. Other certificates can
+even with one pickup for a cleared speed byte. With more speed
+at launch, the linked gravity proof allows five moves on the
+coin row and proves a loss of at least 1,120 subpixels if all
+five keep rising. Other certificates can
 cover releases outside those conditions.
 
 The [pipe certificate](four-two.md#ruling-out-a-second-recovery-reset)

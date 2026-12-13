@@ -1755,6 +1755,18 @@ local update observations only from this point on.
   relative to four pixels of progress. If a head hit stops the
   rise sooner, the proof continues from a lower state or uses
   the top landing argument. This can repeat within the drift.
+* [CornerFlight](../Speedrun/CornerFlight.lean) allows launch X
+  below 475 and horizontal velocity up to 3,183 internal units.
+  [CornerHeight](../Speedrun/CornerHeight.lean) obtains the height
+  range from the dry jump gate and linked gravity calls with any
+  force byte on each move. Starting from Y 144 or 160 there is
+  no pickup on the rising path. Four wall retreats cost at least
+  1,088 subpixels. From Y 176 we allow one pickup and follow up
+  to five moves. Two accelerations of 456 each bring 3,183 to
+  4,095, still below one pixel per move. The pickup can gain
+  224 subpixels instead of retreating 16. Even allowing that
+  gain, five rising moves cost at least 1,120 subpixels. Earlier
+  interruptions can resume the lower walk or land on top.
 
 The awkward case is a forward foot push after a head hit at
 Y 126. Only the launch from 144 can reach below Y 128 in four
@@ -1779,6 +1791,28 @@ The isolated control at X 472, Y 126 advanced to 473 via the
 feet. These are synthetic calls on a QuickNES map. They do
 not establish controller reachability or coverage of every
 collision path.
+
+For the five-move branch run
+`uv run tools/check_corner_flight.py CORE ROM MARU_FM2`.
+The grid uses both coin states, X from 469 to just below 475 in
+sixteenths of a pixel, both directions, launch speeds −5 and −4,
+gravity bytes 0, 144 and 255, and initial horizontal speed bytes
+−1, 0, 12 and 14. After wall contact the script prescribes
+either −1 or 2. After a pickup it increases the nonnegative
+part of the speed byte by two, capped at 15. These synthetic
+speed choices stress the collision routine independently of
+controller reachability.
+
+The first sweep used only 2 after wall contact. All 240 fifth
+calls either crossed back below 469 or ended the rise. At maximum
+gravity a launch at −4 can reach speed zero on move five, so the
+test checks the packed gravity result before classifying that
+contact. Including −1 after contact gave 38,232 paired gravity and
+background calls from 18,432 initial cases. Of 3,036 fifth calls,
+506 ended the rise, 260 crossed back while rising and 2,270
+remained in the region while rising. The smallest loss in the
+last group was 1,120 subpixels, attaining the bound in the
+synthetic model.
 
 For a release at X ≥ 477 the schedule permits **less than four
 pixels of loss** relative to a pixel per update from the last
