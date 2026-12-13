@@ -1,0 +1,13 @@
+import Speedrun.IndirectPointer
+import IndirectCode
+import ContactImage
+
+open Speedrun Speedrun.Selector Speedrun.Warps Speedrun.Warps.IndirectPath
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 30000000
+
+theorem title : TitleCode Cartridge.read := by
+  constructor <;> intros <;> rfl
+
+#print axioms title

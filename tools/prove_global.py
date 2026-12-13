@@ -171,6 +171,9 @@ def check_flow(prg, directory):
     indirect = Path(__file__).with_name("indirect-back.lean.in").read_text()
     check(directory, "IndirectCode", scoped(indirect, "IndirectCode"),
           ["IndirectCode.backward", "IndirectCode.audit"])
+    pointer = Path(__file__).with_name("indirect-pointer.lean.in").read_text()
+    check(directory, "PointerCode", scoped(pointer, "PointerCode"),
+          ["PointerCode.title"])
     flow = Path(__file__).with_name("floor-flow.lean.in").read_text()
     check(directory, "FlowCode", scoped(flow, "FlowCode"),
           ["FlowCode.stores", "FlowCode.decrement", "FlowCode.dead",
