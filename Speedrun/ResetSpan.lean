@@ -59,7 +59,7 @@ def ResetSign (rom : ROM) (x : Nat → Int) (i : Nat) (w : Int) :=
 /-- Near 477 the fall must already be fast. One pixel deeper a
 medium-flight phase check suffices. At 479 no phase is needed. -/
 def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
-  ∀ i m j, a+1 ≤ i → i ≤ m → m+4 ≤ j → j < b →
+  ∀ i m j, a+1 ≤ i → i ≤ m → m+6 ≤ j → j < b →
     LargeReset x v i → LargeReset x v m → LargeReset x v j →
     x (m+1) < 479*256 → (∀ t, m < t → t ≤ b → 469*256 ≤ x t) →
     477*256 ≤ x b → i+7 ≤ j →
@@ -73,7 +73,7 @@ theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side
     (column : ColumnCode rom) (gate : FootGate rom) (init : x 0 ≤ 40*256)
     (steps : BurstSteps x v f (a+1) b)
     (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
-    (opening : Drop.Opening x s) (right : x (a+1) < 469*256)
+    (opening : Drop.Opening x s) (leftImpact : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112)
     (quiet : ¬ FastFour x v (a+1) b)
     (check : ResetSpan rom x v a b) : x b < 477*256 := by
@@ -84,8 +84,15 @@ theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side
   have many : 8 ≤ resetCount x v (a+1) (b-(a+1)) := by
     rw [show b-(a+1)=b-a-1 by omega]
     exact eight far
+  have clock := ((schedule candidate opening).2.2 leftImpact right).1
+  have cost : 640*(b : Int) - x b ≤ 14480 := by
+    obtain ⟨_,_,_,_,_,_,_,_,r,g,trace,_⟩ := candidate.1
+    have := (pairedRecovery trace).2
+    have := candidate.2.1
+    unfold lost at *
+    omega
   obtain ⟨i,m,j,lo,order,room,hi,spread,first,mid,last,inside,after⟩ :=
-    steps.threeResets start (by omega) quiet right far many
+    steps.threeResets start (by omega) quiet right (by omega) cost far many
   rw [show b-(a+1)=b-a-1 by omega] at spread many
   obtain ⟨left,upper⟩ := steps.resetWindow start time right far lo (by omega) first
   rcases check i m j lo order room hi first mid last inside after far (by omega) (by omega) (by omega) with
@@ -101,9 +108,9 @@ theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side
     omega
   · exact phase.short (by omega) (by omega)
   · obtain ⟨y,u,path⟩ := fast.elim id (fun trace ↦
-      trace.project code.movement code.wall loop column gate room first mid last left upper
+      trace.project code.movement code.wall loop column gate (by omega) first mid last left upper
         inside (fun t l h ↦ after t l (by omega)))
-    apply path.blocked floor order (by omega) room
+    apply path.blocked floor order (by omega) (by omega)
     intro t l h
     have pre := steps.average start (by omega : a+1+(t-a) ≤ b) (by omega)
     rw [show a+1+(t-a)=t+1 by omega] at pre
@@ -158,13 +165,13 @@ theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom) (floor
     obtain ⟨u,g,start,steps,check,options⟩ := deep far
     apply Int.not_lt.mpr far
     rcases options with ⟨quiet,extra⟩ | ⟨stop,entry,tail⟩
-    · apply check.near code floor loop column gate room.start steps start candidate opening right _ quiet
+    · apply check.near code floor loop column gate room.start steps start candidate opening left right _ quiet
       intro one two _ hi
       have := deadline (extra one two hi)
       omega
     have cost := deadline tail
     have quiet := entry.quiet code.movement code.wall loop column gate code.snap steps start stop candidate opening right far cost
-    exact check.near code floor loop column gate room.start steps start candidate opening right (by intros; omega) quiet
+    exact check.near code floor loop column gate room.start steps start candidate opening left right (by intros; omega) quiet
   obtain ⟨low,high,fast⟩ := secondByTrace candidate left recovery near
   rcases contact near with top | foot
   · have := top.slow side code.wall low high

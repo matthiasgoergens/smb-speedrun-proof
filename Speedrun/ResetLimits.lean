@@ -27,35 +27,67 @@ theorem BurstSteps.resetLimits (steps : BurstSteps x v f l b) (start : v l ≤ 2
     omega
   omega
 
-end Speedrun.Warps.Skid
-#print axioms Speedrun.Warps.Skid.BurstSteps.resetLimits
-
-namespace Speedrun.Warps.Skid
-
-/-- Count from any point, including the middle of an acceleration.
-This costs an extra 32 subpixels per non-reset move. -/
+/-- An arbitrary suffix may begin partway through an acceleration.
+A gain above 64 with positive exit speed must be the third such
+speed in a row. The preceding gain was at most 64. -/
 theorem BurstSteps.suffixCount (steps : BurstSteps x v f l b) (start : v l ≤ 255)
     (time : b-l ≤ 15) (quiet : ¬ FastFour x v l b) (lo : l ≤ r) (hi : r+k ≤ b) :
-    x (r+k)-x r ≤ 96*(k : Int) + 160*(resetCount x v r k : Int) := by
-  induction k with
-  | zero => simp [resetCount]
-  | succ k ih =>
-    have := ih (by omega)
-    obtain ⟨cap,other⟩ := steps.resetLimits start time quiet (by omega : l ≤ r+k) (by omega)
-    rw [Nat.add_succ,Nat.succ_eq_add_one,resetCount]
-    split
-    · omega
-    · rename_i miss
-      have := other miss
-      omega
+    x (r+k)-x r ≤ 80*(k : Int) + 176*(resetCount x v r k : Int) + 16 := by
+  induction k using Nat.strongRecOn with
+  | ind k ih =>
+    cases k with
+    | zero => simp [resetCount]
+    | succ k =>
+      have prev := ih k (by omega) (by omega)
+      have count := resetCount.mono x v r (by omega : k ≤ k+1)
+      obtain ⟨cap,other⟩ := steps.resetLimits start time quiet (by omega : l ≤ r+k) (by omega)
+      rw [Nat.add_succ,Nat.succ_eq_add_one]
+      by_cases small : x (r+k+1)-x (r+k) ≤ 64
+      · omega
+      by_cases stop : v (r+k+1) ≤ 255
+      · rw [resetCount,ite_eq_left (And.intro stop (by omega))]
+        omega
+      have gain := other (fun h ↦ stop h.1)
+      obtain ⟨p,left,right,low,above⟩ :=
+        lastBelow (by omega : l ≤ r+k+1) (by omega : v l < 256)
+      have short : r+k+1-p ≤ 3 := by
+        apply Nat.le_of_not_gt
+        intro long
+        exact quiet ⟨r+k,by omega,by omega,by omega,fun j a b ↦ above j (by omega) b⟩
+      have speed (t : Nat) (lt : p < t) (le : t ≤ r+k+1) (early : t ≤ p+2) :
+          x t - x (t-1) ≤ 64 := by
+        have bound := (steps.speed left (by omega) (by omega : p+(t-p) ≤ b) (by omega)).1
+        rw [show p+(t-p)=t by omega] at bound
+        unfold ceiling at bound
+        obtain ⟨_,_,_,move,_⟩ := steps (t-1) (by omega) (by omega)
+        rw [show t-1+1=t by omega] at move
+        have := move (above t lt le)
+        omega
+      have lt : p < r+k+1 := Nat.lt_of_le_of_ne right (fun e ↦ stop (by rw [← e]; omega))
+      have third : p+3 = r+k+1 := by
+        by_cases h : r+k+1 ≤ p+2
+        · have := speed (r+k+1) (by omega) (by omega) h
+          simp only [Nat.add_sub_cancel] at this
+          omega
+        omega
+      cases k with
+      | zero => simp only [Nat.add_zero] at *; omega
+      | succ k =>
+        have before := ih k (by omega) (by omega)
+        have := resetCount.mono x v r (by omega : k ≤ k.succ+1)
+        have early := speed (r+k.succ) (by omega) (by omega) (by omega)
+        rw [show r+k.succ-1=r+k by omega] at early
+        simp only [Nat.succ_eq_add_one] at *
+        omega
 
 /-- Keep the outer pair and also locate a reset from which at least
-four more moves separate us from the last one. From this reset onwards
+six more moves separate us from the last one. From this reset onwards
 every exit is at or beyond 469, even if the drift had earlier reversals. -/
 theorem BurstSteps.threeResets (steps : BurstSteps x v f l b) (start : v l ≤ 255)
     (time : b-l ≤ 15) (quiet : ¬ FastFour x v l b) (right : x l < 469*256)
+    (clock : 200 ≤ l) (cost : 640*(b : Int) - x b ≤ 14480)
     (far : 477*256 ≤ x b) (many : 8 ≤ resetCount x v l (b-l)) :
-    ∃ i m j, l ≤ i ∧ i ≤ m ∧ m+4 ≤ j ∧ j < b ∧
+    ∃ i m j, l ≤ i ∧ i ≤ m ∧ m+6 ≤ j ∧ j < b ∧
       i+resetCount x v l (b-l) ≤ j+1 ∧ LargeReset x v i ∧ LargeReset x v m ∧
       LargeReset x v j ∧ x (m+1) < 479*256 ∧ (∀ t, m < t → t ≤ b → 469*256 ≤ x t) := by
   have order : l ≤ b := by
@@ -80,10 +112,10 @@ theorem BurstSteps.threeResets (steps : BurstSteps x v f l b) (start : v l ≤ 2
     have := reach (p+1) (by omega) (by omega)
     exact ⟨p,p,q,lp,by omega,by omega,by omega,spread,one,one,two,by omega,
       fun t h k ↦ after t (by omega) k⟩
-  have five : 5 ≤ resetCount x v r (b-r) := by
+  have seven : 7 ≤ resetCount x v r (b-r) := by
     have gain := steps.suffixCount start time quiet lo (by omega : r+(b-r) ≤ b)
     rw [show r+(b-r)=b by omega] at gain
-    omega
+    by_cases long : 13 ≤ b-r <;> omega
   obtain ⟨m,n,rm,space,last,three,four⟩ := resetCount.span (by omega :
     1 ≤ resetCount x v r (b-r))
   have := reach (m+1) (by omega) (by omega)
@@ -98,3 +130,4 @@ theorem BurstSteps.threeResets (steps : BurstSteps x v f l b) (start : v l ≤ 2
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.BurstSteps.threeResets
+#print axioms Speedrun.Warps.Skid.BurstSteps.suffixCount
