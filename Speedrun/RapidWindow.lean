@@ -55,7 +55,7 @@ def RapidWindow (rom : ROM) (x : Nat → Int) (a b : Nat) :=
     (∀ k < 9, let i := a+1+k
       i+1 < b → 33 ≤ x (i+1)-x i → 33 ≤ x (i+2)-x (i+1) →
       0 ≤ v k → 1280 ≤ y k%4096 →
-      v k ≤ 1407 ∧ ∃ g,
+      (v k ≤ 1407 ∨ 1536 ≤ v k ∧ v k ≤ 1551) ∧ ∃ g,
         ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom (v k) g)) ∧
         Integrate rom (y k) (v k) (y (k+1)) (v (k+1)) g)
 
@@ -83,14 +83,14 @@ theorem RapidWindow.blocked (motion : MotionCode rom) (wall : ImpedeBlock rom)
   exact ⟨down,cap,pos,by omega,by omega,by omega⟩
 
 /-- For a fixed rate it suffices to check the speed at the first
-probe. Above 128, a five-pixel speed goes straight to the clamp. -/
+probe. Rates above 128 can overshoot for one extra update. -/
 def FallRange (v : Int) (g : Nat) :=
-  v ≤ 1407 ∧ (128 < g → v ≤ 1151 ∨ 1280 ≤ v ∧ v ≤ 1391)
+  v ≤ 1407 ∨ 128 < g ∧ 1536 ≤ v ∧ v ≤ 1551
 
 theorem FallRange.next (gravity : PlayerGravity rom) (range : FallRange v g)
     (step : Integrate rom y v z w g) (hi : y < 207*256)
     (down : 0 ≤ v) (rate : 96 ≤ g ∧ g ≤ 144) : FallRange w g := by
-  have := (step.descendAtFoot gravity hi down (by have := range.1; omega)).2
+  have := (step.descendAtFoot gravity hi down (by unfold FallRange at range; omega)).2
   unfold FallRange at *
   omega
 
@@ -123,7 +123,7 @@ theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
       obtain ⟨hi,down,inside⟩ := band k (by omega)
       exact (ih (by omega)).next gravity (calls k h down inside) hi down rate
   exact ⟨y,v,fun k h _ _ ↦ path k h,fun k h _ _ _ d e ↦
-    ⟨(range k (by omega)).1,g,.inl rate,calls k h d e⟩⟩
+    ⟨by have := range k (by omega); unfold FallRange at this; omega,g,.inl rate,calls k h d e⟩⟩
 
 #print axioms RapidSeries.window
 

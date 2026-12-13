@@ -58,15 +58,22 @@ def check_offset(cpu):
             raise ValueError(("offset", y, m[4], cpu.pc, cpu.sp))
 
 
+def skips():
+    for speed, g in product(range(1281, 1408), (96, 112, 144)):
+        yield 127, speed, g
+    for start, speed, g in product((126, 127), range(1536, 1552), (129, 144)):
+        yield start, speed, g
+
+
 def check_carry(cpu):
     m = cpu.memory
     counts = Counter()
-    for speed, g in product(range(1281, 1408), (96, 112, 144)):
-        for frac in range(1536-speed, 256):
+    for start, speed, g in skips():
+        for frac in range(max(0, (133-start)*256-speed), 256):
             m[:2048] = bytes(2048)
-            m[0xb5], m[0xce], m[0x416] = 1, 127, frac
+            m[0xb5], m[0xce], m[0x416] = 1, start, frac
             m[0x9f], m[0x433], m[0x709] = speed//256, speed % 256, g
-            y, v = 127*256+frac, speed
+            y, v = start*256+frac, speed
             positions = []
             for _ in range(4):
                 cpu.pc, cpu.sp, cpu.p = 0xbf4d, 0xfd, cpu.UNUSED
@@ -80,13 +87,15 @@ def check_carry(cpu):
                 if actual != (y, v) or m[0xb5] != 1 or cpu.sp != 0xfd:
                     raise ValueError(("integrator", speed, frac, g, actual, y, v))
                 positions.append(actual)
-            covered = all(w <= 1407 for _, w in positions[:3])
-            print("carry", speed, frac, g, int(covered), *(z for pair in positions for z in pair))
-            if positions[0][0]//256 != 133:
-                raise ValueError(("missing skip", speed, frac, g))
-            if covered and (1024 not in (positions[0][1], positions[1][1]) or positions[3][0] % 4096 >= 1280):
-                raise ValueError(("missed landing offsets", speed, frac, g, positions))
-            counts["covered" if covered else "outside"] += 1
+            print("carry", start, speed, frac, g, *(z for pair in positions for z in pair))
+            if positions[0][0]//256 < 133:
+                raise ValueError(("missing skip", start, speed, frac, g))
+            if not all(w <= 1407 or (128 < g and 1536 <= w <= 1551) for _, w in positions):
+                raise ValueError(("speed invariant", start, speed, frac, g, positions))
+            distance = positions[-1][0] - (start*256 + frac)
+            if not 4096 <= distance < 5376 or positions[-1][0] % 4096 >= 1280:
+                raise ValueError(("missed landing offsets", start, speed, frac, g, positions))
+            counts[("original" if speed <= 1407 else "new", positions[0][0]//256-start)] += 1
     return counts
 
 
