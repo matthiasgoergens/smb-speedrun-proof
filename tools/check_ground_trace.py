@@ -71,7 +71,7 @@ def trace(core_path, path, rom, pads, mask):
             pcs = memoryview(log).cast("B").cast("I")[:count.value*8:8]
             events = tuple(pc for pc in pcs if pc in LANDING or pc in (GROUND, AIR, 0xb33e))
         else:
-            events = tuple((row[0], row[6], row[9]) for i in range(count.value)
+            events = tuple((row[0], row[6], row[9], row[7]) for i in range(count.value)
                            if (row := log[i])[0] in COMMON)
         # Keep the two pieces either side of the frame boundary.
         stores = None
@@ -119,7 +119,7 @@ def trace(core_path, path, rom, pads, mask):
 
 
 def classify(previous, y, mode, feet):
-    if tuple(pc for pc, _, _ in previous) != (HEIGHT, CLEAR):
+    if tuple(pc for pc, _, _, _ in previous) != (HEIGHT, CLEAR):
         return "order"
     if not previous[0][2] or not previous[1][2]:
         return "early_clear"
@@ -129,8 +129,10 @@ def classify(previous, y, mode, feet):
         return "state"
     if not feet:
         return "missing"
-    if len(feet) != 1 or feet[0] != y:
+    if len(feet) != 1 or feet[0][0] != y:
         return "height"
+    if previous[1][3] or feet[0][1]:
+        return "speed"
     return "ok"
 
 
@@ -187,7 +189,7 @@ def run(args, path, rom):
     stats = Counter()
     seen = Counter()
     prg = rom[16:32784]
-    print("trial tick pad caller x previous_pc_y_state entry_y mode foot_y writes result")
+    print("trial tick pad caller x previous_pc_y_state_speed entry_y mode foot_y_speed writes result")
     for mask, gap in zip(masks, trace(args.gap, path, rom, pads, False), strict=True):
         trial, tick, (pad, _), (ram, pcs, blocks) = mask
         events = gap[3][1]
@@ -202,7 +204,7 @@ def run(args, path, rom):
                 raise ValueError(("dispatch", trial, tick, pcs))
             if FEET in pcs and pcs.index(FEET) < pcs.index(dispatch[0]):
                 raise ValueError(("probe before caller", trial, tick, pcs))
-            feet = [y for pc, y, _ in events if pc == FEET]
+            feet = [(y, v) for pc, y, _, v in events if pc == FEET]
             result = classify(previous, y0, mode, feet) if dispatch[0] == GROUND else "air"
             if result == "ok":
                 if prior_path != LANDING or pcs.count(0xb33e) != 1 or pcs.index(0xb33e) > pcs.index(GROUND):
@@ -210,11 +212,11 @@ def run(args, path, rom):
                 gap_stores(prg, tail, seen)
                 gap_stores(prg, blocks[0], seen)
             stats[result] += 1
-            if result == "air" and feet and feet[0] % 4096 >= 1280:
+            if result == "air" and feet and feet[0][0] % 4096 >= 1280:
                 stats["air_high_offset"] += 1
             print(trial, tick, pad, hex(dispatch[0]), 256*ram[0x6d]+ram[0x86],
-                  ",".join(f"{pc:x}/{y}/{m}" for pc, y, m in previous) or "-", y0, mode,
-                  ",".join(map(str, feet)) or "-", ",".join(hex(pc) for pc, _, _ in writes) or "-", result)
+                  ",".join(f"{pc:x}/{y}/{m}/{v}" for pc, y, m, v in previous) or "-", y0, mode,
+                  ",".join(f"{y}/{v}" for y, v in feet) or "-", ",".join(hex(pc) for pc, _, _, _ in writes) or "-", result)
         prior_path = tuple(pc for pc in pcs if pc in LANDING)
         tail = blocks[1]
         previous, y0, mode = writes, 256*ram[0xce]+ram[0x416], ram[0x1d]
@@ -230,12 +232,14 @@ def main():
     for name in ("mask", "gap", "rom", "movie"):
         parser.add_argument(name, type=Path)
     args = parser.parse_args()
-    snap = ((HEIGHT, 4353, 2), (CLEAR, 4097, 2))
+    snap = ((HEIGHT, 4353, 2, 384), (CLEAR, 4097, 2, 0))
     for previous, y, feet, expected in (
-            (snap, 4097, [4097], "ok"),
-            (snap[::-1], 4097, [4097], "order"),
-            (snap, 4097, [4353], "height"),
-            (snap, 4353, [4353], "snap"),
+            (snap, 4097, [(4097, 0)], "ok"),
+            (snap[::-1], 4097, [(4097, 0)], "order"),
+            (snap, 4097, [(4353, 0)], "height"),
+            (snap, 4353, [(4353, 0)], "snap"),
+            (snap, 4097, [(4097, 1)], "speed"),
+            ((snap[0], (CLEAR, 4097, 2, 256)), 4097, [(4097, 0)], "speed"),
             (snap, 4097, [], "missing")):
         if classify(previous, y, 0, feet) != expected:
             raise ValueError("insensitive control")
