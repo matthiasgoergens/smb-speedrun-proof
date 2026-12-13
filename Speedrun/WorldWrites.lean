@@ -76,54 +76,63 @@ For RTI use the interrupted instruction's original incoming edge. -/
 def branchTarget (pc w : Nat) :=
   (pc + 2 + 65536 + ((w/256%256 + 128)%256) - 128)%65536
 
-def lengthOK (op n : Nat) :=
+/-- Include the predecessor chain of JMP ($1EB5), plus JMP ($04F0)
+and the apparent world writer. -/
+def forbidden := [0xa61d,0xddc7,0xd8bf,0xd8bc,0xd8ba,0xd8b8]
+def avoid (pc : Nat) := !forbidden.contains pc
+
+/-- Restrict lengths only for opcodes needed by the backwards check.
+The other opcodes get every length between one and three. -/
+def lengthOK (op n : Nat) : Bool :=
   match op with
-  | 0x31 => n = 2 -- AND (zp),Y
-  | 0x0f => False -- undocumented
-  | 0x20 => n = 3 -- JSR
-  | _ => True
+  | 0x31 | 0xc0 | 0xf0 | 0xb0 | 0x15 | 0x71 | 0xc9 | 0xd0 => n == 2
+  | 0x20 | 0xad | 0x4e | 0x39 => n == 3
+  | 0x0f | 0x07 | 0x42 => false
+  | _ => true
 
 inductive Incoming (ps : List Nat) : Nat → Prop where
   | engine (jump : JumpEngine.Reaches ps dest) : Incoming ps dest
   | pair (read : fetch ps i = some w) : Incoming ps (w%65536)
   | branch (read : fetch ps i = some w) (op : w%32 = 16) :
       Incoming ps (branchTarget (0x8000+i) w)
-  | next (read : fetch ps i = some w) (size : 1 ≤ n ∧ n ≤ 3)
-      (length : lengthOK (w%256) n) : Incoming ps (0x8000+i+n)
+  | next (prev : Incoming ps (0x8000+i)) (read : fetch ps i = some w) (size : 1 ≤ n ∧ n ≤ 3)
+      (length : lengthOK (w%256) n = true) : Incoming ps (0x8000+i+n)
+  | ram (prev : Incoming ps (0x8000+i)) (read : fetch ps i = some w)
+      (op : w%256 = 0x6c) (internal : w/256 < 0x2000)
+      (other : 0x8000+i ≠ 0x8e16) : Incoming ps dest
 
 def targets (pc w : Nat) :=
-  w%65536 != 0xa61d && (w%32 != 16 || branchTarget pc w != 0xa61d)
+  avoid (w%65536) && (w%32 != 16 || avoid (branchTarget pc w)) &&
+    (w%256 != 0x6c || 0x2000 ≤ w/256 || pc == 0x8e16 || !avoid pc)
 
-theorem isolated (calls : auditPages (JumpEngine.checkCall ps) 0x8000 ps = true)
+def before (ps : List Nat) (dest n : Nat) :=
+  match fetch ps (dest-n-0x8000) with
+  | none => false
+  | some w => !lengthOK (w%256) n || !avoid (dest-n)
+
+def closed (ps : List Nat) :=
+  forbidden.all (fun dest => [1,2,3].all (before ps dest))
+
+theorem excludes (calls : auditPages (JumpEngine.checkCall avoid ps) 0x8000 ps = true)
     (engine : JumpEngine.Engine (imageCode ps)) (ok : auditPages targets 0x8000 ps = true)
-    (localBytes : fetch ps 0x261a = some 0x200f31 ∧
-      fetch ps 0x261b = some 0x6e200f ∧ fetch ps 0x261c = some 0x666e20)
-    (edge : Incoming ps pc) : pc ≠ 0xa61d := by
-  cases edge with
+    (localBytes : closed ps = true) (edge : Incoming ps pc) : avoid pc = true := by
+  induction edge with
   | engine jump => exact JumpEngine.safe calls engine jump
-  | pair read =>
-    have h := verified ok read
-    simp [targets] at h
-    exact h.1
+  | pair read => exact (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (verified ok read)).1).1
   | branch read op =>
     have h := verified ok read
     simp [targets,op] at h
-    exact h.2
-  | @next i w n read size length =>
-    intro eq
-    have cases : i = 0x261a ∨ i = 0x261b ∨ i = 0x261c := by omega
-    rcases cases with rfl|rfl|rfl
-    · rw [localBytes.1] at read
-      cases read
-      change n = 2 at length
-      omega
-    · rw [localBytes.2.1] at read
-      cases read
-      exact length
-    · rw [localBytes.2.2] at read
-      cases read
-      change n = 3 at length
-      omega
+    exact h.1.2
+  | @next i w n prev read size length ih =>
+    apply Classical.byContradiction
+    intro fail
+    have member : 0x8000+i+n ∈ forbidden := by simpa [avoid] using fail
+    have test := List.all_eq_true.mp (List.all_eq_true.mp localBytes _ member) n
+      (by simp; omega)
+    simp [before,read,length,ih] at test
+  | ram prev read op internal other ih =>
+    have h := verified ok read
+    simp [targets,op,Nat.not_le.mpr internal,other,ih] at h
 
 def Isolated (ps : List Nat) := ∀ ⦃pc⦄, Incoming ps pc → pc ≠ 0xa61d
 

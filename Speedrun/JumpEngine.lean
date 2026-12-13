@@ -60,16 +60,16 @@ theorem readPRG (r : ROM) (post : CPU → Bool) (pc : Nat) (s : CPU) (x : Byte) 
 
 /-- Scan all PRG offsets for JSR $8E04, including any inside data.
 Allow even offsets too, so the ASL parity need not be assumed. -/
-def checkCall (ps : List Nat) (pc w : Nat) :=
+def checkCall (avoid : Nat → Bool) (ps : List Nat) (pc w : Nat) :=
   w != 0x8e0420 || (decide (0x8000 ≤ pointer pc ∧ pointer pc ≤ 0xff00) &&
-    (List.range 256).all (fun y => target (imageCode ps) pc (BitVec.ofNat 8 y) != 0xa61d))
+    (List.range 256).all (fun y => avoid (target (imageCode ps) pc (BitVec.ofNat 8 y))))
 
 def Reaches (ps : List Nat) (dest : Nat) :=
   ∃ i s x tail, fetch ps i = some 0x8e0420 ∧
     ∀ test, dispatch (imageCode ps) (0x8000+i) s x tail test = test dest
 
-theorem safe (audit : auditPages (checkCall ps) 0x8000 ps = true)
-    (code : Engine (imageCode ps)) (h : Reaches ps dest) : dest ≠ 0xa61d := by
+theorem safe (audit : auditPages (checkCall avoid ps) 0x8000 ps = true)
+    (code : Engine (imageCode ps)) (h : Reaches ps dest) : avoid dest = true := by
   obtain ⟨i,s,x,tail,read,run⟩ := h
   have checked := verified audit read
   simp only [checkCall,bne_self_eq_false,Bool.false_or,Bool.and_eq_true,
@@ -77,9 +77,9 @@ theorem safe (audit : auditPages (checkCall ps) 0x8000 ps = true)
   let y := inc (s.a <<< 1)
   have pass := List.all_eq_true.mp checked.2 y.toNat (List.mem_range.mpr y.isLt)
   simp only [BitVec.ofNat_toNat] at pass
-  have out := run (fun t => t != 0xa61d)
+  have out := run avoid
   rw [code.2.2.2 _ checked.1] at out
-  exact bne_iff_ne.mp (out.symm.trans pass)
+  exact out.symm.trans pass
 
 end JumpEngine
 end Speedrun.Warps.WorldWrites

@@ -132,11 +132,11 @@ there is no incoming edge under three control-flow assumptions.
 * Relative branches use a signed byte displacement from the next
   instruction. Lean checks every offset, even inside other code.
 * Other transfers resume ordinary execution, take a consecutive
-  little-endian pair from PRG, or use the [jump routine](#can-a-jump-table-read-wrap)
-  below. The pair for $A61D does not occur anywhere in PRG. This
-  covers direct jumps and calls, vectors and normal returns.
-  Untracked computed destinations and corrupted stacks remain
-  outside the argument.
+  little-endian pair from PRG, use the [jump routine](#can-a-jump-table-read-wrap)
+  below, or jump through another internal RAM pointer. The pair
+  for $A61D does not occur anywhere in PRG. This covers direct jumps
+  and calls, vectors and normal returns. Untracked computed
+  destinations and corrupted stacks remain outside the argument.
 
 The py65 check takes every candidate branch and uses the disassembler
 for instruction lengths. Mutations introduced a forward branch, a
@@ -268,6 +268,39 @@ All jumps in these five traces used $8E16. The checker verifies
 the caller, return bytes, stack pointer, final Y, saved pointer,
 destination and frame-end RAM against the stock core. Both scripts
 accept `--verbose` for individual observations.
+
+### Can any other JMP read a destination from internal RAM?
+
+`WorldBytes.onlyRAMJump` proves that every reachable indirect JMP
+whose pointer is below $2000 must be at $8E16 in this model. The
+scan includes unaligned instructions and all RAM mirrors. At any
+other such JMP grant **every possible destination**. The only two
+additional candidates are $D8BF reading $1EB5 and $DDC7 reading
+$04F0. Forcing each to execute with pointer bytes $1D and $A6
+in py65 reached the apparent world writer.
+
+[WorldWrites.excludes](../Speedrun/WorldWrites.lean) proves by
+induction that no incoming path reaches any of six addresses.
+
+| Destination | Possible sequential predecessor |
+| --- | --- |
+| $A61D, $DDC7, $D8B8 | None |
+| $D8BA | $D8B8 |
+| $D8BC | $D8BA |
+| $D8BF | $D8BC |
+
+No PRG pair, relative branch or jump routine result enters this
+set. The kernel checks the preceding three offsets of each address
+using only the necessary opcode lengths. All other opcodes may
+advance by one, two or three bytes. A return from a normal call
+may use the caller's three-byte step. The py65 jump test above
+independently recovers the same set with the disassembler.
+
+This still assumes that the JMP at $8E16 comes through the routine
+with an intact return address. Transfers through I/O or cartridge
+expansion space must already have a covered destination. There is
+no general proof against jumping into the middle of a routine or
+executing code outside PRG.
 
 ### Can a continue or a player swap skip worlds?
 

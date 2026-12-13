@@ -186,7 +186,9 @@ def prove(prg, directory):
     writes = Path(__file__).with_name("world-writes.lean.in").read_text()
     writes = writes.replace("#ENGINE", "#" + str(list(prg[0xe04:0xe19])))
     check(directory, "WorldBytes", scoped(writes, "WorldBytes"),
-          ["WorldBytes.engine", "WorldBytes.wrapped", "WorldBytes.isolatedData", "WorldBytes.started", "WorldBytes.allowed", "WorldBytes.routes"])
+          ["WorldBytes.onlyRAMJump", "WorldBytes.otherRAM", "WorldBytes.engine",
+           "WorldBytes.wrapped", "WorldBytes.isolatedData", "WorldBytes.started",
+           "WorldBytes.allowed", "WorldBytes.routes"])
     global_run = "import ThirdCode\nimport CameraCode\nimport SavedCode\nimport LeftCode\nimport FloorCode\n"
     global_run += Path(__file__).with_name("global-run.lean.in").read_text()
     global_run += Path(__file__).with_name("raised-link.lean.in").read_text()

@@ -13,8 +13,39 @@ from pathlib import Path
 
 from py65.devices.mpu6502 import MPU
 
+from check_world_store import incoming
 from prove_accel import PRG_DIGEST
 from replay import read_rom
+
+
+def backwards(prg):
+    """Find every JMP through internal RAM and follow all possible predecessors."""
+    sites = {0x8000+i: int.from_bytes(prg[i+1:i+3], "little")
+             for i in range(len(prg)-2) if prg[i] == 0x6C and prg[i+2] < 0x20}
+    if sites != {0x8E16: 6, 0xD8BF: 0x1EB5, 0xDDC7: 0x4F0}:
+        raise ValueError(("indirect RAM sites", sites))
+    cpu = MPU(memory=[0] * 0x8000 + list(prg))
+    del sites[0x8E16]
+    for pc, pointer in sites.items():
+        # py65 has flat memory. Supply the bytes at the effective addresses.
+        cpu.memory[pointer:pointer+2] = [0x1D, 0xA6]
+        cpu.pc = pc
+        cpu.step()
+        if cpu.pc != 0xA61D:
+            raise ValueError(("forced RAM jump", pc, cpu.pc))
+    pending = [0xA61D, *sites]
+    blocked = set()
+    while pending:
+        dest = pending.pop()
+        if dest in blocked:
+            continue
+        blocked.add(dest)
+        for kind, pc in incoming(cpu, dest):
+            if kind != "next":
+                raise ValueError(("external entry", kind, pc, dest))
+            pending.append(pc)
+    print("closed predecessor set", [hex(pc) for pc in sorted(blocked)])
+    return blocked
 
 
 class Memory(list):
@@ -74,6 +105,7 @@ def main():
     prg = read_rom(args.rom)[16:32784]
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         parser.error("expected the World NTSC PRG")
+    blocked = backwards(prg)
     callers = [0x8000+i for i in range(len(prg)-2) if prg[i:i+3] == b"\x20\x04\x8e"]
     if len(callers) != 18:
         raise ValueError(("caller count", callers))
@@ -86,8 +118,8 @@ def main():
         for a, (lo, hi, target) in enumerate(results):
             wrapped += hi < lo
             below += target < 0x8000
-            if target == 0xA61D:
-                raise ValueError(("world writer reached", caller, a))
+            if target in blocked:
+                raise ValueError(("unexpected jump entry", caller, a, target))
             if args.verbose:
                 print(f"${caller:04X} A=${a:02X} reads ${lo:04X} ${hi:04X} JMP ${target:04X}")
         exceptional = results[127][2]
