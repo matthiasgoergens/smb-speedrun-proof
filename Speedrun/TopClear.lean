@@ -36,7 +36,7 @@ def clearPath (rom : ROM) (s : CPU) (test : Int → Bool) :=
   feetToSides rom s (clearSides rom test)
 
 def ClearCode (rom : ROM) :=
-  ∀ s p y test, 473 ≤ p → p ≤ 482 → 75 ≤ y → y < 120 →
+  ∀ s p y test, 473 ≤ p → p ≤ 482 → 72 ≤ y → y < 120 →
     clearPath rom (clearSetup s p y) test =
       let same := test (coord (clearSetup s p y).ram)
       if y < 112 then same else choose (s.ram 0x9f).msb same false
@@ -108,7 +108,7 @@ has unchanged position, excluding even a fractional crossing. -/
 theorem LastProbe.height (clear : TopGeometry rom) (wall : ImpedeBlock rom)
     (code : Background.ProbeCode rom) (last : LastProbe rom exitX y v)
     (lo : 474*256 ≤ exitX) (hi : exitX < 484*256)
-    (bottom : 75*256 ≤ y) (rising : 112*256 ≤ y → v < 0) : 120*256 ≤ y := by
+    (bottom : 72*256 ≤ y) (rising : 112*256 ≤ y → v < 0) : 120*256 ≤ y := by
   apply Int.le_of_not_gt
   intro high
   obtain ⟨s,u,p,pixel,sign,trace,range,slow,hit,seen⟩ := last

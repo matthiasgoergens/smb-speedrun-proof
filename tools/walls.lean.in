@@ -28,13 +28,13 @@ theorem clearCode : ClearCode rom := by
   intro s p y test lo hi bottom top
   have pixel : p = 473 ∨ p = 474 ∨ p = 475 ∨ p = 476 ∨ p = 477 ∨
       p = 478 ∨ p = 479 ∨ p = 480 ∨ p = 481 ∨ p = 482 := by omega
-  obtain ⟨r,k,hr,hk,rfl⟩ : ∃ r k : Nat, r ≤ 8 ∧ k ≤ 4 ∧ y = 75 + 5*r + k :=
-    ⟨(y-75)/5,(y-75)%5,by omega,by omega,by omega⟩
-  have row : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 ∨ r = 8 := by omega
-  have off : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+  obtain ⟨r,k,hr,hk,rfl⟩ : ∃ r k : Nat, r ≤ 7 ∧ k ≤ 5 ∧ y = 72 + 6*r + k :=
+    ⟨(y-72)/6,(y-72)%6,by omega,by omega,by omega⟩
+  have row : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 ∨ r = 7 := by omega
+  have off : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 := by omega
   rcases pixel with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
-  all_goals rcases row with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
-  all_goals rcases off with rfl|rfl|rfl|rfl|rfl
+  all_goals rcases row with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases off with rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 #print axioms clearCode
 

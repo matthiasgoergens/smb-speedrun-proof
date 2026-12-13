@@ -48,26 +48,29 @@ theorem TopStep.stays (side : TopCode rom) (wall : ImpedeBlock rom)
   · split at out <;> omega
   · contradiction
 
-/-- From Y = 128, the first thirteen jump updates cannot reach
+/-- From Y = 128, the first fourteen jump updates cannot reach
 Y = 112 while descending. Only the first two can remain
 at side-probe height. The last update may strike the ceiling. -/
 theorem topArc (c : Class) (hold n : Nat) (lo : 1 ≤ hold) (hi : hold ≤ 32)
-    (age : n ≤ 13) :
+    (age : n ≤ 14) :
     let r := flight c 128 hold n
     (0 < n → r.y < 112*256 ∨ r.v < 0) ∧
     (120*256 ≤ r.y → n ≤ 2) ∧
     (∀ k ≤ n, r.y ≤ (flight c 128 hold k).y ∨ r.y < 120*256) ∧
-    75*256 ≤ r.y ∧ (r.y = 128*256 ∨ r.y ≤ 124*256) := by
-  have checked : ∀ h : Fin 32, ∀ j : Fin 14,
+    72*256 ≤ r.y ∧ (r.y = 128*256 ∨ r.y ≤ 124*256) := by
+  have checked : ∀ h : Fin 32, ∀ j : Fin 15,
       let r := flight c 128 (h.val+1) j.val
       (0 < j.val → r.y < 112*256 ∨ r.v < 0) ∧
       (120*256 ≤ r.y → j.val ≤ 2) ∧
-      (∀ k : Fin 14, k.val ≤ j.val → r.y ≤ (flight c 128 (h.val+1) k.val).y ∨
-        r.y < 120*256) ∧ 75*256 ≤ r.y ∧ (r.y = 128*256 ∨ r.y ≤ 124*256) := by
+      (∀ k : Fin 15, k.val ≤ j.val → r.y ≤ (flight c 128 (h.val+1) k.val).y ∨
+        r.y < 120*256) ∧ 72*256 ≤ r.y ∧ (r.y = 128*256 ∨ r.y ≤ 124*256) := by
     cases c <;> decide +kernel
   have ok := checked ⟨hold-1,by omega⟩ ⟨n,by omega⟩
   rw [show (⟨hold-1,by omega⟩ : Fin 32).val+1 = hold by simp; omega] at ok
   exact ⟨ok.1,ok.2.1,fun k le ↦ ok.2.2.1 ⟨k,by omega⟩ le,ok.2.2.2⟩
+
+-- The old lower bound of 75 pixels fails one update later.
+example : (flight .fast 128 13 14).y = 18488 := by decide +kernel
 
 /-- The final push from a landing or an airborne move. At Y = 128
 start after the height snap. In the air start at the head probe
@@ -108,7 +111,7 @@ ordinary relaunch can reach that pixel on a final forward correction. -/
 theorem stayAfterLanding {x : Nat → Int} {l b d : Nat} (side : TopCode rom) (wall : ImpedeBlock rom)
     (probe : Background.ProbeCode rom) (clear : TopGeometry rom)
     (before : x l < 477*256) (delay : d ≤ b) (land : l ≤ d)
-    (age : b-d ≤ 13) (lo : 1 ≤ hold) (hi : hold ≤ 32)
+    (age : b-d ≤ 14) (lo : 1 ≤ hold) (hi : hold ≤ 32)
     (low : 474*256 ≤ x b) (high : x b < 484*256)
     (ground : ∀ t, l ≤ t → t < d → TopStep rom (x t) (x (t+1)) 128)
     (air : ∀ t, d ≤ t → t < b →
@@ -168,7 +171,7 @@ theorem TopInterruption.excluded (side : TopCode rom) (wall : ImpedeBlock rom)
   obtain ⟨i,l,d,y,v,g,c,hold,start,gain,land,delay,left,after,fall,ground,lo,hi,air,last⟩ := trace
   have duration := (shortlist candidate opening).1
   have before := fall.release floor (by omega) (by omega) (by omega) left after
-  have age : b-d ≤ 13 := by omega
+  have age : b-d ≤ 14 := by omega
   dsimp only at last
   obtain ⟨near,tile⟩ := stayAfterLanding side wall probe clear before delay (by omega : l ≤ d)
     age lo hi (by omega) (by omega) ground air last.1
