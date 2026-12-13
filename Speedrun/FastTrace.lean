@@ -10,7 +10,7 @@ allow a direct offset check beyond the tested side columns. -/
 def FastTrace (rom : ROM) (x : Nat → Int) (i m j : Nat) :=
   StripCode rom ∧ OffsetCode rom ∧
   ∃ (hold age : Nat) (pixel frac : Int), 1 ≤ hold ∧ hold ≤ 32 ∧
-    pixel%8 ≠ 7 ∧ 0 ≤ frac ∧ frac < 256 ∧
+    0 ≤ frac ∧ frac < 256 ∧
     let s := fun t ↦ (launch hold).after (age+(t-i))
     let y := fun t ↦ 256*pixel + frac + (s t).y
     RapidStep rom (x i) (x (i+1)) (y i) (s i).v ∧
@@ -21,14 +21,52 @@ def FastTrace (rom : ROM) (x : Nat → Int) (i m j : Nat) :=
     ∀ t, m < t → t < j → y t%4096 < 1280 →
       LandingTrace rom (x (t+1)) (y t) (s t).v
 
+def nextSpeedY (v : Int) :=
+  let w := v+144
+  if 1024 ≤ w ∧ 128 ≤ w%256 then 1024 else w
+
+/-- If a six-pixel move skips one landing window, a neighbouring
+window must lie inside any seven-probe interval containing the step. -/
+theorem skipNeighbour {y u : Nat → Int} (room : m+6 ≤ j)
+    (move : ∀ r, m ≤ r → r < j → y (r+1) = y r + u r ∧ u (r+1) = nextSpeedY (u r))
+    (lo : m ≤ t) (hi : t < j) (speed : u t = 1288) (skip : 5376 ≤ y t%4096 + u t) :
+    ∃ r, m ≤ r ∧ r ≤ j ∧ y r%4096 < 1280 := by
+  by_cases late : m+3 ≤ t
+  · obtain ⟨r,e⟩ : ∃ r, t = r+3 := ⟨t-3,by omega⟩
+    subst t
+    have prev (v : Int) (nz : nextSpeedY v ≠ 1024) : nextSpeedY v = v+144 := by
+      simp only [nextSpeedY] at nz ⊢
+      split
+      · rename_i h
+        rw [ite_eq_left h] at nz
+        exact (nz rfl).elim
+      · rfl
+    obtain ⟨a,va⟩ := move r (by omega) (by omega)
+    obtain ⟨b,vb⟩ := move (r+1) (by omega) (by omega)
+    obtain ⟨c,vc⟩ := move (r+2) (by omega) (by omega)
+    simp only [Nat.add_assoc,Nat.reduceAdd] at b vb c vc
+    rw [prev _ (by omega : nextSpeedY (u (r+2)) ≠ 1024)] at vc
+    rw [prev _ (by omega : nextSpeedY (u (r+1)) ≠ 1024)] at vb
+    rw [prev _ (by omega : nextSpeedY (u r) ≠ 1024)] at va
+    exact ⟨r,by omega,by omega,by omega⟩
+  obtain ⟨a,va⟩ := move t lo hi
+  obtain ⟨b,vb⟩ := move (t+1) (by omega) (by omega)
+  obtain ⟨c,vc⟩ := move (t+2) (by omega) (by omega)
+  obtain ⟨d,_⟩ := move (t+3) (by omega) (by omega)
+  simp only [Nat.add_assoc,Nat.reduceAdd] at b vb c vc d
+  rw [speed,show nextSpeedY 1288 = 1024 by decide] at va
+  rw [va,show nextSpeedY 1024 = 1024 by decide] at vb
+  rw [vb,show nextSpeedY 1024 = 1024 by decide] at vc
+  exact ⟨t+4,by omega,by omega,by omega⟩
+
 theorem FastTrace.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (gate : FootGate rom)
-    (trace : FastTrace rom x i m j) (room : m+4 ≤ j)
+    (trace : FastTrace rom x i m j) (order : i ≤ m) (room : m+6 ≤ j)
     (first : LargeReset x v i) (mid : LargeReset x v m) (last : LargeReset x v j)
     (left : 463*256 ≤ x (i+1)) (right : x (i+1) < 477*256)
     (inside : x (m+1) < 479*256) (after : ∀ t, m < t → t ≤ j+1 → 469*256 ≤ x t) :
     ∃ y u, FastPath rom x y u i m j := by
-  obtain ⟨strip,offset,hold,age,pixel,frac,lo,hi,aligned,l,h,entry,middle,exit,
+  obtain ⟨strip,offset,hold,age,pixel,frac,lo,hi,l,h,entry,middle,exit,
     low,high,land⟩ := trace
   let s := fun t ↦ (launch hold).after (age+(t-i))
   let y := fun t ↦ 256*pixel + frac + (s t).y
@@ -62,8 +100,19 @@ theorem FastTrace.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
     rw [next t a]
     simp only [Flight.step,(fall t a).2,↓reduceIte,Int.add_assoc,true_and]
     split <;> omega
-  · intro t _ _
-    exact fastNoSkip lo hi (age+(t-i)) pixel frac aligned l h
+  · intro t a z
+    by_cases safe : y t%4096 + (s t).v < 5376
+    · exact .inl safe
+    right
+    have peak : (s t).v ≤ 1280 ∨ ((s t).v = 1288 ∧
+        ((s t).y%2048 = 240 ∨ (s t).y%2048 = 80)) := fastPeak lo hi _
+    apply skipNeighbour (u := fun t ↦ (s t).v) room _ a z (by omega) (by omega)
+    intro r le _
+    have later : i ≤ r := by omega
+    unfold y
+    rw [next r later]
+    simp only [Flight.step,(fall r later).2,↓reduceIte,Int.add_assoc,nextSpeedY,and_self]
 
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.skipNeighbour
 #print axioms Speedrun.Warps.Skid.FastTrace.project

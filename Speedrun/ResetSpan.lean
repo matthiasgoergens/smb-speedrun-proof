@@ -108,7 +108,7 @@ theorem ResetSpan.near (code : PairCode rom) (floor : BandCode rom) (loop : Side
     omega
   · exact phase.short (by omega) (by omega)
   · obtain ⟨y,u,path⟩ := fast.elim id (fun trace ↦
-      trace.project code.movement code.wall loop column gate (by omega) first mid last left upper
+      trace.project code.movement code.wall loop column gate order room first mid last left upper
         inside (fun t l h ↦ after t l (by omega)))
     apply path.blocked floor order (by omega) (by omega)
     intro t l h

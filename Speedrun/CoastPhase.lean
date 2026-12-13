@@ -56,15 +56,20 @@ theorem fastFlightCap (lo : 1 ≤ hold) (hi : hold ≤ 32) (n : Nat) :
   dsimp [HeightSpeed]
   omega
 
+theorem fastPeak (lo : 1 ≤ hold) (hi : hold ≤ 32) (n : Nat) :
+    let s := (launch hold).after n
+    s.v ≤ 1280 ∨ (s.v = 1288 ∧ (s.y%2048 = 240 ∨ s.y%2048 = 80)) := by
+  have h := List.all_eq_true.mp launches (hold-1) (List.mem_range.mpr (by omega))
+  rw [show hold-1+1 = hold by omega] at h
+  exact (run _ h n).2.2
+
 /-- A six-pixel change is possible with a fractional launch. It cannot
 skip offsets 0 through 4 unless the launch pixel was 7 modulo 8. -/
 theorem fastNoSkip (lo : 1 ≤ hold) (hi : hold ≤ 32) (n : Nat)
     (pixel frac : Int) (aligned : pixel%8 ≠ 7) (lower : 0 ≤ frac) (upper : frac < 256) :
     let s := (launch hold).after n
     (256*pixel + frac + s.y)%4096 + s.v < 5376 := by
-  have h := List.all_eq_true.mp launches (hold-1) (List.mem_range.mpr (by omega))
-  rw [show hold-1+1 = hold by omega] at h
-  have := (run _ h n).2.2
+  have := fastPeak lo hi n
   dsimp only
   omega
 
