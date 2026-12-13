@@ -3,7 +3,7 @@ import ContactImage
 import Speedrun.ContactTie
 import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
-import Speedrun.FirstEight
+import Speedrun.SecondSpan
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -118,6 +118,15 @@ theorem eightClock {count : Nat}
     1049 + (x n/256-1348) ≤ (ticks:Int) ∧ x n/256 ≤ 1350 :=
   firstEightFour drift room opening roof total early
 
+theorem secondSpan {count : Nat}
+    (room : FreezeSearch.RoomWith x (fun a b ↦ FreezeSearch.MotionPrefix x a b ∧
+      SecondSpan Cartridge.read x s n a b) n count)
+    (opening : Drop.Opening x s) (roof : Roof.Path y v t m)
+    (total : n+m ≤ ticks) (early : ticks ≤ 1051) :
+    1050 + (x n/256-1348) ≤ (ticks:Int) ∧ x n/256 ≤ 1349 :=
+  secondFour drift feet (MovementCode.sameImage ▸ MovementCode.entryFeet)
+    room opening roof total early
+
 theorem nextWindow {count : Nat} (room : FreezeSearch.Room x n count)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b) :
     type_of% (nextEightWindow drift room opening candidate) :=
@@ -148,6 +157,7 @@ theorem rejectsSynthetic :
 #print axioms mediumOnly
 #print axioms retreat
 #print axioms eightClock
+#print axioms secondSpan
 #print axioms nextWindow
 #print axioms recorded
 #print axioms rejectsRecorded

@@ -1,0 +1,51 @@
+import Speedrun.GateSpan
+import Speedrun.SpanFlight
+
+namespace Speedrun.Warps.WorldStore
+open Skid FreezeSearch
+
+/-- Check just one qualifying span in a loose drift. If a landing
+interrupts the descent, the existing bump checks may be used instead. -/
+def SecondSpan (rom : Selector.ROM) (x : Nat → Int) (s : Nat → World11.Accel.Frame)
+    (n a b : Nat) :=
+  FirstEight rom x n a b ∧
+  (n ≤ 576 → (n:Int) = 574 + (x n/256 - 1348) →
+    BumpEvidence rom x s n a b ∨
+    (466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ PipeScroll.Entry x a b n ∧
+      PipeScroll.RecoveryWindow rom x b ∧
+      (slip x a b ≤ 223 → ProbeSeries rom x a (a+1)) ∧
+      (x (a+1) < 468*256 → Approach rom x a) ∧
+      ((∃ i j, GateSpan x a b i j) → ∃ i j, GateSpan x a b i j ∧ SpanFlight rom x a i)))
+
+theorem secondLower (code : DriftCode rom) (feet : ClearFeet rom) (entryFeet : FeetAt rom 469)
+    (room : RoomWith x (fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b) n count)
+    (opening : Drop.Opening x s) (short : n ≤ 576) :
+    575 + (x n/256 - 1348) ≤ (n:Int) := by
+  have first := firstEightLower code
+    (room.mapDrift (q := fun a b ↦ MotionPrefix x a b ∧ FirstEight rom x n a b)
+      (fun _ _ h ↦ ⟨h.1,h.2.1⟩)) opening short
+  apply Int.le_of_not_gt
+  intro early
+  have clock : (n:Int) = 574 + (x n/256 - 1348) := by omega
+  obtain ⟨_,r,a,b,_,finish,camera,candidate,fail,motion,_,check⟩ := room.recorded opening short
+  rcases check short clock with old | ⟨left,right,entry,recovery,probes,approach,cover⟩
+  · exact old.excluded code r short opening finish camera candidate
+      (pipeBudget r short finish candidate opening camera) fail motion
+  have pair := gateSpan code r opening candidate motion left right finish camera entry recovery
+    probes short clock feet approach
+  obtain ⟨i,j,⟨lo,gap,hi,gain,_,l,h,inside⟩,flight⟩ := cover pair
+  exact flight.excluded code entryFeet r.start opening candidate lo (by omega) (by omega) l h
+    (fun t low high ↦ inside t low (by omega))
+
+theorem secondFour (code : DriftCode rom) (feet : ClearFeet rom) (entryFeet : FeetAt rom 469)
+    (room : RoomWith x (fun a b ↦ MotionPrefix x a b ∧ SecondSpan rom x s n a b) n count)
+    (opening : Drop.Opening x s) (roof : Roof.Path y v t m)
+    (total : n+m ≤ ticks) (early : ticks ≤ 1051) :
+    1050 + (x n/256-1348) ≤ (ticks:Int) ∧ x n/256 ≤ 1349 := by
+  have := Roof.lower roof
+  have := secondLower code feet entryFeet room opening (by omega)
+  omega
+
+end Speedrun.Warps.WorldStore
+#print axioms Speedrun.Warps.WorldStore.secondLower
+#print axioms Speedrun.Warps.WorldStore.secondFour
