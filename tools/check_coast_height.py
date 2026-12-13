@@ -34,6 +34,43 @@ def background(cpu, ram, pixel, y, vy, speed, coin, brick, slot=0, timer=0):
     raise ValueError(("background", hex(cpu.pc), cpu.sp))
 
 
+def check_flights(cpu):
+    m = cpu.memory
+    overshoots = []
+    for hold in range(1, 33):
+        m[0xb5], m[0xce], m[0x416] = 1, 176, 0
+        m[0x9f], m[0x433] = 251, 0
+        m[0x747], m[0x70e] = 0, 0
+        y, v = 432*256, -1280
+        for tick in range(60):
+            if v > 1280:
+                overshoots.append((hold, tick, v, y % 256))
+            if not -1280 <= v or v + y % 256 >= 1536:
+                raise ValueError(("flight bound", hold, tick, y, v))
+            m[0x709] = 40 if tick < hold else 144
+            cpu.pc, cpu.sp, cpu.p = 0xbf4d, 0xfd, cpu.UNUSED
+            cpu.stPushWord(0x7fff)
+            run_to(cpu, 0x8000)
+            y += v
+            v += m[0x709]
+            if v >= 1024 and v % 256 >= 128:
+                v = 1024
+            pos = 65536*m[0xb5] + 256*m[0xce] + m[0x416]
+            vel = 256*((m[0x9f]+128) % 256-128) + m[0x433]
+            print("flight", hold, tick, pos, vel)
+            if (pos, vel, cpu.sp) != (y, v, 0xfd):
+                raise ValueError(("flight", hold, tick, y, v, pos, vel))
+    if overshoots != [(3, 20, 1288, 240), (21, 33, 1288, 80)]:
+        raise ValueError(("overshoots", overshoots))
+    for frac in (247, 248):
+        m[0xce], m[0x416], m[0x9f], m[0x433] = 175, frac, 5, 8
+        cpu.pc, cpu.sp, cpu.x, cpu.p = 0xbfd7, 0xfd, 0, cpu.UNUSED
+        run_to(cpu, 0xbfef)
+        print("carry", frac, m[0xce], m[0x416])
+        if m[0xce] != (180 if frac == 247 else 181):
+            raise ValueError(("carry", frac, m[0xce]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("core", "rom", "maru"):
@@ -48,6 +85,7 @@ def main():
     m = cpu.memory
     m[0x8000:] = prg
 
+    check_flights(cpu)
     for y, frac, v in product((73, 176), (0, 1, 127, 128, 255), range(-1280, 1281)):
         m[0xce], m[0x416], m[0x9f], m[0x433] = y, frac, (v//256) % 256, v % 256
         cpu.pc, cpu.sp, cpu.x, cpu.p = 0xbfd7, 0xfd, 0, cpu.UNUSED

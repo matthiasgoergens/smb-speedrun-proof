@@ -1,3 +1,4 @@
+import Speedrun.CoastPhase
 import Speedrun.Impede
 
 namespace Speedrun.Warps.Skid
@@ -19,15 +20,17 @@ def verticalSpeed (m : RAM) : Int :=
 
 /-- Include updates without integration. On a gravity call use the
 speed after any jump initialisation and before acceleration. -/
-def VerticalMove (rom : ROM) (y z : Nat) (v : Int) :=
+def VerticalMove (rom : ROM) (y z : Nat) (v : Int) (frac : Nat) :=
   (z = y ∧ v = 0) ∨ ∃ s : CPU, (s.ram 0xce).toNat = y ∧ verticalSpeed s.ram = v ∧
+    (s.ram 0x416).toNat = frac ∧
     execute rom (.before 0xbfef) (fun t ↦ decide ((t.ram 0xce).toNat = z))
       16 0xbfd7 s 0 [] = true
 
-theorem VerticalMove.bounds (code : GravityCode rom) (move : VerticalMove rom y z v)
-    (low : 73 ≤ y) (high : y ≤ 176) (up : -1280 ≤ v) (down : v ≤ 1280) :
+theorem VerticalMove.bounds (code : GravityCode rom) (move : VerticalMove rom y z v frac)
+    (low : 73 ≤ y) (high : y ≤ 176) (speed : HeightSpeed v frac) :
     y ≤ z+5 ∧ z ≤ y+5 ∧ (0 ≤ v → y ≤ z) ∧ (v ≤ 0 → z ≤ y) := by
-  rcases move with ⟨rfl,_⟩ | ⟨s,rfl,rfl,run⟩
+  obtain ⟨up,down⟩ := speed
+  rcases move with ⟨rfl,_⟩ | ⟨s,rfl,rfl,rfl,run⟩
   · omega
   rw [code s (fun b ↦ decide (b.toNat = z))] at run
   simp only [choose,ite_self,decide_eq_true_eq] at run

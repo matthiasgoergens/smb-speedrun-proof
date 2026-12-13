@@ -21,8 +21,7 @@ def InPassage (y : Nat) (v : Int) (coin : Bool) :=
 Only require the floor trace if the coin is already gone. Exclude
 new launches after ceiling hits and downward motion from support. -/
 structure HeightStep (rom : ROM) (pixel y z : Nat) (v w : Int) (coin next : Bool) : Prop where
-  speed : -1280 ≤ v ∧ v ≤ 1280
-  move : ∃ raw, VerticalMove rom y raw v ∧
+  move : ∃ raw frac, HeightSpeed v frac ∧ VerticalMove rom y raw v frac ∧
     (z = raw ∨ (z = raw / 16 * 16 ∧ raw % 16 ≤ 4)) ∧
     (73 ≤ raw → raw ≤ 77 → ∃ b, CeilingContact rom pixel raw b ∧
       (b.msb = false → 0 ≤ w)) ∧
@@ -33,8 +32,8 @@ structure HeightStep (rom : ROM) (pixel y z : Nat) (v w : Int) (coin next : Bool
 theorem HeightStep.preserve (code : HeightCode rom) (step : HeightStep rom pixel y z v w coin next)
     (lo : 464 ≤ pixel) (hi : pixel ≤ 471) (prev : InPassage y v coin) : InPassage z w next := by
   obtain ⟨low,high,up,down,clear⟩ := prev
-  obtain ⟨⟨minV,maxV⟩,⟨raw,motion,snap,head,pick,floor⟩,support⟩ := step
-  obtain ⟨_,_,_,_⟩ := motion.bounds code.gravity low high minV maxV
+  obtain ⟨⟨raw,frac,speed,motion,snap,head,pick,floor⟩,support⟩ := step
+  obtain ⟨_,_,_,_⟩ := motion.bounds code.gravity low high speed
   have bounds : 73 ≤ raw ∧ raw ≤ 180 := by omega
   have landing : 176 < raw → z = 176 := by
     intro h
