@@ -31,6 +31,9 @@ approach, recovery and collision assumptions. It covers both
 release ticks 212 and 213. For tick 213,
 [one selected movement call](notes/warps.md#which-calls-matter-at-release-tick-213)
 rules out an entire family of synthetic shortcuts.
+[Linked ROM calls](notes/warps.md#can-we-derive-the-whole-recovery-trace)
+can supply the whole recovery trace, even with a stale saved speed
+at the wall. The collision outcomes and links still need evidence.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final

@@ -358,6 +358,37 @@ for states 0, 1 and 2, the NTSC movement path runs exactly when
 `$070B` is zero. If a skipped update leaves X unchanged, the
 progress bound already rules out a cheap recovery.
 
+### Can we derive the whole recovery trace?
+
+[PadTrace](../Speedrun/PadTrace.lean) gives a second way to supply
+the recovery evidence. `ContactCode.padTrace` starts at the final
+push and proves the movement inequalities for any number of linked
+updates. `ContactCode.padFirstWall` gives both the 21-move trace
+and the first-wall check. `Chain.record` inserts the event into the
+series used by the global proof. For releases through tick 212 the
+second probe uses the same packed velocity as the second result
+of the chain. For tick 213 and a 576-tick finish before pixel 1349,
+supply three more moves to cover the 24-move bound.
+
+The push clears the high speed byte. The saved magnitude at
+`$0700` can still be any byte. Even then, animation either preserves
+both velocity bytes or clears both, and the land friction tables
+allow a gain of at most 456 units from rest. Whenever the signed
+speed byte becomes positive, friction has written its magnitude
+or neutral airborne movement has preserved a previously correct
+value. Induction then allows the tighter acceleration bounds
+at positive speed without assuming a fresh cache at the wall.
+
+The chain still needs a push with a signed speed byte
+between −40 and zero, a starting X of at least 128 pixels on each update, dry
+movement, and a linked direction call at positive speed. It links
+position, velocity, facing and saved magnitude across the omitted
+code. It allows a collision to cancel progress and clear the speed
+byte, or a skipped move to make no forward progress and preserve
+velocity and cache. A forward collision correction needs separate
+treatment. Approach, pipe entry, camera and contact evidence remain
+premises. We have not proved that all cartridge runs admit a chain.
+
 Run `uv run tools/check_pad_motion.py "$rom" > pad-motion.tsv` after
 `lake build` for the [py65 comparison](../tools/check_pad_motion.py).
 It compares the Lean fragments to continuous execution from `$B0E9`
@@ -365,12 +396,23 @@ to `$B141` before collision. The original 12,288 synthetic cases
 cover every saved pad, four masks, three movement states, two
 facings and both previous A-button states. The original timer
 choice was tied to speed. The second pass varies it separately.
-These passes overlap. All 24,576 comparisons and three active
-controls matched position, packed speed and facing. Increasing the
-expected speed by one unit failed every active comparison. Six
+These passes overlap.
+
+Another 13,824 cases pair each of 1,536 reset states with nine
+saved magnitudes. Changing only the saved magnitude from zero
+changed the output velocity in 3,612 of 12,288 comparisons.
+This is a count on the synthetic grid. It says nothing about the
+frequency of such states in play. A further 512 controls cover
+all 256 saved values on neutral airborne movement and Right.
+Neutral preserved every byte and Right refreshed it.
+
+All 38,915 active cases matched position, signed packed speed,
+facing and saved magnitude. Increasing either expected speed or
+expected magnitude by one failed every active comparison. Six
 controls with `$070B` set to 1 or 255 left position and speed unchanged
-in py65 and failed the active dispatch check in Lean. These tests
-do not establish reachability from power-on.
+in py65 and failed the active dispatch check in Lean. The 38,921
+rows test the fragments before collision. They do not establish
+reachability from power-on or verify the links between moves.
 
 ### Does the late recovery check exclude anything?
 
