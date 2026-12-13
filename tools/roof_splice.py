@@ -12,6 +12,18 @@ from replay import BUTTON_IDS, read_movie, read_rom, replay
 SOURCE = "66f28af696f95f642ae962829d51a4d7071ee3255cf39b277c84c6f3ff6e191b"
 START = 7245
 RIGHT, LEFT, A, RUN = 128, 64, 256, 129
+# First occurrences of (world, stage, mode, task, engine) in RAM.
+# Warp legs start at the intro load. Other legs start at first control.
+SPLITS = {
+    (0, 1, 1, 0, 5): 1942,
+    (3, 0, 1, 3, 8): 3979,
+    (3, 1, 1, 0, 5): 6040,
+    (7, 0, 1, 3, 8): 7931,
+    (7, 1, 1, 3, 8): 10977,
+    (7, 2, 1, 3, 8): 13120,
+    (7, 3, 1, 3, 8): 15221,
+    (7, 3, 2, 0, 8): 17865,
+}
 
 
 def roof(pads):
@@ -85,8 +97,12 @@ def write_movie(source, output, pads):
 def run(core, path, rom, label, pads, start, expected, phase, axe, main_rows=None):
     rows = []
     events = {}
+    boundaries = {}
 
     def capture(frame, r):
+        boundary = (r[0x75f], r[0x75c], r[0x770], r[0x772], r[14])
+        if boundary in SPLITS:
+            boundaries.setdefault(boundary, frame)
         if main_rows is not None and 6582 <= frame <= 7170:
             x = (256*r[0x6d]+r[0x86])*256+r[0x400]
             v = ((r[0x57]+128) % 256-128)*256+r[0x705]
@@ -108,6 +124,9 @@ def run(core, path, rom, label, pads, start, expected, phase, axe, main_rows=Non
     target = {"main": start-75, "play": (7931, phase)}
     if axe:
         target["axe"] = 17865
+        if boundaries != SPLITS:
+            raise ValueError((label, "split mismatch", boundaries))
+        print(label, "boundaries", *(boundaries[k] for k in SPLITS))
     if result != expected or events != target:
         raise ValueError((label, expected, target))
     return rows[:476]
