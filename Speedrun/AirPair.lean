@@ -165,6 +165,30 @@ theorem isolatedCost21 (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
   unfold lost at lead
   exact ⟨by omega,cost⟩
 
+/-- Even without a pipe observation, 23 moves suffice. The
+minimum loss after release exceeds the available 8,960 by 16. -/
+theorem airPair23 (code : MotionCode rom) (room : FreezeSearch.Room x n count)
+    (short : n ≤ 576) (endpt : b+23 ≤ n-6)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (r : Recovery.Trace x b 23 v f) (calls : Calls rom x b v f air 10)
+    (start : 0 ≤ v 0) : ∃ i, 1 ≤ i ∧ i ≤ 9 ∧ AirPair v f air i := by
+  apply Classical.byContradiction
+  intro bad
+  have win := isolatedWindow code r (by decide) (by decide) calls start
+    (fun i lo hi p ↦ bad ⟨i,lo,hi,p⟩)
+  have lead := charge (win 15 (by decide))
+  have cost := charge (win 23 (by decide))
+  rw [show deficit pairEnvelope 15 = 7232 by decide] at lead
+  rw [show deficit pairEnvelope 23 = 8976 by decide] at cost
+  have pre := candidate.2.2.1 s opening
+  have post := mono room.cap endpt (by omega)
+  have pipe := room.pipe
+  have brake := charge room.brake
+  rw [show deficit stop 6 = 1936 by decide,show n-6+6=n by omega] at brake
+  obtain ⟨hit,pushes,_,_,_,_,rise,_⟩ := candidate.1
+  unfold lost at *
+  omega
+
 /-- The camera needs eleven drift ticks. Their cost, the impact and
 the subsequent recovery exceed the 576-tick room budget. -/
 theorem airPairRequired (code : MotionCode rom) (room : FreezeSearch.Room x n count)
@@ -272,12 +296,12 @@ theorem firstPairInWall (code : MotionCode rom)
     exact ⟨k,l,h,found,fun t low lt p ↦ earlier ⟨t,low,lt,p⟩⟩
 
 /-- Both moves of the first pair lie in the tested foot columns.
-Retain the old interface for longer traces. -/
+No drift shortfall or late selector observations are required. -/
 theorem pairInWall (code : MotionCode rom) (room : FreezeSearch.Room x n count)
     (short : n ≤ 576) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
-    (r : Recovery.Trace x b 24 v f) (calls : Calls rom x b v f air 10)
-    (start : 0 ≤ v 0) (_late : 128 ≤ slip x a b ∨ TailCalls rom x b v f air) :
+    (r : Recovery.Trace x b 23 v f) (calls : Calls rom x b v f air 10)
+    (start : 0 ≤ v 0) :
     ∃ i, 1 ≤ i ∧ i ≤ 9 ∧ AirPair v f air i ∧
       ∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256 := by
   have sched := (schedule candidate opening).2.2 left right
@@ -285,7 +309,8 @@ theorem pairInWall (code : MotionCode rom) (room : FreezeSearch.Room x n count)
   have trace : Recovery.Trace x b 21 v f :=
     ⟨r.start,fun i hi ↦ r.step i (by omega),fun i hi ↦ r.move i (by omega)⟩
   apply firstPairInWall code candidate opening left right trace calls start
-  exact airPairRequired code room short endpt candidate opening r calls start
+  exact airPair23 code room short (by omega) candidate opening r calls start
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.isolatedCost
 #print axioms Speedrun.Warps.Skid.airPairRequired

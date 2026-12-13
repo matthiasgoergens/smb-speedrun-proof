@@ -133,19 +133,18 @@ relaunches, pauses and changes to the drift direction are free. -/
 theorem escapePair (code : PairCode rom) (room : FreezeSearch.Room x n count)
     (short : n ≤ 576) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
-    (r : Recovery.Trace x b 24 v f) (calls : Calls rom x b v f air 10)
-    (start : 0 ≤ v 0) (late : 128 ≤ slip x a b ∨ TailCalls rom x b v f air) :
+    (r : Recovery.Trace x b 23 v f) (calls : Calls rom x b v f air 10)
+    (start : 0 ≤ v 0) :
     ∃ i, 1 ≤ i ∧ i ≤ 9 ∧ AirPair v f air i ∧
       (∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256) ∧
       ¬ PairContact rom x b v i := by
   obtain ⟨i,lo,hi,pair,bounds⟩ :=
-    pairInWall code.movement room short candidate opening left right r calls start late
+    pairInWall code.movement room short candidate opening left right r calls start
   exact ⟨i,lo,hi,pair,bounds,pair.escapes code bounds⟩
 
 def PairCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-  ∃ v f air, Recovery.Trace x b 24 v f ∧ Calls rom x b v f air 10 ∧ 0 ≤ v 0 ∧
-    (128 ≤ slip x a b ∨ TailCalls rom x b v f air) ∧
+  ∃ v f air, Recovery.Trace x b 23 v f ∧ Calls rom x b v f air 10 ∧ 0 ≤ v 0 ∧
     ∀ i, 1 ≤ i → i ≤ 9 → AirPair v f air i →
       (∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256) →
       PairContact rom x b v i
@@ -154,9 +153,9 @@ theorem PairCoverage.excluded (code : PairCode rom)
     (room : FreezeSearch.Room x n count) (short : n ≤ 576)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (cover : PairCoverage rom x a b) : False := by
-  obtain ⟨left,right,v,f,air,r,calls,initial,late,contact⟩ := cover
+  obtain ⟨left,right,v,f,air,r,calls,initial,contact⟩ := cover
   obtain ⟨i,lo,hi,pair,bounds,miss⟩ :=
-    escapePair code room short candidate opening left right r calls initial late
+    escapePair code room short candidate opening left right r calls initial
   exact miss (contact i lo hi pair bounds)
 
 theorem pairRooms (code : PairCode rom) (path : FourTwo.Search ticks count x)

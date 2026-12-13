@@ -25,12 +25,11 @@ theorem escape (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (seq : Sequence rom x b v f air) : ∃ i, Escape rom x a b v f air i := by
   have r := seq.trace code.movement code.wall
-  have trace : Recovery.Trace x b 24 v f :=
+  have trace : Recovery.Trace x b 23 v f :=
     ⟨r.start,fun j h ↦ r.step j (by omega),fun j h ↦ r.move j (by omega)⟩
   obtain ⟨i,lo,hi,fast,whereAt,miss⟩ :=
     escapePair code room short candidate opening left right trace
       (fun j h ↦ seq.calls j (by omega)) (seq.start code.wall).1
-      (.inr (fun j _ h ↦ seq.calls j (by omega)))
   have before := secondBefore477 code.movement code.wall candidate left seq
   have slow := fun {p u} (hit : FeetContact rom p u) ↦
     hit.slow code.direction code.foot code.probe code.scroll code.head code.bump code.wall
