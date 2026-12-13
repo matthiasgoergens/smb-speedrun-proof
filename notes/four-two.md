@@ -845,6 +845,26 @@ costs another pixel of gain. This implication assumes neither an
 impact range nor a detailed recovery sequence. A missing trace
 can itself prevent classification.
 
+Even without the collision contracts, `AnyPercent.earlierCard`
+limits the possible saving to one frame rule. The main room needs
+at least 572 updates. Let h be the number of whole pixels past
+1,348 at entry, k the number of drift updates and n the room time.
+The maximum recovery gain through move 15 is 3,280 subpixels.
+Including the impact fraction, that requires k ≥ 8 + h. With the
+opening and brake costs, `pipeBudget` gives
+
+```
+384 k + slip + (x n − 1348 × 256) + 640 (576 − n) ≤ 6048
+h + (576 − n) ≤ 4
+```
+
+Thus the 4-2 movement total including the roof must be 1,047–1,051
+updates in a faster direct run. The only possible enabled tick
+is 1,866 before four frames of lag. This gives an axe lower bound
+of 17,844 in this relaxation. That number happens to coincide with
+the separate last-input result. It does not establish a playable
+earlier axe.
+
 **Lower landings.** At base Y = 144, 160 or 176, start with the
 ordinary landing trace. [LowerJump.lean](../Speedrun/LowerJump.lean)
 proves by induction that the player is either grounded at the base

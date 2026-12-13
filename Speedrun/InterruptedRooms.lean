@@ -50,11 +50,61 @@ theorem interruptedRooms (code : PairCode rom) (side : TopCode rom)
     exact (trace.excluded code side floor brick clear room (by omega) candidate opening).elim
   exact other
 
+/-- Extra whole pixels at the pipe also require more camera travel.
+The last inequality charges fractional overshoot as well. -/
+def PipeBudget (x : Nat → Int) (a b n : Nat) :=
+  let extra := x n / 256 - 1348
+  let k := (b : Int) - a - 1
+  572 ≤ n ∧ extra + (576 - (n : Int)) ≤ 4 ∧ 8 + extra ≤ k ∧
+    384*k + slip x a b + (x n - 1348*256) + 640*(576 - (n : Int)) ≤ 6048
+
+theorem pipeBudget (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (finish : b+21 ≤ n-6) (candidate : FourTwo.Contender x a b)
+    (opening : Drop.Opening x s)
+    (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256) :
+    PipeBudget x a b n := by
+  have first := candidate.2.2.1 s opening
+  obtain ⟨hit,pushes,_,_,_,_,_,_,v,f,trace,_⟩ := candidate.1
+  obtain ⟨gain,loss⟩ := Offsets.pairedRecovery trace
+  have brake := Offsets.charge room.brake
+  have := room.room
+  rw [show Offsets.deficit Offsets.stop 6 = 1936 by decide,
+    show n-6+6 = n by omega] at brake
+  have tail := Offsets.mono room.cap finish (by omega)
+  have := room.pipe
+  unfold Offsets.lost at first loss brake tail
+  have ticks : 8 + (x n / 256 - 1348) ≤ (b : Int) - a - 1 := by omega
+  unfold PipeBudget slip
+  omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.interruptedRooms
 
 namespace Speedrun.Warps.AnyPercent
 open Skid
+
+/-- Even without classifying a single wall contact, the search can
+save at most one frame rule. The enabled tick excludes lag. -/
+theorem earlierCard (d : Direct axe) (covered : Covered d)
+    (tunnel : Wall.Tunnel d.runOne) (castle : CastleRoute d.last)
+    (path : FourTwo.Search d.runFour count x) (opening : Drop.Opening x s)
+    (improve : axe < 17865) :
+    17844 ≤ axe ∧ 1047 ≤ d.runFour ∧ d.runFour ≤ 1051 ∧
+    1870 ≤ d.warpFour ∧ d.warpFour < 1891 ∧
+    ∀ tick : Nat, (tick + 1) % 21 = 19 →
+      542 + d.runFour + 48 + 27 + 48 + 154 ≤ tick + 4 →
+      tick + 4 ≤ d.warpFour → tick = 1866 := by
+  have := remaining_budget covered
+  have := Wall.split tunnel d.toFour
+  obtain ⟨_,journey⟩ := castle
+  have last : 2644 ≤ d.last := CastlePath.lower journey
+  obtain ⟨_,a,b,n,_,finish,time,room,camera,candidate,_⟩ :=
+    FourTwo.contenderCamera path d.toEight (by omega)
+  obtain ⟨_,grid,lo,hi⟩ := d.toEight
+  have bound := (pipeBudget room (by omega) finish candidate opening camera).1
+  refine ⟨by omega,by omega,by omega,by omega,by omega,?_⟩
+  intro tick phase before elapsed
+  omega
 
 /-- Keep the other direct splits but allow a 4-2 search with no
 coverage assumption or detailed recovery calls. A faster axe requires
@@ -67,24 +117,21 @@ theorem fasterUncovered (code : PairCode rom) (side : TopCode rom)
     count = 1 ∧ d.warpFour < 1891 ∧ ∃ a b n, 50 ≤ a ∧
       b+21 ≤ n-6 ∧ n+475 ≤ d.runFour ∧ FreezeSearch.Room x n count ∧
       x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
-      FourTwo.Contender x a b ∧ ¬ Interrupted rom x a b ∧
+      FourTwo.Contender x a b ∧ PipeBudget x a b n ∧ ¬ Interrupted rom x a b ∧
       ¬ SecondCoverage rom x a b ∧ ¬ PairCoverage rom x a b ∧
       ¬ FreezeSearch.Protected x b := by
-  have fast : d.warpFour < 1891 := by
-    have := remaining_budget covered
-    have := Wall.split tunnel d.toFour
-    obtain ⟨_,journey⟩ := castle
-    have last : 2644 ≤ d.last := CastlePath.lower journey
-    omega
+  have fast := (earlierCard d covered tunnel castle path opening improve).2.2.2.2.1
   obtain ⟨one,a,b,n,start,finish,time,room,camera,candidate,unprotected⟩ :=
     FourTwo.contenderCamera path d.toEight fast
   obtain ⟨_,_,lo,hi⟩ := d.toEight
   have short : n ≤ 576 := by omega
   obtain ⟨_,_,_,index⟩ := code.bump.index
   exact ⟨one,fast,a,b,n,start,finish,time,room,camera,candidate,
+    pipeBudget room short finish candidate opening camera,
     fun h ↦ h.excluded code side floor brick clear room short candidate opening,
     fun h ↦ h.excluded code side floor index candidate opening,
     fun h ↦ h.excluded code room short candidate opening,unprotected⟩
 
 end Speedrun.Warps.AnyPercent
+#print axioms Speedrun.Warps.AnyPercent.earlierCard
 #print axioms Speedrun.Warps.AnyPercent.fasterUncovered
