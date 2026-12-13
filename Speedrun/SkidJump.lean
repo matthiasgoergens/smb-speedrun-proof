@@ -257,13 +257,12 @@ structure FootLayout (t : CPU) : Prop where
   next : t.ram 0x67f = 0x52
   spring : t.ram 0x70e = 0
 
-/-- The head routine may call the block-object handler. Across that
-interval require only preservation of direction and preservation
-or clearing of the horizontal speed byte. -/
+/-- The head routine may call the block-object handler. Trace
+its stores before starting the precise foot simulation. -/
 def FeetContact (rom : ROM) (x v : Int) :=
   ∃ (s t u : CPU) (m n : RAM), FootLayout t ∧
     (∀ test, run rom (.call 0xb14c 0xaf93) test 7 0xb141 s = test m) ∧
-    Scroll.Trace rom 0xb14c m n ∧ Scroll.Stable n t.ram ∧
+    Scroll.Trace rom 0xb14c m n ∧ Background.HeadTrace rom n t.ram ∧
     (∀ test, feet rom t test = test (u.ram 0)) ∧
     Background.ProbeTrace rom t.ram u.ram 0xdcf6 ∧
     ∀ test : Int → Int → Bool,
@@ -271,7 +270,7 @@ def FeetContact (rom : ROM) (x v : Int) :=
 
 theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
     (stores : Background.ProbeCode rom) (scroll : Scroll.Code rom)
-    (impede : ImpedeBlock rom) (air : FeetContact rom x v)
+    (blocks : Background.HeadCode rom) (impede : ImpedeBlock rom) (air : FeetContact rom x v)
     (lo : 474*256 ≤ x) (hi : x < 488*256) : v ≤ 255 := by
   apply Int.le_of_not_gt
   intro fast
@@ -283,9 +282,9 @@ theorem FeetContact.slow (direction : DirectionBlock rom) (code : FeetCode rom)
   have right := positiveDirection direction s t (by
     rw [update]
     apply decide_eq_true
-    have prev := Scroll.stable scroll between
-    unfold Scroll.Stable at prev head
-    grind) (by rw [vel,atV]; omega)
+    obtain ⟨dir,speed⟩ := head.keep stores blocks
+    rw [← dir,← speed]
+    exact Scroll.stable scroll between) (by rw [vel,atV]; omega)
   have bounds : 474*256 ≤ coord t.ram ∧ coord t.ram < 488*256 := by omega
   simp only [coord,position,PlayerX.position,HorizontalPosition.units,BitVec.val_toFin] at bounds
   have page : t.ram 0x6d = 1 := by
@@ -574,7 +573,8 @@ recovery trace. No extra room between recovery and braking is needed.
 This is a direct certificate for the global route proof. -/
 theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
-    (scroll : Scroll.Code rom) (foot : FeetCode rom) (path : FourTwo.Search ticks count x)
+    (scroll : Scroll.Code rom) (foot : FeetCode rom) (blocks : Background.HeadCode rom)
+    (path : FourTwo.Search ticks count x)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
@@ -612,7 +612,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     rw [← Nat.add_assoc] at bounds
     have : v (i+1) ≤ 255 := contact.elim
       (fun h ↦ h.slow direction jump stores scroll impede bounds.1 bounds.2)
-      (fun h ↦ h.slow direction foot stores scroll impede bounds.1 bounds.2)
+      (fun h ↦ h.slow direction foot stores scroll blocks impede bounds.1 bounds.2)
     omega
 
 /-- Sufficient local conditions for the 4-2 split. Only a contact

@@ -51,7 +51,7 @@ inductive Trace (r : ROM) : Helper where
       Trace r a m t → Trace r q t n → Trace r p m n
   | jump : Head.Arrives r q → Trace r q m n → Trace r 0x8e16 m n
 
-def fields := [0x57,0x6d,0x86,0x400]
+def fields := [0x45,0x57,0x6d,0x86,0x400]
 
 def validEdge (pcs : List Nat) (w : Nat) (edge : Event × Nat) : Bool :=
   pcs.contains edge.2 && match edge.1 with

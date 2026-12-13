@@ -1,8 +1,8 @@
-import Speedrun.Helper
+import Speedrun.BlockWrites
 
 namespace Speedrun.Selector.Background
 
-/-- Trace from the head probe to the jump to ImpedePlayerMove.
+/-- Trace from the head or foot probe to the jump to ImpedePlayerMove.
 The used block path avoids the block-object subroutine. All calls
 in the prefix must return normally. -/
 def ProbeTrace (rom : ROM) (m n : RAM) (pc : Nat := 0xdcc1) :=
@@ -65,5 +65,56 @@ theorem ProbeTrace.keep (code : ProbeCode rom) (trace : ProbeTrace rom m n pc)
       simp only [coord,position,velocity,eq 0x6d rfl,eq 0x86 rfl,eq 0x400 rfl,
         eq 0x57 rfl,eq 0x705 rfl,and_self]
 
+/-- Up to the foot check, allow the block-object handler as well
+as the ordinary helpers. Keep a complete control path through the
+wall transfer, but require memory events only for this prefix. -/
+def HeadTrace (rom : ROM) (m n : RAM) :=
+  ∃ es tail, Path rom 0xdcc1 ((es ++ tail) ++ [.transfer 0xdf4b]) ∧
+    Effects rom (withHead rom (BlockWrites.Trace rom 0xbced)) es m n
+
+def HeadCode (rom : ROM) :=
+  Head.SafeDispatch rom ∧ ∃ pcs, BlockWrites.checked rom pcs = true
+
+theorem HeadTrace.keep (code : ProbeCode rom) (blocks : HeadCode rom)
+    (trace : HeadTrace rom m n) : m 0x45 = n 0x45 ∧ m 0x57 = n 0x57 := by
+  obtain ⟨pcs,subs,cert,start,_,calls⟩ := code
+  obtain ⟨dispatch,bs,checked⟩ := blocks
+  obtain ⟨es,tail,path,effects⟩ := trace
+  have ok : ∀ e ∈ es, quiet e = true := fun e h ↦
+    prefixQuiet (safeFrom cert start path) e (List.mem_append_left _ h)
+  clear path
+  induction effects with
+  | done => exact ⟨rfl,rfl⟩
+  | @step m n e es z step _ ih =>
+    have allowed := ok e (by simp)
+    obtain ⟨dir,speed⟩ := ih (fun a h ↦ ok a (List.mem_cons_of_mem _ h))
+    rw [← dir,← speed]
+    cases e with
+    | pass =>
+      change n = m at step
+      subst n
+      exact ⟨rfl,rfl⟩
+    | transfer => contradiction
+    | store a =>
+      obtain ⟨b,rfl⟩ := step
+      simp [quiet] at allowed
+      simp [write] <;> grind
+    | call a =>
+      have ne : a ≠ 0xdf4b := by intro eq; subst a; revert allowed; decide
+      simp only [effect,ne,↓reduceIte,withHead] at step
+      split at step
+      · have mem : 0xbced ∈ bs := by
+          simp only [BlockWrites.checked,Bool.and_eq_true,List.contains_iff_mem] at checked
+          exact checked.1.1.1
+        have eq := BlockWrites.preserves_cell checked dispatch step mem
+        exact ⟨eq _ (by decide),eq _ (by decide)⟩
+      rename_i other
+      simp only [quiet,List.contains_iff_mem,List.mem_cons] at allowed
+      have mem := List.all_eq_true.mp (Bool.and_eq_true _ _ |>.mp calls).1 a
+        (allowed.resolve_left other)
+      have eq := preserves_cell calls step (List.contains_iff_mem.mp mem)
+      exact ⟨eq _ rfl,eq _ rfl⟩
+
 end Speedrun.Selector.Background
+#print axioms Speedrun.Selector.Background.HeadTrace.keep
 #print axioms Speedrun.Selector.Background.ProbeTrace.keep

@@ -125,11 +125,17 @@ theorem skidSplit (x : Nat → Int) (ticks count elapsed : Nat) :
     type_of% (ceilingSplit (x := x) (ticks := ticks) (count := count) (elapsed := elapsed)
       motionCode impedeBlock directionBlock jumpCode probeCode scrollCode) :=
   ceilingSplit motionCode impedeBlock directionBlock jumpCode probeCode scrollCode
+private theorem headCode : HeadCode rom := ⟨headDispatch,blockPCs,blockChecked⟩
+
+-- A block handler redirected to movement direction must be rejected.
+example : BlockWrites.checked (fun pc ↦ if pc = 0xbd54 then 0x45 else rom pc) blockPCs = false :=
+  by decide +kernel
+
 theorem dropRooms (x : Nat → Int) (ticks count : Nat)
     (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (openingRooms (x := x) (ticks := ticks) (count := count) (s := s)
-      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode) :=
-  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode
+      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode) :=
+  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode feetCode headCode
 #print axioms dropRooms
 #print axioms skidSplit
 #print axioms jumpCode
