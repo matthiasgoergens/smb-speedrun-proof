@@ -217,6 +217,11 @@ extra drift time.
   For either slower class a qualifying advance must occur while
   rising. The proof does not exclude a side push or a vertical
   impulse that breaks these conditions.
+* The [4-2 recovery bounds](four-two.md#second-resets-with-only-21-recovery-moves)
+  narrow a slow second recovery move to eleven or twelve drift
+  updates. The [retreat case](four-two.md#retreats-at-the-first-wall)
+  with one other missed reset has a separate release window.
+  Both arguments still depend on movement and contact hypotheses.
 * `JumpCoverage` uses the weaker vertical envelope for gains known
   to be descending. Its other branch uses the existing fast
   `FootFlight` evidence at impact pixels 465–475. Neither branch

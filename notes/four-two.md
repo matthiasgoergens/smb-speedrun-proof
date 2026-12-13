@@ -2145,6 +2145,47 @@ bound allows reaching 477. Both retreats in a single drift would
 exceed the budget. Further landings, changes of row and later
 side pushes still require coverage.
 
+#### Retreats at the first wall
+
+Here slip measures the shortfall from a pixel per drift update,
+in units of 1/256 pixel. Under the linked `BurstSteps` bounds,
+`fastCost` charges at least 528 for four consecutive positive exit
+speed bytes ending with a gain above 64. This includes a run still
+in progress at release. A retreat of at least 160 with a nonpositive
+exit byte costs at least 416 separately. Together these exceed the
+927 budget. `BackMove.net` derives the retreat from the movement
+conditions. This removes the separate exclusion of such a burst
+when the retreat evidence is available.
+
+With the 24 recovery moves and pipe scroll evidence in
+`PipeScroll.FullTail`, the bound is
+
+```
+lost x b + 640*(576-n) + 256*h ≤ 13856
+```
+
+Here h counts whole pixels past 1348 at pipe entry. For impact
+pixels 466–468 and release at or beyond 477, slip is at most 767.
+A large reset gains over 64 and ends at packed speed at most 255.
+Two other missed resets would cost at least 384 on top of 416.
+
+With one other miss, `BackMove.window` uses the camera condition,
+the initial speed bound and the room and pipe budgets to force
+a = 200, b = 212 and n = 576. Impact ends at pixel 468 with
+fraction 160–255. Release is at pixel 477 with fraction 0–95.
+Slip is 672–767. The retreat and miss together lose at least
+160 in position. Each of the nine remaining moves gains at least
+161. If h = 1 the minimum release fraction rises to 48 and each
+gain to at least 209.
+
+In this window the first two recovery moves must both end at
+packed speed at least 256 to meet the camera deadline.
+`MissWindow.clear` excludes a linked upper-side or foot contact
+that would reset either speed. `RetreatSplit` still requires
+evidence of such a contact in the window, or the separate drift
+checks when every other move is a large reset. Reachability of
+the window is open.
+
 #### Medium jumps with fractional launch height
 
 When the approach is unknown, `FloorSpan` can instead use two
@@ -2804,7 +2845,44 @@ not establish those assumptions for every cartridge execution.
 
 ### Second resets with only 21 recovery moves
 
-`RapidReset.excluded` uses the original 21 moves. It needs the
+`SecondClock` first uses the camera, room and pipe budgets, opening
+and 21 recovery moves with packed speed at most 255 after move two.
+The finish must be at update 575 or 576. Eleven drift moves require
+entry at pixel 1348 and an impact fraction at least slip + 16.
+Twelve require update 576 and leave at most 352 for slip plus the
+subpixel distance past pixel 1348. With `BurstSteps` and initial
+packed speed at most 255, neither case allows a retreat over 96.
+
+With stationary pipe entry, the approach and clear-feet hypotheses,
+impact below pixel 469 and a one-pixel cap on drift moves,
+`SecondClock.firstWall` forces a = 200 and b = 212. Impact ends
+at pixel 468 and release at pixel 479, both with fraction 16–255.
+
+To probe the release interval independently of the vertical proof,
+run the following with a QuickNES core, the World ROM archive and
+HappyLee's warped FM2.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_second_clock.py "$core" "$rom" "$happy" > /tmp/second-clock.txt
+```
+
+From frame 6783, the replay fraction is 112. The other fourteen
+multiples of 16 from 16 to 240 are synthetic RAM edits. Each uses
+the same replay suffix, 16 held pads and 64 seeded streams
+(420400–420463). The unchanged replay matches full RAM for 32
+updates. All 13,365 drift updates passed the movement checks.
+After eleven moves the largest positions were 121568 for replay
+inputs, 120864 for held pads and 120816 for seeded streams.
+All fell short of 122640. These paired trials share one starting
+state and do not establish that the interval is unreachable.
+
+The Python acceleration check previously passed numeric facing
+bytes to a helper expecting L or R. After conversion and boundary
+tests, all 8,736 updates in the two 273-branch, 16-update sweeps
+(Maru and HappyLee) also passed. Lean uses numeric facing directly.
+
+`RapidReset.excluded` now needs vertical evidence only for clocks
+surviving the first calculation. It uses the
 ten-step contact evidence described under “Ten rapid advances
 without a prescribed jump”, an impact in pixels 463–468 and the
 one-pixel drift cap. The reset may come from a speed observation
