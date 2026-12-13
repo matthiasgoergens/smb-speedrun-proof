@@ -21,8 +21,8 @@ def source(prg, *, skid=False, walls=False, rising=False, foot_route=False):
         for addr in range(0xB440, 0xB450)
     ]
     for start, end in ((0xB51C, 0xB5CC), (0xB5CC, 0xB624), (0xB0E9, 0xB141), (0xB141, 0xB14F),
-                       (0xB329, 0xB33E), (0xB450, 0xB51C), (0xB424, 0xB440),
-                       (0xBF09, 0xBF63), (0xBFAD, 0xBFB4), (0xBFD7, 0xC047), (0xB35D, 0xB369), (0xB376, 0xB3C7), (0xDF4B, 0xDF8F),
+                       (0xB329, 0xB35A), (0xB450, 0xB51C), (0xB424, 0xB440),
+                       (0xBF09, 0xBF63), (0xBFAD, 0xBFB4), (0xBFD7, 0xC047), (0xB35D, 0xB369), (0xB36D, 0xB3C7), (0xDF4B, 0xDF8F),
                        (0xDC64, 0xDE03), (0x9BDD, 0x9BF6), (0xDEBD, 0xDF4B),
                        (0xDF8F, 0xDFB9), (0xE3AD, 0xE432),
                        (0xBCED, 0xBE70), (0x8E04, 0x8E19), (0x863F, 0x8643),
@@ -85,7 +85,7 @@ def main():
         print(result.stdout, end="")
         result.check_returncode()
         foot_checks = ("footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
-                       "airCode", "playerGravity", "historyBounds", "airHistory", "toFeet")
+                       "airCode", "playerGravity", "historyBounds", "airHistory", "toFeet", "dispatchAir")
         rise_checks = foot_checks + ("forceCode", "coinExit", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
                        "pushEntry", "wallEntry", "shortPush", "entryFeet", "stripCode", "offsetCode",
                        "rapidWindow", "selectedRate", "rapidSeries", "linkedFootWindow",

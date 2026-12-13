@@ -24,6 +24,9 @@ def Code (rom : ROM) :=
       let rise := (arithmetic (m 0x708) (m 0xce) false true).1
       choose (inv (m 0x9f).msb) fall (choose (inv (equal held 0)) keep
         (choose (inv (ge rise (m 0x706))) keep fall))) ∧
+  (∀ (s : CPU) (post : RAM → Bool),
+    run rom (.before 0xb3ac) post 20 0xb36d (s.store 0x704 0) =
+      post (write (s.store 0x704 0).ram 0x709 (s.ram 0x70a))) ∧
   ∀ s test, resume rom s test =
     choose (inv (equal (s.ram 14) 11)) (finish s.ram test (s.ram 0x709))
       (finish s.ram test 40)
@@ -55,42 +58,42 @@ private theorem horizontal (code : MotionCode rom) (s : CPU) (x : Byte) (test : 
 
 /-- Project the dry selector, horizontal movement and spring check
 onto the inputs of the vertical integrator. -/
-def feed (rom : ROM) (s : CPU) (x : Byte) (test : Test) :=
+def feed (rom : ROM) (drop : Bool) (s : CPU) (x : Byte) (test : Test) :=
   run rom (.before 0xb3ac) (fun m ↦
     motion rom true {s with ram := m} x (fun n a ↦ resume rom {s with ram := n, a := a} test))
-    20 0xb376 (s.store 0x704 0)
+    20 (if drop then 0xb36d else 0xb376) (s.store 0x704 0)
 
-theorem descending (code : Code rom) (move : MotionCode rom) (s : CPU) (x : Byte)
+theorem descending (code : Code rom) (move : MotionCode rom) (drop : Bool) (s : CPU) (x : Byte)
     (test : Test) (down : 0 ≤ verticalSpeed s.ram) (mode : s.ram 14 ≠ 11) :
-    feed rom s x test = finish s.ram test (s.ram 0x70a) := by
+    feed rom drop s x test = finish s.ram test (s.ram 0x70a) := by
   have sign (u : Byte) : 0 ≤ signedByte u.toFin → u.msb = false := by
     revert u
     decide +kernel
   unfold verticalSpeed at down
   have clear := sign (s.ram 0x9f) (by omega)
   unfold feed
-  rw [code.1]
-  have tail (t : CPU) : resume rom t test = after t.ram test := code.2 t test
-  simp only [tail,horizontal move]
-  simp [CPU.store,write,choose,inv,clear,after,equal,finish,packedY,verticalSpeed]
-  exact fun h ↦ absurd h mode
+  have tail (t : CPU) : resume rom t test = after t.ram test := code.2.2 t test
+  cases drop <;> simp only [Bool.false_eq_true,↓reduceIte,code.1,code.2.1,tail,horizontal move]
+  all_goals
+    simp [CPU.store,write,choose,inv,clear,after,equal,finish,packedY,verticalSpeed]
+    exact fun h ↦ absurd h mode
 
 #print axioms descending
 
 /-- Only the four vertical bytes and selected rate pass into gravity.
 No input mask, speed limit or horizontal velocity hypothesis. -/
 def Step (rom : ROM) (y v z w : Int) (g : Nat) :=
-  ∃ (s t : CPU) (x : Byte), packedY s.ram = y ∧ verticalSpeed s.ram = v ∧
+  ∃ (s t : CPU) (x : Byte) (drop : Bool), packedY s.ram = y ∧ verticalSpeed s.ram = v ∧
     (s.ram 0x70a).toNat = g ∧ s.ram 14 ≠ 11 ∧
-    feed rom s x (fun p q f ↦ decide (packedY t.ram = p ∧ verticalSpeed t.ram = q ∧
+    feed rom drop s x (fun p q f ↦ decide (packedY t.ram = p ∧ verticalSpeed t.ram = q ∧
       t.ram 0x709 = f)) = true ∧
     gravityCall rom t (fun p f u r ↦ decide (256*p.toNat + (f.toNat : Int) = z ∧
       256*signedByte u.toFin + (r.toNat : Int) = w)) = true
 
 theorem Step.integrate (code : Code rom) (move : MotionCode rom)
     (step : Step rom y v z w g) (down : 0 ≤ v) : Integrate rom y v z w g := by
-  obtain ⟨s,t,x,rfl,rfl,rfl,mode,run,call⟩ := step
-  rw [descending code move s x _ down mode] at run
+  obtain ⟨s,t,x,drop,rfl,rfl,rfl,mode,run,call⟩ := step
+  rw [descending code move drop s x _ down mode] at run
   simp only [finish,choose] at run
   have result : packedY t.ram = packedY s.ram ∧ verticalSpeed t.ram = verticalSpeed s.ram ∧
       t.ram 0x709 = s.ram 0x70a := by
@@ -106,20 +109,18 @@ theorem Step.gravity (code : Code rom) (move : MotionCode rom)
     ∃ f, Integrate rom y v z w f ∧ (0 ≤ v → f = g) := by
   by_cases down : 0 ≤ v
   · exact ⟨g,step.integrate code move down,fun _ ↦ rfl⟩
-  obtain ⟨s,t,x,rfl,rfl,rfl,_,run,call⟩ := step
-  have kept (test : Test) (seen : feed rom s x test = true) :
+  obtain ⟨s,t,x,drop,rfl,rfl,rfl,_,run,call⟩ := step
+  have kept (test : Test) (seen : feed rom drop s x test = true) :
       ∃ f, test (packedY s.ram) (verticalSpeed s.ram) f = true := by
     unfold feed at seen
-    rw [code.1] at seen
-    have tail (u : CPU) : resume rom u test = after u.ram test := code.2 u test
-    simp only [tail,horizontal move] at seen
+    have tail (u : CPU) : resume rom u test = after u.ram test := code.2.2 u test
     have ok (m : RAM) (h : after m test = true) :
         ∃ f, test (packedY m) (verticalSpeed m) f = true := by
       simp only [after,finish,choose] at h
       repeat' split at h
       all_goals first | contradiction | exact ⟨_,h⟩
-    simp only [choose] at seen
-    repeat' split at seen
+    cases drop <;> simp only [Bool.false_eq_true,↓reduceIte,code.1,code.2.1,tail,horizontal move,choose] at seen
+    all_goals repeat' split at seen
     all_goals
       have result := ok _ seen
       exact result

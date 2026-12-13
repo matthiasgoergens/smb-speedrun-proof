@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["py65==1.2.0"]
 # ///
-"""Exercise dry NTSC airborne movement from force selection to gravity."""
+"""Exercise dry NTSC airborne movement from movement dispatch to gravity."""
 
 import argparse
 from collections import Counter
@@ -20,12 +20,13 @@ from replay import read_rom
 VERTICAL = (0xce, 0x416, 0x9f, 0x433)
 
 
-def trial(cpu, rng, buttons, speed, fall, mode, timer, spring):
+def trial(cpu, rng, state, buttons, speed, fall, mode, timer, spring):
     m = cpu.memory
     m[:2048] = rng.randbytes(2048)
-    cpu.pc, cpu.sp = 0xb376, 0xfd
+    cpu.pc, cpu.sp = 0xb33e, 0xfd
     cpu.a, cpu.x, cpu.y, cpu.p = rng.randbytes(4)
     cpu.p &= ~cpu.DECIMAL
+    m[0x1d], m[0x70b] = state, 0
     m[12], m[14], m[0x704], m[0x70a] = buttons, mode, 0, fall
     m[0x747], m[0x70e] = timer, spring
     m[0x9f], m[0x433] = divmod(speed, 256)
@@ -33,12 +34,20 @@ def trial(cpu, rng, buttons, speed, fall, mode, timer, spring):
     expected = 0xbf4c if spring and not timer else 0xbf59
     rate = 40 if mode == 11 else fall
     friction = False
+    target = 0xb376 if state == 1 else 0xb36d
+    entries = []
     previous = None
     for _ in range(256):
+        if cpu.pc in (0xb376, 0xb36d):
+            entries.append(cpu.pc)
+            if cpu.sp != 0xfd or tuple(m[i] for i in VERTICAL) != before or m[0x70a] != fall:
+                raise ValueError(("dispatch", cpu.sp, entries))
         if cpu.pc == 0xb5cc:
             friction = True
         # The movement subroutine also returns through $BF4C.
         if cpu.pc == 0xbf59 or (cpu.pc == 0xbf4c and previous == 0xbf57):
+            if entries != [target]:
+                raise ValueError(("entries", entries))
             after = tuple(m[i] for i in VERTICAL)
             if (cpu.pc != expected or cpu.sp != 0xfd or cpu.x != 0 or
                     after != before or m[0x709] != rate or friction != bool(buttons)):
@@ -61,8 +70,8 @@ def main():
     cpu.memory[0x8000:] = prg
     rng = Random(args.seed)
     counts = Counter()
-    print("seed buttons speed fall mode timer spring y frac exit rate friction")
-    for fixture in product(range(256), (0, 1024, 1391, 1407), (96, 112, 144),
+    print("seed state buttons speed fall mode timer spring y frac exit rate friction")
+    for fixture in product((1, 2), range(256), (0, 1024, 1391, 1407), (96, 112, 144),
                            (8, 11), (0, 1), (0, 1)):
         try:
             result = trial(cpu, rng, *fixture)
