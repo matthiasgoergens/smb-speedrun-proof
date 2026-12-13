@@ -401,8 +401,9 @@ All returned positions and velocities matched the clamp model.
 
 [ProbeHeight](../Speedrun/ProbeHeight.lean) proves an exact
 upper bound of 35,348 subpixels, just over pixel 138, on the
-first packed Y. It needs an initial downward speed of at most
-4,095 and nine updates using rates 96, 112 or 144 independently.
+first packed Y. The direct search uses an initial downward speed
+of at most 4,095 and nine updates using rates 96, 112 or 144
+independently. The page argument below removes this speed cap.
 It needs no speed history before the first probe. The earlier
 variable-rate proof remains available for starts higher up the
 screen when the initial speed satisfies its narrower bound.
@@ -464,6 +465,65 @@ is far outside the dry-jump invariant. This is an example of
 why omitting the speed cap outright would be unsound in the
 vertical projection. It supplies no way to obtain that speed
 or keep the full collision path across page changes.
+
+### Removing the speed cap with the vertical page check
+
+[PageGate](../Speedrun/PageGate.lean) supplies an alternative
+to the 4,095 cap in `SeriesEntry`. Gravity adds the fractional
+carry to the pixel movement and stores the new vertical page
+at `$BFF3`. Starting on a nonzero page, a downward wrap cannot
+leave page 1 in `$B5`. The check at `$DC86` then returns before
+the foot probes. The ROM-backed theorem `uncappedHeight` proves
+the same bound of 35,348 without assuming an initial speed limit.
+
+* For speeds below 8,192, a start below pixel 207 cannot wrap.
+* For later faster movements, `PageGate.Step` links the returned
+  page to a successful check and requires a nonzero input page.
+* The first movement needs no page evidence. A wrap would require
+  a speed above 49 pixels per update. [FirstWrap](../Speedrun/FirstWrap.lean)
+  rules out that case. A clamp leaves too little speed to skip
+  the next five forbidden offsets. Without a clamp, five further
+  moves would exceed the allowed height before the tenth probe.
+* Without any wrap, [HighProbes](../Speedrun/HighProbes.lean)
+  excludes initial speeds of at least 4,096 for starts above
+  the numerical bound. It checks every early clamp suffix and
+  bounds the distance covered in the first five moves.
+
+`PageHistory.linkedStep` derives the two page links. From the
+preceding successful gate to the next gravity call it requires
+a complete history of internal RAM stores. The cartridge audit
+in `--gap` lists 20 possible direct write sites, including data
+decoded as instructions. The history must exclude those sites,
+use the bounds in [PageHistory](../Speedrun/PageHistory.lean)
+for indexed writes and keep indirect destinations in
+`$0500–$069F`. The post-movement prefix from `$B12E` to `$DC86`
+uses `ToFeet.Path.preserve`, now including the page byte.
+The proof still needs the trace coverage and vertical links.
+It does not show that every collision follows these paths.
+
+```sh
+nice ionice -c 3 lake build
+nice ionice -c 3 uv run tools/prove_accel.py --page-gate "$rom"
+nice ionice -c 3 uv run tools/check_page_gate.py "$rom" > /tmp/page-gate.csv
+nice ionice -c 3 uv run tools/check_wrap_window.py "$rom" > /tmp/wrap-window.txt
+nice ionice -c 3 uv run tools/check_wrap_window.py --seed 20261213 "$rom" > /tmp/wrap-second.txt
+```
+
+The isolated py65 test covers all 32,768 non-negative speeds and
+three rates at the four boundaries 52,991, 52,992, 65,535 and
+65,536 before wrapping. It omits the impossible final boundary
+at speed zero. Of 393,213 cases, 98,304 reached `$DC98`, 196,608
+returned at the height check and 98,301 at the page check. Each
+of the three synthetic wraps failed on page 2. Changing only
+the returned page to 1 reopened all three.
+
+The continuous test starts at saved input and runs the intervening
+instructions. Each seed crosses all three wrapping updates with
+256 input bytes, both airborne states and empty or solid tiles.
+Each pair uses the same initial RAM and registers except for
+the page. All 3,072 page-1 starts per seed returned before the
+foot probes. All 3,072 page-0 starts reached `$DCF6` on page 1.
+These are artificial input states, with each wrap tested separately.
 
 The proof does require the stated collision paths and state links.
 An intervening store that breaks a gravity link remains open.
@@ -698,6 +758,12 @@ Of the target contacts, 469 met the height threshold, including
 all 88 forward corrections. Speed never exceeded 1,112 at these
 483 entries, so the earlier speed bound covered them too. These
 counts concern individual entries, not entire ten-probe series.
+
+From a successful page check at `$DC8C` to gravity at `$BF59`
+on the following tick, all 91,708 observed intervals kept page 1
+without a write to `$B5`. In table order the counts were 13,464,
+18,752, 18,697, 18,651 and 22,144. The tracer detected stores to
+the page at `$BFF3` outside these intervals in all five batches.
 
 The first four batches only produced backward foot corrections.
 For a positive control, the reversal batch switches wall-clock
