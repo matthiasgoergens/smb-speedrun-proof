@@ -161,3 +161,15 @@ theorem rapidSeries (x : Nat → Int) (a b : Nat) :
   RapidSeries.window motionCode impedeBlock sideLoop columnCode stripCode
     footGate offsetCode playerGravity
 #print axioms rapidSeries
+
+theorem linkedFootWindow (x : Nat → Int) (a : Nat) (path : FootSeries rom x a)
+    (gain : ∀ k < 10, 33 ≤ x (a+1+k+1) - x (a+1+k))
+    (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) : False := by
+  have linked : LinkedSeries rom x a := ⟨footEntryCode,routeCode,probeSuffix,path⟩
+  have series := linked.project motionCode impedeBlock sideLoop columnCode stripCode gain pixels
+  have all (i : Nat) (lo : a+1 ≤ i) (hi : i < a+11) : 33 ≤ x (i+1)-x i := by
+    have h := gain (i-(a+1)) (by omega)
+    rwa [Nat.add_sub_of_le lo] at h
+  have window := rapidSeries x a (a+11) series (by omega) all pixels
+  exact rapidWindow x a (a+11) window (by omega) all pixels
+#print axioms linkedFootWindow

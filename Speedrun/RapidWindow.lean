@@ -1,3 +1,4 @@
+import Speedrun.FootEntry
 import Speedrun.WallTravel
 import Speedrun.TenProbes
 import Speedrun.SecondFoot
@@ -6,22 +7,17 @@ import Speedrun.RapidGate
 namespace Speedrun.Warps.Skid
 open Selector
 
-/-- Ordinary motion after a cleared speed byte, a forward side
-correction, or the two branch observations for a foot correction.
-The side height may differ from the foot height after a landing. -/
-def RapidStep (rom : ROM) (start stop y v : Int) :=
+def RapidChoice (rom : ROM) (start stop : Int) (foot : Prop) :=
   (∃ i u w face next air, u ≤ 255 ∧ Call rom i start stop u w face next air) ∨
   (∃ raw s h, raw < stop ∧ 72 ≤ h ∧ h < 184 ∧
     SidePass rom raw stop (sideColumn s (raw/256).toNat h)) ∨
-  (y < 184*256 ∧ FootPass rom v ∧ OffsetPass rom y)
+  foot
 
-theorem RapidStep.foot (motion : MotionCode rom) (wall : ImpedeBlock rom)
+theorem RapidChoice.required (motion : MotionCode rom) (wall : ImpedeBlock rom)
     (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
-    (gate : FootGate rom) (offset : OffsetCode rom)
-    (path : RapidStep rom start stop y v) (gain : 33 ≤ stop-start)
-    (low : 463*256 ≤ stop) (high : stop < 479*256) :
-    y < 184*256 ∧ 0 ≤ v ∧ 1280 ≤ y%4096 := by
-  rcases path with ⟨_,_,_,_,_,_,slow,call⟩ | ⟨raw,s,h,advance,lo,hi,side⟩ | ⟨bound,foot,pass⟩
+    (path : RapidChoice rom start stop foot) (gain : 33 ≤ stop-start)
+    (low : 463*256 ≤ stop) (high : stop < 479*256) : foot := by
+  rcases path with ⟨_,_,_,_,_,_,slow,call⟩ | ⟨raw,s,h,advance,lo,hi,side⟩ | hit
   · obtain ⟨step,move,_⟩ := call.bounds motion
     have := step.gain
     omega
@@ -31,6 +27,21 @@ theorem RapidStep.foot (motion : MotionCode rom) (wall : ImpedeBlock rom)
       contradiction
     rw [strip s _ h (by omega) (by omega) lo hi] at fail
     contradiction
+  exact hit
+
+/-- Ordinary motion after a cleared speed byte, a forward side
+correction, or the two branch observations for a foot correction.
+The side height may differ from the foot height after a landing. -/
+def RapidStep (rom : ROM) (start stop y v : Int) :=
+  RapidChoice rom start stop (y < 184*256 ∧ FootPass rom v ∧ OffsetPass rom y)
+
+theorem RapidStep.foot (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
+    (gate : FootGate rom) (offset : OffsetCode rom)
+    (path : RapidStep rom start stop y v) (gain : 33 ≤ stop-start)
+    (low : 463*256 ≤ stop) (high : stop < 479*256) :
+    y < 184*256 ∧ 0 ≤ v ∧ 1280 ≤ y%4096 := by
+  obtain ⟨bound,foot,pass⟩ := RapidChoice.required motion wall loop column strip path gain low high
   exact ⟨bound,foot.down gate,pass.band offset⟩
 
 /-- Only ten adjacent probe states matter. Supply the local
@@ -115,10 +126,47 @@ theorem RapidSeries.window (motion : MotionCode rom) (wall : ImpedeBlock rom)
 
 #print axioms RapidSeries.window
 
+/-- Vertical inputs are taken at foot entry, outputs at wall
+return. Ordinary and side alternatives need no vertical evidence. -/
+def LinkedStep (rom : ROM) (start stop y v z w : Int) :=
+  RapidChoice rom start stop (y < 184*256 ∧ FootRoute.Passage rom y v z w)
+
+def FootSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
+  ∃ y v z w : Nat → Int, ∃ g, FallRange (v 0) g ∧
+    ((96 ≤ g ∧ g ≤ 144) ∨ (JumpTree rom ∧ ForceCode rom ∧ SelectedFall rom (v 0) g)) ∧
+    (∀ k < 10, LinkedStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) (z k) (w k)) ∧
+    (∀ k < 9, Integrate rom (z k) (w k) (y (k+1)) (v (k+1)) g)
+
+def LinkedSeries (rom : ROM) (x : Nat → Int) (a : Nat) :=
+  FootRoute.EntryCode rom ∧ FootRoute.Code rom ∧ FootRoute.Suffix rom ∧ FootSeries rom x a
+
+theorem LinkedSeries.project (motion : MotionCode rom) (wall : ImpedeBlock rom)
+    (loop : Side.Code rom) (column : ColumnCode rom) (strip : StripCode rom)
+    (path : LinkedSeries rom x a)
+    (gain : ∀ k < 10, 33 ≤ x (a+1+k+1)-x (a+1+k))
+    (pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256) :
+    RapidSeries rom x a := by
+  obtain ⟨entry,code,suffix,y,v,z,w,g,init,source,paths,calls⟩ := path
+  have fixed (k : Nat) (h : k < 10) :
+      RapidStep rom (x (a+1+k)) (x (a+1+k+1)) (y k) (v k) ∧ z k = y k ∧ w k = v k := by
+    have advance := gain k h
+    obtain ⟨low,high⟩ := pixels k h
+    obtain ⟨bound,foot⟩ := RapidChoice.required motion wall loop column strip
+      (paths k h) advance low high
+    obtain ⟨sign,depth,pos,speed⟩ := foot.result entry code suffix wall
+    exact ⟨.inr (.inr ⟨bound,sign,depth⟩),pos,speed⟩
+  refine ⟨y,v,g,init,source,fun k h ↦ (fixed k h).1,?_⟩
+  intro k h _ _
+  obtain ⟨_,pos,speed⟩ := fixed k (by omega)
+  rw [← pos,← speed]
+  exact calls k h
+
+#print axioms LinkedSeries.project
+
 def RapidCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   (SecondFoot rom x a b ∨
     (463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ SecondSlow rom x a b)) ∧ DriftCapAt x a b ∧
-    StripCode rom ∧ OffsetCode rom ∧ (RapidWindow rom x a b ∨ RapidSeries rom x a)
+    StripCode rom ∧ OffsetCode rom ∧ (RapidWindow rom x a b ∨ RapidSeries rom x a ∨ LinkedSeries rom x a)
 
 theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom) (gravity : PlayerGravity rom)
@@ -140,8 +188,14 @@ theorem RapidCoverage.excluded (code : PairCode rom) (loop : Side.Code rom)
     have := slipAt cap lo hi
     omega
   suffices pixels : ∀ k < 10, 463*256 ≤ x (a+1+k+1) ∧ x (a+1+k+1) < 479*256 by
-    have window : RapidWindow rom x a b := path.elim id fun series ↦
-      series.window code.movement code.wall loop column strip gate offset gravity (by omega) gain pixels
+    have window : RapidWindow rom x a b := by
+      rcases path with window | traces
+      · exact window
+      have series : RapidSeries rom x a := traces.elim id fun linked ↦
+        linked.project code.movement code.wall loop column strip
+          (fun k h ↦ gain (a+1+k) (by omega) (by omega)) pixels
+      exact series.window code.movement code.wall loop column strip gate offset gravity
+        (by omega) gain pixels
     exact window.blocked code.movement code.wall loop column strip gate offset gravity
       (by omega) gain pixels
   intro k time
