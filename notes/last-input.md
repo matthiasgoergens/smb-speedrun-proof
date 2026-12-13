@@ -106,13 +106,14 @@ visits can now write ID 21 even to an empty slot. The important byte
 is the live flag. The following facts keep slot 1 free.
 
 * The area clear at $90CC resets the front index at $0368. The loop
-  at $8FE9 clears the timer at $078F. Assume the index stays unchanged
-  and the timer stays zero until the first flame.
+  at $8FE9 clears the timer at $078F. Assume the index stays unchanged.
+  The [store history](#which-writes-can-change-the-flame-timer)
+  keeps the timer zero until the first flame.
 * At $C5A3 the ROM checks the indexed ID. Slot 0 now contains ID 21,
   so the branch for an existing Bowser fails. All eight delay table
   indices and both difficulties give delays of 80, 96, 207 or 223.
-* Allow at most one timer decrement per tick and no other timer
-  changes. The gap is at most 13 ticks. With record 53 out of range,
+* Allow at most one timer service per tick under the store rules.
+  The gap is at most 13 ticks. With record 53 out of range,
   the frenzy fallback writes ID 21 but returns without setting the
   flag. On the threshold tick the record takes priority.
 
@@ -419,3 +420,73 @@ matched from power-on. Both original endings and their one-frame
 truncations serve as controls. The RAM observations bracket the
 collision at frame boundaries. The schedules share a long prefix
 and cover only this family of approaches.
+
+## Which writes can change the flame timer?
+
+[TimerWrites](../Speedrun/TimerWrites.lean) scans every byte offset of
+the supplied 32 KiB PRG, including data and unaligned starts. The local
+generator packs each 256-byte page into a little-endian natural.
+`fetch` reads operands across page boundaries. A trace requires all
+three instruction bytes in PRG. The kernel checks the scan and the
+proof handles address wrap and all four mirrors of internal RAM.
+
+For documented 6502 absolute writes, including read-modify-write
+instructions, the following list covers every possible hit on $078F
+under the index bounds. The index must be below 128 for bases
+$0690–$06FF and below 46 for $0700–$078F, including mirrors.
+Larger indices elsewhere are allowed.
+
+| Addressing | Instruction addresses | Effect on $078F |
+| --- | --- | --- |
+| Direct | $C3AF, $C4B9, $C5C9, $C644, $C6F7 | Frenzy timer reload |
+| $0780,X | $8FED, $8113 | Clear or decrement at X = 15 |
+| $078A,X | $BA63, $C568, $C9AC, $CA4E, $D0C5, $D136, $D407 | Shared with slot 5 |
+
+`TimerCode.elapsed` proves the countdown for arbitrary projected
+store histories. Both phases exclude direct reloads. The first flame
+load separates them. Before it, allow zero stores at setup and slot 5
+erasure. After it, exclude both until Bowser. Exclude other slot 5
+accesses at the listed stores throughout. Timer service decrements a
+nonzero byte. Indirect writes must land below physical page seven or
+outside internal RAM. Zero page and stack writes are disjoint.
+
+The model assumes these restrictions and that gameplay can be
+projected to such histories. It does not prove instruction reachability,
+the absence of undocumented opcodes or the bounds on indices. The
+witness `TimerCode.ticking` uses the actual decrement instruction.
+The integrated theorem remains `GlobalRun.allocatedInputOptimal`.
+
+The isolated timer sweep also forces an erase in each of the six
+slots after a fresh delay. Only slot 5 clears the timer and allows
+a second flame in slot 1. An empty slot 5 stalls at record 53 even
+with a zero timer. The forced erase does not establish reachability.
+
+### Checking the histories in QuickNES
+
+Use a separate clean checkout of the [pinned core](../tools/README.md)
+as `$traced` and the unmodified library as `$core`.
+
+```sh
+nice ionice -c 3 git -C "$traced" apply --unidiff-zero \
+  "$PWD/tools/quicknes-timer.patch"
+nice ionice -c 3 make -C "$traced" -j4
+nice ionice -c 3 uv run --no-project tools/check_timer_writes.py \
+  "$core" "$traced/quicknes_libretro.so" "$rom" "$happy" "$maru"
+```
+
+[The harness](../tools/check_timer_writes.py) checks each absolute
+and indirect store from the final room's timer reset through the
+instruction that assigns Bowser's ID. It rejects trace overflow,
+timer mismatches and any difference in frame-end RAM from the stock
+core. Each generated suffix replaces the final room inputs with
+`jump_trials(4)`'s late double jump. The four histories share prefixes.
+
+| Approach | Reset | Flame | Bowser | Absolute | Indirect | Timer at Bowser |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| HappyLee | 17467 | 17742 | 17755 | 99633 | 546 | 194 |
+| HappyLee entry, generated | 17467 | 17770 | 17781 | 108816 | 546 | 196 |
+| Maru | 17478 | 17756 | 17770 | 100151 | 559 | 193 |
+| Maru entry, generated | 17478 | 17781 | 17792 | 108823 | 546 | 196 |
+
+All four reached maxima of 14 and 26 in the two index bands.
+Each loaded 207 once and decremented once per frame thereafter.
