@@ -192,3 +192,25 @@ The unmodified fixtures also had 512 gains over 64 after landing,
 but paid for a backward correction first. This test distinguishes
 the local mask effect from the possibility of a head bump.
 It cannot establish which synthetic states are reachable.
+
+### Which 4-2 drifts need a landing check?
+
+[deepPrice](../Speedrun/DeepPrice.lean) considers a main room of at
+most 576 ticks, an impact in [466, 469), and release at or beyond
+pixel 479. Pixel 478 suffices if the room takes at most 575 ticks
+or Mario enters the pipe at pixel 1349 or beyond. The argument
+assumes the opening, impact, movement, approach and pipe recovery
+conditions in the theorem.
+
+The drift loses at most 511 subpixels against one pixel per move.
+Among the first ten moves, pair 1 with 8, 2 with 9 and 3 with 10.
+At least one pair has both gains above 64 subpixels, since three
+misses would cost at least 576. [deepGate](../Speedrun/DeepGate.lean)
+also checks the horizontal range for the intervening probes.
+
+If the loss exceeds 463, the room must take 576 ticks. Impact
+occurs at tick 200 and ends in the final 48 subpixels of pixel
+468. Release occurs at tick 212 for the 478 cutoff or 213 for
+479, in the first 48 subpixels of the cutoff pixel. These are
+necessary conditions. The proof leaves the collision outcome
+and shallower releases open.
