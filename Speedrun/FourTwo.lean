@@ -90,16 +90,17 @@ theorem Contender.budget (candidate : Contender x a b) (opening : Drop.Opening x
   have := candidate.2.1
   omega
 
-theorem contender (path : Search ticks count x)
+theorem contenderCamera (path : Search ticks count x)
     (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
-    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ ticks ∧
+    count = 1 ∧ ∃ a b n, 50 ≤ a ∧ b+21 ≤ n-6 ∧ n+475 ≤ ticks ∧
+      FreezeSearch.Room x n count ∧ x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 ∧
       Contender x a b ∧ ¬ FreezeSearch.Protected x b := by
   obtain ⟨main,roof,_,_,_,room,exit,time⟩ := path
   obtain ⟨_,grid,lo,hi⟩ := card
   have := Roof.lower exit
-  obtain ⟨one,a,b,start,finish,target,fail⟩ := FreezeSearch.earlier room (by omega)
+  obtain ⟨one,a,b,start,finish,target,fail,camera⟩ := FreezeSearch.earlierCamera room (by omega)
   have := room.room
-  refine ⟨one,a,b,start,by omega,⟨target,?_⟩,fail⟩
+  refine ⟨one,a,b,main,start,finish,by omega,room,camera,⟨target,?_⟩,fail⟩
   have last := charge room.brake
   rw [show deficit stop 6 = 1936 by decide,show main-6+6 = main by omega] at last
   have := room.start
@@ -115,6 +116,14 @@ theorem contender (path : Search ticks count x)
   have first := opening.cost
   unfold lost at *
   omega
+
+theorem contender (path : Search ticks count x)
+    (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ ticks ∧
+      Contender x a b ∧ ¬ FreezeSearch.Protected x b := by
+  obtain ⟨one,a,b,n,start,finish,time,room,_,target,fail⟩ := contenderCamera path card fast
+  have := room.room
+  exact ⟨one,a,b,start,by omega,target,fail⟩
 
 theorem threat (path : Search ticks count x)
     (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :

@@ -47,7 +47,8 @@ def Target (x : Nat → Int) (a b : Nat) :=
 theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) :
     50 ≤ t ∧ lost x 50 + 7744*(c : Int) ≤ lost x t ∧ (c = 0 → l ≤ 112) ∧
     (132 ≤ l → lost x t ≤ lost x 50 + 14224 →
-      c = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ t ∧ Target x a b) := by
+      c = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ t ∧ Target x a b ∧
+        l ≤ 111 + x (b+15)/256 - x (a+1)/256) := by
   induction path with
   | start => omega
   | @run a u c b w prev later scroll ih =>
@@ -55,16 +56,16 @@ theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) 
     have := mono cap later (Nat.le_refl b)
     refine ⟨by omega,by omega,by omega,?_⟩
     intro lead budget
-    obtain ⟨one,p,q,start,finish,target⟩ := prior (by omega) (by omega)
-    exact ⟨one,p,q,start,by omega,target⟩
+    obtain ⟨one,p,q,start,finish,target,leadBound⟩ := prior (by omega) (by omega)
+    exact ⟨one,p,q,start,by omega,target,by omega⟩
   | @bump a u c b w v f prev hit pushes duration camera trace ih =>
     obtain ⟨lo,cost,zero,_⟩ := ih (fun i hi ↦ cap i (by omega))
     have paid := (narrow trace hit pushes duration camera).1
     refine ⟨by omega,by omega,by omega,?_⟩
     intro lead budget
     have one : c = 0 := by omega
-    refine ⟨by omega,a,b,lo,by omega,?_⟩
     have := zero one
+    refine ⟨by omega,a,b,lo,by omega,?_,by omega⟩
     have := thaw trace
     have h := charge (recovery_window trace (k := 21) (by decide) (by decide))
     rw [show deficit Recovery.limit 21 = 7104 by decide] at h
@@ -90,8 +91,9 @@ whole recovery before braking, even at 2.5 pixels per tick. -/
 def Protected (x : Nat → Int) (b : Nat) :=
   x b ≤ 1265*256 ∧ ∃ v f, Skid.Run x b v f
 
-theorem earlier (room : Room x n count) (early : n ≤ 576) :
-    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ n-6 ∧ Target x a b ∧ ¬ Protected x b := by
+theorem earlierCamera (room : Room x n count) (early : n ≤ 576) :
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ n-6 ∧ Target x a b ∧ ¬ Protected x b ∧
+      x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256 := by
   have op := charge room.opening
   have br := charge room.brake
   have := room.room
@@ -103,9 +105,9 @@ theorem earlier (room : Room x n count) (early : n ≤ 576) :
   have budget : lost x (n-6) ≤ lost x 50 + 14224 := by
     unfold lost at *
     omega
-  obtain ⟨one,a,b,start,finish,target⟩ :=
+  obtain ⟨one,a,b,start,finish,target,camera⟩ :=
     (locate path (fun i hi ↦ room.cap i (by omega))).2.2.2 (by omega) budget
-  refine ⟨one,a,b,start,finish,target,?_⟩
+  refine ⟨one,a,b,start,finish,target,?_,by omega⟩
   rintro ⟨edge,v,f,run⟩
   obtain ⟨hit,pushes,_,_,_,_,rise,_⟩ := target
   have price := (run.price hit pushes rise).2
@@ -116,6 +118,11 @@ theorem earlier (room : Room x n count) (early : n ≤ 576) :
   have := mono room.cap start (by omega)
   have := mono room.cap space (by omega)
   omega
+
+theorem earlier (room : Room x n count) (early : n ≤ 576) :
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ n-6 ∧ Target x a b ∧ ¬ Protected x b := by
+  obtain ⟨one,a,b,start,finish,target,fail,_⟩ := earlierCamera room early
+  exact ⟨one,a,b,start,finish,target,fail⟩
 
 end Speedrun.Warps.FreezeSearch
 #print axioms Speedrun.Warps.FreezeSearch.earlier
