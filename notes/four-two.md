@@ -299,8 +299,8 @@ from Y ≤ 185, `noNineProbes` rules them out. The proof works for
 all three jump classes, holds of 1–32 updates and arbitrary delay.
 It uses the integer vertical step bound to prevent skipping all
 five landing offsets. The resulting obstruction is part of
-`classifiedMinimum`. Side pushes, interruptions and unclassified
-recovery contacts still need separate arguments.
+`classifiedMinimum`. The next argument covers side
+probes and relaxes the jump assumptions.
 
 ```sh
 nice ionice -c 3 uv run tools/check_nine_probes.py "$rom" > /tmp/nine-probes.txt
@@ -315,6 +315,77 @@ launches through 185 the longest streak was eight, achieved 104
 times. The two nine-probe controls at 186 and 187 matched the
 [vertical examples](#which-side-of-x--478). This checks vertical
 arithmetic independently of collision detection and input selection.
+
+### Ten rapid advances without a prescribed jump
+
+[RapidWindow](../Speedrun/RapidWindow.lean) works from the reset
+itself. Either provide the second foot contact above, or show packed
+velocity at most 255 after recovery move two with impact in pixels
+463–468. Both use a 21-move recovery trace, extended to 26 with
+five late movement calls if drift gained eleven whole pixels.
+The room, opening and contender conditions still apply.
+
+`SecondSlow.price` forces eleven drift updates with total loss at
+most 192 subpixels. Under the one-pixel cap even the worst update
+must gain at least 64. The local exclusion only needs 33, so it
+applies without `Approach`. Consider the first ten updates.
+
+* Ordinary motion from a cleared speed byte gains at most 32.
+* A positive side correction is exactly one pixel, so its probe
+  must be in pixels 462–477. For small-player heights 72–183 the
+  two left probes pass on the cleared column. The right iteration
+  cannot push forwards. This requires the side map in `sideColumn`,
+  including the cleared coin cell from Y = 168, and the link to
+  the wall routine. The side height may differ from the foot height.
+* For a foot correction, the sign check at `$DD20` requires a
+  non-negative vertical velocity. [RapidGate](../Speedrun/RapidGate.lean)
+  checks the foot probe suffix at `$E421` with saved selector zero,
+  checks the branch at `$DD37` and assumes the offset byte survives
+  between the two.
+  Each probe must be at offset 5–15 in its row.
+
+[TenProbes](../Speedrun/TenProbes.lean) rules out ten such foot
+probes. A six-pixel step could skip offsets 0–4. That requires
+speed above 1,280 and a starting position close to the row end.
+If the skip occurs after three prior steps in the row, the speed
+needed on those steps already uses more than the eleven available
+pixels. An earlier skip must be followed by a speed clamp to
+1,024 on the first or second update counting the skip itself.
+Three more steps after the skip put the probe in offsets 0–4.
+
+The proof uses linked gravity calls between adjacent probes,
+Y below 184 pixels, gravity 96–144 and incoming speed at most
+1,407. With a fixed gravity only the initial speed needs checking.
+For gravity above 128, `FallRange` then requires at most 1,151 or
+1,280–1,391. `SelectedFall.rate` can recover the gravity range
+from the dry launch and force selector given continuity of the
+fall byte. There is no launch height, age or hold-length condition.
+The proof does require the stated collision paths and state links.
+An intervening store that breaks a gravity link remains open.
+
+```sh
+nice ionice -c 3 uv run tools/check_rapid_window.py "$rom" > /tmp/rapid-window.txt
+nice ionice -c 3 uv run tools/prove_accel.py --rising "$rom"
+```
+
+The synthetic py65 test uses no movie. All 1,792 cleared-column
+cases passed both left probes. All 224 adjacent solid controls
+reached the collision branch. All 256 height bytes agreed with
+the offset and branch predictions.
+
+For the skip test start at pixel 127 and use every fraction that
+causes a six-pixel step, with constant gravity 96, 112 or 144.
+The first version capped speed at 1,376. Of 13,968 trials, 616
+exceeded that cap before clamping one update later. Extending the
+proof to 1,407 covers all original trials. Two runs at starting
+speeds 1,281–1,407 reproduced identical rows. Of 24,384 trials,
+22,472 met the new bound and all reached landing offsets within
+three further updates. The other 1,912 started at 1,392–1,407
+with gravity 144 and reached 1,536–1,551 immediately. These fall
+outside the fixed-rate invariant. All 1,912 reached offset 3 on
+the fourth update in py65, an observation beyond the proof's
+speed bound. All trials check the arithmetic of four gravity
+calls, independently of in-game reachability.
 
 ### Can ordinary rising motion replace a foot push?
 

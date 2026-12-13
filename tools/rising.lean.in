@@ -62,11 +62,14 @@ theorem requiredSideCorrection (x raw : Nat → Int) (j a b : Nat) (cpu : CPU)
 #print axioms requiredSideCorrection
 
 set_option maxHeartbeats 600000000 in
-theorem columnCode : ColumnCode rom := by
+private theorem clearStrip :
+    ∀ s pixel y, 462 ≤ pixel → pixel < 478 → 72 ≤ y → y < 184 →
+      leftPass rom (sideColumn s pixel y) (fun m ↦ m 0 == 1) = true := by
   intro s pixel y left right lo hi
   have pixels : pixel = 462 ∨ pixel = 463 ∨ pixel = 464 ∨ pixel = 465 ∨
       pixel = 466 ∨ pixel = 467 ∨ pixel = 468 ∨ pixel = 469 ∨
-      pixel = 470 ∨ pixel = 471 ∨ pixel = 472 ∨ pixel = 473 := by omega
+      pixel = 470 ∨ pixel = 471 ∨ pixel = 472 ∨ pixel = 473 ∨
+      pixel = 474 ∨ pixel = 475 ∨ pixel = 476 ∨ pixel = 477 := by omega
   have k : ∃ r c : Nat, y = 72 + 16*r + c ∧ r < 7 ∧ c < 16 :=
     ⟨(y-72)/16,(y-72)%16,by omega⟩
   obtain ⟨r,c,rfl,hr,hc⟩ := k
@@ -75,9 +78,24 @@ theorem columnCode : ColumnCode rom := by
       c = 8 ∨ c = 9 ∨ c = 10 ∨ c = 11 ∨ c = 12 ∨ c = 13 ∨ c = 14 ∨ c = 15 := by omega
   rcases rows with rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals rcases offsets with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
-  all_goals rcases pixels with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases pixels with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
+
+theorem columnCode : ColumnCode rom :=
+  fun s p y lo hi ↦ clearStrip s p y lo (by omega)
 #print axioms columnCode
+
+theorem stripCode : StripCode rom :=
+  fun s p y lo hi ↦ clearStrip s p y (by omega) hi
+#print axioms stripCode
+
+theorem offsetCode : OffsetCode rom := by
+  constructor
+  · intro s test
+    branch_refl
+  · intro s
+    branch_refl
+#print axioms offsetCode
 
 theorem noClearRise (x : Nat → Int) (a b : Nat) (s : Nat → Speedrun.World11.Accel.Frame) :
     type_of% (ClearRise.excluded (x := x) (a := a) (b := b) (s := s)
@@ -125,3 +143,21 @@ theorem entryFeet : FeetAt rom 469 := by
   all_goals rcases k with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals branch_refl
 #print axioms entryFeet
+
+theorem rapidWindow (x : Nat → Int) (a b : Nat) :
+    type_of% (RapidWindow.blocked (x := x) (a := a) (b := b)
+      motionCode impedeBlock sideLoop columnCode stripCode footGate offsetCode playerGravity) :=
+  RapidWindow.blocked motionCode impedeBlock sideLoop columnCode stripCode
+    footGate offsetCode playerGravity
+#print axioms rapidWindow
+
+theorem selectedRate (v : Int) (g : Nat) (sel : SelectedFall rom v g) (down : 0 ≤ v) :
+    96 ≤ g ∧ g ≤ 144 := sel.rate jumpTree forceCode down
+#print axioms selectedRate
+
+theorem rapidSeries (x : Nat → Int) (a b : Nat) :
+    type_of% (RapidSeries.window (x := x) (a := a) (b := b)
+      motionCode impedeBlock sideLoop columnCode stripCode footGate offsetCode playerGravity) :=
+  RapidSeries.window motionCode impedeBlock sideLoop columnCode stripCode
+    footGate offsetCode playerGravity
+#print axioms rapidSeries
