@@ -158,7 +158,7 @@ def check_coins(directory):
 
 def check_floor(directory):
     source = Path(__file__).with_name("floor-stop.lean.in").read_text()
-    check(directory, "FloorCode", scoped(source, "FloorCode"), ["FloorCode.floor"])
+    check(directory, "FloorCode", scoped(source, "FloorCode"), ["FloorCode.floor", "FloorCode.gap"])
 
 
 def check_contact(directory):

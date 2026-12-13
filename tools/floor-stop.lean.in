@@ -16,3 +16,14 @@ theorem floor : FloorStopCode Cartridge.read := by
   all_goals branch_refl
 
 #print axioms floor
+
+theorem gap : GapCode Cartridge.read := by
+  rw [← MovementCode.sameImage]
+  intro s p y lo hi low high
+  have x : p = 462 ∨ p = 463 ∨ p = 464 ∨ p = 465 ∨ p = 466 ∨ p = 467 := by omega
+  have h : y = 181 ∨ y = 182 := by omega
+  rcases x with rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases h with rfl|rfl
+  all_goals branch_refl
+
+#print axioms gap
