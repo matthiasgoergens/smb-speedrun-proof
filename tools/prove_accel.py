@@ -44,7 +44,7 @@ def source(prg, *, skid=False, walls=False):
     pages = [int.from_bytes(prg[i:i+256], "little") for i in range(0, len(prg), 256)]
     wall_proofs = wall_proofs.replace("__MASK_PAGES__", str(pages))
     if walls:
-        template = movement[:movement.index("theorem impedePosition")] + wall_proofs
+        template = movement[:movement.index("private theorem setupCode")] + wall_proofs
     else:
         template = movement + wall_proofs + Path(__file__).with_name("skid.lean.in").read_text()
     if not skid and not walls:
@@ -57,7 +57,7 @@ def main():
     parser.add_argument("rom", type=Path)
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--walls", action="store_true",
-                       help="check the first two recovery wall contacts and their movement dependencies")
+                       help="check the 4-2 drift landing and first two recovery wall contacts")
     scope.add_argument("--skid", action="store_true",
                        help="check the 4-2 skid proof and its movement dependencies only")
     args = parser.parse_args()
@@ -75,9 +75,9 @@ def main():
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
-                    "bandCode", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "dropRooms")
+                    "bandCode", "clearFeet", "footBoundary", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "dropRooms")
         if args.walls:
-            required = ("motionRecovery", "impedeBlock", "bandCode", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed")
+            required = ("motionRecovery", "impedeBlock", "bandCode", "clearFeet", "footBoundary", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms")
         elif not args.skid:
             required += (
                 "animation", "selector", "automaticPipe", "animationModel", "selectorModel",
