@@ -4,11 +4,11 @@ import Speedrun.SkidFlight
 namespace Speedrun.Warps.Skid
 open Selector Offsets NES
 
-private theorem lateCalls (seq : Sequence rom x b v f air) :
-    TailCalls rom x (b+2) (fun i ↦ v (2+i)) (fun i ↦ f (2+i)) (fun i ↦ air (2+i)) := by
+private theorem lateCalls {k : Nat} (bound : k ≤ 3) (seq : Sequence rom x b v f air) :
+    TailCalls rom x (b+k) (fun i ↦ v (k+i)) (fun i ↦ f (k+i)) (fun i ↦ air (k+i)) := by
   intro i lo hi
-  rw [Nat.add_assoc b 2 i]
-  obtain ⟨s,reg,g,pad,buttons,ready,speed,face,_,rest⟩ := seq.calls (2+i) (by omega)
+  rw [Nat.add_assoc b k i]
+  obtain ⟨s,reg,g,pad,buttons,ready,speed,face,_,rest⟩ := seq.calls (k+i) (by omega)
   exact ⟨s,reg,g,pad,buttons,ready,speed,face,by omega,rest⟩
 
 /-- Calls are indexed from zero. These are recovery moves four to seven. -/
@@ -44,7 +44,7 @@ theorem secondReset (code : MotionCode rom) (wall : ImpedeBlock rom)
   have lead := charge (recovery_window shifted (k := 13) (by decide) (by decide))
   rw [show deficit Recovery.limit 13 = 5792 by decide +kernel,
       show b+2+13=b+15 by omega] at lead
-  have calls := lateCalls seq
+  have calls := lateCalls (by decide : 2 ≤ 3) seq
   obtain ⟨post,better⟩ := budget24 (b := b+2) code room short (by omega)
   have price := (tailPrice code shifted calls).1
   have pre := candidate.2.2.1 s opening
@@ -145,6 +145,57 @@ theorem noSecondWall (code : MotionCode rom) (wall : ImpedeBlock rom)
   unfold lost at cap
   omega
 
+/-- Drift loss plus any backward correction on the first recovery move. -/
+def firstLoss (x : Nat → Int) (a b : Nat) : Int :=
+  slip x a b + x b - x (b+1)
+
+/-- The camera and the pipe impose opposite bounds on drift duration.
+A one-pixel correction after at most 32 subpixels of travel leaves
+only the middle three rows. -/
+theorem firstReset (code : MotionCode rom) (wall : ImpedeBlock rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576) (endpt : b+26 ≤ n-6)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (seq : Sequence rom x b v f air) (reset : v 1 ≤ 255) :
+    ((b = a+10 ∧ firstLoss x a b ≤ 79) ∨
+     (b = a+11 ∧ firstLoss x a b ≤ 335) ∨
+     (b = a+12 ∧ firstLoss x a b ≤ 591) ∨
+     (b = a+13 ∧ firstLoss x a b ≤ 416) ∨
+     (b = a+14 ∧ firstLoss x a b ≤ 32)) ∧
+    (x (b+1) - x b ≤ -224 →
+      10 ≤ b-a-1 ∧ b-a-1 ≤ 12 ∧ slip x a b ≤ 367 ∧ 256 ≤ v 2) := by
+  have r := seq.trace code wall
+  have shifted : Recovery.Trace x (b+1) 24 (fun i ↦ v (1+i)) (fun i ↦ f (1+i)) := by
+    refine ⟨reset,fun i hi ↦ r.step (1+i) (by omega),?_⟩
+    intro i hi
+    rw [Nat.add_assoc b 1 i]
+    exact r.move (1+i) (by omega)
+  have small : Recovery.Trace x (b+1) 21 (fun i ↦ v (1+i)) (fun i ↦ f (1+i)) :=
+    ⟨shifted.start,fun i hi ↦ shifted.step i (by omega),fun i hi ↦ shifted.move i (by omega)⟩
+  have eight := firstEight small (j := 8) (by decide)
+  have win : Window x (b+1+8) 6 (fun i ↦ Recovery.limit (8+i)) := by
+    intro i hi
+    rw [Nat.add_assoc (b+1) 8 i]
+    exact recovery_window small (k := 21) (by decide) (by decide) (8+i) (by omega)
+  have lead := charge win
+  rw [show deficit (fun i ↦ Recovery.limit (8+i)) 6 = 1968 by decide +kernel,
+      show b+1+8+6=b+15 by omega] at lead
+  have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := r.move 0 (by decide)
+  have post := (budget24 (b := b+1) code room short (by omega)).1
+  have price := (tailPrice code shifted (lateCalls (by decide : 1 ≤ 3) seq)).1
+  have pre := candidate.2.2.1 s opening
+  have again (slow : v 2 ≤ 255) :=
+    (secondReset code wall room short endpt candidate opening seq slow).2.2.1
+  obtain ⟨hit,pushes,duration,_,_,_,rise,_⟩ := candidate.1
+  unfold firstLoss slip
+  unfold lost at *
+  constructor
+  · omega
+  intro back
+  have second : x (b+2) - x (b+1) ≤ max 0 (16*(v 2/256)) := r.move 1 (by decide)
+  unfold slip at again
+  omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.secondReset
 #print axioms Speedrun.Warps.Skid.noSecondWall
+#print axioms Speedrun.Warps.Skid.firstReset
