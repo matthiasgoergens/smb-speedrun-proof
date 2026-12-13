@@ -15,7 +15,7 @@ private def tailLimit (right : Bool) (i : Nat) : Int :=
     if i < 3 then 6855 + 228*(i : Int) else 7615 + 456*((i : Int)-3)
   else 6423 + 456*(i : Int)
 
-theorem TailCalls.step (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
+private theorem stepAt (code : MotionCode rom) (r : Recovery.Trace x b n v f) (len : 19 ≤ n)
     (calls : TailCalls rom x b v f air) (j : Nat) (lo : 14 ≤ j) (hi : j < 19) :
       (f j = 1 → v (j+1) ≤ max 711 (v j + 228)) ∧
       (f (j+1) ≠ 1 → v j < 6400 → v (j+1) ≤ 6399) ∧
@@ -28,33 +28,40 @@ theorem TailCalls.step (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
   have := (r.step j (by omega)).gain
   omega
 
-private theorem tailSpeed (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
-    (calls : TailCalls rom x b v f air) (time : i < 9) :
+theorem TailCalls.step (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
+    (calls : TailCalls rom x b v f air) (j : Nat) (lo : 14 ≤ j) (hi : j < 19) :
+      (f j = 1 → v (j+1) ≤ max 711 (v j + 228)) ∧
+      (f (j+1) ≠ 1 → v j < 6400 → v (j+1) ≤ 6399) ∧
+      (f j = 1 → f (j+1) ≠ 1 → v (j+1) ≤ max 6399 (v j - 152)) :=
+  stepAt code r (by decide) calls j lo hi
+
+private theorem tailSpeed (code : MotionCode rom) (r : Recovery.Trace x b n v f) (len : 19 ≤ n)
+    (calls : TailCalls rom x b v f air) (time : 16+i ≤ n) :
     v (16+i) ≤ tailLimit (decide (f 16 = 1)) i := by
-  have step := calls.step code r
-  have gain (j : Nat) (hi : j < 24) := (r.step j hi).gain
+  have step := stepAt code r len calls
+  have gain (j : Nat) (hi : j < n) := (r.step j hi).gain
   have s15 : v 15 ≤ 6575 ∧ (f 15 ≠ 1 → v 15 ≤ 6399) := by
-    have upper : v 14 ≤ 6159 := (r.early (i := 14) (by decide) (by decide)).1
-    exact ⟨(r.early (i := 15) (by decide) (by decide)).1,
-      fun h ↦ (step 14 (by decide) (by decide)).2.1 h (by omega)⟩
+    have upper : v 14 ≤ 6159 := (r.early (i := 14) (by omega) (by omega)).1
+    exact ⟨(r.early (i := 15) (by omega) (by omega)).1,
+      fun h ↦ (step 14 (by omega) (by omega)).2.1 h (by omega)⟩
   have s16 : v 16 ≤ 6855 ∧ (f 16 ≠ 1 → v 16 ≤ 6423) := by
-    have := step 15 (by decide) (by decide)
-    have := gain 15 (by decide)
+    have := step 15 (by omega) (by omega)
+    have := gain 15 (by omega)
     simp only [Nat.reduceAdd] at *
     omega
   by_cases right : f 16 = 1
   · have s17 : v 17 ≤ 7083 ∧ (f 17 ≠ 1 → v 17 ≤ 6703) := by
-      have := step 16 (by decide) (by decide)
+      have := step 16 (by omega) (by omega)
       simp only [Nat.reduceAdd] at *
       omega
     have s18 : v 18 ≤ 7311 ∧ (f 18 ≠ 1 → v 18 ≤ 7159) := by
-      have := step 17 (by decide) (by decide)
-      have := gain 17 (by decide)
+      have := step 17 (by omega) (by omega)
+      have := gain 17 (by omega)
       simp only [Nat.reduceAdd] at *
       omega
     have s19 : v 19 ≤ 7615 := by
-      have := step 18 (by decide) (by decide)
-      have := gain 18 (by decide)
+      have := step 18 (by omega) (by omega)
+      have := gain 18 (by omega)
       simp only [Nat.reduceAdd] at *
       omega
     simp only [tailLimit,right,decide_true,↓reduceIte]
@@ -80,20 +87,37 @@ private theorem tailSpeed (code : MotionCode rom) (r : Recovery.Trace x b 24 v f
     rw [← Nat.add_assoc]
     omega
 
+private theorem tailWindow (code : MotionCode rom) (r : Recovery.Trace x b n v f)
+    (calls : TailCalls rom x b v f air) (len : 19 ≤ n) (hi : k ≤ 9) (endpt : 15+k ≤ n) :
+    Window x (b+15) k (tailLimit (decide (f 16 = 1))) := by
+  intro i time
+  have := tailSpeed (i := i) code r len calls (by omega)
+  have h := r.move (15+i) (by omega)
+  rw [show 15+i+1 = 16+i by omega] at h
+  rw [Nat.add_assoc b 15 i]
+  have all : ∀ t : Bool, ∀ j : Fin 9, 0 ≤ tailLimit t j ∧ tailLimit t j < 10496 := by decide
+  have bound : 0 ≤ tailLimit (decide (f 16 = 1)) i ∧
+      tailLimit (decide (f 16 = 1)) i < 10496 := all _ ⟨i,by omega⟩
+  omega
+
+/-- The first six moves after the lead check cost the same minimum
+for both facings. No movement hypothesis beyond move 21 is needed. -/
+theorem tailPrice21 (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
+    (calls : TailCalls rom x b v f air) : lost x b + 7376 ≤ lost x (b+21) := by
+  have loss := charge (tailWindow code r calls (by decide) (k := 6) (by decide) (by decide))
+  have six (side : Bool) : deficit (tailLimit side) 6 = 1056 := by cases side <;> decide
+  rw [six,show b+15+6 = b+21 by omega] at loss
+  have gain := (pairedRecovery r).1
+  unfold lost at *
+  omega
+
+#print axioms tailPrice21
+
 theorem tailLoss (code : MotionCode rom) (r : Recovery.Trace x b 24 v f)
     (calls : TailCalls rom x b v f air) :
     lost x (b+15) + 1200 ≤ lost x (b+24) ∧
       (f 16 = 1 → lost x (b+15) + 1232 ≤ lost x (b+24)) := by
-  have win : Window x (b+15) 9 (tailLimit (decide (f 16 = 1))) := by
-    intro i time
-    have := tailSpeed code r calls time
-    have h := r.move (15+i) (by omega)
-    rw [show 15+i+1 = 16+i by omega] at h
-    rw [Nat.add_assoc b 15 i]
-    have all : ∀ t : Bool, ∀ j : Fin 9, 0 ≤ tailLimit t j ∧ tailLimit t j < 10496 := by decide
-    have bound : 0 ≤ tailLimit (decide (f 16 = 1)) i ∧
-        tailLimit (decide (f 16 = 1)) i < 10496 := all _ ⟨i,time⟩
-    omega
+  have win := tailWindow code r calls (by decide) (k := 9) (by decide) (by decide)
   have loss := charge win
   rw [show b+15+9 = b+24 by omega] at loss
   by_cases right : f 16 = 1
