@@ -3,7 +3,7 @@ import Speedrun.FirstEight
 namespace Speedrun.Warps.WorldStore
 open Skid FreezeSearch Offsets
 
-private theorem segment (cap : DriftCapAt x a b) (lo : a+1 ≤ p) (mid : p ≤ q)
+theorem driftSegment (cap : DriftCapAt x a b) (lo : a+1 ≤ p) (mid : p ≤ q)
     (hi : q ≤ b) : x q - x p ≤ 256*((q:Int)-p) := by
   induction mid with
   | refl => omega
@@ -14,7 +14,7 @@ private theorem segment (cap : DriftCapAt x a b) (lo : a+1 ≤ p) (mid : p ≤ q
     rw [Nat.succ_eq_add_one]
     omega
 
-private theorem separated (miss : MissLimits x a b) (len : a+10 ≤ b)
+theorem gateIndices (miss : MissLimits x a b) (len : a+10 ≤ b)
     (cross : b = a+10 → x (a+2)-x (a+1) ≤ 32 → x (a+3)-x (a+2) ≤ 32 →
       x (a+2)/256 = 469) :
     ∃ i j, a+1 ≤ i ∧ i ≤ a+3 ∧ i+7 ≤ j ∧ j < b ∧ j ≤ a+10 ∧
@@ -101,17 +101,17 @@ theorem gateRestart (code : DriftCode rom) (room : Room x n count)
   have gain := (pairedRecovery trace).1
   have cross (short : b = a+10) (one : x (a+2)-x (a+1) ≤ 32)
       (two : x (a+3)-x (a+2) ≤ 32) : x (a+2)/256 = 469 := by
-    have := segment cap (p := a+3) (q := b) (by omega) (by omega) (by omega)
+    have := driftSegment cap (p := a+3) (q := b) (by omega) (by omega) (by omega)
     have : 468*256 ≤ x (a+1) := by omega
     omega
-  obtain ⟨i,j,lo,front,gap,hi,ten,first,last,ending⟩ := separated miss len cross
-  have := segment cap (p := a+1) (q := i+1) (by omega) (by omega) (by omega)
-  have := segment cap (p := i+1) (q := b) (by omega) (by omega) (by omega)
-  have := segment cap (p := a+1) (q := j+1) (by omega) (by omega) (by omega)
+  obtain ⟨i,j,lo,front,gap,hi,ten,first,last,ending⟩ := gateIndices miss len cross
+  have := driftSegment cap (p := a+1) (q := i+1) (by omega) (by omega) (by omega)
+  have := driftSegment cap (p := i+1) (q := b) (by omega) (by omega) (by omega)
+  have := driftSegment cap (p := a+1) (q := j+1) (by omega) (by omega) (by omega)
   refine ⟨i,j,⟨lo,gap,hi,first,last,by omega,by omega,?_⟩,by omega,by omega,by omega,by omega,ending⟩
   intro t l h
-  have := segment cap (p := a+1) (q := t+1) (by omega) (by omega) (by omega)
-  have := segment cap (p := t+1) (q := b) (by omega) (by omega) (by omega)
+  have := driftSegment cap (p := a+1) (q := t+1) (by omega) (by omega) (by omega)
+  have := driftSegment cap (p := t+1) (q := b) (by omega) (by omega) (by omega)
   by_cases far : x (a+1) < 468*256
   · have := (approach far).first code.pair.movement code.pair.wall feet far
       (cap _ (by omega) (by omega))
