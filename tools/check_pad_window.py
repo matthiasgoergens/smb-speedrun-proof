@@ -21,7 +21,7 @@ def vertical(m):
     return 256*m[0xce]+m[0x416], 256*m[0x9f]+m[0x433]
 
 
-def trial(cpu, rng, pad, state, height, speed, tile):
+def setup(cpu, rng, pad, state, height, speed, tile):
     m = cpu.memory
     m[:2048] = rng.randbytes(2048)
     cpu.pc, cpu.sp = 0xb0e9, 0xfd
@@ -37,6 +37,12 @@ def trial(cpu, rng, pad, state, height, speed, tile):
     m[0x57], m[0x700], m[0x45], m[0x33] = 0, 0, 1, 1
     rate = 96 if speed == 0 else 144
     m[0x9f], m[0x433], m[0x70a] = speed//256, speed % 256, rate
+    return rate
+
+
+def trial(cpu, rng, pad, state, height, speed, tile):
+    rate = setup(cpu, rng, pad, state, height, speed, tile)
+    m = cpu.memory
     start = vertical(m)
     pos = start[0] + speed
     w = speed + rate
