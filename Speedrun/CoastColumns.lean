@@ -59,30 +59,42 @@ private theorem visit (p : Nat → Int)
     (moves : ∀ i < 12, p (i+1) = p i ∨ p (i+1) = p i - 256 ∨ p (i+1) = p i + 256)
     (gain : 2032 ≤ p 12 - p 0 ∧ p 12 - p 0 ≤ 2048) :
     p 12 = p 0 + 2048 ∧ ∀ j : Nat, j < 8 →
-      ∃ i < 12, p i = p 0 + 256*(j : Int) ∧ p (i+1) = p i + 256 := by
+      ∃ i < 12, i ≤ j+4 ∧ p i = p 0 + 256*(j : Int) ∧ p (i+1) = p i + 256 := by
   have grid (i : Nat) (hi : i ≤ 12) : (p i - p 0)%256 = 0 := by
     induction i with
     | zero => simp
     | succ i ih =>
       have := ih (by omega)
-      have := moves i hi
+      have := moves i (by omega)
       omega
   have := grid 12 (by decide)
   refine ⟨by omega,?_⟩
   intro j hj
   apply Classical.byContradiction
   intro absent
-  have cap (i : Nat) (hi : i ≤ 12) : p i ≤ p 0 + 256*(j : Int) := by
+  have cap (i : Nat) (hi : i ≤ j+5) : p i ≤ p 0 + 256*(j : Int) := by
     induction i with
     | zero => omega
     | succ i ih =>
       have := ih (by omega)
       have := grid i (by omega)
-      have := moves i hi
+      have := moves i (by omega)
       have notBoth : ¬(p i = p 0 + 256*(j : Int) ∧ p (i+1) = p i + 256) :=
-        fun h ↦ absent ⟨i,hi,h⟩
+        fun h ↦ absent ⟨i,by omega,by omega,h⟩
       omega
-  have := cap 12 (by decide)
+  have late (i : Nat) (hi : i ≤ 12) (l : j+5 ≤ i) :
+      p i ≤ p (j+5) + 256*((i : Int)-j-5) := by
+    induction i with
+    | zero => omega
+    | succ i ih =>
+      by_cases e : i+1 = j+5
+      · rw [e]
+        omega
+      have := ih (by omega) (by omega)
+      have := moves i hi
+      omega
+  have := cap (j+5) (by omega)
+  have := late 12 (by decide) (by omega)
   omega
 
 /-- Every one of eight consecutive pixel positions must admit a
@@ -95,7 +107,7 @@ theorem coastColumns (code : MotionCode rom) (wall : ImpedeBlock rom)
     (moves : ∀ i < 12, DriftMotion rom (u i) (u (i+1)) (saved i) (saved (i+1)) (fly i) (raw i))
     (pos : ∀ i < 12, DriftPosition rom (x (a+1+i)) (x (a+1+i+1)) (u i) (fly i) (raw i))
     (release : AirSelection rom (saved 12) (v 1)) :
-    slip x a b = 1024 ∧ ∀ j : Nat, j < 8 → ∃ i < 12,
+    slip x a b = 1024 ∧ ∀ j : Nat, j < 8 → ∃ i < 12, i ≤ j+4 ∧
       x (a+1+i) = x (a+1) + 256*(j : Int) ∧ x (a+1+i+1) = x (a+1+i) + 256 := by
   obtain ⟨_,_,_,_,_,_,_,_,_,link⟩ := fast
   obtain ⟨_,_,same,coast⟩ := link u saved fly raw initial eq moves release
