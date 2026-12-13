@@ -81,9 +81,18 @@ any other absolute instruction can supply an arbitrary value. -/
 def effect (op : Nat) (old new : Byte) :=
   (op = 0x1e → new = old <<< 1) ∧ (op = 0x5e → new = old >>> 1)
 
+/-- The floor byte $54 contains five consecutive bits 10101.
+Logical shifts can discard bits or introduce zeroes at the ends,
+but cannot introduce this pattern. -/
+def safe (b : Byte) := (List.range 4).all fun i ↦ (b >>> i) &&& 31 != 21
+
+private theorem shifts : ∀ b : Byte, safe b = true →
+    safe (b <<< 1) = true ∧ safe (b >>> 1) = true := by decide +kernel
+
 inductive Trace (ps : List Nat) (m : RAM) : RAM → Prop
   | start : Trace ps m m
   | other : Trace ps m n → NoRefill n t → Trace ps m t
+  | tile : Trace ps m n → (t 0x68d = n 0x68d ∨ safe (t 0x68d) = true) → Trace ps m t
   | absolute (prev : Trace ps m n) (read : fetch ps i = some w)
       (mode : width (w%256) = some hi) (index : k ≤ hi)
       (internal : (w/256+k)%65536 < 8192)
@@ -91,18 +100,25 @@ inductive Trace (ps : List Nat) (m : RAM) : RAM → Prop
       (entry : WorldWrites.Covered ps (0x8000+i)) (exit : Continues ps (0x8000+i))
       (update : effect (w%256) (n a) b) : Trace ps m (write n a b)
 
-theorem Trace.gap (code : Code ps) (trace : Trace ps m n) (empty : m 0x68d = 0) :
-    n 0x68d = 0 := by
+theorem Trace.pattern (code : Code ps) (trace : Trace ps m n) (empty : safe (m 0x68d) = true) :
+    safe (n 0x68d) = true := by
   induction trace with
   | start => exact empty
-  | other _ writes ih => exact writes.elim id (fun eq ↦ eq.trans ih)
+  | other _ writes ih =>
+    rcases writes with zero|same
+    · rw [zero]; decide
+    rwa [same]
+  | tile _ seen ih =>
+    rcases seen with same|value
+    · rwa [same]
+    exact value
   | @absolute n i w hi k a b prev read mode index internal address entry exit update ih =>
     by_cases hit : 0x68d = a
     · rw [write,ite_eq_left hit]
-      rw [← hit,ih] at update
+      rw [← hit] at update
       rcases shift code read mode index internal (hit.trans address).symm entry exit with l|r
-      · exact update.1 l
-      exact update.2 r
+      · rw [update.1 l]; exact (shifts _ ih).1
+      rw [update.2 r]; exact (shifts _ ih).2
     simpa [write,hit] using ih
 
 theorem Trace.noRefill (code : Code ps) (trace : Trace ps m n)
@@ -111,7 +127,11 @@ theorem Trace.noRefill (code : Code ps) (trace : Trace ps m n)
   have tile {t : RAM} (h : Draw.HistoryTo rom 11 t) : t 0x68d = 0 ∨ t 0x68d = 0x54 :=
     h.cell layout (i := 11) (v := 84) (by decide) (by decide) rfl
   rcases tile before with empty|old
-  · exact .inl (trace.gap code empty)
+  · have h := trace.pattern code (by rw [empty]; decide)
+    rcases tile after with gap|floor
+    · exact .inl gap
+    rw [floor] at h
+    contradiction
   exact (tile after).imp_right fun solid ↦ solid.trans old.symm
 
 end Speedrun.Warps.Skid.PadMotion.Sites.FloorFlow

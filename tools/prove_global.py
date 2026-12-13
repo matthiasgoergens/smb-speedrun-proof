@@ -171,7 +171,7 @@ def check_flow(prg, directory):
     flow = Path(__file__).with_name("floor-flow.lean.in").read_text()
     check(directory, "FlowCode", scoped(flow, "FlowCode"),
           ["FlowCode.stores", "FlowCode.decrement", "FlowCode.dead",
-           "FlowCode.code", "FlowCode.noRefill"])
+           "FlowCode.code", "FlowCode.noRefill", "FlowCode.indirect"])
 
 
 def check_floor(directory):

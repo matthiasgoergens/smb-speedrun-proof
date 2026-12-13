@@ -1,4 +1,4 @@
-import Speedrun.FloorFlow
+import Speedrun.FloorIndirect
 import WorldBytes
 import WallCheck
 
@@ -47,3 +47,15 @@ theorem noRefill {m n : RAM} (trace : FloorFlow.Trace TimerCode.image m n)
 #print axioms dead
 #print axioms code
 #print axioms noRefill
+
+theorem indirect : FloorFlow.IndirectCode Cartridge.read := by
+  constructor
+  · intro p v entry s x test
+    simp [FloorFlow.literals] at entry
+    rcases entry with ⟨rfl,rfl⟩|⟨rfl,rfl⟩|⟨rfl,rfl⟩|⟨rfl,rfl⟩|⟨rfl,rfl⟩ <;> rfl
+  intro s x test small
+  have slots : x = 0 ∨ x = 1 :=
+    (show ∀ b : Byte, b.toNat < 2 → b = 0 ∨ b = 1 by decide +kernel) x small
+  rcases slots with rfl|rfl <;> rfl
+
+#print axioms indirect
