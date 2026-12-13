@@ -158,7 +158,7 @@ private theorem price {k : Nat} (long : 10 ≤ k) (short : k < 15) :
       6048 - 384*((j.val : Int)+1) < 256*((j.val : Int)+1) - ending j.val := by decide
   exact table ⟨k,short⟩ long
 
-private theorem firstSlow (time : m ≤ b) (stop : v b ≤ 255) :
+theorem firstSlow (time : m ≤ b) (stop : v b ≤ 255) :
     ∃ t, m ≤ t ∧ t ≤ b ∧ v t ≤ 255 ∧ ∀ j, m ≤ j → j < t → 256 ≤ v j := by
   suffices ∀ n j, b-j ≤ n → j ≤ b →
       ∃ t, j ≤ t ∧ t ≤ b ∧ v t ≤ 255 ∧ ∀ q, j ≤ q → q < t → 256 ≤ v q from
