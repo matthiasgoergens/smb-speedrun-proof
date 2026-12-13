@@ -668,6 +668,98 @@ to pixel 468 or placing a solid tile in column 29 reached $DF4B
 in all 44 cases per control. These are isolated calls.
 
 
+### Two consecutive fast airborne moves
+
+[AirPair.lean](../Speedrun/AirPair.lean) gives a necessary condition
+for a contender in a room lasting at most 576 ticks. Use the opening,
+a nonnegative release speed, ten movement calls and the 24-move
+recovery trace ending before the last six ticks. Number moves from
+one. Some pair i, i+1 among the first ten must both use air movement
+and finish facing away from Right. Their packed speeds must exceed
+295 + 228i and 483 + 228(i+1) respectively.
+
+Without such a pair, the first fifteen moves gain at most 2,368
+subpixels and the first 24 cost at least 9,072. The camera needs
+at least 21 pixels less the possible starting fraction. This leaves
+5,376 − 255 − 2,368 = 2,753 subpixels for drift, requiring at least
+eleven ticks. Impact, drift and recovery together cost at least
+256 + 11 × 384 + 9,072 = 13,552. That exceeds the budget by 112.
+
+For impact at pixel 466–468, assume at least half a pixel of lost
+drift or the additional movement calls in `TailCalls`. Release must
+then be before X = 483.5. Through the first qualifying pair, travel
+from release is at most 4.5 pixels and X stays in pixels 474–487.
+
+[AirLanding.lean](../Speedrun/AirLanding.lean) excludes two ordinary
+landings in such a pair. The NTSC code at $DD37 accepts offsets
+0–4, $DD47 rounds Y down to a multiple of 16 and $DD50 sets the
+ground state. A linked dry airborne move then needs a fresh jump,
+rising four or five pixels. The resulting offset is 12 or 11.
+This assumes the trace links across the intervening routines,
+including no spring displacement. A covered foot correction on
+either move also forces the speed byte to zero. `pairRooms` needs
+this classification only for the qualifying pairs inside the wall.
+It permits earlier landings and relaunches.
+
+### Which side of X = 478?
+
+The top row admits another outcome. With the small-player probe
+index and the map bytes in [TopSide.lean](../Speedrun/TopSide.lean),
+the NTSC side code at heights 120–132 selects a right wall at
+X = 474–477. The proof checks all 52 pixel combinations and leaves
+the facing and movement state free. At X = 478 this conclusion can
+fail. A jump can retain speed without landing again.
+
+For a single falling band, nine advancing ticks require a vertical
+speed of 0–15 subpixels per tick at the first advance. Over eight
+intervals gravity alone adds at least 2,688 subpixels of displacement.
+The first height modulo 16 pixels must therefore be in [5, 5.5).
+[MediumFlight.lean](../Speedrun/MediumFlight.lean) starts at a
+multiple of 16 pixels with speed −1,024, adds the incoming speed
+to Y and allows any number of +30 updates before switching to +96.
+By induction and finite enumeration none of its slow descending
+states lie in that interval. This phase assumption is needed only
+for gravity bounds 96–100. Faster falls already rule out nine gains.
+
+With at most eight pixels of drift and the 27-call sequence,
+`secondAtTop` forces recovery move two to finish in pixels 474–477
+with packed speed at least 256. Thus neither the top side contact
+nor a covered foot correction can occur there. `secondRooms` allows
+each contender to use this argument, the pair argument or the
+existing protection proof. Completeness of these cases remains open.
+In particular the single-band argument does not cover a change of
+row, an interrupted jump or an arbitrary launch height.
+
+### QuickNES controls for the boundary
+
+Use the instrumented core described above. The movie supplies the
+map at frame 6783. Each case restores that snapshot, prescribes RAM
+and runs two updates. The second update varies A and Right. The
+original exploratory sweep used speed bytes 1, 3 and 10 with
+fraction 255. The follow-up added byte 2 with fraction 128 so that
+the first speed could meet both the lower and upper bounds for move
+one. Two fresh runs produced identical individual rows.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_air_pair.py "$core" "$rom" "$maru" > /tmp/pairs.txt
+nice ionice -c 3 uv run --no-project tools/prove_accel.py --skid "$rom"
+```
+
+| Landing Y | Immediate jumps | Positive speed byte after jump | Ground controls with positive speed byte |
+| ---: | ---: | ---: | ---: |
+| 128 | 560 | 400 | 200 / 560 |
+| 144 | 1,120 | 0 | 400 / 1,120 |
+| 160 | 1,120 | 0 | 400 / 1,120 |
+| 176 | 1,120 | 0 | 400 / 1,120 |
+
+None of the 3,920 jumps landed again on move two. Exactly 50 cases
+met the first-pair thresholds and the move-one speed cap. All had
+Y = 128 after landing, X = 478–487 and Right on the jump. For
+example X = 478 gave packed speeds 640 and 1,056. These are
+prescribed states. The test cannot establish whether a controller
+sequence reaches any of them with the required camera lead.
+
+
 ### Five airborne moves
 
 [Skid.flightFive](../Speedrun/SkidFlight.lean) applies when the
