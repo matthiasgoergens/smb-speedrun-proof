@@ -246,9 +246,17 @@ example : PadMotion.Transit.relative
     ⟨fun i ↦ if i = 0x400 then 1 else 0,0,0,false,false,false⟩
     (fun z ↦ decide (z.2.2.1 = 1)) = false := by decide +kernel
 
+open Selector in
+theorem emptyFeet (s : CPU) :
+    Skid.finish Cartridge.read {s with a := 0} 0 (fun _ ↦ true) = false := by
+  rw [← MovementCode.sameImage]
+  branch_refl
+
+#print axioms emptyFeet
+
 theorem replay :
-    type_of% (replayOptimal storeSound firstStore fourthStore drift feet pads transitCode) :=
-  replayOptimal storeSound firstStore fourthStore drift feet pads transitCode
+    type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet pads transitCode) :=
+  replayOptimal storeSound firstStore fourthStore drift feet emptyFeet pads transitCode
 
 theorem segment {x a b k frames} (seg : PadMotion.Segment Cartridge.read x a b k frames)
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256) :
@@ -262,7 +270,7 @@ theorem replayApproach {x a b k frames n} (seg : PadMotion.Segment Cartridge.rea
     (budget : PipeBudget x a b n) (pipe : 1348*256 ≤ x n) (early : n ≤ 576)
     (geo : PadMotion.PushGeometry Cartridge.read x a frames) :
     Approach Cartridge.read x a :=
-  seg.approach pads transitCode drift feet bounds near candidate budget pipe early geo
+  seg.approach pads transitCode drift feet emptyFeet bounds near candidate budget pipe early geo
 
 theorem wallPass {m n} (call : PadMotion.WallExit Cartridge.read m n)
     (noPush : ¬ PadMotion.PushMark n) (noImpact : ¬ (n 0 = 255 ∧ n 0x57 = 0)) :

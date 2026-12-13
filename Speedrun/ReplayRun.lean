@@ -28,7 +28,7 @@ inductive ReplaySeries (x : Nat → Int) (event : Nat → Nat → Prop) : Nat �
       ReplaySeries x event (b+21) w (c+1)
 
 theorem ReplaySeries.project (pads : PadMotion.Code rom) (transit : PadMotion.Transit.Code rom)
-    (code : DriftCode rom) (feet : ClearFeet rom) (start : x 0 ≤ (40*256 : Int))
+    (code : DriftCode rom) (feet : ClearFeet rom) (empty : PadMotion.EmptyFeet rom) (start : x 0 ≤ (40*256 : Int))
     (cap : ∀ i < n, x (i+1) ≤ x i + 640) (pipe : 1348*256 ≤ x n) (early : n ≤ 576)
     (series : ReplaySeries x (ReplayEvent rom x s n count) t lead c) :
     SeriesWith x (fun a b ↦ MotionPrefix x a b ∧ FirstWallCheck rom x s n count a b) t lead c := by
@@ -45,7 +45,7 @@ theorem ReplaySeries.project (pads : PadMotion.Code rom) (transit : PadMotion.Tr
         ?_
       intro _ one startTime stop cameraBound candidate budget
       have check := obs one startTime stop cameraBound candidate budget
-      exact ⟨near,check.right,fun h ↦ segment.approach pads transit code feet bounds near
+      exact ⟨near,check.right,fun h ↦ segment.approach pads transit code feet empty bounds near
         candidate budget pipe early (check.approach h),check.last,check.second,check.extra,check.entry⟩
 
 /-- The late-room witness and the global route assumptions are
@@ -76,19 +76,19 @@ theorem FirstWallRoom.replay (r : FirstWallRoom rom x n) : ReplayRoom rom x n :=
   exact r
 
 theorem ReplayRoom.firstWall (pads : PadMotion.Code rom) (transit : PadMotion.Transit.Code rom)
-    (code : DriftCode rom) (feet : ClearFeet rom) (r : ReplayRoom rom x n) : FirstWallRoom rom x n := by
+    (code : DriftCode rom) (feet : ClearFeet rom) (empty : PadMotion.EmptyFeet rom) (r : ReplayRoom rom x n) : FirstWallRoom rom x n := by
   unfold ReplayRoom at r
   split at r
   · rename_i early
     obtain ⟨start,window,cap,size,brake,pipe,count,s,lead,opening,path,scroll⟩ := r
     exact ⟨count,s,opening,start,window,cap,size,
-      ⟨lead,path.project pads transit code feet start cap pipe early,scroll⟩,brake,pipe⟩
+      ⟨lead,path.project pads transit code feet empty start cap pipe early,scroll⟩,brake,pipe⟩
   exact r
 
 abbrev ReplayRun (rom : Selector.ROM) := RunWithRoom (ReplayRoom rom)
 
 theorem replayOptimal (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 768)
-    (code : DriftCode rom) (feet : ClearFeet rom)
+    (code : DriftCode rom) (feet : ClearFeet rom) (empty : PadMotion.EmptyFeet rom)
     (pads : PadMotion.Code rom) (transit : PadMotion.Transit.Code rom) :
     ReplayRun rom step target [2816,768] 17865 ∧
     ∀ ws es axe, ReplayRun rom step ws es axe → 17865 ≤ axe ∧
@@ -97,7 +97,7 @@ theorem replayOptimal (ok : Sound step) (one : step 1 4 2816) (four : step 4 8 7
           ReplayRoom rom x main ∧ CastlePath.Journey .start d.last (CastlePath.itinerary .start) ∧
           ExactSplits d ∧ 577 ≤ main ∧ 475 ≤ roof ∧ main+roof ≤ d.runFour ∧ d.runFour ≤ 1072) :=
   RunWithRoom.optimal ok one four code (fun _ _ r ↦ r.firstWall.replay)
-    (fun _ _ r ↦ (r.firstWall pads transit code feet).recorded code feet)
+    (fun _ _ r ↦ (r.firstWall pads transit code feet empty).recorded code feet)
 
 #print axioms replayOptimal
 end Speedrun.Warps.WorldStore

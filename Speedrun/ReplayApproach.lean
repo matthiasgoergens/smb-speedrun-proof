@@ -45,16 +45,51 @@ theorem resetRange {x v : Nat → Int} (near : 466*256 ≤ x (a+1))
 #print axioms Tick.forwardReset
 #print axioms resetRange
 
+/-- At the return from the second foot probe, A holds the right
+tile and the saved byte holds the left tile. -/
+def EmptyFeet (rom : ROM) :=
+  ∀ s : CPU, Skid.finish rom {s with a := 0} 0 (fun _ ↦ true) = false
+
+/-- Start after head processing, with a small player and the coin
+to the left of the solid column already gone. Keep the two probe
+results and follow the horizontal correction path from $DD0A. -/
+def FootTransfer (rom : ROM) (pixel : Nat) :=
+  ∃ (t l r : CPU) (y : Nat), FootBand y ∧
+    t.ram 0x6d = 1 ∧ t.ram 0x86 = BitVec.ofNat 8 (pixel-256) ∧
+    t.ram 0xeb = 14 ∧ t.ram 0xce = BitVec.ofNat 8 y ∧ t.ram (leftCell y) = 0 ∧
+    (∀ test, leftFoot rom t test = test l) ∧ (∀ test, rightFoot rom l test = test r) ∧
+    Skid.finish rom r l.a (fun _ ↦ true) = true
+
+theorem FootTransfer.tile (empty : EmptyFeet rom) (transfer : FootTransfer rom pixel) :
+    ∃ t y, FootBand y ∧ touches rom t pixel y = true := by
+  obtain ⟨t,l,r,y,band,page,pos,size,height,clear,first,second,done⟩ := transfer
+  refine ⟨t,y,band,?_⟩
+  unfold touches
+  dsimp only
+  rw [sameStore _ _ _ page,sameStore _ _ _ pos,sameStore _ _ _ size,
+    sameStore _ _ _ height,sameStore _ _ _ clear,first,second]
+  by_cases left : l.a = 0
+  · by_cases right : r.a = 0
+    · have h := empty r
+      rw [show {r with a := 0} = r by rw [← right],← left,done] at h
+      contradiction
+    simp
+    exact .inr right
+  simp
+  exact .inl left
+
+#print axioms FootTransfer.tile
+
 /-- Test geometry only on advancing marked resets. The foot probe
 precedes the one-pixel push, so use the column just left of the exit. -/
 def PushGeometry (rom : ROM) (x : Nat → Int) (a : Nat) (frames : Nat → CPU) :=
   ∀ i < 6, let j := a+1+i
     x j < 468*256 → x j < x (j+1) → Release rom (frames (j+1)) →
-    (∃ t y, FootBand y ∧ touches rom t ((x (j+1)/256-1).toNat) y = true) ∨
+    FootTransfer rom (x (j+1)/256-1).toNat ∨
       ForwardSide rom (x (j+1))
 
 theorem Segment.approach (code : Code rom) (transit : Transit.Code rom)
-    (drift : DriftCode rom) (feet : ClearFeet rom)
+    (drift : DriftCode rom) (feet : ClearFeet rom) (empty : EmptyFeet rom)
     (seg : Segment rom x a b k frames)
     (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256)
     (near : 466*256 ≤ x (a+1)) (candidate : FourTwo.Contender x a b)
@@ -82,8 +117,9 @@ theorem Segment.approach (code : Code rom) (transit : Transit.Code rom)
     (by rw [start]; have := bounds j (by omega) (by omega); omega)
     (by rw [stop]; omega)
     (show speeds frames (a+1+i) ≤ 3895 by omega) reset (by rw [start,stop]; exact advance)
-  rcases geo i hi before advance release with ⟨t,y,band,touch⟩ | side
-  · have cap := steps.early (Nat.le_refl _) slow lt (k := i) (by omega)
+  rcases geo i hi before advance release with transfer | side
+  · obtain ⟨t,y,band,touch⟩ := transfer.tile empty
+    have cap := steps.early (Nat.le_refl _) slow lt (k := i) (by omega)
     have lower : 463*256 ≤ x (a+1+i+1) := left
     rw [feet t _ y (by omega) (by omega) band] at touch
     contradiction
