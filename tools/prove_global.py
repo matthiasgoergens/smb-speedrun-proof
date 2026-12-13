@@ -173,7 +173,7 @@ def check_flow(prg, directory):
           ["IndirectCode.backward", "IndirectCode.audit"])
     pointer = Path(__file__).with_name("indirect-pointer.lean.in").read_text()
     check(directory, "PointerCode", scoped(pointer, "PointerCode"),
-          ["PointerCode.title"])
+          ["PointerCode.title", "PointerCode.blocks", "PointerCode.resetSite", "PointerCode.world"])
     flow = Path(__file__).with_name("floor-flow.lean.in").read_text()
     check(directory, "FlowCode", scoped(flow, "FlowCode"),
           ["FlowCode.stores", "FlowCode.decrement", "FlowCode.dead",

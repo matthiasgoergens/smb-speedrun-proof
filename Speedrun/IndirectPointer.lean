@@ -77,5 +77,95 @@ theorem Title.range (code : TitleCode r) (run : Title r i s) :
   simp [address,h.2.1]
   omega
 
+def column (r : ROM) (first : Bool) (s : CPU) (test : Byte → Bool) :=
+  let post := fun t : CPU ↦ test (t.ram 0x6a0)
+  if first then execute r (.before 0x9021) post 13 0x900a s 0 []
+  else execute r .rts post 12 0x92db s 0 []
+
+def probePage (r : ROM) (s : CPU) (x saved : Byte) (test : Byte → Bool) :=
+  Buffer.probe r s x saved (fun _ h ↦ test h)
+
+def page (m : RAM) := m 7 == 5
+
+structure BlockCode (r : ROM) : Prop where
+  probe : ∀ s x saved, probePage r s x saved (· == 5) = true
+  col : ∀ first s, column r first s (fun b ↦ decide (b.toNat < 32)) = true
+  setup : ∀ s : CPU, (s.ram 0x6a0).toNat < 32 → AreaLoop.setup r s page = true
+  prep : ∀ s x, AreaLoop.prepare r s x page = page s.ram
+  next : ∀ s x, AreaLoop.advance r s x page = page s.ram
+  restore : ∀ s x, execute r (.before 0xbef4) (fun t ↦ page t.ram) 9 0xbee2 s x [] = true
+
+/-- A prefix of renderer iterations ending just before the store.
+Only the column and pointer high byte need to survive the gaps. -/
+inductive Render (r : ROM) : Byte → Prop
+  | first (s t : CPU) (init : Bool) :
+      (∀ test, column r init s test = test (t.ram 0x6a0)) →
+      (∀ test : Byte → Bool, AreaLoop.setup r t (fun m ↦ test (m 7)) = test h) → Render r h
+  | row (s t : CPU) (x y b z : Byte) (u : RAM) (prev : Render r (s.ram 7)) :
+      (∀ test : Byte → Bool, AreaLoop.prepare r s x (fun m ↦ test (m 7)) = test (u 7)) →
+      t.ram 7 = (if 7 = AreaLoop.address u y then b else u 7) →
+      (∀ test : Byte → Bool, AreaLoop.advance r t z (fun m ↦ test (m 7)) = test h) → Render r h
+
+theorem Render.valid (code : BlockCode r) (trace : Render r h) : h = 5 := by
+  induction trace with
+  | first s t init col setup =>
+    have small := code.col init s
+    rw [col,decide_eq_true_eq] at small
+    have eq := setup (· == 5)
+    rw [← beq_iff_eq,← eq]
+    exact code.setup t small
+  | row s t x y b z u prev prep write step ih =>
+    have before := prep (· == 5)
+    change AreaLoop.prepare r s x page = (u 7 == 5) at before
+    rw [code.prep,page,ih,beq_self_eq_true,eq_comm,beq_iff_eq] at before
+    have low := (AreaLoop.bounds before y).1
+    have after := step (· == 5)
+    change AreaLoop.advance r t z page = _ at after
+    rw [code.next,page,write,ite_eq_right (by omega),before,beq_self_eq_true,
+      eq_comm,beq_iff_eq] at after
+    exact after
+
+def Block (r : ROM) (pc : Nat) (h : Byte) :=
+  if pc = 0x94f7 then ∃ s x, Render r (s.ram 7) ∧
+    ∀ test : Byte → Bool, AreaLoop.prepare r s x (fun m ↦ test (m 7)) = test h
+  else if pc = 0xbef4 then ∃ s x, ∀ test : Byte → Bool,
+    execute r (.before 0xbef4) (fun t ↦ test (t.ram 7)) 9 0xbee2 s x [] = test h
+  else ∃ s x saved, ∀ test, probePage r s x saved test = test h
+
+theorem Block.valid (code : BlockCode r) (trace : Block r pc h) : h = 5 := by
+  rw [← beq_iff_eq]
+  unfold Block at trace
+  split at trace
+  · obtain ⟨s,x,prev,eq⟩ := trace
+    rw [← eq (· == 5)]
+    change AreaLoop.prepare r s x page = true
+    rw [code.prep,page,prev.valid code,beq_self_eq_true]
+  split at trace
+  · obtain ⟨s,x,eq⟩ := trace
+    rw [← eq (· == 5)]
+    exact code.restore s x
+  obtain ⟨s,x,saved,eq⟩ := trace
+  rw [← eq (· == 5)]
+  exact code.probe s x saved
+
+open TimerWrites WorldWrites
+
+theorem onlyReset (code : Backward ps) (audit : auditPages (classify ps) 0x8000 ps = true)
+    (tc : TitleCode r) (bc : BlockCode r)
+    (read : fetch ps i = some w) (op : w%256 = 0x81 ∨ w%256 = 0x91)
+    (entry : Entry ps (0x8000+i)) (later : Forward ps (0x8000+i) 16)
+    (s : CPU) (x : Byte)
+    (title : 0x8000+i = 0x871c → ∃ j, Title r j s)
+    (blocks : 0x8000+i ∈ buffer → Block r (0x8000+i) (s.ram 7))
+    (high : 0x700 ≤ offset w s x) : 0x8000+i = 0x90dc := by
+  apply highPage code audit read op entry later s x _ _ high
+  · intro pc
+    obtain ⟨j,run⟩ := title pc
+    exact (run.range tc).2.1
+  intro pc
+  rw [(blocks pc).valid bc]
+  rfl
+
 end Speedrun.Warps.IndirectPath
 #print axioms Speedrun.Warps.IndirectPath.Title.range
+#print axioms Speedrun.Warps.IndirectPath.onlyReset

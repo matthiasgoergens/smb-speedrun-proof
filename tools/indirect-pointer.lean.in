@@ -11,3 +11,84 @@ theorem title : TitleCode Cartridge.read := by
   constructor <;> intros <;> rfl
 
 #print axioms title
+
+private theorem lookup (s : CPU) (x : Byte) (small : s.a.toNat < 32) :
+    execute Cartridge.read .rts (fun u ↦ u.ram 7 == 5) 16 0x9be1 s x [] = true := by
+  let bank := s.a >>> 1 >>> 1 >>> 1 >>> 1
+  have start :
+      execute Cartridge.read .rts (fun u ↦ u.ram 7 == 5) 16 0x9be1 s x [] =
+      execute Cartridge.read .rts (fun u ↦ u.ram 7 == 5) 11 0x9be6
+        {s.lda bank with carry := (s.a >>> 1 >>> 1 >>> 1).getLsbD 0} x [s.a] := by rfl
+  have casesBank : bank = 0 ∨ bank = 1 :=
+    (show ∀ a : Byte, a.toNat < 32 →
+      a >>> 1 >>> 1 >>> 1 >>> 1 = 0 ∨ a >>> 1 >>> 1 >>> 1 >>> 1 = 1
+        by decide +kernel) _ small
+  rw [start]
+  rcases casesBank with h|h <;> rw [h] <;> branch_refl
+
+unseal choose mask in
+private theorem bounded (first : Bool) (s : CPU) :
+    column Cartridge.read first s (fun b ↦ decide (b.toNat < 32)) = true := by
+  cases first
+  · let v := mask (bump (s.ram 0x6a0)) 31
+    let test := decide (v.toNat < 32)
+    change choose (inv (equal (mask (bump (s.ram 0x726)) 15) 0)) test test = true
+    rw [choose,ite_self]
+    exact decide_eq_true ((show ∀ a : Byte, (mask a 31).toNat < 32 by decide +kernel) _)
+  let v := mask s.a 1
+  let test := decide ((v <<< 1 <<< 1 <<< 1 <<< 1).toNat < 32)
+  change choose (equal v 0) test test = true
+  rw [choose,ite_self]
+  exact decide_eq_true ((show ∀ a : Byte, (mask a 1 <<< 1 <<< 1 <<< 1 <<< 1).toNat < 32
+    by decide +kernel) _)
+
+theorem blocks : BlockCode Cartridge.read := by
+  refine ⟨?_,bounded,?_,?_,?_,?_⟩
+  · intro s x saved
+    let a := BitVec.ofNat 8 (s.a.toNat / 2 + 128 * s.carry.toNat)
+    let t := {s.lda (a >>> 1 >>> 1 >>> 1) with carry := (a >>> 1 >>> 1).getLsbD 0}
+    exact lookup t x ((show ∀ v : Byte, (v >>> 1 >>> 1 >>> 1).toNat < 32 by decide +kernel) a)
+  · intro s small
+    have post (u : CPU) :
+        execute Cartridge.read (.before 0x94e0) (fun v ↦ page v.ram) 3 0x94dc u 0 [] =
+          (u.ram 7 == 5) := by rfl
+    unfold AreaLoop.setup
+    simp only [post]
+    exact lookup (s.lda (s.ram 0x6a0)) 0 small
+  · intro s x
+    let tile := (s.store 0 s.y).ram ((0x6a1+x.toNat)%65536)
+    let a := mask tile 0xc0
+    let b := BitVec.ofNat 8 (2*(a <<< 1).toNat+a.msb.toNat)
+    let y := BitVec.ofNat 8 (2*b.toNat+(a <<< 1).msb.toNat)
+    let cmp := ge tile (BitVec.ofNat 8 (Cartridge.read (0x9504+y.toNat)))
+    have eq : AreaLoop.prepare Cartridge.read s x page = choose cmp (page s.ram) (page s.ram) := by branch_refl
+    rw [eq,choose,ite_self]
+  · intros; rfl
+  intros; rfl
+
+#print axioms blocks
+
+open Speedrun.Warps.WorldWrites
+
+theorem resetSite {i w : Nat} : type_of% (onlyReset (i := i) (w := w) IndirectCode.backward IndirectCode.audit title blocks) :=
+  onlyReset IndirectCode.backward IndirectCode.audit title blocks
+
+theorem world (read : TimerWrites.fetch TimerCode.image i = some w)
+    (op : w%256 = 0x81 ∨ w%256 = 0x91)
+    (entry : Entry TimerCode.image (0x8000+i))
+    (later : Forward TimerCode.image (0x8000+i) 16)
+    (s : CPU) (x : Byte)
+    (copy : 0x8000+i = 0x871c → ∃ j, Title Cartridge.read j s)
+    (buffered : 0x8000+i ∈ buffer → Block Cartridge.read (0x8000+i) (s.ram 7))
+    (hit : tracked (offset w s x) = true)
+    (prior : Origin TimerCode.image rom prg source (offset w s x) a)
+    (loop : 0x8000+i = 0x90dc → reset TimerCode.image (offset w s x) a u z b) :
+    Origin TimerCode.image rom prg source (offset w s x)
+      (cleared (offset w s x) a u.y b) := by
+  have high : 0x700 ≤ offset w s x := by
+    simp [tracked] at hit
+    omega
+  exact .indirect prior high (loop (resetSite read op entry later s x copy buffered high))
+
+#print axioms resetSite
+#print axioms world
