@@ -291,10 +291,11 @@ open WorldStore FreezeSearch
 
 /-- Geometry still needed alongside the linked recovery. The second
 contact uses the very same velocity as the chain's second result. -/
-structure WallInputs (rom : ROM) (x : Nat → Int) (n a b k : Nat) (v : Nat → Int) : Prop where
+structure WallInputs (rom : ROM) (x : Nat → Int) (n a b k : Nat) (v : Nat → Int)
+    (evidence : Prop := Skid.Approach rom x a) : Prop where
   left : 466*256 ≤ x (a+1)
   right : x (a+1) < 469*256
-  approach : x (a+1) < 468*256 → Skid.Approach rom x a
+  approach : x (a+1) < 468*256 → evidence
   last : LastCheck rom x a b
   second : b ≤ 212 → 474*256 ≤ x (b+2) → x (b+2) < 478*256 →
     WorldStore.SecondProbe rom (x (b+2)) (v 2)
