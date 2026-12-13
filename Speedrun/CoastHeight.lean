@@ -164,7 +164,7 @@ theorem excludeHeight200 (code : MotionCode rom) (wall : ImpedeBlock rom)
       ContactAt rom (x (201+i)) (x (201+i+1)) (d (i+1)) (y (4+i))) : False := by
   have duration : b-200-1 ≤ 17 := candidate.1.2.2.2.1
   have finish : b ≤ 525 := by omega
-  have endpt := roomForTail room opening (by omega : b ≤ 549) (.inl finish)
+  have endpt := roomForTail room opening (by omega : b ≤ 551) (.inl finish)
   obtain ⟨schedule,fast⟩ :=
     fourSlipForce code wall select room short endpt candidate opening r calls brake high
   refine excludeCoast469 code wall schedule (by decide) (by omega) fast u saved fly raw

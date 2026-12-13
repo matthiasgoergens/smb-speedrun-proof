@@ -8,7 +8,7 @@ open Selector Offsets
 /-- The room-length guard follows from either the release clock
 or the remaining distance to the pipe. -/
 theorem roomForTail (room : FreezeSearch.Room x n count) (opening : Drop.Opening x s)
-    (finish : b ≤ 549) (early : b ≤ 525 ∨ x b ≤ 1273*256) : b+24 ≤ n-6 := by
+    (finish : b ≤ 551) (early : b ≤ 525 ∨ x b ≤ 1273*256) : b+24 ≤ n-6 := by
   have start := room.start
   have pre := opening.cost
   have size := room.room

@@ -1,4 +1,4 @@
-import Speedrun.WallSchedule
+import Speedrun.SecondReset
 import Speedrun.HotFlight
 import Speedrun.DriftCap
 import Speedrun.DriftForce
@@ -638,6 +638,9 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
       Schedule x a b →
       ∀ n, n ≤ 576 → FreezeSearch.Room x n count →
+        (∀ v f air, (b ≤ 523 ∨ x (b+2) ≤ 1273*256) → Sequence rom x b v f air →
+          ¬ SecondWall rom x b v f air ∧
+          (v 2 ≤ 255 → b = a+12 ∧ slip x a b ≤ 192 ∧ 512 ≤ v 3 ∧ f 3 ≠ 1)) →
         (∀ v f air, (b ≤ 525 ∨ x b ≤ 1273*256) →
           Recovery.Trace x b 24 v f → TailCalls rom x b v f air → BrakeEvidence rom x n →
           b-a-1 ≤ 14 ∧ slip x a b ≤ 1040 ∧
@@ -690,7 +693,16 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     obtain ⟨_,length,loss,_⟩ := wallSchedule candidate opening (by omega)
     exact ⟨length,loss,fourSlipForce code impede select room short endpt candidate opening r calls brake⟩
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
-    cover one a b start finish candidate.1 duration (schedule candidate opening) n short room anywhere
+    cover one a b start finish candidate.1 duration (schedule candidate opening) n short room
+      (fun _ _ _ early seq ↦ by
+        have endpt : b+26 ≤ n-6 :=
+          roomForTail room opening (b := b+2) (by omega) (by omega)
+        refine ⟨noSecondWall code impede room short endpt candidate opening seq,?_⟩
+        intro reset
+        obtain ⟨clock,loss,_,_,_,fast⟩ :=
+          secondReset code impede room short endpt candidate opening seq reset
+        exact ⟨clock,loss,fast⟩)
+      anywhere
       (fun _ _ _ early r calls ↦ tailDeadline code room short early r calls)
       (fun _ _ _ left right r calls brake ↦
         excludeFour code room short opening candidate left right r calls brake)
