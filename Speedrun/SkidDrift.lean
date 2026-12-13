@@ -27,7 +27,7 @@ private def allowance (first four nine twelve : Bool) (i : Nat) : Int :=
   else ramp j
 
 private theorem bounded (r : Recovery.Trace x b 21 v f)
-    (turn : 256 ≤ v 1 → f 1 = 1 → f 2 ≠ 1 → v 2 ≤ 255)
+    (turn : 512 ≤ v 1 → f 1 = 1 → f 2 ≠ 1 → v 2 ≤ 255)
     (slow : 512 ≤ v 1 → f 1 = 1) :
     ∀ i, 2 ≤ i → i ≤ 21 → v i ≤ ramp i ∧
       (i ≤ 16 → f i ≠ 1 → v i ≤ ramp i - 40) := by
@@ -65,7 +65,7 @@ private theorem bounded (r : Recovery.Trace x b 21 v f)
       omega
 
 theorem slowRelease (r : Recovery.Trace x b 21 v f)
-    (turn : 256 ≤ v 1 → f 1 = 1 → f 2 ≠ 1 → v 2 ≤ 255)
+    (turn : 512 ≤ v 1 → f 1 = 1 → f 2 ≠ 1 → v 2 ≤ 255)
     (slow : 512 ≤ v 1 → f 1 = 1) :
     x (b+15) - x b ≤ 3072 ∧ lost x b + 7440 ≤ lost x (b+21) := by
   let limit := allowance (decide (512 ≤ v 1)) (decide (f 4 = 1))
@@ -144,7 +144,7 @@ theorem slowRelease (r : Recovery.Trace x b 21 v f)
 
 /-- Losing four pixels forces an immediate fast move facing away. -/
 theorem immediate (r : Recovery.Trace x b 21 v f)
-    (turn : 256 ≤ v 1 → f 1 = 1 → f 2 ≠ 1 → v 2 ≤ 255)
+    (turn : 512 ≤ v 1 → f 1 = 1 → f 2 ≠ 1 → v 2 ≤ 255)
     (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
     (drift : 1024 ≤ slip x a b) : 512 ≤ v 1 ∧ f 1 ≠ 1 := by
   apply Classical.byContradiction

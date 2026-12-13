@@ -605,7 +605,7 @@ theorem necessaryAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
   · have gain : v 1 ≤ max (v 0) 0 + 456 := (trace.step 0 (by decide)).gain
     have cap := trace.start
     have turn := (Call.details code (calls 1 (by decide))).1
-    have fast := immediate trace (fun pos ↦ turn pos (by omega)) candidate opening drift
+    have fast := immediate trace (fun _ ↦ turn (by omega) (by omega)) candidate opening drift
     refine ⟨0,by decide,⟨?_,.inl ⟨rfl,by omega,fast.2⟩⟩,fun _ ↦ ⟨rfl,fast⟩⟩
     cases e : air 0 with
     | true => rfl
@@ -614,6 +614,19 @@ theorem necessaryAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
       omega
   · obtain ⟨i,hi,escape⟩ := fastAir code trace calls start candidate opening
     exact ⟨i,hi,escape,fun h ↦ False.elim (drift h)⟩
+
+/-- A four-pixel shortfall needs neither the eight movement calls
+nor collision coverage to discard a slow or matched release. -/
+theorem fastRelease (code : MotionCode rom) (select : Selector.Selector rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (trace : Recovery.Trace x b 21 v f) (late : 1024 ≤ slip x a b) :
+    512 ≤ v 1 ∧ ¬ Matched rom (v 1) := by
+  have speed : 512 ≤ v 1 := by
+    apply Int.le_of_not_gt
+    intro slow
+    have := (immediate trace (by omega) candidate opening late).1
+    omega
+  exact ⟨speed,fun matched ↦ by have := matched.slow code select; omega⟩
 
 /-- The exact opening needs only eight movement calls and a 21-move
 recovery trace. No extra room between recovery and braking is needed.
@@ -627,6 +640,8 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
       Schedule x a b →
+      (∀ v f, Recovery.Trace x b 21 v f → 1024 ≤ slip x a b →
+        512 ≤ v 1 ∧ ¬ Matched rom (v 1)) →
       (∀ j < b, DriftCall rom (x j) (x (j+1)) → lost x j ≤ 14096) →
       ∃ v f air, Recovery.Trace x b 21 v f ∧ Calls rom x b v f air 8 ∧
         ((∃ j, 2 ≤ j ∧ j ≤ 8 ∧ (∀ k ≤ j, v k ≤ prefixLimit k) ∧ 256 ≤ v j ∧ f j = 1) ∨
@@ -643,6 +658,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
   obtain ⟨duration,_,fast⟩ := shortlist candidate opening
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
     cover one a b start finish candidate.1 duration (schedule candidate opening)
+      (fun _ _ ↦ fastRelease code select candidate opening)
       (fun _ time ↦ driftDeadline code index candidate time)
   have budget := candidate.budget opening
   rcases covering with ⟨j,start,_,bounds,moving,face⟩ | ⟨nonneg,checks⟩
@@ -698,3 +714,4 @@ end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.fastAir
 #print axioms Speedrun.Warps.Skid.openingRooms
 #print axioms Speedrun.Warps.Skid.necessaryAir
+#print axioms Speedrun.Warps.Skid.fastRelease
