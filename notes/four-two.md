@@ -389,6 +389,38 @@ writes within their addressing modes. It assumes normal stack
 behaviour and no external RAM changes. Deriving these traces
 from a complete frame remains open.
 
+### After a fresh block hit
+
+The overhead tile can change during a jump. On HappyLee's approach,
+QuickNES shows $066E changing from $52 to $23 on tick 213. The
+vertical speed byte changes to zero at Y = 172. These are frame
+boundaries, so the earlier used-block proof alone cannot justify
+the state at the head check.
+
+For the four-move argument, [FeetContact.slow](../Speedrun/SkidJump.lean)
+allows the collision proof to start at $DCF6, after the head check.
+It needs the saved small-player probe index 14, Y = 165–175, a
+nonnegative vertical speed byte, the same foot tiles and no spring.
+The kernel checks the branch on the sign bit for all 154 pairs of
+X and Y pixels. The head tile and the incoming registers are free.
+The foot probes select side 1 for rightward movement, so the wall
+handler clears any positive horizontal speed byte.
+
+[HeadTrace.keep](../Speedrun/SkidProbe.lean) proves that processing
+the head hit preserves $45 and $57, including the $BCED block-object
+call. It uses the store ranges in [BlockWrites](../Speedrun/BlockWrites.lean)
+and the checked item dispatch destinations. The horizontal argument
+then uses the same scroll and direction proofs as before.
+
+For a fresh bump, `BumpTrace.zero` can discharge the vertical speed
+condition. With X register 0 or 1, the instructions from $BDA2
+through $BDB0 clear $9F. A separate check of all reachable stores
+from $BDB1 and $BD7B protects that byte across item dispatch and
+the two returns. The jump at $DCE7 takes the result to $DCF6.
+This requires the bump path, ordinary block slot and matched
+execution traces. It does not establish which jumps hit a block
+or which vertical positions can occur there.
+
 With the coarse opening, the first three moves can still reset
 speed. Starting with move
 four, `noReset` makes a correction incompatible with the budget.
@@ -419,6 +451,17 @@ probes, while all 13,608 nonnegative vertical speed cases still
 reach the correction. Removing the floor too sends all 14,742
 cases to the side probes. The controls stop at those probes and
 make no claim about the next collision.
+
+Starting directly at $DCF6, py65 checks horizontal speed bytes
+1 and 40 at every pixel pair with vertical bytes 0–127. All 39,424
+cases reset horizontal speed. The 616 controls with vertical speed
+−1 or −128 reach the side probes. Starting at $DCC1 with a fresh
+$52 block, both slots at all fourteen X pixels clear vertical
+speed before the feet and reset horizontal speed on return.
+Of all 256 index bytes tested at $BDA2, only 247 defeats the
+vertical reset. The kernel also checks this counterexample,
+where STA $A8,X wraps onto $9F and stores $FE. This index lies
+outside the two-slot model.
 
 A separate py65 check starts at $B141 and runs through the return
 from $DC64, including scrolling, sprite bounds and the probe entry.
