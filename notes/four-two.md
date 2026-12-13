@@ -577,6 +577,97 @@ and a solid $52 right tile. In the last row this requires the coin
 to be gone. A relaunch, a change of tiles or a gain from a different
 probe still needs its own argument.
 
+### Two landing opportunities without a recovery wall
+
+[DriftLanding.lean](../Speedrun/DriftLanding.lean) excludes an
+uninterrupted fast jump at impact pixels **465–475**. The argument
+allows pauses, retreats, ordinary movement and wall corrections.
+It needs no wall contact on recovery, no opening estimate and no
+extra room before braking. It applies to the single episode that
+would have to beat the earlier frame rule.
+
+The recovery bound of 3,280 subpixels and the camera requirement
+of 21 whole pixels force release at least 2,096 subpixels beyond
+the integer impact pixel. From pixel 465 this is already pixel 473
+plus 48 subpixels. But `releaseBelow473` puts release strictly
+before 473 under the following conditions.
+
+* Each drift update advances by at most 256 subpixels. The room
+  certificate obtains this from `DriftCall`.
+* The relevant gains fit one ordinary fast jump with a common
+  integer height offset, hold of 1–32 and arbitrary initial delay.
+  At each such probe Mario is descending at Y = 117–175 with
+  within-row offset 5–15. Gains ending below both pixel 469 and
+  the final seven pixels of drift need no vertical evidence.
+* A non-advancing crossing between gains, at within-row offset
+  0–4 and exit pixel 469–482, has the specified landing observation
+  when the earlier gain reached the threshold above. The probe may
+  differ by one pixel either way. This uses the small-player feet,
+  no spring, non-negative vertical speed byte, column 29 clear
+  and column 30 containing $52 or $23. The last row can require
+  collecting the coin first. The predicted vertical speed must
+  survive through the foot routine for the flight to continue.
+
+Take the last visit below the smaller of pixel 476 and seven pixels
+short of release. The next move advances. At most seven updates
+later, the jump reaches a landing window. At least one further
+advance must follow because the starting position was strictly
+below the threshold. The one-pixel cap places the crossing exit
+below 483. A landing at or beyond 469 would zero the vertical
+speed while the continuing jump requires positive speed. Hence
+the crossing exits below 469.
+
+To enter a later foot band the jump must now reach vertical speed
+512 or higher. At a lower speed at most three updates have elapsed
+since the first advance, each travelling at most 367 subpixels.
+Their total is too small to cross a row boundary and reach offset
+five. Starting at 512, four intervals already travel at least
+512 + 656 + 800 + 944 = 2,912 subpixels, exceeding the 2,816-wide
+band. The fast jump cannot skip the landing window. If release
+reached pixel 473, start again at the last visit below 469 after
+the first crossing. This forces a second crossing, this time with
+exit at least 469, contradicting continued flight.
+
+The four-probe limit is tight for the vertical model alone.
+`fourAfterCrossing` checks a launch at Y = 163 with hold 3. From
+update 12 the heights are 127, 128, 129, 131, **133, 136, 139, 143**,
+147. The second band starts at speed 712. An exploratory sweep of
+32 holds, 16 offsets and starting updates 0–79 found 27 cases with
+four probes in the second band. These overlap and do not establish
+a reachable jump from that height. Reproduce the individual rows
+with `uv run --no-project tools/check_flight_windows.py`.
+
+`columnRooms` accepts this exclusion alongside the existing
+protection certificate for other contenders. It does not show
+that all gains fit one jump. A landing followed by a relaunch,
+a head collision changing gravity, or advances outside these
+bands need separate coverage. The proof also leaves the map,
+controller-to-call linkage and completeness of contact episodes
+as assumptions.
+
+The independent `footBoundary` check tests a different question.
+At X = 461–467, both foot reads see zero throughout the four
+advancing bands when column 29 is clear. A nonempty foot read
+followed by a one-pixel forward correction in the tested region
+therefore finishes at or beyond 469. This does not constrain
+ordinary motion or a side probe. The two-crossing proof does
+not require every gain to be a foot correction.
+
+Run the local Lean proof and independent cartridge test with
+
+```sh
+nice ionice -c 3 uv run --no-project tools/prove_accel.py --walls "$rom"
+nice ionice -c 3 uv run tools/check_drift_landing.py "$core" "$rom" "$maru" > /tmp/landings.txt
+```
+
+The py65 sweep starts at $DCF6 on the frame 6783 map with prescribed
+RAM. All 960 landing cases cleared both vertical speed bytes. They
+cover 16 pixels, 15 heights, two tiles and both Down states. All
+308 clear cases retained speed and read two zeros. Moving right
+to pixel 468 or placing a solid tile in column 29 reached $DF4B
+in all 44 cases per control. These are isolated calls.
+
+
 ### Five airborne moves
 
 [Skid.flightFive](../Speedrun/SkidFlight.lean) applies when the
