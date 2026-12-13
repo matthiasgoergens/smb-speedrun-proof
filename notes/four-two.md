@@ -145,6 +145,74 @@ frames on the card, **21 earlier**. This is a counterexample to
 the relaxed movement bound. Controller feasibility, collision
 geometry and reaching the rest of the route remain open.
 
+### An earlier card in the relaxation
+
+[OpenFourExample](../Speedrun/OpenFourExample.lean) meets the
+earlier card even with the opening and recovery bounds. The full
+[route calculation](warps.md#how-much-depends-on-the-4-2-contact-proof)
+gives an axe at 17,844. This is a test of the assumptions.
+
+* Follow the optimal horizontal drop through update 50. Supply
+  grounded Right+B through 199. Insert an impact at 200 ending
+  at X = 119,536 subpixels and eight successive one-pixel pushes.
+* At 208 prescribe X = 121,584, speed byte zero, force 100,
+  facing 3, movement direction 2 and a set running flag. The
+  prescribed state is independent of the impact. Take fourteen
+  air movements with Right and then grounded Right+B. At 223 the
+  position is 124,688, giving 487 − 466 = 21 whole pixels since
+  impact. Lean checks the recovery inequalities for all 360
+  updates through 568.
+* Brake with both directions, four Left updates and Down. This
+  leaves 345,312 subpixels at update 574 with packed speed 4,064.
+  With 475 roof updates the movement total is 1,049.
+
+The projection fails a local test on **update 201**. Under the
+[approach assumptions](../Speedrun/WallApproach.lean) the most
+Mario can advance there is 32 subpixels. The example needs 256.
+The horizontal model also takes the ground and air schedule as
+input. It does not establish a vertical trajectory or controller
+sequence through the wall.
+
+### Charging the approach to the first solid column
+
+After impact assume packed speed at most 255. For up to six
+moves starting below X = 468, link the horizontal calls by speed
+or supply the forward foot observation in `ColumnPush`. Assume the
+drift cap of one pixel per update. Any such foot correction has to
+end at or beyond 469, so it cannot start below 468. Ordinary
+acceleration permits gains of at most 32, 192, 320, 464 and 640
+subpixels through moves 1, 3, 4, 5 and 6 respectively.
+
+Let h be whole pixels past 1,348 at pipe entry. The opening and
+pipe budget then give these bounds on the same contact.
+
+| X after impact strictly below | Minimum drift loss | Minimum drift ticks | Earliest main-room finish |
+| --- | ---: | ---: | ---: |
+| 468 | 224 | 9 + h | 573 + h |
+| 467 + 64/256 | 704 | 10 + h | 574 + h |
+| 466 + 48/256 | 896 | 11 + h | 575 + h |
+
+Any impact by update 200 is below the second threshold from the
+opening loss alone. The coverage condition matters here. A forward
+side correction is a separate case.
+
+The independent check uses the QuickNES frame 6783 map and calls
+the NTSC background routine in py65. It tests X = 461–468, all
+44 advancing heights, both directions, speed byte zero, vertical
+speed bytes 0, 1 and 4, and both coin states.
+
+```sh
+nice ionice -c 3 uv run tools/check_coast_side.py --approach "$core" "$rom" "$maru" > /tmp/approach.txt
+```
+
+An initial check for any forward push before 468 failed at X = 461,
+Y = 120. Logging the transfer site identified a side collision.
+Two complete runs gave identical rows. Of 4,224 cases, 132 pushed
+forward through the side at 461 and 231 through the feet at 468.
+At 466 all 528 gave zero correction. These artificial states are
+local tests only. The private `--walls` proof checks
+`rejectEightExample` and `approachDeadlines`.
+
 ### Ruling out the seven-push witness
 
 [Recovery](../Speedrun/Recovery.lean) starts with packed velocity at

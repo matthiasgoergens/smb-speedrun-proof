@@ -24,6 +24,107 @@ and native PAL timing. The results use progressively stronger assumptions.
   Adding the [five castle room projections](world84.md) gives
   a global minimum of 17,865 in this combined model.
 
+## How much depends on the 4-2 contact proof?
+
+[SearchRun](../Speedrun/SearchRun.lean) keeps the world-store log
+and the aggregate detour or walk prices below. On the target order,
+it adds a direct split model with [an open 4-2 search](four-two.md#an-earlier-card-in-the-relaxation)
+alongside the existing interval model. The direct splits keep the
+1-2 tunnel, the 8-2 enemy condition, the other level costs and the
+castle journey. The search uses the detailed opening and abstract
+recovery. It requires no classification of the wall contact.
+
+This changes the sharp axe bound to **17,844**. That is an axe
+frame in a weaker model, independent of the last-input result.
+The example has an impossible first push under the ordinary
+approach assumptions. This experiment tells us why eliminating
+alternative world orders alone cannot prove the target time.
+
+[GlobalClocks](../Speedrun/GlobalClocks.lean) proves that any
+improvement in this larger model must use Worlds 1 → 4 → 8,
+with exactly two world changes at scroll positions of at least
+2,816 and 768. The same order and scroll bounds apply to a tie.
+For a strict improvement there must be a single 4-2 contact, with
+1,047–1,051 movement updates in the two rooms. Each eligible
+transition has only one possible enabled tick on its local clock.
+
+| Segment | Enabled tick | Mandatory lag | Earliest elapsed |
+| --- | ---: | ---: | ---: |
+| 1-2 | 2,034 | 3 | 2,037 |
+| 4-2 | 1,866 | 4 | 1,870 |
+| 8-1 | 3,045 | 1 | 3,046 |
+| 8-2 with enemy coverage | 2,142 | 1 | 2,143 |
+| 8-3 | 2,100 | 1 | 2,101 |
+
+Only the 4-2 transition advances a frame rule. Optional delays
+across the eight splits can consume up to 20 frames in total.
+The enabled ticks exclude those delays. No greedy choice of
+intermediate times is required.
+
+[RoutePrices](../Speedrun/RoutePrices.lean) retains the chosen
+castle rooms in the direct projection. Every faster history admits
+such a projection. [NearCastle](../Speedrun/NearCastle.lean)
+classifies journeys from the fresh start within 41 ticks of the
+castle minimum. A wrong pipe costs at least 42 ticks. The tighter
+20-frame budget above then gives the following complete list.
+Each row has a matching witness in the relaxation.
+
+| 8-4 rooms between start and final | Minimum 8-4 | Earliest axe |
+| --- | ---: | ---: |
+| Raised, turn, pool | 2,644 | 17,844 |
+| Pool | 2,645 | 17,845 |
+| Turn, pool | 2,647 | 17,847 |
+| Raised, pool | 2,647 | 17,847 |
+
+The castle assumptions still exclude a bypass of the third loop.
+All four examples share the same prescribed 4-2 displacement.
+The room choices are mathematical projections. A world-store log
+alone does not establish the detailed timing or movement evidence.
+
+With the collision code contracts, `WorldStore.globalContact`
+also requires the same projected splits to admit a contender which
+escapes every listed contact certificate. The approach deadlines
+apply when the matching movement and probe traces are supplied.
+An unclassified correction or a missing trace can evade the tests.
+The ROM checks `storeSearch`, `storeClocks` and `storePrices`
+specialise the route, timing and example results. The collision contracts in
+`globalContact` are parameters.
+
+### Could a restart spend the earlier frame rule?
+
+[SearchRetries](../Speedrun/SearchRetries.lean) also admits a
+checkpoint schedule on the direct route. It permits the ordinary
+retry model, or a single uninterrupted 4-2 search with restarts
+in the other intervals. This calculation uses the checkpoint
+selector contract. It does not track two-player scheduling.
+
+When the earlier 4-2 card is allowed, charge 17,844 plus at
+least 21 per life lost elsewhere and 13 per life lost in 8-3.
+The latter price comes from the deliberately cheap checkpoint
+model that omits music and reload work. With any loss, the earliest
+axe in this relaxation is 17,857. This example combines the same
+unverified 4-2 contact with instantaneous full speed on the 8-3
+restart. To beat 17,865 with a loss requires exactly one loss,
+in 8-3. That interval has to fit in 2,114–2,121 frames.
+
+[RestartWindow](../Speedrun/RestartWindow.lean) excludes this
+last case under a short acceleration condition. The camera and
+restart pages at the loss must both be zero. Even giving away
+movement on the failed attempt and the entire door walk, the
+229-frame minimum delay allows at most 1,355 movement updates.
+At 640 subpixels per update after the first eleven, covering
+3,368 pixels requires 2,048 subpixels in those eleven updates.
+
+Allow an initial packed speed of 255 and gains of 456 every tick.
+The first eleven moves can cover only 1,968 subpixels. The
+restart needs at least 1,356 updates, making 8-3 cost at least
+2,122 frames. Thus `Retry.noSavingWithLoss` proves an axe bound
+of 17,865 with any loss under these assumptions. The acceleration
+condition is needed only for a single loss in 8-3. It follows
+from eleven linked horizontal frame updates from rest with
+arbitrary inputs. The remaining distance, speed cap and absence
+of extra forward displacements still require evidence.
+
 ## Deriving world order from writes to $075F
 
 The local [combined proof](../tools/global-run.lean.in) reads the
