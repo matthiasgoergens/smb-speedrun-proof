@@ -29,3 +29,59 @@ theorem BurstSteps.resetLimits (steps : BurstSteps x v f l b) (start : v l ≤ 2
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.BurstSteps.resetLimits
+
+namespace Speedrun.Warps.Skid
+
+/-- Count from any point, including the middle of an acceleration.
+This costs an extra 32 subpixels per non-reset move. -/
+theorem BurstSteps.suffixCount (steps : BurstSteps x v f l b) (start : v l ≤ 255)
+    (time : b-l ≤ 15) (quiet : ¬ FastFour x v l b) (lo : l ≤ r) (hi : r+k ≤ b) :
+    x (r+k)-x r ≤ 96*(k : Int) + 160*(resetCount x v r k : Int) := by
+  induction k with
+  | zero => simp [resetCount]
+  | succ k ih =>
+    have := ih (by omega)
+    obtain ⟨cap,other⟩ := steps.resetLimits start time quiet (by omega : l ≤ r+k) (by omega)
+    rw [Nat.add_succ,Nat.succ_eq_add_one,resetCount]
+    split
+    · omega
+    · rename_i miss
+      have := other miss
+      omega
+
+/-- Keep the outer pair and also locate a reset from which at least
+four more moves separate us from the last one. From this reset onwards
+every exit is at or beyond 469, even if the drift had earlier reversals. -/
+theorem BurstSteps.threeResets (steps : BurstSteps x v f l b) (start : v l ≤ 255)
+    (time : b-l ≤ 15) (quiet : ¬ FastFour x v l b) (right : x l < 469*256)
+    (far : 477*256 ≤ x b) (many : 8 ≤ resetCount x v l (b-l)) :
+    ∃ i m j, l ≤ i ∧ i ≤ m ∧ m+4 ≤ j ∧ j < b ∧
+      i+resetCount x v l (b-l) ≤ j+1 ∧ LargeReset x v i ∧ LargeReset x v m ∧
+      LargeReset x v j ∧ (∀ t, m < t → t ≤ b → 469*256 ≤ x t) := by
+  have order : l ≤ b := by
+    apply Nat.le_of_not_gt
+    intro h
+    rw [show b-l=0 by omega,resetCount] at many
+    omega
+  obtain ⟨p,q,lp,spread,finish,one,two⟩ := resetCount.span
+    (by omega : 1 ≤ resetCount x v l (b-l))
+  obtain ⟨r,lo,hi,below,after⟩ := lastBelow order right
+  have five : 5 ≤ resetCount x v r (b-r) := by
+    by_cases eq : l = r
+    · subst r; omega
+    have gain := steps.suffixCount start time quiet lo (by omega : r+(b-r) ≤ b)
+    rw [show r+(b-r)=b by omega] at gain
+    omega
+  obtain ⟨m,n,rm,space,last,three,four⟩ := resetCount.span (by omega :
+    1 ≤ resetCount x v r (b-r))
+  refine ⟨min p m,m,max q n,by omega,by omega,by omega,by omega,by omega,
+    ?_,three,?_,fun t h k ↦ after t (by omega) k⟩
+  · rcases Nat.le_total p m with h | h
+    · rwa [Nat.min_eq_left h]
+    · rwa [Nat.min_eq_right h]
+  · rcases Nat.le_total q n with h | h
+    · rwa [Nat.max_eq_right h]
+    · rwa [Nat.max_eq_left h]
+
+end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.BurstSteps.threeResets
