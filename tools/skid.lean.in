@@ -112,6 +112,12 @@ theorem skidSplit (x : Nat → Int) (ticks count elapsed : Nat) :
     type_of% (ceilingSplit (x := x) (ticks := ticks) (count := count) (elapsed := elapsed)
       motionCode impedeBlock directionBlock jumpCode probeCode scrollCode) :=
   ceilingSplit motionCode impedeBlock directionBlock jumpCode probeCode scrollCode
+theorem dropRooms (x : Nat → Int) (ticks count : Nat)
+    (s : Nat → Speedrun.World11.Accel.Frame) :
+    type_of% (openingRooms (x := x) (ticks := ticks) (count := count) (s := s)
+      motionCode impedeBlock directionBlock jumpCode probeCode scrollCode) :=
+  openingRooms motionCode impedeBlock directionBlock jumpCode probeCode scrollCode
+#print axioms dropRooms
 #print axioms skidSplit
 #print axioms jumpCode
 #print axioms skidJump

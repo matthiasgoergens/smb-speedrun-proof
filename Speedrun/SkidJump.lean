@@ -236,7 +236,7 @@ open Offsets
 /-- After any of the first nine moves the rest of the fifteen
 moves cannot cover more than the full recovery allowance. This
 works even when an earlier correction moved Mario backwards. -/
-theorem remaining (r : Recovery.Trace x b 27 v f) (hi : j ≤ 9) :
+theorem remaining (r : Recovery.Trace x b 21 v f) (hi : j ≤ 9) :
     x (b+15) - x (b+j) ≤ 3312 := by
   have w : Window x (b+j) (15-j) (fun i ↦ Recovery.limit (j+i)) := by
     intro i time
@@ -255,7 +255,7 @@ theorem remaining (r : Recovery.Trace x b 27 v f) (hi : j ≤ 9) :
 def partialSpeed (i : Nat) : Int :=
   if i ≤ 6 then low i else 1851 + 456*((i : Int)-6)
 
-theorem partialWindow (r : Recovery.Trace x b 27 v f)
+theorem partialWindow (r : Recovery.Trace x b 21 v f)
     (six : ∀ i ≤ 6, v i ≤ low i) (len : k ≤ 21) :
     Window x b k (fun i ↦ partialSpeed (i+1)) := by
   have speed : ∀ i ≤ 21, v i ≤ partialSpeed i := by
@@ -286,7 +286,7 @@ theorem partialWindow (r : Recovery.Trace x b 27 v f)
 /-- The opening five calls cannot reach the next head column even
 with unrestricted turns. Once these calls satisfy the ground bound,
 the 21-move charge rules out more than fifteen drift ticks. -/
-theorem column (r : Recovery.Trace x b 27 v f)
+theorem column (r : Recovery.Trace x b 21 v f)
     (target : FreezeSearch.Target x a b)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (hi : j ≤ 9) (later : 5 < j → ∀ i ≤ 6, v i ≤ low i) :
@@ -313,14 +313,55 @@ theorem column (r : Recovery.Trace x b 27 v f)
   unfold lost at cost h budget
   omega
 
-/-- Check early air calls until the first one from move four onwards.
-From move four onwards even a single reset violates the budget, so
-for moves five through nine only fresh launches need checking. -/
-def Ceiling (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat → Bool) :=
-  ∀ i < 9, (∀ k < i, 3 ≤ k → air k = false) → air i = true →
+/-- After move skip even one reset exceeds the budget. Only the
+first airborne call after that point needs a collision trace. -/
+def Contacts (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
+    (air : Nat → Bool) (skip len : Nat) :=
+  ∀ i < len, (∀ k < i, skip ≤ k → air k = false) → air i = true →
     AirContact rom (x (b+i+1)) (v (i+1))
 
+def Ceiling (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat → Bool) :=
+  Contacts rom x b v air 3 9
+
+def Calls (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
+    (f : Nat → Nat) (air : Nat → Bool) (len : Nat) :=
+  ∀ i < len, Call rom i (x (b+i)) (x (b+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i)
+
 /-- Direction and pixel are derived from the call trace and budget. -/
+theorem grounded (code : MotionCode rom) (impede : ImpedeBlock rom)
+    (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
+    (scroll : Scroll.Code rom) (trace : Recovery.Trace x b 21 v f)
+    (start : 0 ≤ v 0) (calls : Calls rom x b v f air len) (size : len ≤ 9)
+    (target : FreezeSearch.Target x a b)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (positive : ∀ k, skip ≤ k → k < len → 256 ≤ v (k+1))
+    (ceiling : Contacts rom x b v air skip len) :
+    ∀ i < len, air i = false ∨ v (i+1) ≤ 255 := by
+  intro i
+  induction i using Nat.strongRecOn with
+  | ind i ih =>
+    intro hi
+    cases e : air i with
+    | false => exact .inl rfl
+    | true =>
+      right
+      by_cases pos : 256 ≤ v (i+1)
+      · have prior : ∀ k < i, skip ≤ k → air k = false := by
+          intro k earlier late
+          have fast := positive k late (by omega)
+          exact (ih k earlier (by omega)).resolve_right (by omega)
+        have airCall := ceiling i hi prior e
+        have bounds := column trace target left right (j := i+1) (by omega) (by
+          intro late j hj
+          have data := fun k hk ↦ (Call.bounds code (calls k hk)).2.2
+          have first := (data 0 (by omega)).1 (ih 0 (by omega) (by omega)) rfl start trace.start
+          exact (prefixSpeed trace (by decide) first (n := 5)
+            (fun k hk ↦ (data k (by omega)).2 (ih k (by omega) (by omega)))
+            (by decide) hj).1)
+        rw [← Nat.add_assoc] at bounds
+        exact airCall.slow direction jump stores scroll impede bounds.1 bounds.2
+      · omega
+
 theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
     (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
     (scroll : Scroll.Code rom) (seq : Sequence rom x b v f air)
@@ -329,36 +370,44 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
     (ceiling : Ceiling rom x b v air) :
     FreezeSearch.Protected x b := by
   have trace := seq.trace code impede
+  have short : Recovery.Trace x b 21 v f :=
+    ⟨trace.start,fun j hj ↦ trace.step j (by omega),fun j hj ↦ trace.move j (by omega)⟩
   refine protectedRelease code impede seq ?_ ?_
-  · intro i
-    induction i using Nat.strongRecOn with
-    | ind i ih =>
-      intro hi
-      cases e : air i with
-      | false => exact .inl rfl
-      | true =>
-        right
-        by_cases pos : 256 ≤ v (i+1)
-        · have prior : ∀ k < i, 3 ≤ k → air k = false := by
-            intro k earlier late
-            have short : Recovery.Trace x b 21 v f :=
-              ⟨trace.start,fun j hj ↦ trace.step j (by omega),fun j hj ↦ trace.move j (by omega)⟩
-            have fast := noReset target short (j := k+1) (by omega) (by omega)
-            exact (ih k earlier (by omega)).resolve_right (by omega)
-          have airCall := ceiling i hi prior e
-          have bounds := column trace target left right (j := i+1) (by omega) (by
-            intro late j hj
-            have data := fun k hk ↦ (Call.bounds code (seq.calls k hk)).2.2
-            have start := seq.start impede
-            have first := (data 0 (by decide)).1 (ih 0 (by omega) (by decide)) rfl start.1 start.2
-            exact (prefixSpeed trace (by decide) first (n := 5)
-              (fun k hk ↦ (data k (by omega)).2 (ih k (by omega) (by omega)))
-              (by decide) hj).1)
-          rw [← Nat.add_assoc] at bounds
-          exact airCall.slow direction jump stores scroll impede bounds.1 bounds.2
-        · omega
+  · exact grounded code impede direction jump stores scroll short (seq.start impede).1
+      (fun k hk ↦ seq.calls k (by omega)) (by decide) target left right
+      (fun k lo hi ↦ noReset target short (by omega) (by omega)) ceiling
   · obtain ⟨_,pushes,_,duration,_⟩ := target
     omega
+
+/-- The exact opening needs only eight movement calls and a 21-move
+recovery trace. No extra room between recovery and braking is needed.
+This is a direct certificate for the global route proof. -/
+theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
+    (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
+    (scroll : Scroll.Code rom) (path : FourTwo.Search ticks count x)
+    (opening : Drop.Opening x s)
+    (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
+      FreezeSearch.Target x a b → b-a-1 ≤ 15 →
+      640*((b-a-1 : Nat) : Int) ≤ x b - x (a+1) + 6080 →
+      466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+      ∃ v f air, Recovery.Trace x b 21 v f ∧ 0 ≤ v 0 ∧
+        Calls rom x b v f air 8 ∧ Contacts rom x b v air 2 8) :
+    FourTwo.Rooms ticks := by
+  refine .inr (.inl ⟨count,x,path,?_⟩)
+  intro one a b start finish candidate
+  obtain ⟨duration,drift,fast⟩ := shortlist candidate opening
+  obtain ⟨left,right,v,f,air,trace,nonneg,calls,ceiling⟩ :=
+    cover one a b start finish candidate.1 duration drift
+  have g := grounded code impede direction jump stores scroll trace nonneg calls
+    (by decide) candidate.1 left right (fun k lo hi ↦ fast v f trace (k+1) (by omega) (by omega))
+    ceiling
+  have data := fun k hk ↦ (Call.bounds code (calls k hk)).2.2
+  have first := (data 0 (by decide)).1 (g 0 (by decide)) rfl nonneg trace.start
+  have price := eightPrice trace candidate.1 (fun j hj ↦
+    (prefixSpeed trace (by decide) first (n := 8)
+      (fun k hk ↦ (data k hk).2 (g k hk)) (by decide) hj).1)
+  have := candidate.2 s opening
+  omega
 
 /-- Sufficient local conditions for the 4-2 split. Only a contact
 that meets the earlier frame rule's numerical requirements needs
@@ -383,3 +432,4 @@ end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.underCeiling
 #print axioms Speedrun.Warps.Skid.AirContact.slow
 #print axioms Speedrun.Warps.Skid.reset
+#print axioms Speedrun.Warps.Skid.openingRooms

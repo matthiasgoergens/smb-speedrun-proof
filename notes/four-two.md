@@ -51,6 +51,34 @@ envelope ending at packed speed 4095, allowing 456 more per tick
 backwards. The last update then gains less than one pixel. Those
 conditions bound displacement, including any collision pushes.
 
+### Exact opening in the frame model
+
+[Drop.optimal](../Speedrun/Drop50.lean) proves the farthest
+possible position after 50 moves is **X = 93.0625** (23,824
+subpixels). Start at or behind X = 40, stationary, facing Right
+with movement direction and running flag zero. The proof assumes
+50 unobstructed horizontal updates in `Accel.Frame`, including
+34 initial air updates. It allows arbitrary pad choices, the
+grounded Down filter and either air or ground movement after the
+fall. The upper bound uses no movie data.
+
+[Drop34](../Speedrun/Drop34.lean) derives the falling speed bound,
+including reversal from negative velocities. After 34 moves the
+packed speed is at most 5,320, facing is still Right and the
+running flag is clear. [DropFrontier](../Speedrun/DropFrontier.lean)
+keeps a list of upper bounds on velocity and displacement for
+each facing class. For instance, after three more moves the two
+right-facing bounds are (6,156, 1,088) and (6,232, 1,072). The
+largest speed comes with 16 fewer subpixels. Lean checks that
+every allowed successor is covered by a bound in the next row.
+By move 47 the gain since landing is at most 5,952 subpixels.
+The last three moves can each advance at most 640.
+
+The first 50 moves therefore lose at least 18,416 subpixels.
+`Drop.witness` attains that loss using the control sequence in
+`Drop.controls`. `Opening.window` also proves the displacement
+window used by the original main-room model.
+
 ### How far can the camera go?
 
 [PipeWindow](../Speedrun/PipeWindow.lean) models the first crossing
@@ -230,6 +258,34 @@ move 21 the recovery alone costs at least 9,040. Adding 256 for
 impact and 13 × 384 for drift gives 14,288, exceeding the budget
 by 64 subpixels.
 
+### Shorter recovery proof with the exact opening
+
+With the extra 784 subpixels charged by the opening, a 576-tick
+room leaves only **13,440** for the middle. The [global route
+model](../Speedrun/FourTwo.lean) uses this stronger bound when
+an opening trace is available. It still accepts the coarser
+window and the old recovery proof on their own.
+
+[Skid.shortlist](../Speedrun/SkidReset.lean) now requires
+8 ≤ k ≤ 15 and 640k ≤ d + 6,080. A reset on move three costs
+at least 8,640 over recovery and forces at least twelve drift
+ticks. Including impact gives 13,504, already 64 over budget.
+
+Eight ground skid restrictions suffice. The ninth speed is at
+most 2,535. Grant airborne turns thereafter and full acceleration
+after move 19. The first 15 moves add at most 2,288 subpixels,
+requiring twelve drift ticks. The first 21 recovery moves cost
+at least 8,736. Together with impact and drift this costs 13,600,
+exceeding the budget by 160. No further recovery space before
+braking is needed.
+
+`Skid.openingRooms` uses these bounds directly in `FourTwo.Rooms`.
+It needs movement call evidence for eight updates, a nonnegative
+initial packed velocity and a 21-move recovery trace. For each
+remaining candidate the collision geometry below only needs to
+cover air calls on moves one and two and the first air call
+during moves three through eight.
+
 ### A jump under the used block
 
 [SkidJump](../Speedrun/SkidJump.lean) checks one geometry that
@@ -295,7 +351,8 @@ writes within their addressing modes. It assumes normal stack
 behaviour and no external RAM changes. Deriving these traces
 from a complete frame remains open.
 
-The first three moves can still reset speed. Starting with move
+With the coarse opening, the first three moves can still reset
+speed. Starting with move
 four, `noReset` makes a correction incompatible with the budget.
 Consequently `Ceiling` needs to cover air calls on moves one
 through three and only the first air call in moves four to nine.
@@ -400,6 +457,25 @@ Neither the collision geometry nor controller feasibility of the
 witness is established.
 
 ## QuickNES checks
+
+To compare the opening frame model to the emulator, run
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_drop50.py \
+  "$core" "$rom" "$happy" "$maru" > /tmp/drop50.txt
+```
+
+From each of the two frame-6,582 save states, check the original
+movie, the opening witness and 128 seeded sequences. Seeds 0–63
+vary A, B, Left and Right on every update. Seeds 64–127 add Up
+and Down. The sequences are paired across movies and share their
+respective prefixes. Restored originals must match direct replays.
+Lean checks each transition against `Frame.next`, including X,
+velocity, facing, movement direction, running flag and timer.
+All 13,000 transitions matched. The witness reached 23,824 from
+both starts. The original movies reached 23,824 and 23,488 for
+HappyLee and Maru respectively. The log contains every input
+and observed state. These comparisons test the model assumptions.
 
 Use the [same NTSC files and core](../tools/README.md) as the other
 route checks. The first command records the individual observations.
