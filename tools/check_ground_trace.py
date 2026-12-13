@@ -28,16 +28,16 @@ COMMON = {FEET, HEIGHT, CLEAR}
 LANDING = (0xdc73, 0xdc86, FEET, 0xdd0a, 0xdd32, 0xdd37, 0xdd47, HEIGHT, 0xdd5a, CLEAR)
 
 
-def branches(pads):
+def branches(pads, first_seed):
     yield pads[ROOT:ROOT+LENGTH]
     for pad in PADS:
         yield [(pad, 0)] * LENGTH
     for seed in range(32):
-        rng = random.Random(420240 + seed)
+        rng = random.Random(first_seed + seed)
         yield [(rng.choice(PADS), 0) for _ in range(LENGTH)]
 
 
-def trace(core_path, path, rom, pads, mask):
+def trace(core_path, path, rom, pads, mask, first_seed):
     core = state_api(core_path)
     if mask:
         enable = c.c_uint.in_dll(core, "quicknes_mask_enabled")
@@ -103,7 +103,7 @@ def trace(core_path, path, rom, pads, mask):
                 raise ValueError("save failed")
             pending.extend(pads[ROOT:ROOT+LENGTH])
             control = [step() for _ in range(LENGTH)]
-            for trial, inputs in enumerate(branches(pads)):
+            for trial, inputs in enumerate(branches(pads, first_seed)):
                 if not core.retro_unserialize(saved, size) or bytes(ram) != initial[0]:
                     raise ValueError("restore failed")
                 pending.extend(inputs)
@@ -185,12 +185,12 @@ def verify_writes(seen):
 
 def run(args, path, rom):
     pads = read_movie(args.movie, rom)[2:]
-    masks = list(trace(args.mask, path, rom, pads, True))
+    masks = list(trace(args.mask, path, rom, pads, True, args.first_seed))
     stats = Counter()
     seen = Counter()
     prg = rom[16:32784]
     print("trial tick pad caller x previous_pc_y_state_speed entry_y mode foot_y_speed writes result")
-    for mask, gap in zip(masks, trace(args.gap, path, rom, pads, False), strict=True):
+    for mask, gap in zip(masks, trace(args.gap, path, rom, pads, False, args.first_seed), strict=True):
         trial, tick, (pad, _), (ram, pcs, blocks) = mask
         events = gap[3][1]
         if mask[:3] != gap[:3] or ram != gap[3][0]:
@@ -231,6 +231,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("mask", "gap", "rom", "movie"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--first-seed", type=int, default=420240)
     args = parser.parse_args()
     snap = ((HEIGHT, 4353, 2, 384), (CLEAR, 4097, 2, 0))
     for previous, y, feet, expected in (

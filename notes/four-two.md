@@ -1994,6 +1994,54 @@ large resets from aligned ground motion. The off-grid controls
 demonstrate why the alignment condition matters. These synthetic
 states need not be reachable from power-on.
 
+#### Deriving ground alignment from the previous landing
+
+[GroundLink](../Speedrun/GroundLink.lean) gives a second way to
+supply the grounded part of `SkidProbe`. Starting at the previous
+background check, `ModePath.Entry` establishes a nonzero movement
+state at `$DD0A`. At the next ordinary ground dispatch, states 1
+and 2 would have selected an airborne routine. The audited writes
+between the collision return and dispatch preserve the mode, so
+the previous collision path must have changed it to zero.
+
+[GroundSnap](../Speedrun/GroundSnap.lean) checks which stores can
+do that. The ordinary landing masks the pixel height at `$DD47`,
+preserves the resulting alignment through the pipe helper and
+clears both vertical speed bytes before clearing the mode. The
+remaining writes preserve the relevant bytes through ground
+movement. From player control at `$B12E`, the path to the next
+foot probe preserves height since vertical speed is zero. Thus
+the pixel offset is zero, though the fractional part can survive.
+
+The trace still needs to account for the intervening writes,
+match the local routines and take the ordinary landing path.
+In particular a nonzero spring flag at `$DD32` can skip the mask
+and reach `$DD5A` directly. The cartridge check in
+`uv run tools/prove_accel.py --foot-route ROM` verifies the local
+code, leaving coverage of those trace conditions open.
+
+Run `uv run tools/check_ground_trace.py MASK_CORE GAP_CORE ROM FM2`
+with the two patched QuickNES cores. For each movie, branch at
+frame 6,783 for 24 updates using the original inputs, all 16 held
+masks and 32 sequences with seeds 420240–420271. The cores agreed
+on RAM and shared events across all 2,352 updates.
+
+| Starting movie | Ground | Air | Air at offset ≥ 5 | Audited writes |
+| --- | ---: | ---: | ---: | ---: |
+| Maru | 56 | 1,120 | 790 | 18,098 |
+| HappyLee warped | 343 | 833 | 643 | 130,747 |
+
+All 399 ground updates followed the expected landing sequence
+with aligned height and zero vertical speed at both the mode
+clear and the next foot probe. Lean accepted the observed store
+addresses and indices. The test rejects injected errors in either
+speed byte.
+
+Repeating with `--first-seed 420272` reproduced the original and
+held controls exactly. The 1,536 fresh updates included six ground
+updates from Maru and 77 from HappyLee, all passing. These branches
+share two prefixes and do not exhaust the reachable states.
+
 #### Counting from the first wall reset
 
 [CornerReset](../Speedrun/CornerReset.lean) accepts every launch
