@@ -1,0 +1,83 @@
+import Speedrun.Offsets
+
+namespace Speedrun.Warps.FreezeSearch
+open Offsets
+
+/-- Track elapsed time, lead and the number of separate contacts.
+There is no restriction on how long each contact lasts, and no
+slow recovery requirement for a prolonged drift. -/
+inductive Series (x : Nat → Int) : Nat → Int → Nat → Prop where
+  | start : Series x 50 112 0
+  | run (prev : Series x a u c) (later : a ≤ b) (scroll : w ≤ max 112 u) :
+      Series x b w c
+  | bump (prev : Series x a u c)
+      (hit : x (a+1) - x a ≤ 384)
+      (pushes : x b - x (a+1) ≤ 256*((b : Int)-a-1))
+      (duration : a+2 ≤ b)
+      (camera : w ≤ u - 1 + x (b+15)/256 - x (a+1)/256)
+      (trace : Recovery.Trace x b 21 v f) : Series x (b+21) w (c+1)
+
+/-- A release capable of making the previous frame rule must fall
+inside this time and displacement range. -/
+def Target (x : Nat → Int) (a b : Nat) :=
+  let k := b-a-1
+  let gain := x b - x (a+1)
+  8 ≤ k ∧ k ≤ 17 ∧ 1808 < gain ∧ 640*(k : Int) ≤ gain + 6864 ∧
+    21 ≤ x (b+15)/256 - x (a+1)/256
+
+theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) :
+    50 ≤ t ∧ lost x 50 + 7744*(c : Int) ≤ lost x t ∧ (c = 0 → l ≤ 112) ∧
+    (132 ≤ l → lost x t ≤ lost x 50 + 14224 →
+      c = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ t ∧ Target x a b) := by
+  induction path with
+  | start => omega
+  | @run a u c b w prev later scroll ih =>
+    obtain ⟨lo,cost,zero,prior⟩ := ih (fun i hi ↦ cap i (by omega))
+    have := mono cap later (Nat.le_refl b)
+    refine ⟨by omega,by omega,by omega,?_⟩
+    intro lead budget
+    obtain ⟨one,p,q,start,finish,target⟩ := prior (by omega) (by omega)
+    exact ⟨one,p,q,start,by omega,target⟩
+  | @bump a u c b w v f prev hit pushes duration camera trace ih =>
+    obtain ⟨lo,cost,zero,_⟩ := ih (fun i hi ↦ cap i (by omega))
+    have paid := (narrow trace hit pushes duration camera).1
+    refine ⟨by omega,by omega,by omega,?_⟩
+    intro lead budget
+    have one : c = 0 := by omega
+    refine ⟨by omega,a,b,lo,by omega,?_⟩
+    have := zero one
+    have := thaw trace
+    have h := charge (recovery_window trace (k := 21) (by decide))
+    rw [show deficit Recovery.limit 21 = 7104 by decide] at h
+    unfold lost at *
+    unfold Target
+    dsimp only
+    omega
+
+/-- The main-room assumptions shared with Main, replacing its
+preselected offset certificates with a series of arbitrary lengths. -/
+structure Room (x : Nat → Int) (n count : Nat) : Prop where
+  start : x 0 ≤ 40*256
+  opening : Window x 0 50 drop
+  cap : ∀ i < n, x (i+1) ≤ x i + 640
+  room : 56 ≤ n
+  series : ∃ lead, Series x (n-6) lead count ∧ x n/256 ≤ 1216 + max 112 lead
+  brake : Window x (n-6) 6 stop
+  pipe : 1348*256 ≤ x n
+
+theorem earlier (room : Room x n count) (early : n ≤ 576) :
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21 ≤ n-6 ∧ Target x a b := by
+  have op := charge room.opening
+  have br := charge room.brake
+  have := room.room
+  rw [show deficit drop 50 = 17632 by decide,Nat.zero_add] at op
+  rw [show deficit stop 6 = 1936 by decide,show n-6+6 = n by omega] at br
+  obtain ⟨lead,path,scroll⟩ := room.series
+  have := room.start
+  have := room.pipe
+  apply (locate path (fun i hi ↦ room.cap i (by omega))).2.2.2 (by omega)
+  unfold lost at *
+  omega
+
+end Speedrun.Warps.FreezeSearch
+#print axioms Speedrun.Warps.FreezeSearch.earlier

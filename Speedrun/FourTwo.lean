@@ -1,6 +1,6 @@
 import Speedrun.Vine
 import Speedrun.WarpEdges
-import Speedrun.Offsets
+import Speedrun.FreezeSearch
 import Speedrun.RoofWitness
 import Speedrun.Tunnel
 
@@ -71,14 +71,38 @@ theorem seven_unphysical (v : Nat → Int) (f : Nat → Nat) :
   have impossible : ¬ seven (208+15) - seven 208 ≤ 3312 := by decide +kernel
   exact impossible (thaw path)
 
+/-- Keep arbitrary recovery lengths for the contact search, including
+those not yet ruled out by the optimality proof. -/
+def Search (ticks count : Nat) (x : Nat → Int) :=
+  ∃ a b y v t, FreezeSearch.Room x a count ∧ Roof.Path y v t b ∧ a+b ≤ ticks
+
+theorem threat (path : Search ticks count x)
+    (card : Card 19 4 (542 + ticks + 48 + 27 + 48) elapsed) (fast : elapsed < 1891) :
+    count = 1 ∧ ∃ a b, 50 ≤ a ∧ b+21+6+475 ≤ ticks ∧ FreezeSearch.Target x a b := by
+  obtain ⟨main,roof,_,_,_,room,exit,time⟩ := path
+  obtain ⟨_,grid,lo,hi⟩ := card
+  have := Roof.lower exit
+  obtain ⟨one,a,b,start,finish,target⟩ := FreezeSearch.earlier room (by omega)
+  have := room.room
+  exact ⟨one,a,b,start,by omega,target⟩
+
 def Rooms (ticks : Nat) :=
   (∃ a b x y v t, Main x a ∧ Roof.Path y v t b ∧ a+b ≤ ticks) ∨
+  (∃ count x, Search ticks count x ∧
+    (count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks → ¬ FreezeSearch.Target x a b)) ∨
   -- Refund the entire intermediate transfer charged by the card.
   WarpEdges.Late (ticks+75) ∨ Vine.Route (ticks+75) ∨ Vine.Direct.Path (ticks+75)
 
 theorem lower (path : Rooms ticks) : 1052 ≤ ticks := by
-  rcases path with ⟨a,b,_,_,_,_,main,roof,time⟩ | bypass
-  case inr =>
+  rcases path with ⟨a,b,_,_,_,_,main,roof,time⟩ | ⟨count,x,search,safe⟩ | bypass
+  case inr.inl =>
+    apply Nat.le_of_not_lt
+    intro fast
+    have card : Card 19 4 (542 + ticks + 48 + 27 + 48) 1870 :=
+      ⟨1866,by decide,by omega,by decide⟩
+    obtain ⟨one,a,b,start,finish,target⟩ := threat search card (by decide)
+    exact safe one a b start finish target
+  case inr.inr =>
     rcases bypass with late | vine | direct
     · have := WarpEdges.late late
       omega
@@ -123,6 +147,7 @@ theorem earlier (model : Model ws axe) (fast : axe < 17865) :
 end Speedrun.Warps.FourTwo
 #print axioms Speedrun.Warps.FourTwo.seven_unphysical
 #print axioms Speedrun.Warps.FourTwo.seven_pushes
+#print axioms Speedrun.Warps.FourTwo.threat
 #print axioms Speedrun.Warps.FourTwo.tight
 #print axioms Speedrun.Warps.FourTwo.reference
 #print axioms Speedrun.Warps.FourTwo.earlier
