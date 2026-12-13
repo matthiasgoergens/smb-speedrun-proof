@@ -21,13 +21,14 @@ from prove_accel import PRG_DIGEST
 from replay import read_rom
 
 
-def release(cpu, force, command, mask, saved, hot, moving, *, air=True):
+def release(cpu, force, command, mask, saved, hot, moving, *, air=True, speed=0, facing=2):
     ram = cpu.memory
     ram[:2048] = bytes(2048)
     cpu.a = cpu.x = cpu.y = 0
     cpu.p = cpu.UNUSED
     ram[0x1d], ram[0x74e], ram[14] = int(air), 3, 8
-    ram[0x33], ram[0x45] = 2, moving
+    ram[0x33], ram[0x45] = facing, moving
+    ram[0x57] = speed
     ram[0x705], ram[0x700], ram[0x703] = force, saved, hot
     ram[12], ram[0x490] = command, mask
     cpu.pc, cpu.sp = 0xb51c, 0xfd

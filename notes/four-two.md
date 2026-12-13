@@ -213,6 +213,47 @@ At 466 all 528 gave zero correction. These artificial states are
 local tests only. The private `--walls` proof checks
 `rejectEightExample` and `approachDeadlines`.
 
+### How late can the first forward push come?
+
+[PushWindow](../Speedrun/PushWindow.lean) connects a forward change
+at `$df4b` to the preceding dry movement call. The link assumes
+velocity survives between the calls and there is no wrap past the
+left edge. A push requires a non-positive speed byte. The greatest
+packed speed with byte zero is 255, and braking removes at most
+456 units. Thus the incoming packed speed is at most 711. This
+argument needs a separate case if animation resets the speed.
+
+[ShortPush](../Speedrun/ShortPush.lean) applies this to an impact
+at X in [466,469), with packed speed at most 255. Assume ordinary
+movement calls up to the first push and at most one pixel of
+progress per update throughout the drift. The last ordinary move
+can contribute only 32 subpixels. Even granting a full pixel on
+every update from the first push through release, a window of at
+most seven updates leaves X below 477 at the competitive deadline.
+Two descending probes less than eleven pixels apart suffice for
+this window under the gravity and initial speed bounds in
+`SameBand`.
+
+The global exclusion also requires the opening and contender
+bounds, a room of at most 576 updates, a 24-update recovery trace,
+calls 15–19 and a covered top or foot contact on recovery move
+two. Whether every competitive path satisfies one of the covered
+cases remains open.
+
+```sh
+nice ionice -c 3 uv run tools/check_push_entry.py "$rom" > /tmp/push-entry.txt
+nice ionice -c 3 uv run tools/prove_accel.py --rising "$rom"
+```
+
+The py65 check prescribes airborne movement to the right with speed
+byte 2, all 256 fractions, both facings, all 16 command and mask
+pairs, three saved-speed and timer settings, and a forward wall
+selector. Two processes produced identical rows. Of 24,576 cases,
+3,264 pushed forward. The highest successful packed speeds were
+559, 671 and 711 for braking amounts 304, 416 and 456 respectively.
+None of the 5,376 cases above 711 pushed. These are isolated routine
+calls with prescribed contact, so reachability remains separate.
+
 ### Can ordinary rising motion replace a foot push?
 
 [RisingGain](../Speedrun/RisingGain.lean) starts with the slow or
