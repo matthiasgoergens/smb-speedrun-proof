@@ -1,25 +1,50 @@
 import Speedrun.PipeTail
+import Speedrun.RecoveryBand
 
 namespace Speedrun.Warps.Skid.PipeScroll
 open Offsets Selector
 
-/-- The candidate already includes 21 recovery moves. Ask for additional
-observations only on the final room clock with little pipe overshoot.
-The recovery may stay under the walking cap without any detailed calls. -/
-def LateRecovery (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
+/-- Only two calls are needed when the pipe overshoot pays for
+all but 80 subpixels of the missing recovery loss. -/
+def probes (endX : Int) : Nat := if 1348*256+544 ≤ endX then 16 else 19
+
+def CallsAt (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (f : Nat → Nat) (k : Nat) :=
+  ∃ air : Nat → Bool, ∀ j, 14 ≤ j → j < k →
+    Call rom j (x (b+j)) (x (b+j+1)) (v j) (v (j+1)) (f j) (f (j+1)) (air j)
+
+/-- Extra observations concern only the final room clock, small pipe
+overshoot and a fast recovery. A single slow move cancels the request. -/
+def LateRecoveryWith (x : Nat → Int) (a b n : Nat)
+    (observe : (Nat → Int) → (Nat → Nat) → Nat → Prop) :=
   n = 576 → x n < 1348*256+624 →
     (x n < 1348*256+384 → Entry x a b n) ∧
     ∃ v f, Recovery.Trace x b 21 v f ∧
       (6400 ≤ max (v 16) (v 17) →
-        ∃ air, TailCalls rom x b v f air ∧
+        (∀ j, 14 ≤ j → j < 19 → PadMotion.threshold j ≤ v j) →
+        observe v f (probes (x n)) ∧
           (x n < 1349*256 → Recovery.Trace x b 24 v f))
+
+abbrev LateRecovery (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
+  LateRecoveryWith x a b n (CallsAt rom x b)
+
+abbrev PadRecovery (rom : ROM) (x : Nat → Int) (a b n : Nat) :=
+  LateRecoveryWith x a b n (PadMotion.Samples rom x b)
+
+theorem PadRecovery.project (code : PadMotion.Code rom)
+    (obs : PadRecovery rom x a b n) : LateRecovery rom x a b n := by
+  intro final near
+  obtain ⟨entry,v,f,r,fast⟩ := obs final near
+  refine ⟨entry,v,f,r,fun high band ↦ ?_⟩
+  obtain ⟨samples,long⟩ := fast high band
+  exact ⟨samples.ofBand code band (by unfold probes; split <;> decide),long⟩
 
 theorem FullTail.lateRecovery (tail : FullTail rom x a b n) :
     LateRecovery rom x a b n := by
   obtain ⟨entry,v,f,air,r,calls⟩ := tail
   exact fun _ _ ↦ ⟨fun _ ↦ entry,v,f,
     ⟨r.start,fun i h ↦ r.step i (by omega),fun i h ↦ r.move i (by omega)⟩,
-    fun _ ↦ ⟨air,calls,fun _ ↦ r⟩⟩
+    fun _ _ ↦ ⟨⟨air,fun j lo hi ↦ calls j lo (by unfold probes at hi; split at hi <;> omega)⟩,
+      fun _ ↦ r⟩⟩
 
 theorem LateRecovery.price (code : MotionCode rom) (room : FreezeSearch.Room x n count)
     (short : n ≤ 576) (candidate : FourTwo.Contender x a b) (budget : PipeBudget x a b n)
@@ -46,21 +71,31 @@ theorem LateRecovery.price (code : MotionCode rom) (room : FreezeSearch.Room x n
     rw [show deficit stop 5 = 1536 by decide,show n-6+5=n-1 by omega] at brake
     unfold lost at brake rest ⊢
     omega
-  by_cases high : 6400 ≤ max (v 16) (v 17)
-  · obtain ⟨air,calls,long⟩ := fast high
-    have cost := tailPrice21 code r calls
+  have enough (cost : lost x b + 7520 ≤ lost x (b+21)) : lost x b ≤ 13856 := by
     by_cases near : x n < 1348*256+384
     · have := roomCost near
-      by_cases first : x n < 1349*256
-      · have := (tailPrice code (long first) calls).1
-        omega
       omega
     omega
+  by_cases high : 6400 ≤ max (v 16) (v 17)
+  · by_cases cheap : lost x (b+21) < lost x b + 7520
+    · obtain ⟨⟨air,calls⟩,long⟩ := fast high (PadMotion.band r cheap)
+      unfold probes at calls
+      split at calls
+      · have := walkPrice code r (air := air) calls
+        omega
+      have full : TailCalls rom x b v f air := calls
+      have cost := tailPrice21 code r full
+      by_cases near : x n < 1348*256+384
+      · have := roomCost near
+        by_cases first : x n < 1349*256
+        · have := (tailPrice code (long first) full).1
+          omega
+        omega
+      omega
+    exact enough (by omega)
   have := cappedPrice r (by omega) (by omega)
-  by_cases near : x n < 1348*256+384
-  · have := roomCost near
-    omega
-  omega
+  exact enough (by omega)
 
+#print axioms PadRecovery.project
 #print axioms LateRecovery.price
 end Speedrun.Warps.Skid.PipeScroll

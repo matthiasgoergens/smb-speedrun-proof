@@ -57,8 +57,8 @@ def Samples (rom : Selector.ROM) (x : Nat → Int) (b : Nat)
   ∀ j, 14 ≤ j → j < endpt → threshold j ≤ v j →
     Observed rom (x (b+j)) (x (b+j+1)) (v j) (v (j+1)) (f j) (f (j+1))
 
-theorem Samples.calls (code : Code rom) (r : Recovery.Trace x b 21 v f)
-    (cheap : lost x (b+21) < lost x b + 7520)
+theorem Samples.ofBand (code : Code rom)
+    (fast : ∀ j, 14 ≤ j → j < 19 → threshold j ≤ v j)
     (obs : Samples rom x b v f k) (hi : k ≤ 19) :
     ∃ air : Nat → Bool, ∀ j, 14 ≤ j → j < k →
       Call rom j (x (b+j)) (x (b+j+1)) (v j) (v (j+1)) (f j) (f (j+1)) (air j) := by
@@ -66,7 +66,7 @@ theorem Samples.calls (code : Code rom) (r : Recovery.Trace x b 21 v f)
       Call rom j (x (b+j)) (x (b+j+1)) (v j) (v (j+1)) (f j) (f (j+1)) air := by
     by_cases take : 14 ≤ j ∧ j < k
     · obtain ⟨air,h⟩ := (obs j take.1 take.2
-        (band r cheap j take.1 (by omega))).call code (i := j) (by omega)
+        (fast j take.1 (by omega))).call code (i := j) (by omega)
       exact ⟨air,fun _ _ ↦ h⟩
     exact ⟨false,by omega⟩
   exact ⟨fun j ↦ Classical.choose (one j),fun j ↦ Classical.choose_spec (one j)⟩
@@ -75,7 +75,7 @@ theorem Samples.price (code : Code rom) (motion : Selector.MotionCode rom)
     (r : Recovery.Trace x b 21 v f) (obs : Samples rom x b v f 16) :
     lost x b + 7216 ≤ lost x (b+21) := by
   by_cases cheap : lost x (b+21) < lost x b + 7520
-  · obtain ⟨_,calls⟩ := obs.calls code r cheap (by decide)
+  · obtain ⟨_,calls⟩ := obs.ofBand code (band r cheap) (by decide)
     exact walkPrice motion r calls
   omega
 
