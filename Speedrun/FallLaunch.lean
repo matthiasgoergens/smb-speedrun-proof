@@ -109,8 +109,63 @@ theorem landingBetween (code : MotionCode rom) (index : Index.Code rom bg hs pcs
   refine ⟨i,t,j,start,limits.1,by omega,finish,one,two,stuck,?_⟩
   rwa [show t-(a+1) = k by unfold t; omega]
 
+/-- By move eight a descending fast jump travels at least 1008
+subpixels per tick. The last four probes cannot all avoid landing
+offsets, even when the launch pixel is not a multiple of sixteen. -/
+theorem lateWindow (lo : 1 ≤ hold) (hi : hold ≤ 32) (delay : Nat) (offset : Int)
+    (down : 0 ≤ ((launch hold).after delay).v) :
+    ∃ t, 7 ≤ t ∧ t ≤ 10 ∧ (256*offset + ((launch hold).after (delay+t)).y)%4096 < 1280 := by
+  let s (t : Nat) := (launch hold).after (delay+t)
+  let y (t : Nat) := 256*offset + (s t).y
+  have next (t : Nat) : s (t+1) = (s t).step := by
+    unfold s
+    rw [← Nat.add_assoc,Flight.after_add]
+    rfl
+  have speed (t : Nat) : min 1024 (144*(t : Int)) ≤ (s t).v ∧ (s t).hold = 0 := by
+    induction t with
+    | zero =>
+      have h := expired hi delay
+      dsimp only at h
+      simp only [s,Nat.add_zero]
+      omega
+    | succ t ih =>
+      rw [next]
+      simp only [Flight.step,ih.2,↓reduceIte]
+      exact ⟨by split <;> omega,trivial⟩
+  have motion (t : Nat) (late : 7 ≤ t) :
+      y t + 1008 ≤ y (t+1) ∧ y (t+1) / 256 ≤ y t / 256 + 5 := by
+    have move : y (t+1) = y t + (s t).v := by
+      unfold y
+      rw [next]
+      simp [Flight.step,Int.add_assoc]
+    have fast := (speed t).1
+    have h : HeightSpeed (s t).v ((s t).y%256).toNat := fastFlightCap lo hi _
+    have frac : y t % 256 = (s t).y % 256 := by unfold y; omega
+    unfold HeightSpeed at h
+    omega
+  apply Classical.byContradiction
+  intro none
+  have band (t : Nat) (l : 7 ≤ t) (h : t ≤ 10) : 1280 ≤ y t % 4096 :=
+    Int.le_of_not_gt (fun bad ↦ none ⟨t,l,h,bad⟩)
+  have room (t : Nat) (l : 7 ≤ t) (h : t ≤ 10) : y t < 4096*(y 7 / 4096 + 1) := by
+    induction l with
+    | refl => omega
+    | @step t lt ih =>
+      have := ih (by omega)
+      change 7 ≤ t at lt
+      have := motion t lt
+      have := band (t+1) (by omega) h
+      rw [Nat.succ_eq_add_one]
+      omega
+  have := room 10 (by decide) (by decide)
+  have := band 7 (by decide) (by decide)
+  have a : y 7 + 1008 ≤ y 8 := (motion 7 (by decide)).1
+  have b : y 8 + 1008 ≤ y 9 := (motion 8 (by decide)).1
+  have c : y 9 + 1008 ≤ y 10 := (motion 9 (by decide)).1
+  omega
+
 /-- Even allowing a fast flight to cross rows, a first-move
-correction forces exactly one interruption, on drift tick 4..8.
+correction forces exactly one interruption, on drift tick eight.
 The other ten ticks must each advance at least 145 subpixels. -/
 theorem flightFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
     (index : Index.Code rom bg hs pcs) (room : FreezeSearch.Room x n count)
@@ -123,7 +178,7 @@ theorem flightFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
       let s := (launch hold).after (delay + (i-(a+1)))
       0 ≤ s.v ∧ 1280 ≤ (256*offset+s.y)%4096) :
     b = a+12 ∧ 256 ≤ slip x a b ∧ slip x a b ≤ 367 ∧
-      ∃ t, a+4 ≤ t ∧ t ≤ a+8 ∧ -111 ≤ x (t+1) - x t ∧ x (t+1) ≤ x t ∧
+      ∃ t, t = a+8 ∧ -111 ≤ x (t+1) - x t ∧ x (t+1) ≤ x t ∧
         (256*offset + ((launch hold).after (delay+(t-(a+1)))).y)%4096 < 1280 ∧
         (466*256 ≤ x (a+1) → x (a+1) < 469*256 → 468*256 ≤ x t ∧ x t < 476*256) ∧
         ∀ i, a+1 ≤ i → i < b → i ≠ t → 145 ≤ x (i+1) - x i := by
@@ -169,13 +224,33 @@ theorem flightFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
     omega
   have := interruption (a+1) (by omega) (by omega)
   have := interruption (a+4) (by omega) (by omega)
-  refine ⟨bounds.1,bounds.2.1,bounds.2.2,t,by omega,by omega,?_,stuck,window,?_,others⟩
+  have down := (push (a+1) (by omega) (by omega)
+    (by have := others (a+1) (by omega) (by omega) (by omega); omega)).1
+  rw [Nat.sub_self,Nat.add_zero] at down
+  obtain ⟨k,kl,kh,cross⟩ := lateWindow lo hi delay offset down
+  have exactTick : t = a+8 := by
+    by_cases eq : a+1+k = t
+    · omega
+    have := others (a+1+k) (by omega) (by omega) eq
+    have missed := (push (a+1+k) (by omega) (by omega) (by omega)).2
+    rw [show a+1+k-(a+1) = k by omega] at missed
+    omega
+  refine ⟨bounds.1,bounds.2.1,bounds.2.2,t,exactTick,?_,stuck,window,?_,others⟩
   all_goals unfold slip at *
   · omega
   intros
   omega
 
+/-- Timing alone admits a gap at the eighth probe. A free flight
+from Y = 176 reaches that probe with packed downward speed 1032.
+This is a vertical example only, without horizontal reachability. -/
+theorem eighthProbe :
+    (List.range 11).map (fun i ↦ 176 + ((launch 11).after (17+i)).y / 256) =
+      [118,118,119,120,122,124,127,130,134,138,142] ∧
+    ((launch 11).after 24).v = 1032 := by decide +kernel
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.launchCrosses
 #print axioms Speedrun.Warps.Skid.landingBetween
 #print axioms Speedrun.Warps.Skid.flightFirstWall
+#print axioms Speedrun.Warps.Skid.eighthProbe

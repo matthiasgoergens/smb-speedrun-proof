@@ -32,18 +32,17 @@ def BandCode (rom : ROM) :=
       choose (s.ram 0x9f).msb false
         (choose (equal (mask (s.ram 0x0b) 4) 0) (test 0 0) (test 0 0))
 
-/-- The pre-probe X can lie anywhere between the exit X and
-one pixel beyond the start X. This allows a right-wall setback
-but excludes a net retreat caused by a left-wall push. -/
-def LandingTrace (rom : ROM) (start finish y v : Int) :=
-  ∃ (s : CPU) (pixel : Nat), finish ≤ 256*(pixel : Int)+255 ∧
-    256*(pixel : Int) ≤ start+256 ∧ (s.ram 0x9f).msb = false ∧
+/-- Allow the probe pixel to differ from the exit pixel by one
+in either direction, including a correction on either side. -/
+def LandingTrace (rom : ROM) (finish y v : Int) :=
+  ∃ (s : CPU) (pixel : Nat), finish-256 ≤ 256*(pixel : Int)+255 ∧
+    256*(pixel : Int) ≤ finish+256 ∧ (s.ram 0x9f).msb = false ∧
     (bandStop rom (bandFloor s pixel (y/256).toNat) (fun _ _ ↦ true) = false ∨
      bandStop rom (bandFloor s pixel (y/256).toNat)
        (fun b f ↦ decide (256*signedByte b.toFin + (f.toNat : Int) = v)) = true)
 
-theorem LandingTrace.stop {finish : Int} (code : BandCode rom) (obs : LandingTrace rom start finish y v)
-    (left : 468*256 ≤ finish) (right : start < 476*256)
+theorem LandingTrace.stop {finish : Int} (code : BandCode rom) (obs : LandingTrace rom finish y v)
+    (left : 469*256 ≤ finish) (right : finish < 476*256)
     (low : 117*256 ≤ y) (high : y < 176*256) (window : y%4096 < 1280) : v = 0 := by
   obtain ⟨s,pixel,lo,hi,down,seen⟩ := obs
   have eq := fun test ↦ code s pixel (y/256).toNat test
@@ -62,10 +61,10 @@ structure ContinuousFall (rom : ROM) (x : Nat → Int) (a b hold delay : Nat) (o
     let s := flightPhase hold delay a i
     0 ≤ s.v ∧ 1280 ≤ (256*offset+s.y)%4096 ∧
       117*256 ≤ 256*offset+s.y ∧ 256*offset+s.y < 176*256
-  pause : ∀ i, a+4 ≤ i → i ≤ a+8 → i < b → x (i+1) ≤ x i →
+  pause : ∀ i, i = a+8 → i < b → x (i+1) ≤ x i →
     let s := flightPhase hold delay a i
     (256*offset+s.y)%4096 < 1280 →
-      LandingTrace rom (x i) (x (i+1)) (256*offset+s.y) s.v
+      LandingTrace rom (x (i+1)) (256*offset+s.y) s.v
 
 theorem noContinuousFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
     (index : Index.Code rom bg hs pcs) (floor : BandCode rom) (room : FreezeSearch.Room x n count)
@@ -77,7 +76,7 @@ theorem noContinuousFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
     (lo : 1 ≤ hold) (hi : hold ≤ 32) (flight : ContinuousFall rom x a b hold delay offset) :
     ¬ FirstWall rom x b v f air := by
   intro hit
-  obtain ⟨clock,_,loss,t,start,finish,_,stuck,window,location,others⟩ :=
+  obtain ⟨clock,_,loss,t,start,_,stuck,window,location,others⟩ :=
     flightFirstWall code wall index room short endpt candidate opening seq hit calls lo hi delay offset
       (fun i l h adv ↦ by
         obtain ⟨down,band,_⟩ := flight.advance i l h adv
@@ -126,8 +125,8 @@ theorem noContinuousFirstWall (code : MotionCode rom) (wall : ImpedeBlock rom)
     rw [before]
     simp only [Flight.step]
     omega
-  have obs := flight.pause t start finish (by omega) stuck window
-  have zero : (q t).v = 0 := obs.stop floor (by omega) (location left right).2 lower
+  have obs := flight.pause t start (by omega) stuck window
+  have zero : (q t).v = 0 := obs.stop floor (by omega) (by have := location left right; omega) lower
     (by change 256*offset+(q t).y < _; omega) window
   omega
 
