@@ -14,7 +14,8 @@ private def safeFall (s : Flight) (fuel : Nat) : Bool :=
   match fuel with
   | 0 => false
   | n+1 => (s.hold == 0 && s.v == 1024) ||
-      (decide (-1280 ≤ s.v ∧ s.v + s.y%256 < 1536) && safeFall s.step n)
+      (decide (-1280 ≤ s.v ∧ s.v + s.y%256 < 1536 ∧
+        (s.v ≤ 1280 ∨ (s.v = 1288 ∧ (s.y%2048 = 240 ∨ s.y%2048 = 80)))) && safeFall s.step n)
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 4000000 in
@@ -32,7 +33,9 @@ private theorem terminal (s : Flight) (hold : s.hold = 0) (speed : s.v = 1024) (
     simp [Flight.step,hold,speed]
 
 private theorem run (s : Flight) (h : safeFall s fuel = true) (n : Nat) :
-    -1280 ≤ (s.after n).v ∧ (s.after n).v + (s.after n).y%256 < 1536 := by
+    -1280 ≤ (s.after n).v ∧ (s.after n).v + (s.after n).y%256 < 1536 ∧
+    ((s.after n).v ≤ 1280 ∨ ((s.after n).v = 1288 ∧
+      ((s.after n).y%2048 = 240 ∨ (s.after n).y%2048 = 80))) := by
   induction fuel generalizing s n with
   | zero => contradiction
   | succ k ih =>
@@ -53,6 +56,24 @@ theorem fastFlightCap (lo : 1 ≤ hold) (hi : hold ≤ 32) (n : Nat) :
   dsimp [HeightSpeed]
   omega
 
+/-- A six-pixel change is possible with a fractional launch. It cannot
+skip offsets 0 through 4 unless the launch pixel was 7 modulo 8. -/
+theorem fastNoSkip (lo : 1 ≤ hold) (hi : hold ≤ 32) (n : Nat)
+    (pixel frac : Int) (aligned : pixel%8 ≠ 7) (lower : 0 ≤ frac) (upper : frac < 256) :
+    let s := (launch hold).after n
+    (256*pixel + frac + s.y)%4096 + s.v < 5376 := by
+  have h := List.all_eq_true.mp launches (hold-1) (List.mem_range.mpr (by omega))
+  rw [show hold-1+1 = hold by omega] at h
+  have := (run _ h n).2.2
+  dsimp only
+  omega
+
+/-- A misaligned launch can actually jump from offset 15 to offset 5. -/
+theorem fastSkipExample :
+    let a := (launch 3).after 20
+    let y := 256*175 + 8 + a.y
+    y%4096 = 4088 ∧ (y+a.v)%4096 = 1280 := by decide +kernel
+
 /-- An instantaneous speed cap of 1280 would discard these phases. -/
 theorem fastOvershoot :
     let a := (launch 3).after 20
@@ -61,5 +82,6 @@ theorem fastOvershoot :
   decide +kernel
 
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.fastNoSkip
 #print axioms Speedrun.Warps.Skid.fastFlightCap
 #print axioms Speedrun.Warps.Skid.fastOvershoot
