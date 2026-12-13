@@ -78,7 +78,7 @@ private theorem shortfall {k d : Nat} {base : Int}
   omega
 
 /-- At least eight gains are needed. Even allowing arbitrary reversals,
-the first of two gains separated by seven updates is too early for a
+the first of two gains separated by at least seven updates is too early for a
 slow or medium launch to have reached its apex. -/
 theorem ImpactRun.early {speed : Byte} (code : MotionCode rom)
     (run : ImpactRun rom x j a speed) (start : x 0 ≤ 40*256)
@@ -111,6 +111,30 @@ def DescentGain (x : Nat → Int) (j a b : Nat) (c : Class) :=
     ∃ v : Nat → Int, v 0 = World11.Jump.launch c ∧
       (∀ k < i-j, v (k+1) ≤ v k + gravity c k) ∧ 0 ≤ v (i-j)
 
+private theorem fastOfApex (speed : Byte) (v : Nat → Int) (age : Nat)
+    (slow : speed.toNat < 16 → age < 10) (medium : speed.toNat < 25 → age < 12)
+    (init : v 0 = World11.Jump.launch (launchClass speed))
+    (steps : ∀ k < age, v (k+1) ≤ v k + gravity (launchClass speed) k)
+    (fall : 0 ≤ v age) : launchClass speed = .fast := by
+  have bound (k : Nat) (le : k ≤ age) : v k ≤ (World11.Jump.envelope (launchClass speed) k).2 := by
+    induction k with
+    | zero => simp [World11.Jump.envelope,init]
+    | succ k ih =>
+      have := ih (by omega)
+      have := steps k le
+      simp only [World11.Jump.envelope]
+      omega
+  have apex := Int.le_trans fall (bound age (by omega))
+  unfold launchClass at *
+  split at apex
+  · have neg : ∀ t : Fin 10, (World11.Jump.envelope .slow t.val).2 < 0 := by decide +kernel
+    exact (Int.not_lt.mpr apex (neg ⟨age,slow (by assumption)⟩)).elim
+  split at apex
+  · have neg : ∀ t : Fin 12, (World11.Jump.envelope .medium t.val).2 < 0 := by decide +kernel
+    exact (Int.not_lt.mpr apex (neg ⟨age,medium (by assumption)⟩)).elim
+  rename_i low mid
+  simp only [low,mid,↓reduceIte]
+
 theorem ImpactRun.fast {speed : Byte} (code : MotionCode rom)
     (run : ImpactRun rom x j a speed) (start : x 0 ≤ 40*256)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
@@ -119,24 +143,7 @@ theorem ImpactRun.fast {speed : Byte} (code : MotionCode rom)
     launchClass speed = .fast := by
   obtain ⟨i,lo,hi,pos,adv,slow,medium⟩ := run.early code start opening candidate cap
   obtain ⟨v,init,steps,fall⟩ := down i lo hi pos adv
-  have bound (k : Nat) (le : k ≤ i-j) : v k ≤ (World11.Jump.envelope (launchClass speed) k).2 := by
-    induction k with
-    | zero => simp [World11.Jump.envelope,init]
-    | succ k ih =>
-      have := ih (by omega)
-      have := steps k le
-      simp only [World11.Jump.envelope]
-      omega
-  have apex := Int.le_trans fall (bound (i-j) (by omega))
-  unfold launchClass at *
-  split at apex
-  · have neg : ∀ t : Fin 10, (World11.Jump.envelope .slow t.val).2 < 0 := by decide +kernel
-    exact (Int.not_lt.mpr apex (neg ⟨i-j,slow (by assumption)⟩)).elim
-  split at apex
-  · have neg : ∀ t : Fin 12, (World11.Jump.envelope .medium t.val).2 < 0 := by decide +kernel
-    exact (Int.not_lt.mpr apex (neg ⟨i-j,medium (by assumption)⟩)).elim
-  rename_i low mid
-  simp only [low,mid,↓reduceIte]
+  exact fastOfApex speed v (i-j) slow medium init steps fall
 
 /-- Fast jumps use the foot-band proof. For other launch speeds the
 horizontal and vertical prefixes alone suffice, at any wall. -/
@@ -155,7 +162,49 @@ theorem JumpCoverage.excluded (code : MotionCode rom) (floor : BandCode rom)
   have := (earlyGain floor candidate.1 cap right lo hi flight).1
   omega
 
+/-- Use the same cached speed for the horizontal bound and the CPU
+jump selector. Only link vertical motion through update eleven.
+A slower launch must gain X while still rising. -/
+theorem ImpactRun.rising (code : MotionCode rom) (tree : JumpTree rom)
+    (cpu : CPU) (out : RAM) (dry : cpu.ram 0x704 = 0) (free : cpu.ram 0x1d ≠ 3)
+    (pressed : Selector.launch cpu.ram = true)
+    (entry : ∀ post, Selector.run rom (.before 0xb51c) post 80 0xb450 cpu = post out)
+    (low : (cpu.ram 0x700).toNat < 25)
+    (run : ImpactRun rom x j a (cpu.ram 0x700)) (start : x 0 ≤ 40*256)
+    (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
+    (cap : ∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256)
+    (v : Nat → Int)
+    (init : v 0 = 256 * NES.signedByte (out 0x9f).toFin + (out 0x433).toNat)
+    (steps : ∀ k < min 11 (b-j), v (k+1) ≤ v k +
+      (if k = 0 then out 0x709 else out 0x70a).toNat) :
+    ∃ i, a+1 ≤ i ∧ i+8 ≤ b ∧ x i ≤ x (a+1) ∧ x i < x (i+1) ∧
+      i-j < 12 ∧ v (i-j) < 0 := by
+  obtain ⟨i,lo,hi,pos,adv,slow,medium⟩ := run.early code start opening candidate cap
+  have age := medium low
+  refine ⟨i,lo,hi,pos,adv,age,Int.lt_of_not_ge fun fall ↦ ?_⟩
+  let c := launchClass (cpu.ram 0x700)
+  let test : LaunchTest := fun _ high frac first later =>
+    decide (256 * NES.signedByte high.toFin + (frac.toNat : Int) = World11.Jump.launch c ∧
+      (first.toNat : Int) = gravity c 0 ∧ (later.toNat : Int) = gravity c 1)
+  have ok : initBytes test c = true := by unfold test; cases c <;> decide
+  have got := launch_model tree cpu dry free pressed test
+  rw [entry,ok] at got
+  obtain ⟨speedEq,first,later⟩ := of_decide_eq_true got
+  have fast : c = .fast := by
+    apply fastOfApex _ v (i-j) slow medium (init.trans speedEq) _ fall
+    intro k h
+    have step := steps k (by omega)
+    cases k with
+    | zero => simpa only [↓reduceIte,first] using step
+    | succ k =>
+      simp only [Nat.succ_ne_zero,↓reduceIte,later] at step
+      exact step
+  have lt : cpu.ram 0x700 < 25 := low
+  simp only [c,launchClass,lt,↓reduceIte] at fast
+  split at fast <;> contradiction
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.ImpactRun.early
 #print axioms Speedrun.Warps.Skid.ImpactRun.fast
+#print axioms Speedrun.Warps.Skid.ImpactRun.rising
 #print axioms Speedrun.Warps.Skid.JumpCoverage.excluded
