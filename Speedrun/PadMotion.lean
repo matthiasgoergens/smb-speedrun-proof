@@ -23,12 +23,28 @@ def join (m raw table anim : RAM) : RAM :=
 def before (rom : ROM) (air : Bool) (s : CPU) (post : RAM → Bool) :=
   if air then post s.ram else check rom post 30 0xb58f s
 
+/-- Check the dispatch after the selector, including the early
+return at $B33E. Follow JumpEngine up to JMP ($0006), with the
+return address of the JSR at $B34E on the data stack. -/
+def dispatch (rom : ROM) (s : CPU) (state : Byte) :=
+  rom 0x8e16 == 0x6c && rom 0x8e17 == 6 && rom 0x8e18 == 0 &&
+  execute rom (.call 0xb34e 0x8e04) (fun t ↦
+    execute rom (.before 0x8e16) (fun u ↦
+      let target := (u.ram 6).toNat + 256*(u.ram 7).toNat
+      match state.toNat with
+      | 0 => target == 0xb35a && run rom (.call 0xb35a 0xb58f) (fun _ ↦ true) 1 target u
+      | 1 => target == 0xb376
+      | 2 => target == 0xb36d
+      | _ => false)
+      16 0x8e04 t 0 [0x50,0xb3]) 10 0xb33e s 0 []
+
 /-- Execute the pad and jump path and consume the actual table bytes.
 The ground animation uses the original speed, pad and direction.
 The air path bypasses animation. -/
 def play (rom : ROM) (s t u r a h : CPU) (reg : Byte) (post : MoveTest) :=
   toSelector rom s t u (fun raw ↦
     check rom (fun table ↦
+      dispatch rom {r with ram := table} (raw 0x1d) &&
       before rom (raw 0x1d != 0) {a with ram := s.ram} (fun anim ↦
         motion rom (raw 0x1d != 0) {h with ram := join s.ram raw table anim} reg post))
       48 0xb51c {r with ram := raw})
@@ -68,6 +84,8 @@ theorem decoded (code : Code rom) (s t u r a h : CPU) (reg : Byte) (f : Frame)
   have verified := selector_model code.select fields land normal r.a r.y r.zero r.carry r.negative
   dsimp only at verified
   obtain ⟨table,bytes,next⟩ := run_shared verified run
+  simp only [Bool.and_eq_true] at next
+  have next := next.2
   simp only [both,equal,Bool.and_eq_true,beq_iff_eq] at bytes
   obtain ⟨_,left,right,lo,hi⟩ := bytes
   obtain ⟨anim,vel,final⟩ := base code.animate {a with ram := s.ram} f e speed next

@@ -28,15 +28,19 @@ def cases():
     speeds = (5344, 5656, 5944, 6200, 6312, 6399, 6400, 6423, 6552, 6575, 7083)
     for pad, mask, state, face, prev in product(range(256), range(4), range(3), (1, 2), (0, 128)):
         index = pad + 7*mask + 5*state + 3*face + prev//128
-        yield pad, mask, state, face, prev, speeds[index % len(speeds)], (0, 40)[index % 2], index % 11
+        for timer in (index % 11, (index // 11) % 11):
+            yield pad, mask, state, face, prev, speeds[index % len(speeds)], (0, 40)[index % 2], timer, 0
+    for state, skip in product(range(3), (0, 1, 255)):
+        yield 65, 3, state, 1, 0, 6400, 0, 0, skip
 
 
 def observe(cpu, case):
-    pad, mask, state, face, prev, v, hot, timer = case
+    pad, mask, state, face, prev, v, hot, timer, skip = case
     m = cpu.memory
     m[:2048] = bytes(2048)
     m[0x6fc], m[0x490], m[0x1d], m[0x33], m[13] = pad, mask, state, face, prev
     m[0x57], m[0x700], m[0x705] = v//256, v//256, v % 256
+    m[0x70b] = skip
     m[0x703], m[0x783], m[14], m[0x45] = hot, timer, 8, 1
     m[0x74e], m[0x754], m[0x755], m[0xb5], m[0xce] = 1, 1, 128, 1, 144
     m[0x6d], m[0x86], m[0x400] = 1, 244, 240
@@ -56,8 +60,12 @@ def main():
     cpu = MPU()
     cpu.memory[0x8000:] = prg
     rows = [(*case, *observe(cpu, case)) for case in cases()]
-    if len(rows) != 12288:
+    if len(rows) != 2*12288+9:
         raise ValueError("incomplete input grid")
+    for row in rows[-9:]:
+        expected = (128240, 6400, 1) if row[8] else (128640, 6628, 1)
+        if row[-3:] != expected:
+            raise ValueError(("unexpected dispatch control", row, expected))
     with tempfile.TemporaryDirectory(prefix="pad-motion-") as directory:
         path = Path(directory) / "prg"
         path.write_bytes(prg)
@@ -70,10 +78,10 @@ def main():
         if result.returncode:
             raise ValueError(result.stdout[:1000])
     failures = 0
-    print("pad mask state face prev v hot timer x w next match altered".replace(" ", "\t"))
+    print("pad mask state face prev v hot timer skip x w next active match altered".replace(" ", "\t"))
     for row, line in zip(rows, result.stdout.splitlines(), strict=True):
         print(*row, *line.split(), sep="\t")
-        failures += line != "true false"
+        failures += line != ("false false false" if row[8] else "true true false")
     print(f"{failures} failed pairs out of {len(rows)}", file=sys.stderr)
     if failures:
         raise SystemExit(1)
