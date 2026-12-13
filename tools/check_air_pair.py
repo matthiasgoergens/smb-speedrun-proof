@@ -53,7 +53,7 @@ def run(args, path, rom):
                 ram[0x57], ram[0x705], ram[0x1d], ram[0x33])
 
     counts = Counter()
-    print("base x dy speed head jump right air1 land1 side1 x1 y1 v1 f1 state1 face1 "
+    print("base x dy speed force head jump right air1 land1 side1 x1 y1 v1 f1 state1 face1 "
           "air2 land2 side2 x2 y2 v2 f2 state2 face2")
     with closing(replay(args.core, path, rom, schedule(), after_frame=capture)) as frames:
         for _ in range(ROOT):
@@ -65,30 +65,30 @@ def run(args, path, rom):
         if not size or not core.retro_serialize(save, size):
             raise ValueError("save failed")
         enable.value = 1
-        for case in product((128, 144, 160, 176), range(474, 488), range(5), (1, 3, 10),
+        for case in product((128, 144, 160, 176), range(474, 488), range(5),
+                            ((1, 255), (2, 128), (3, 255), (10, 255)),
                             (0x52, 0x23), (0, 1), (0, 1)):
             if case[0] == 128 and case[4] == 0x23:
                 continue
-            base, x, dy, speed, head, jump, right = case
+            base, x, dy, (speed, force), head, jump, right = case
             if not core.retro_unserialize(save, size):
                 raise ValueError("restore failed")
             ram[0x86], ram[0x400] = x-256, 0
-            ram[0x57], ram[0x705], ram[0x700] = speed, 255, speed
+            ram[0x57], ram[0x705], ram[0x700] = speed, force, speed
             ram[0x45], ram[0x33], ram[0x490] = 1, 2, 255
             ram[0xce], ram[0x416] = base+dy-1, 0
             ram[0x9f], ram[0x433], ram[0x1d] = 1, 128, 1
             ram[0x67d], ram[0x784] = 0, 0
             if base == 128:
                 head = ram[0x63e]
-                case = (*case[:4], head, jump, right)
             else:
                 ram[0x64e+base-144] = head
             pending.extend(((PADS[2], 0), (PADS[2+jump+8*right], 0)))
             first, second = step(), step()
-            print(*case, *first, *second)
+            print(base, x, dy, speed, force, head, jump, right, *first, *second)
             passed = x >= 478
             if first != (1, 1, 2 if passed else 1, x-int(not passed), base,
-                         speed if passed else 0, 255, 0, 2):
+                         speed if passed else 0, force, 0, 2):
                 raise ValueError(("first landing", case, first))
             escape = passed and base == 128 and jump
             expected_speed = (speed + 2*right if escape else
@@ -97,6 +97,12 @@ def run(args, path, rom):
                     or second[4] != base-4*jump or second[7] != jump
                     or second[5] != expected_speed):
                 raise ValueError(("jump or ground control", case, second))
+            if speed == 2:
+                pair = (first[0] and second[0] and first[8] != 1 and second[8] != 1
+                        and 523 < first[5]*256+first[6] <= 711
+                        and 939 < second[5]*256+second[6])
+                if pair != (escape and right):
+                    raise ValueError(("first pair", case, first, second))
             counts[base, first[2], jump, second[0], second[1], second[2], second[5] > 0] += 1
         enable.value = 0
     print(sorted(counts.items()), file=sys.stderr)
