@@ -5,7 +5,7 @@ import Speedrun.RetreatFlight
 import Speedrun.RetreatForce
 import Speedrun.FirstWallRun
 import Speedrun.RecoveryBoundary
-import Speedrun.WallRecovery
+import Speedrun.RecoveryScroll
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
 open WorldCode
@@ -209,6 +209,31 @@ theorem padFirstWall {x b k v f cache n a}
     Recovery.Trace x b 21 v f ∧ WorldStore.FirstWall Cartridge.read x n a b :=
   ⟨c.trace pads drift.pair len,c.firstWall pads drift.pair len obs⟩
 
+-- Insert scrollPCs here
+
+private def recoveryPCs : List Nat :=
+  [0xb15d,0xf180] ++ scrollPCs.filter (fun p ↦
+    (p < 0xb014 || (0xb02e ≤ p && p ≤ 0xdc64) ||
+      (0xe29c ≤ p && p ≤ 0xf12a) || 0xf1d7 ≤ p))
+
+private theorem transitBlocks : PadMotion.Transit.Blocks MovementCode.rom := by
+  constructor
+  · decide +kernel
+  · intro s test
+    branch_refl
+  · intro s test
+    branch_refl
+  · intro s test
+    branch_refl
+
+private theorem transitCode : PadMotion.Transit.Code Cartridge.read := by
+  rw [← MovementCode.sameImage]
+  exact ⟨transitBlocks,recoveryPCs,by decide +kernel,by decide +kernel,by decide +kernel⟩
+
+theorem transit {m n} (path : PadMotion.Transit.Trace Cartridge.read 0xb14c m n true) :
+    PadMotion.EqualMotion m n :=
+  path.preserve transitCode
+
 theorem wallFields :
     type_of% (PadMotion.handlerKeeps drift.pair.wall) :=
   PadMotion.handlerKeeps drift.pair.wall
@@ -268,6 +293,7 @@ theorem rejectsSynthetic :
 #print axioms padTrace
 #print axioms padRelease
 #print axioms padFirstWall
+#print axioms transit
 #print axioms wallFields
 #print axioms wallFirstWall
 #print axioms wallRecovery

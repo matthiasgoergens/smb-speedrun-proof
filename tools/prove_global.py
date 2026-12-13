@@ -146,6 +146,9 @@ def check_image(directory):
 
 def check_contact(directory):
     text = Path(__file__).with_name("global-contact.lean.in").read_text()
+    route = Path(__file__).with_name("foot-route.lean.in").read_text()
+    scroll = route[route.index("private def scrollPCs"):route.index("private def transitPCs")]
+    text = text.replace("-- Insert scrollPCs here", scroll)
     check(directory, "ContactCode", scoped(text, "ContactCode"),
           ["ContactCode.contactOptimal", "ContactCode.timedRooms",
            "ContactCode.uncovered", "ContactCode.earlierRooms", "ContactCode.retreat",
@@ -155,7 +158,7 @@ def check_contact(directory):
            "ContactCode.firstWall", "ContactCode.rejectsFirstWall",
            "ContactCode.padDispatch", "ContactCode.padRecovery", "ContactCode.rawRecovery",
            "ContactCode.padTrace", "ContactCode.padRelease", "ContactCode.padFirstWall",
-           "ContactCode.wallFields", "ContactCode.wallFirstWall", "ContactCode.wallRecovery",
+           "ContactCode.transit", "ContactCode.wallFields", "ContactCode.wallFirstWall", "ContactCode.wallRecovery",
            "ContactCode.recoveryBoundary",
            "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)
 
