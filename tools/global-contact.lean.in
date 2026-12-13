@@ -254,6 +254,28 @@ theorem emptyFeet (s : CPU) :
 
 #print axioms emptyFeet
 
+open Selector in
+theorem footEdge : PadMotion.FootTransfer Cartridge.read 468 ∧
+    ¬ PadMotion.FootTransfer Cartridge.read 467 := by
+  constructor
+  · rw [← MovementCode.sameImage]
+    let s : CPU := ⟨fun _ ↦ 0,0,0,false,false,false⟩
+    let t := footSetup s 468 172
+    let l := {probeResult t 15 3 221 160 0 with carry := false}
+    let r := probeResult l 16 12 222 160 82
+    refine ⟨t,l,r,172,by unfold FootBand; decide,rfl,rfl,rfl,rfl,rfl,?_,?_,?_⟩
+    · intro test
+      branch_refl
+    · intro test
+      branch_refl
+    decide +kernel
+  intro transfer
+  obtain ⟨t,y,band,touch⟩ := transfer.tile emptyFeet
+  rw [feet t 467 y (by decide) (by decide) band] at touch
+  contradiction
+
+#print axioms footEdge
+
 theorem replay :
     type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet pads transitCode) :=
   replayOptimal storeSound firstStore fourthStore drift feet emptyFeet pads transitCode
