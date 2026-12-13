@@ -115,6 +115,57 @@ theorem MediumFlight.eight (flight : MediumFlight (16*floorRow) holding (y-frac)
   · exact .inr (.inr (.inr (.inl ⟨by omega,h.1,by omega⟩)))
   · exact .inr (.inr (.inr (.inr ⟨by omega,h.1,by omega⟩)))
 
+/-- Launch displacement from the probe row, in subpixels. A fractional
+start can put phases into the band which an integer start misses. -/
+def NinthPhase (z v : Int) :=
+  (v = 14 ∧ 12760 ≤ z ∧ z ≤ 12775) ∨
+  (v = 8 ∧ 14220 ≤ z ∧ z ≤ 14283) ∨
+  (v = 2 ∧ 15494 ≤ z ∧ z ≤ 15605) ∨
+  (v = 14 ∧ 18414 ≤ z ∧ z ≤ 18429) ∨
+  (v = 8 ∧ 18884 ≤ z ∧ z ≤ 18947) ∨
+  (v = 2 ∧ 19168 ≤ z ∧ z ≤ 19279)
+
+theorem MediumFlight.ninthFraction (flight : MediumFlight origin holding (y-frac) v)
+    (down : 0 ≤ v) (slow : v ≤ 15)
+    (bottom : 4096*row + 1280 ≤ y) (top : y + 8*v < 4096*row + 1408) :
+    NinthPhase (256*origin + frac - 4096*row) v := by
+  obtain ⟨h,m,_,speed,pos⟩ := exactPhase flight (by omega)
+  have checked : ∀ i : Fin 35, ∀ j : Fin 11,
+      let a : Int := i.val
+      let b : Int := j.val
+      let w := -1024 + 30*a + 96*b
+      let z := height a b
+      0 ≤ w → w ≤ 15 →
+        (w = 14 ∧ z = -11480) ∨ (w = 8 ∧ z = -12940) ∨
+        (w = 2 ∧ z = -14214) ∨ (w = 14 ∧ z = -17134) ∨
+        (w = 8 ∧ z = -17604) ∨ (w = 2 ∧ z = -17888) := by decide +kernel
+  have hit := checked ⟨h,by omega⟩ ⟨m,by omega⟩
+  change 0 ≤ -1024 + 30*(h : Int) + 96*m → _ at hit
+  simp only [← speed] at hit
+  unfold NinthPhase
+  rcases hit down slow with h | h | h | h | h | h <;> omega
+
+/-- Even a fractional start above an aligned floor misses all six windows. -/
+theorem NinthPhase.unaligned (phase : NinthPhase (256*(16*floorRow) + frac - 4096*row) v)
+    (lo : 0 ≤ frac) (hi : frac < 256) : False := by
+  unfold NinthPhase at phase
+  omega
+
+private theorem MediumFlight.release (flight : MediumFlight origin holding y v) :
+    MediumFlight origin false (y+v) (v+96) := .fall flight (.inl rfl)
+
+/-- A fractional start at 49 + 216/256 pixels below the row origin
+in screen Y fits the lower edge of the first window. -/
+theorem ninthExample :
+    MediumFlight 49 false (1280-216) 14 ∧ NinthPhase (256*49+216) 14 ∧
+    1280 + 8*(14 : Int) < 1408 := by
+  refine ⟨?_,by unfold NinthPhase; decide,by decide⟩
+  have start : MediumFlight 49 true (256*49) (-1024) := .launch
+  have held := start.held.held.held.held.held.held.held.held.held
+  exact held.release.release.release.release.release.release.release.release
+
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.MediumFlight.ninthFraction
+#print axioms Speedrun.Warps.Skid.ninthExample
 #print axioms Speedrun.Warps.Skid.MediumFlight.eight
 #print axioms Speedrun.Warps.Skid.MediumFlight.ninth
