@@ -57,6 +57,7 @@ import Speedrun.HeadDispatch
 import Speedrun.Helper
 import Speedrun.Impede
 import Speedrun.SkidJump
+import Speedrun.FlightWitness
 import Speedrun.LaunchBound
 import Speedrun.SelectorChain
 import Speedrun.NormalRoute
