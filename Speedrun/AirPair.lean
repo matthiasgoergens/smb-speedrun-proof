@@ -205,6 +205,24 @@ theorem airPairRequired (code : MotionCode rom) (room : FreezeSearch.Room x n co
   unfold lost at *
   omega
 
+/-- The second movement of the first pair advances less than one
+pixel. A coin pickup on the first movement cannot carry the next
+side probe beyond the tested column by ordinary recovery motion. -/
+theorem firstPairStep (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
+    (calls : Calls rom x b v f air 10) (start : 0 ≤ v 0)
+    (lo : 1 ≤ i) (hi : i ≤ 9) (pair : AirPair v f air i)
+    (first : ∀ j, 1 ≤ j → j < i → ¬ AirPair v f air j) :
+    v (i+1) ≤ 711 + 228*((i : Int)+1) ∧ x (b+i+1) - x (b+i) ≤ 176 := by
+  have pre (j : Nat) (l : 1 ≤ j) (h : j ≤ i) :=
+    isolated code r (by decide) calls start j (fun k low before ↦ first k low (by omega)) l (by omega)
+  have last : v (i+1) ≤ 711 + 228*((i : Int)+1) := by
+    obtain ⟨_,_,back,away,fast,_⟩ := pair
+    have := ((pre i lo (by omega)).2 back).1
+    have := (r.step i (by omega)).turn (by omega) (by omega) away
+    omega
+  have := r.move i (by omega)
+  exact ⟨last,by omega⟩
+
 /-- Before the first pair, the same speed envelope still holds.
 On its second move use the smaller gain for facing away. -/
 theorem pairTravel21 (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
@@ -214,11 +232,7 @@ theorem pairTravel21 (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
     ∀ j ≤ i+1, x (b+j) - x b ≤ 1152 ∧ (j ≤ 9 → x (b+j) - x b ≤ 976) := by
   have pre (j : Nat) (l : 1 ≤ j) (h : j ≤ i) :=
     isolated code r (by decide) calls start j (fun k low before ↦ first k low (by omega)) l (by omega)
-  have last : v (i+1) ≤ 711 + 228*((i : Int)+1) := by
-    obtain ⟨_,_,back,away,fast,_⟩ := pair
-    have := ((pre i lo (by omega)).2 back).1
-    have := (r.step i (by omega)).turn (by omega) (by omega) away
-    omega
+  have last := (firstPairStep code r calls start lo hi pair first).1
   let u (k : Nat) : Int := 711 + 228*((k : Int)+1)
   intro j endpt
   have win : Window x b j u := by
