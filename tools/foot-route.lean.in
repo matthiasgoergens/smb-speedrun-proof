@@ -278,3 +278,34 @@ example : ModePath.valid (fun p ↦ if p = 0xdcf5 then 0x1d else rom p)
 theorem releaseChecks : ReleaseCode rom :=
   ⟨releaseMode,modePathCode,footEntryCode,routeCode,probeSuffix,offsetCode⟩
 #print axioms releaseChecks
+
+
+private def snapPCs := helperPCs ++ [0xde05,0xde0e,0xde2e,0xdf4b] ++
+  bgPCs.filter (fun p ↦ 0xdd0a ≤ p && p != 0xdd35 && !(0xdd47 < p && p < 0xdd5e))
+
+theorem groundGraph : GroundSnap.Code rom := by
+  refine ⟨⟨snapPCs,by decide +kernel,by decide +kernel,by decide +kernel,
+    by decide +kernel,by decide +kernel⟩,?_,?_⟩
+  · intro s x test
+    branch_refl
+  · intro s x test
+    branch_refl
+
+-- A store to the height byte on the side route must fail closure.
+example : snapPCs.all (GroundSnap.valid
+    (fun p ↦ if p = 0xdd65 then 0xce else rom p) snapPCs) = false := by decide +kernel
+
+private theorem groundSnapCode : SnapCode rom := by
+  refine ⟨?_,?_,?_⟩
+  · intro s x
+    branch_refl
+  · intro s x test
+    branch_refl
+  · intro s x test
+    branch_refl
+
+theorem groundAligned {m n} (path : GroundSnap.Path rom 0xdd0a m n)
+    (moving : m 0x1d ≠ 0) (ground : n 0x1d = 0) : GroundSnap.Aligned n :=
+  path.keep groundGraph groundSnapCode impedeBlock moving ground
+#print axioms groundGraph
+#print axioms groundAligned

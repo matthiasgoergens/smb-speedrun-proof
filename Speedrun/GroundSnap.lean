@@ -29,7 +29,7 @@ def Code (rom : ROM) :=
   (∃ pcs : List Nat, 0xdd0a ∈ pcs ∧ 0xdd37 ∈ pcs ∧ 0xdee8 ∈ pcs ∧
     0xdd5e ∈ pcs ∧ pcs.all (valid rom pcs) = true) ∧
   (∀ (s : CPU) (x : Byte) (test : RAM → Bool),
-    execute rom (.before 0xdd37) (fun u ↦ test u.ram) 2 0xdd32 s x [] =
+    execute rom (.before 0xdd37) (fun u ↦ test u.ram) 3 0xdd32 s x [] =
       choose (inv (equal (s.ram 0x70e) 0)) false (test s.ram)) ∧
   ∀ (s : CPU) (x : Byte) (test : Byte → Byte → Bool),
     execute rom (.before 0xdd5e) (fun u ↦ test (u.ram 0xce) (u.ram 0x1d))
@@ -47,7 +47,7 @@ inductive Path (rom : ROM) : Nat → RAM → RAM → Prop where
   | call : flow rom p = .edges xs → (.call a,q) ∈ xs →
       Path rom a m t → Path rom q t n → Path rom p m n
   | dry (s : CPU) (x : Byte) : (∀ test : RAM → Bool,
-      execute rom (.before 0xdd37) (fun u ↦ test u.ram) 2 0xdd32 s x [] = test m) →
+      execute rom (.before 0xdd37) (fun u ↦ test u.ram) 3 0xdd32 s x [] = test m) →
       Path rom 0xdd37 m n → Path rom 0xdd32 s.ram n
   | snap (s t : CPU) (x : Byte) :
       execute rom (.call 0xdd4d 0xdee8) (fun u ↦ u.ram 0xce == m 0xce)
