@@ -17,7 +17,8 @@ def pre (p : Nat) (save : Bool) : Bounds :=
        between p 0xbe22 0xbe35 || between p 0xbe3d 0xbe6f ||
        between p 0xbb38 0xbb95 || between p 0x8e04 0x8e16 ||
        (save && p == 0xbc48) then 1
-    else if between p 0xb91e 0xb933 || between p 0xbde1 0xbde4 then 8
+    else if between p 0xb91e 0xb920 || between p 0xbde1 0xbde4 then 5
+    else if between p 0xb922 0xb933 then 8
     else 255
   let y :=
     if between p 0xbb86 0xbb8b then Range.scan

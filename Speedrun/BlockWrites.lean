@@ -12,6 +12,7 @@ def limit (pc : Nat) : Nat :=
   else if pc ≤ 0x8f55 then 251
   else if pc = 0x8f75 then 40
   else if pc ≤ 0x8f91 then 255
+  else if pc = 0xb920 then 5  -- LDX #5 at $BDDF before the call to $B91E
   else if pc = 0xb93e then 101
   else if pc = 0xbc43 then 255
   else if pc < 0xbced then 8

@@ -320,6 +320,10 @@ private theorem blockChecked : BlockWrites.checked rom blockPCs = true := by dec
 
 private theorem indexChecked : Index.checked rom blockPCs = true := by decide +kernel
 
+-- LDX #7 would allow the store at $B920 to overwrite movement mode.
+example : Index.valid (fun p ↦ if p = 0xbde0 then 7 else rom p) 0xbddf = false :=
+  by decide +kernel
+
 private theorem indexCode : Index.Code rom bgPCs helperPCs blockPCs :=
   ⟨bgChecked,helperChecked,blockChecked,indexChecked,headDispatch,impedeBlock⟩
 
