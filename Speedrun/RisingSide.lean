@@ -34,20 +34,21 @@ def SidePass (rom : ROM) (raw finish : Int) (s : CPU) :=
 
 theorem SidePass.left {raw finish : Int} (wall : ImpedeBlock rom) (side : Side.Code rom)
     (path : SidePass rom raw finish s) (gain : raw < finish) :
-    leftPass rom s (fun m ↦ m 0 == 1) = false := by
-  obtain ⟨u,rfl,margin,range,seen,stop | ⟨m,run,route⟩⟩ := path
+    finish = raw+256 ∧ leftPass rom s (fun m ↦ m 0 == 1) = false := by
+  obtain ⟨u,rfl,margin,range,seen,pass⟩ := path
+  rw [impede_position wall u range (fun z ↦ decide (z = finish)),decide_eq_true_eq] at seen
+  have bound : coord u.ram < 16777216 := by
+    simp only [coord,position,PlayerX.position,HorizontalPosition.units]
+    omega
+  have required : u.ram 0 ≠ 1 ∧ finish = coord u.ram + 256 := by
+    simp only [collisionCorrection,beq_iff_eq] at seen
+    repeat' split at seen
+    all_goals constructor <;> first | assumption | omega
+  refine ⟨required.2,?_⟩
+  rcases pass with stop | ⟨m,run,route⟩
   · exact stop
-  rw [run]
-  cases h : (m 0 == 1) with
-  | false => rfl
-  | true =>
-    have dir := Side.keep side route (beq_iff_eq.mp h)
-    rw [impede_position wall u range (fun z ↦ decide (z = finish)),decide_eq_true_eq,dir] at seen
-    simp only [collisionCorrection,beq_self_eq_true,↓reduceIte] at seen
-    have bound : coord u.ram < 16777216 := by
-      simp only [coord,position,PlayerX.position,HorizontalPosition.units]
-      omega
-    split at seen <;> omega
+  rw [run,beq_eq_false_iff_ne]
+  exact fun h ↦ required.1 (Side.keep side route h)
 
 /-- The horizontal and vertical bounds refer to the same jump entry.
 Classify forward corrections only up to the first possible descent. -/
@@ -71,7 +72,7 @@ theorem RisePath.left (tree : JumpTree rom) (gate : FootGate rom)
     (wall : ImpedeBlock rom) (loop : Side.Code rom)
     (path : RisePath rom x raw j a b cpu side)
     (h : i < riseCount (cpu.ram 0x700) j a b) (gain : raw i < x (a+1+i+1)) :
-    leftPass rom (side i) (fun m ↦ m 0 == 1) = false := by
+    x (a+1+i+1) = raw i + 256 ∧ leftPass rom (side i) (fun m ↦ m 0 == 1) = false := by
   obtain ⟨out,v,entry,init,steps,paths⟩ := path.paths
   rcases paths i h gain with foot | collision
   · have down := foot.down gate
@@ -92,7 +93,7 @@ theorem RisePath.required (motion : MotionCode rom) (tree : JumpTree rom)
       leftPass rom (side i) (fun m ↦ m 0 == 1) = false := by
   obtain ⟨i,h,gain⟩ :=
     path.impact.correction motion start opening candidate path.cap path.low path.calls
-  exact ⟨i,h,gain,path.left tree gate wall loop h gain⟩
+  exact ⟨i,h,gain,(path.left tree gate wall loop h gain).2⟩
 
 theorem RisePath.cover (tree : JumpTree rom) (gate : FootGate rom)
     (wall : ImpedeBlock rom) (loop : Side.Code rom)
@@ -103,7 +104,7 @@ theorem RisePath.cover (tree : JumpTree rom) (gate : FootGate rom)
   refine ⟨path.cap,j,_,raw,path.impact,path.low,path.calls,fun i h ↦ Int.le_of_not_gt ?_⟩
   intro gain
   have := clear i h gain
-  rw [path.left tree gate wall loop h gain] at this
+  rw [(path.left tree gate wall loop h gain).2] at this
   contradiction
 
 end Speedrun.Warps.Skid

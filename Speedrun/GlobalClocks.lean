@@ -1,4 +1,4 @@
-import Speedrun.RisingGain
+import Speedrun.RisingColumn
 import Speedrun.SearchRun
 import Speedrun.NearCastle
 
@@ -83,7 +83,7 @@ pixel 468. The approach may be omitted if another certificate applies. -/
 def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
   let extra := x n / 256 - 1348
   let k := (b : Int)-a-1
-  ¬ RiseCoverage rom x a b ∧ ¬ JumpCoverage rom x a b ∧
+  ¬ ClearRise rom x a b ∧ ¬ RiseCoverage rom x a b ∧ ¬ JumpCoverage rom x a b ∧
   ¬ Interrupted rom x a b ∧ ¬ SecondCoverage rom x a b ∧
   ¬ PairCoverage rom x a b ∧ ¬ FreezeSearch.Protected x b ∧
   (Approach rom x a → (∀ i, a+1 ≤ i → i < b → x (i+1) - x i ≤ 256) →
@@ -95,7 +95,8 @@ def Outstanding (rom : Selector.ROM) (x : Nat → Int) (a b n : Nat) :=
 theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
     (fast : axe < 17865) (code : PairCode rom) (side : TopCode rom)
     (floor : BandCode rom) (brick : LowerHeadCode rom) (clear : TopGeometry rom)
-    (feet : ClearFeet rom) :
+    (feet : ClearFeet rom) (gate : FootGate rom) (loop : Side.Code rom)
+    (column : ColumnCode rom) :
     ws = target ∧ (∃ p q, es = [p,q] ∧ 2816 ≤ p ∧ 768 ≤ q) ∧
     17844 ≤ axe ∧ ∃ (d : Direct axe), ∃ x s a b n,
       Covered d ∧ Wall.Tunnel d.runOne ∧ CastleRoute d.last ∧
@@ -108,7 +109,9 @@ theorem globalContact (ok : Sound step) (run : SearchRun step ws es axe)
   obtain ⟨_,_,a,b,n,start,finish,time,room,camera,candidate,budget,i,u,v,f⟩ :=
     fasterUncovered code side floor brick clear d c t j p o fast
   refine ⟨route,edges,low,d,x,s,a,b,n,c,t,j,clock,lo,hi,p,o,start,finish,time,room,camera,
-    candidate,budget,fun rise ↦ rise.excluded code.movement room.start o candidate,
+    candidate,budget,
+    fun h ↦ h.excluded code.movement code.jump gate code.wall loop column room.start o candidate,
+    fun rise ↦ rise.excluded code.movement room.start o candidate,
     fun jump ↦ jump.excluded code.movement floor room.start o candidate,
     i,u,v,f,?_⟩
   intro entry drift
