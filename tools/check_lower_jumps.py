@@ -10,6 +10,7 @@ from hop_search import PADS
 
 def run(args, path, rom):
     counts = Counter()
+    checked = Counter()
     print("base x head pattern tick pad probe air land side xout y vy state tile timer vx force")
     with map_fixture(args, path, rom) as (ram, pending, restore, update):
         for case in product((144, 160, 176), range(474, 488), (0x52, 0x23, 0), range(4)):
@@ -55,8 +56,15 @@ def run(args, path, rom):
                 elif not base-5 <= y <= base:
                     result = "escaped"
                     inside = False
+                if inside and head:
+                    checked[head] += 1
+                    if ram[0x1d] == 0:
+                        if y != base:
+                            raise ValueError(("ground height", case, tick))
+                    elif y >= base or ram[0x9f] >= 128:
+                        raise ValueError(("air state", case, tick))
             counts[head, result] += 1
-    print(sorted(counts.items()), file=sys.stderr)
+    print(sorted(counts.items()), sorted(checked.items()), file=sys.stderr)
     if any(counts[head, "escaped"] for head in (0x52, 0x23)) or not counts[0, "escaped"]:
         raise ValueError("unexpected height escape or insensitive control")
     if any(counts[head, "no head probe"] for head in (0x52, 0x23, 0)):

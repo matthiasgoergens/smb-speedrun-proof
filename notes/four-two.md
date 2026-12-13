@@ -825,6 +825,98 @@ prescribed states. The test cannot establish whether a controller
 sequence reaches any of them with the required camera lead.
 
 
+### Interrupted descents
+
+[interruptedRooms](../Speedrun/InterruptedRooms.lean) accepts two
+additional ways of excluding a contender. Both use the same sequence
+of 27 recovery calls as the required airborne pair.
+
+**Lower landings.** At base Y = 144, 160 or 176, start with the
+ordinary landing trace. [LowerJump.lean](../Speedrun/LowerJump.lean)
+proves by induction that the player is either grounded at the base
+or airborne one to five pixels above it with a nonnegative vertical
+speed byte. The history can contain arbitrarily many fresh jumps,
+waits and landings. The check uses the following observations.
+
+* On a jump the linked dry jump gate and vertical adder place the
+  player four or five pixels above the base. The small-player head
+  probe lies in column 30 at X = 472–487. For both a fresh $52 and
+  used $23, [LowerHead.lean](../Speedrun/LowerHead.lean) checks the
+  branches to $DCF6 or the block handler and the return from $BDA2
+  with either block slot. A bump still requires the link through
+  the intervening block code. The check leaves the timer free.
+* On subsequent airborne updates the projected vertical adder
+  permits a move of at most five pixels. Assume the speed plus
+  fractional Y stays below 1,536 subpixels and nonnegative speed
+  remains nonnegative until the foot check. A crossing then lies
+  in offsets 0–4. Supply the ordinary landing trace there. Elsewhere
+  carry height, airborne state and the head output to the next move.
+* Only the fast pair needs the horizontal foot traces when the
+  within-row offset is at least five. Supply the earlier tile and
+  instruction evidence. The induction supplies the foot band and
+  speed sign. If the first move lands, the next airborne move is
+  a jump back into the foot band. Otherwise the first move itself
+  goes through that band. Either way a required positive speed byte
+  is cleared. The first landing can itself start the history.
+
+**Top landing.** [TopRelaunch.lean](../Speedrun/TopRelaunch.lean)
+applies the last-crossing argument up to the update before landing
+at Y = 128. It permits waiting on top and then taking an ordinary
+jump. At most thirteen jump updates remain. The kernel checks all
+three jump classes, holds 1–32 and ages 0–13. After takeoff,
+whenever Y is at least 117 the player is still rising. Y can be at
+least 120 only through jump update two.
+
+Assume the last forward push needs Y at least 120 or a descending
+foot probe at Y at least 117. This leaves only the side height
+range, including all earlier updates back to takeoff. At a proposed
+crossing of X = 477 during the landing, waits or jump, link the
+side code to the raw horizontal position and speed. Allow at most
+one pixel before correction and no advance with negative speed.
+The probe must be at pixel 476 or 477, selecting the right wall.
+A negative speed cannot advance and otherwise the correction takes
+back a pixel. Release remains below 477. As before, the exclusion
+also requires a covered second recovery contact.
+
+The final-push geometry, complete traces through ordinary movement
+and landing, map and slot conditions and coverage of all releases
+remain open. In particular these arguments do not cover jumping
+through an empty overhead tile or launching outside the checked
+column and returning.
+
+### Cartridge checks for interrupted jumps
+
+Use the same patched QuickNES core and Maru movie as above.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_lower_jumps.py "$core" "$rom" "$maru" > /tmp/lower.txt
+nice ionice -c 3 uv run tools/check_top_jump.py "$core" "$rom" "$maru" > /tmp/top.txt
+```
+
+The lower check restores the frame 6783 map and prescribes a grounded
+state. It pulses A when grounded, holds B and varies the horizontal
+input across four patterns, including simultaneous Left and Right.
+Each of 504 trials runs 24 updates. The height check ends when the
+head probe leaves pixels 472–487. Three runs gave identical rows.
+The final run also checked the full height, state and vertical sign
+invariant for each in-column update under a brick. All 1,896 fresh
+and 1,917 used updates passed. The updates share starting states
+and are not independent trials.
+
+| Initial overhead tile | Stayed inside for 24 updates | Left column first | Escaped height range first |
+| --- | ---: | ---: | ---: |
+| Fresh | 27 | 141 | 0 |
+| Used | 21 | 147 | 0 |
+| Empty control | 0 | 6 | 162 |
+
+The independent top check calls $DC64 in py65 at pixels 473–483,
+Y = 72–128, horizontal speed zero, both movement directions and
+vertical speed bytes 0 and 255. In the 2,046 cases outside the
+assumed support conditions there was no correction. The other 462
+gave 239 forward and 223 backward corrections. These artificial
+states test local behaviour and do not establish reachability.
+
+
 ### Five airborne moves
 
 [Skid.flightFive](../Speedrun/SkidFlight.lean) applies when the
