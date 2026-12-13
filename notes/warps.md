@@ -87,14 +87,21 @@ escapes every listed contact certificate. The approach deadlines
 apply when the matching movement and probe traces are supplied.
 An unclassified correction or a missing trace can evade the tests.
 The ROM checks `storeSearch`, `storeClocks` and `storePrices`
-specialise the route, timing and example results. The collision
-contracts in `globalContact` are parameters.
+specialise the route, timing and example results. The generic
+`globalContact` takes collision contracts as parameters.
+`ContactCode.uncovered` supplies them from the NTSC program.
 
 [ContactCode.contactOptimal](../tools/global-contact.lean.in) in
 `tools/prove_global.py` uses the checked world stores as the transition
 relation of `MotionRun`. This joins the 17,865-frame lower bound
 and the tie restrictions to the contact classification below.
-The movement ROM and its collision contracts remain parameters.
+The world stores and all ten [contact contracts](../tools/contact-contracts.lean.in)
+use the same [32 KiB program](../tools/cartridge.lean.in).
+Lean checks the [lookup shortcuts](../tools/contact-image.lean.in)
+against that program for every address. Separately, the driver compares
+all 32,768 executable lookup results with the locally supplied PRG.
+The extraction and digest check are outside Lean. The proof still needs
+a projection of gameplay into the model, including contact coverage.
 The witness now supplies the [replayed 4-2 rooms](four-two.md#replaying-the-475-tick-warp-room)
 and a direct clock with 1,063 movement updates. Its 4-2 card uses
 tick 1887, so it needs no classification for the earlier tick 1866.
@@ -143,9 +150,11 @@ the same trace cannot satisfy room-local coverage under the code
 contracts. This is a limit of the older model's tie conclusions.
 It gives no controller sequence and does not beat the minimum.
 
-After `lake build`, run the world-store and contact checks alone with
+After `lake build`, run the world-store and contact checks with
 `uv run --no-project tools/prove_global.py --contact-only "$rom"` or
-omit the flag for the full suite.
+omit the flag for the full suite. Both commands generate the cartridge
+module in a temporary directory. The contact check includes the full
+movement proofs and can take several minutes and several GiB of RAM.
 
 ### Which contacts still matter for the global minimum?
 
@@ -226,6 +235,17 @@ shorter recovery window excludes a 572-tick main room, a drift
 of fifteen or more moves, or a shortfall of at least 976 subpixels
 during drift. The supplied 17,844-frame example also fails an
 [independent pipe check](four-two.md#an-earlier-card-in-the-relaxation).
+
+`ContactCode.earlierRooms` links these limits to the same earlier
+`SearchRun` and the same cartridge. Given the final scroll trace and
+recovery calls, the main room needs at least 573 updates and the
+two rooms together need at least 1,048. Any warp room fitting the
+remaining budget takes 475 to 478 updates. If the drift falls at least
+896 subpixels (3½ pixels) short of one pixel per move, the main room
+must take **576 updates** and finish at pixel 1,348. The drift lasts
+11 or 12 moves after impact. The total is then exactly 1,051 updates,
+leaving 475 for the warp room. These are necessary conditions.
+The weaker model does not establish that the traces exist.
 
 `classifiedMinimum` proves a lower bound of 17,865 frames to axe
 contact and forces 1 → 4 → 8 for equality. `classifiedAttainable`

@@ -48,6 +48,10 @@ run in the castle. The [raised pipe proof](notes/world84.md#drawing-the-raised-p
 checks both minima with the 8-4 tile and collision requirements
 on every direct climb. Run
 `uv run --no-project tools/prove_global.py "$rom"` after the build.
+For just the world stores, [4-2 contact proofs and tie splits](notes/warps.md#which-splits-are-forced-on-a-tie),
+add `--contact-only`. Lean checks these against one locally generated
+NTSC program image. Projecting arbitrary play into the model remains
+an assumption.
 
 The [startup and entry proof](notes/intro.md) derives frame 194
 for first control and the 542-frame underground intros.

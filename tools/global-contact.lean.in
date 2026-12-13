@@ -49,6 +49,8 @@ theorem earlierRooms {ws es axe} (run : SearchRun storeStep ws es axe) (fast : a
         573 ≤ n ∧ 1048 ≤ d.runFour ∧
         (896 ≤ slip x a b → n = 576 ∧ x n / 256 = 1348 ∧ d.runFour = 1051 ∧
           (b = a+12 ∨ b = a+13)) ∧
+        (∀ y v t m, Roof.Path y v t m → n+m ≤ d.runFour →
+          475 ≤ m ∧ m ≤ 478 ∧ (896 ≤ slip x a b → m = 475 ∧ n+m = d.runFour)) ∧
         (Approach Cartridge.read x a → DriftEvidence Cartridge.read x a b →
           PipeScroll.ApproachLimits x a b n) := by
   obtain ⟨_,_,_,d,x,_,a,b,n,_,_,_,clock,_,hi,search,_,_,_,time,room,_,candidate,
@@ -60,10 +62,17 @@ theorem earlierRooms {ws es axe} (run : SearchRun storeStep ws es axe) (fast : a
   have := room.pipe
   unfold PipeScroll.Limits at limits
   dsimp only at limits
-  refine ⟨by omega,low,?_,approach checked.pair.wall feet⟩
-  intro high
-  obtain ⟨_,_,_⟩ := limits.2.2.2.2.2 high
-  omega
+  have main : 573 ≤ n := by omega
+  refine ⟨main,low,?_,?_,approach checked.pair.wall feet⟩
+  · intro high
+    obtain ⟨_,_,_⟩ := limits.2.2.2.2.2 high
+    omega
+  · intro y v t m exit total
+    have minRoof := Roof.lower exit
+    refine ⟨minRoof,by omega,?_⟩
+    intro high
+    have := (limits.2.2.2.2.2 high).1
+    omega
 
 theorem rejectsSynthetic :
     ¬ RoomCoverage Cartridge.read OpenFourExample.pos 574 1 :=
