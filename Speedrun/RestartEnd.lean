@@ -80,9 +80,11 @@ def RestartEnd (rom : ROM) (x : Nat → Int) (a b j age : Nat) :=
   (∃ w, FootPass rom w ∧ (FreshJump rom age w ∨
     ∃ y, OffsetPass rom y ∧ RestartProbe rom age y w))
 
-theorem RestartEnd.excluded (code : DriftCode rom) (gate : RestartGate x a b i j)
+theorem RestartEnd.excludedOfSlow (code : DriftCode rom) (span : GateSpan x a b i j)
+    (time : j ≤ i+9) (right : x (j+1) < 479*256)
+    (bound : ∀ v, EndLink x a b j v → v ≤ 255)
     (path : RestartEnd rom x a b j (j-i-1)) : False := by
-  obtain ⟨⟨_,gap,_,_,gain,_,_,inside⟩,time,right,_⟩ := id gate
+  obtain ⟨_,gap,_,_,gain,_,_,inside⟩ := span
   have left := (inside j (by omega) (by omega)).1
   have young : j-i-1 ≤ 8 := by omega
   rcases path with ⟨i,u,v,face,next,air,call,link⟩ | side | ⟨w,foot,probe⟩
@@ -90,7 +92,7 @@ theorem RestartEnd.excluded (code : DriftCode rom) (gate : RestartGate x a b i j
     rcases link with ⟨fast,slow⟩ | linked
     · have := step.gain
       omega
-    have := linked.slow gate
+    have := bound v linked
     omega
   · exact side.excluded code (by omega) right
   have down := foot.down code.gate
@@ -104,6 +106,10 @@ theorem RestartEnd.excluded (code : DriftCode rom) (gate : RestartGate x a b i j
     omega
   have := risingEight c u init step (by omega)
   omega
+
+theorem RestartEnd.excluded (code : DriftCode rom) (gate : RestartGate x a b i j)
+    (path : RestartEnd rom x a b j (j-i-1)) : False :=
+  path.excludedOfSlow code gate.1 gate.2.1 gate.2.2.1 (fun _ ↦ EndLink.slow gate)
 
 def Restarted (rom : ROM) (x : Nat → Int) (a b : Nat) :=
   ∃ i j, RestartGate x a b i j ∧ RestartEnd rom x a b j (j-i-1)
