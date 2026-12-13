@@ -173,3 +173,60 @@ example : ToFeet.relative (fun pc ↦ if pc = 0xf12d then 0x5e else rom pc)
 -- Reversing BPL sends zero speed to the head-hit logic.
 example (s : CPU) : ToFeet.rising (fun pc ↦ if pc = 0xdccd then 0x30 else rom pc)
     (s.store 0x9f 0) = true := by branch_refl
+
+private theorem padJump (s : CPU) (slot : Bool) (test : Air.PadTest) :
+    let m := (Air.airborne s slot).ram
+    let idle := Air.fields test m
+    let start : LaunchTest := fun f v r _ rate ↦ test 1 (m 14) 0 rate (m 0xce) f v r
+    let row := fun cls ↦ choose (equal (m 0x754) 0) (initBytes start cls) (initBytes start cls)
+    let rows := choose (inv (ge (m 0x700) 9)) (row .slow)
+      (choose (inv (ge (m 0x700) 16)) (row .slow)
+        (choose (inv (ge (m 0x700) 25)) (row .medium)
+          (choose (inv (ge (m 0x700) 28)) (row .fast) (row .fast))))
+    let button := mask (m 10) 128
+    let climb := mask (m 11) (m 0x490)
+    run rom (.before 0xb51c) (Air.fields test) 80 0xb450 (Air.airborne s slot) =
+      choose (inv (equal (m 0x1d) 3))
+        (choose (inv (equal (m 0x70e) 0)) idle
+          (choose (equal button 0) idle
+            (choose (equal (mask button (m 13)) 0)
+              (choose (equal (m 0x1d) 0) rows idle) idle)))
+        (choose (equal climb 0) false (choose (inv (equal (mask climb 8) 0)) false false)) := by
+  dsimp only
+  branch_refl
+
+private theorem padSelect (s : CPU) (test : Air.PadTest) :
+    let m := s.ram
+    let ok := Air.fields test m
+    let turn := choose (equal (m 0x33) (m 0x45)) ok ok
+    let done := choose (inv (equal (m 14) 7)) turn turn
+    let walk := choose (inv (equal (m 0x703) 0)) done
+      (choose (inv (ge (m 0x700) 33)) done done)
+    let ground := choose (equal (m 0x74e) 0) walk
+      (choose (inv (equal (m 12) (m 0x45))) walk
+        (choose (inv (equal (mask (m 10) 64) 0)) done
+          (choose (inv (equal (m 0x783) 0)) done walk)))
+    check rom (Air.fields test) 48 0xb51c s =
+      choose (equal (m 0x1d) 0) ground
+        (choose (ge (m 0x700) 25) done (choose (inv (ge (m 0x700) 25)) walk ground)) := by
+  dsimp only
+  branch_refl
+
+theorem airPad : Air.PadCode rom := by
+  constructor
+  · intro s post
+    branch_refl
+  · intro s post
+    branch_refl
+  · intro s slot test
+    rw [padJump]
+    cases slot <;> simp [Air.airborne,CPU.store,choose,equal,inv]
+  · intro s test
+    rw [padSelect]
+    simp [choose]
+#print axioms airPad
+
+theorem fromPad (s u : CPU) (slot : Bool) (path : Air.PadRun rom s u slot)
+    (mode : s.ram 14 ≠ 11) (land : s.ram 0x74e ≠ 0) :
+    type_of% (path.arrival airPad mode land) := path.arrival airPad mode land
+#print axioms fromPad

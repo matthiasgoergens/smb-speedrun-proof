@@ -1,3 +1,4 @@
+import Speedrun.AirPad
 import Speedrun.WallCredit
 import Speedrun.RisingForce
 import Speedrun.RisingCoin

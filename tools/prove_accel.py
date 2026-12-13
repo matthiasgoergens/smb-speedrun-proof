@@ -85,7 +85,7 @@ def main():
         print(result.stdout, end="")
         result.check_returncode()
         foot_checks = ("footRoute", "bothFeet", "directFoot", "signIndex", "depthIndex",
-                       "airCode", "playerGravity", "historyBounds", "airHistory", "toFeet", "dispatchAir")
+                       "airCode", "playerGravity", "historyBounds", "airHistory", "toFeet", "dispatchAir", "airPad", "fromPad")
         rise_checks = foot_checks + ("forceCode", "coinExit", "coinGate", "noArc", "noFieldArc", "footGate", "requiredSideCorrection", "columnCode", "noClearRise",
                        "pushEntry", "wallEntry", "shortPush", "entryFeet", "stripCode", "offsetCode",
                        "rapidWindow", "selectedRate", "rapidSeries", "linkedFootWindow",
