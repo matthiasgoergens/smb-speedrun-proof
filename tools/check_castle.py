@@ -190,7 +190,10 @@ def camera_controls(room, rows, edges):
 def final_events(records, *, complete=True):
     """Check the first front-enemy spawn. Short trials may never reach it."""
     events = []
-    for i, (cursor, page, latch, active, flags, ids, timer, frenzy, pair) in enumerate(records):
+    for i, record in enumerate(records):
+        cursor, page, latch, active, flags, ids, timer, frenzy, pair, queue, owner = record
+        if not active and cursor in (49, 51, 53) and (flags[5] or queue or owner):
+            raise ValueError(("sixth slot, queue or owner", i, record))
         if cursor in (49, 51) and (timer or frenzy):
             raise ValueError(("premature frenzy", i, cursor, timer, frenzy))
         if cursor in (49, 51):
@@ -254,7 +257,7 @@ def run(core_path, path, rom, movie, index, room, output):
                           if view[15+j] == 1 and view[22+j] == 45]
                 pair = tuple(256*view[0x6E+j]+view[0x87+j] for j in (0, 1))
                 records.append((*view[0x739:0x73C], active, tuple(view[15:21]),
-                                tuple(view[22:28]), view[0x78F], view[0x6CB], pair))
+                                tuple(view[22:28]), view[0x78F], view[0x6CB], pair, view[0x6CD], view[0x368]))
 
     for _ in replay(core_path, path, rom, pads, after_frame=capture):
         pass

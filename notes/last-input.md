@@ -447,9 +447,10 @@ Larger indices elsewhere are allowed.
 `TimerCode.elapsed` proves the countdown for arbitrary projected
 store histories. Both phases exclude direct reloads. The first flame
 load separates them. Before it, allow zero stores at setup and slot 5
-erasure. After it, exclude both until Bowser. Exclude other slot 5
-accesses at the listed stores throughout. Timer service decrements a
-nonzero byte. Indirect writes must land below physical page seven or
+erasure. After it, exclude another setup until Bowser. Charge any
+other indexed store in the table with X = 5 to a live sixth slot
+on entry to its handler. The [allocation argument](#can-slot-5-erase-the-delay)
+rules out that history. Timer service decrements a nonzero byte. Indirect writes must land below physical page seven or
 outside internal RAM. Zero page and stack writes are disjoint.
 
 The model assumes these restrictions and that gameplay can be
@@ -462,6 +463,39 @@ The isolated timer sweep also forces an erase in each of the six
 slots after a fresh delay. Only slot 5 clears the timer and allows
 a second flame in slot 1. An empty slot 5 stalls at record 53 even
 with a zero timer. The forced erase does not establish reachability.
+
+### Can slot 5 erase the delay?
+
+[VacancyCode.Last.empty](../tools/vacancy.lean.in) starts with
+the area clear at $90CC. The projected history allows attempts
+to fill slot 5 by ordinary records, groups, plants and fish.
+The castle stream has no ordinary type $2E and the other three
+allocators stop before slot 5. For row-14 transfers the proof checks
+the destination path at $C231 for offsets 9 and 44. Before the
+first flame, a fallback with no frenzy or vine leaves the flag
+unchanged. Once the flame is active, assume cursor 53 until the
+Bowser record is taken. The ROM returns at $C163 even with a
+pending frenzy. It cannot reach the fallback in slot 5 there.
+
+For the object queue assume no pending command at entry and only
+activations after offset 74. This excludes the earlier fish launch.
+The only later queue command in the castle data is at offset 82.
+Its stop handler clears the flag. The history excludes other writers,
+including power-ups, vines, duplicates and stale queue commands.
+An erase through a handler that never needed a live slot would also
+fall outside the argument.
+
+Run [the isolated CPU sweep](../tools/check_sixth.py) with
+
+```sh
+nice ionice -c 3 uv run tools/check_sixth.py "$rom"
+```
+
+All 20,286 probes kept slot 5 empty. Offset 44 with the normal
+latch transferred, and the other six cursor and latch combinations
+returned at $C163. Clearing the latch at 44 or injecting the enemy
+terminator allowed a flame at timer zero. Queue indices 8 and 9
+activated the slot. Index 10 cleared it.
 
 ### Checking the histories in QuickNES
 
@@ -499,3 +533,11 @@ at $9077 with Y = 104 cleared it on frames 17490 and 17501 respectively.
 This contradicts the earlier assumption that the index remained zero
 from the initial room clear. The current model allows arbitrary RAM
 on entry to the later page clear.
+
+At the sampled instructions before Bowser, the queue and sixth live
+byte remained zero. All four histories dispatched slot 5 at offsets
+9, 21, 27, 37, 49, 51 and 53. The last of these occurred 13, 11, 14
+and 11 times in table order. The separate frame-end test in
+[check_castle.py](../tools/check_castle.py) found no nonzero queue,
+slot 5 flag or front index at pending cursors 49, 51 and 53 across
+256 generated final-room trials, including the failed approaches.
