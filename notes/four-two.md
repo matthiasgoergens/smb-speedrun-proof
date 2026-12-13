@@ -404,9 +404,11 @@ height byte does not affect the returned velocity. This lets the
 speed proof use a height safely away from wraparound.
 
 [AirFeed](../Speedrun/AirFeed.lean) follows the dry path from
-`$B376` through force selection, friction, horizontal movement
-and the spring check. For non-negative velocity the selector
-copies the fall byte. Horizontal motion preserves the four
+`$B33E` through dispatch, force selection, friction, horizontal
+movement and the spring check. The dispatcher uses the saved
+return address to select `$B376` for state 1 and `$B36D` for
+state 2. State 2 always copies the fall byte. State 1 copies it
+on descent. Horizontal motion preserves the four
 vertical bytes and selected force for arbitrary input and speed
 limits. Mode 11 overrides the force with 40. An active spring
 with zero timer bypasses integration. `Air.Step` excludes mode
@@ -419,10 +421,9 @@ It derives the descending rate from the selector and accepts
 either force choice on the way up.
 
 The history still requires velocity continuity and an unchanged
-fall rate across descending updates. The caller must link wall
-return to the next airborne entry and gravity return to the next
-foot probe. Interrupts, other writes and alternative routes through
-the frame are outside this argument.
+fall rate across descending updates. The longer path below moves
+the remaining link to the interval between wall return and the
+next saved pad.
 
 ```sh
 nice ionice -c 3 uv run tools/check_air_feed.py "$rom" > /tmp/air.txt
@@ -432,12 +433,12 @@ nice ionice -c 3 uv run tools/check_dry_history.py "$rom" > /tmp/dry.txt
 Both py65 tests passed with their default seeds and seed 20261213
 (`--seed 20261213`). Repeating the default seeds reproduced the
 same rows. The first crosses all 256 horizontal input bytes with
-four speeds, three rates, two modes and both timer and spring
-settings. Of 24,576 calls per seed, 18,432 reached gravity and
-6,144 took the spring exit. The first harness stopped at a shared
-RTS during horizontal movement. The corrected harness checks the
-branch into that RTS. Clearing py65's decimal flag explicitly left
-the recorded rows unchanged.
+four speeds, three rates, both movement states, two modes and
+both timer and spring settings. Of 49,152 calls per seed, 36,864
+reached gravity and 12,288 took the spring exit. The first
+harness stopped at a shared RTS during horizontal movement.
+The corrected harness checks the branch into that RTS. Clearing
+py65's decimal flag explicitly left the original rows unchanged.
 
 The second runs 768 jumps per seed, crossing all 256 saved
 magnitudes with held, released and random button patterns. Each
@@ -445,6 +446,73 @@ jump runs for 64 updates, randomising height and horizontal input
 before every update. All 49,152 updates per seed matched the
 position and velocity arithmetic, preserved the fall byte and
 met the speed invariant.
+
+### From the saved pad to the next foot probes
+
+[AirPad](../Speedrun/AirPad.lean) starts at `$B0E9` with an
+arbitrary saved pad byte. For a dry player in movement state 1
+or 2 with nonzero area type and engine mode other than 11, the
+pad, crouch, jump and horizontal speed selectors preserve eight
+bytes through `$B33E`. These are the movement state, engine mode,
+swimming flag, fall rate and four vertical bytes. Even a fresh A
+press cannot start another jump on this path. The dispatch and
+gravity calls must run. A movement freeze or spring skip still
+needs separate coverage.
+
+[ToFeet](../Speedrun/ToFeet.lean) starts at the normal return
+address `$B12E`. It checks the scroll handler, sprite coordinates,
+bounding box and background logic up to `$DCF6`. Ordinary branches
+may take either successor, and stores may write any value. The
+sprite helpers need more precision because some indices would
+overwrite vertical state. The instruction interpreter checks the
+saved Y register across the off-screen calculation and the player
+slot of the relative-coordinate routine. Three Lean controls
+redirect a store, change the relative-coordinate index and reverse
+the head-hit branch.
+
+An upward head hit can change speed at `$DCF4`. The preceding foot
+gate and gravity bounds force non-negative speed at the next head
+probe. The branch at `$DCCD` then bypasses the write. The trace
+allows early returns and prefixes inside calls. It proves
+preservation conditional on the path, without proving that the
+player reaches a foot contact.
+
+`RapidCoverage.ofPad` supplies the global route classification
+with these paths. `padWindow` links nine updates between ten
+contacts on the supplied cartridge. The proof projects registers
+and RAM at call boundaries and assumes
+normal returns. It still needs the four vertical bytes to survive
+from the wall return to the next saved pad, the same fall rate
+at each update and coverage of the stated collision alternatives.
+It does not check a full frame of enemy processing or interrupts.
+
+```sh
+nice ionice -c 3 uv run tools/check_air_pad.py "$rom" > /tmp/pad.txt
+nice ionice -c 3 uv run tools/check_to_feet.py "$rom" > /tmp/to-feet.txt
+nice ionice -c 3 uv run tools/check_pad_window.py "$rom" > /tmp/pad-window.txt
+```
+
+These synthetic py65 tests passed at their default seeds and
+with `--seed 20261213`. Default-seed repeats reproduced the same
+rows. The pad test covers all 256 saved bytes, prior A held or
+released, both spring settings and both player sizes. Per seed
+all 4,096 airborne cases preserved the projection and 256 of
+2,048 grounded controls launched.
+
+The post-movement test crosses all heights with five speeds,
+empty, solid and coin tiles, scroll enabled or locked and both
+sizes. All 12,288 non-negative cases per seed preserved vertical
+state. Among 3,072 rising controls, 548 hit their heads and changed
+the speed byte.
+
+The continuous test runs from saved input through the collision
+decision with no intermediate RAM edits. It crosses all saved pad
+bytes, both airborne states, heights 112–127, three speed and
+rate pairs and empty or solid tiles. Of 49,152 cases per seed,
+24,576 entered the side loop. The default seed produced 16,922
+direct wall returns and 7,654 landings. The second seed produced
+16,885 and 7,691 respectively. All wall returns preserved the
+predicted vertical bytes through `$B15D`.
 
 ### From both foot probes to the wall return
 

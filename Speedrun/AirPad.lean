@@ -118,3 +118,22 @@ theorem padContacts (code : PadCode rom) (path : ContactSeries rom x a (PadStep 
 
 #print axioms padContacts
 end Speedrun.Warps.Skid.Air
+
+namespace Speedrun.Warps.Skid
+open Selector
+
+/-- Supply the global route classification with saved-pad paths
+instead of a sequence of linked gravity observations. -/
+theorem RapidCoverage.ofPad (pad : Air.PadCode rom) (air : Air.Code rom)
+    (motion : MotionCode rom) (gravity : PlayerGravity rom) (transit : ToFeet.Code rom)
+    (entry : FootRoute.EntryCode rom) (route : FootRoute.Code rom)
+    (suffix : FootRoute.Suffix rom) (strip : StripCode rom) (offset : OffsetCode rom)
+    (reset : SecondFoot rom x a b ∨
+      (463*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ SecondSlow rom x a b))
+    (cap : DriftCapAt x a b) (path : ContactSeries rom x a (Air.PadStep rom)) :
+    RapidCoverage rom x a b := by
+  have contacts := transitContacts transit air motion gravity (Air.padContacts pad path)
+  exact ⟨reset,cap,strip,offset,.inr (.inr ⟨entry,route,suffix,contacts⟩)⟩
+
+#print axioms RapidCoverage.ofPad
+end Speedrun.Warps.Skid
