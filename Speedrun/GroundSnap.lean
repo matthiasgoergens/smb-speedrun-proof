@@ -1,3 +1,4 @@
+import Speedrun.Spring
 import Speedrun.ModePath
 import Speedrun.AirLanding
 
@@ -60,6 +61,16 @@ inductive Path (rom : ROM) : Nat → RAM → RAM → Prop where
   | wall (s : CPU) : check rom (fun u ↦ u 0x1d == n 0x1d && (u 0xce == n 0xce &&
       (u 0x9f == n 0x9f && u 0x433 == n 0x433)))
       36 0xdf4b s = true → Path rom 0xdf4b s.ram n
+
+/-- Derive the ordinary landing branch from the preceding movement.
+No assumption about Y or about the spring flag at $DD32 is needed. -/
+theorem Path.fromMove (code : Code rom) (s : CPU) (x : Byte)
+    (approach : Spring.Approach rom s.ram) (tail : Path rom 0xdd37 s.ram n) :
+    Path rom 0xdd32 s.ram n := by
+  apply Path.dry s x _ tail
+  intro test
+  rw [code.2.1 s x test,approach.clear]
+  simp [choose,inv,equal]
 
 def Aligned (m : RAM) := (m 0xce).toNat % 16 = 0
 
