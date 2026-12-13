@@ -3,19 +3,23 @@ import Speedrun.TightBurst
 namespace Speedrun.Warps.Skid
 open BurstSteps
 
-/-- With 463 subpixels of slack, at most two consecutive moves
+/-- With fewer than 528 subpixels of slack, at most two consecutive moves
 can carry positive speed. This still rules out gains above a pixel. -/
-theorem BurstSteps.looseCap (steps : BurstSteps x v f l b) (slow : v l ≤ 255)
+theorem BurstSteps.looseMoves (steps : BurstSteps x v f l b) (slow : v l ≤ 255)
     (lo : l ≤ b) (short : b-l ≤ 15)
-    (budget : 256*((b:Int)-l) - (x b-x l) ≤ 463) :
-    ∀ t, l ≤ t → t < b → x (t+1)-x t ≤ 256 := by
+    (budget : 256*((b:Int)-l) - (x b-x l) < 528) :
+    ∀ t, l ≤ t → t < b → x (t+1)-x t ≤ 256 ∧
+      (256 ≤ v (t+1) → x (t+1)-x t ≤ 32 ∨
+        (x (t+1)-x t ≤ 64 ∧ x t-x (t-1) ≤ 32)) := by
   have last (t : Nat) (start : l ≤ t) (finish : t < b)
-      (paid : 256*((t:Int)+1-l) - (x (t+1)-x l) ≤ 463) : x (t+1)-x t ≤ 256 := by
+      (paid : 256*((t:Int)+1-l) - (x (t+1)-x l) < 528) : x (t+1)-x t ≤ 256 ∧
+      (256 ≤ v (t+1) → x (t+1)-x t ≤ 32 ∨
+        (x (t+1)-x t ≤ 64 ∧ x t-x (t-1) ≤ 32)) := by
     obtain ⟨i,left,right,low,above⟩ := lastBelow (z := 256) (by omega : l ≤ t+1) (by omega : v l < 256)
     by_cases same : i = t+1
     · have stop := (steps.move (Nat.le_refl _) slow (by omega : l+(t-l) < b) (by omega)).1
       rw [show l+(t-l) = t by omega] at stop
-      exact stop (by rw [← same]; omega)
+      exact ⟨stop (by rw [← same]; omega),by rw [← same]; omega⟩
     have pre := steps.average slow (by omega : l+(i-l) ≤ b) (by omega)
     rw [show l+(i-l) = i by omega] at pre
     have post := steps.run left (by omega) (by omega : i+(t+1-i) ≤ b) (by omega)
@@ -28,10 +32,25 @@ theorem BurstSteps.looseCap (steps : BurstSteps x v f l b) (slow : v l ≤ 255)
       have := table ⟨t+1-i,by omega⟩ long
       simp only at this
       omega
-    have bound := steps.early left (by omega) (by omega : i+(t-i) < b) (by omega)
-    rwa [show i+(t-i) = t by omega] at bound
+    have bound (k : Nat) (h : i+k ≤ t) : x (i+k+1)-x (i+k) ≤ 16*(ceiling (k+1)/256) := by
+      have move := (steps.move left (by omega) (by omega : i+k < b) (by omega)).2.1
+        (above _ (by omega) (by omega))
+      have speed := (steps.speed left (by omega) (by omega : i+(k+1) ≤ b) (by omega)).1
+      rw [← Nat.add_assoc] at speed
+      omega
+    have first := bound 0 (by omega)
+    simp only [Nat.add_zero] at first
+    by_cases one : i = t
+    · subst t
+      rw [show ceiling (0+1) = 751 by decide] at first
+      omega
+    have second := bound 1 (by omega)
+    rw [show ceiling (1+1) = 1167 by decide,show i+1 = t by omega] at second
+    rw [show ceiling (0+1) = 751 by decide,show i+1 = t by omega,
+      show i = t-1 by omega] at first
+    omega
   have paid (k : Nat) (len : k ≤ b-l) :
-      256*(((b-k:Nat):Int)-l) - (x (b-k)-x l) ≤ 463 := by
+      256*(((b-k:Nat):Int)-l) - (x (b-k)-x l) < 528 := by
     induction k with
     | zero => simpa using budget
     | succ k ih =>
@@ -43,6 +62,12 @@ theorem BurstSteps.looseCap (steps : BurstSteps x v f l b) (slow : v l ≤ 255)
   have := paid (b-(t+1)) (by omega)
   rw [show b-(b-(t+1)) = t+1 by omega] at this
   exact last t start finish (by omega)
+
+theorem BurstSteps.looseCap (steps : BurstSteps x v f l b) (slow : v l ≤ 255)
+    (lo : l ≤ b) (short : b-l ≤ 15)
+    (budget : 256*((b:Int)-l) - (x b-x l) ≤ 463) :
+    ∀ t, l ≤ t → t < b → x (t+1)-x t ≤ 256 :=
+  fun t left right ↦ (steps.looseMoves slow lo short (by omega) t left right).1
 
 /-- With two missed advances the rest have at most fifteen
 subpixels of slack in total. -/
@@ -99,3 +124,4 @@ theorem missLimits (candidate : FourTwo.Contender x a b) (opening : Drop.Opening
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.BurstSteps.looseCap
 #print axioms Speedrun.Warps.Skid.twoMisses
+#print axioms Speedrun.Warps.Skid.BurstSteps.looseMoves
