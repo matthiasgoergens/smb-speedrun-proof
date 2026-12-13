@@ -110,7 +110,7 @@ theorem urgent_of_slip (candidate : FourTwo.Contender x a b) (opening : Drop.Ope
   unfold Urgent lost at *
   omega
 
-private theorem Urgent.excludes (urgent : Urgent x a b) (candidate : FourTwo.Contender x a b)
+theorem Urgent.excludes (urgent : Urgent x a b) (candidate : FourTwo.Contender x a b)
     (lead : x (b+15) - x b ≤ 3072) (loss : lost x b + 7440 ≤ lost x (b+21)) : False := by
   have post := candidate.2.1
   obtain ⟨_,_,_,_,_,_,rise,_⟩ := candidate.1
