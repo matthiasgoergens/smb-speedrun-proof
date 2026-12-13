@@ -72,8 +72,8 @@ theorem room : FreezeSearch.Room pos 574 1 := by
 theorem search : FourTwo.Search 1049 1 pos :=
   ⟨574,475,_,_,_,room,Roof.witness,by decide⟩
 
-/-- Retain all the reference splits except the 4-2 movement and card. -/
-def direct : Direct 17844 where
+/-- Change the 4-2 movement and card, leaving the castle time open. -/
+def ending (lastTicks : Nat) : Direct (15200 + lastTicks) where
   first := referenceSplits.first
   warpOne := referenceSplits.warpOne
   four := referenceSplits.four
@@ -81,7 +81,7 @@ def direct : Direct 17844 where
   eight := referenceSplits.eight
   two := referenceSplits.two
   three := referenceSplits.three
-  last := referenceSplits.last
+  last := lastTicks
   runOne := referenceSplits.runOne
   runFour := 1049
   grabTwo := referenceSplits.grabTwo
@@ -96,7 +96,11 @@ def direct : Direct 17844 where
   secondCastle := referenceSplits.secondCastle
   bullet := referenceSplits.bullet
   hammer := referenceSplits.hammer
-  elapsed := by decide
+  elapsed := by
+    change 15200 + lastTicks ≤ 15200 + lastTicks
+    exact Nat.le_refl _
+
+def direct : Direct 17844 := ending 2644
 
 theorem tight : AnyPercent.OpenFour target 17844 ∧ ¬ AnyPercent.Model target 17844 := by
   refine ⟨.inr ⟨rfl,direct,1,pos,covered_reference,.inl Wall.reference,
