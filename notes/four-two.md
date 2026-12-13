@@ -484,8 +484,8 @@ With the airborne selector and its table carried into movement,
 `AirSelection.high` forces $0700 to be at least 25. A smaller
 saved magnitude would give at most 255 + 416 = 671 even with
 the running flag set. The speed byte itself is zero at release.
-Ruling out this stale value or the high force on all such
-approaches would close this row. The other two rows remain.
+This restriction uses the early calls only. Two later calls
+suffice to exclude this entire row as shown below.
 
 [staleRun](../Speedrun/StaleRelease.lean) traces the saved magnitude
 back through any consecutive stretch of horizontal movement calls
@@ -496,6 +496,69 @@ Every such call must be airborne with a zero direction command
 at $0C. Even a nonzero command completely masked by collision
 runs friction and refreshes $0700. A high speed followed by a
 collision that zeroes the speed byte can still start this chain.
+
+[driftForce](../Speedrun/DriftForce.lean) discharges the low speed
+condition for up to thirteen updates from a zero speed byte. Even
+at 456 per update the packed velocity stays between −5,928 and
+6,183. Each call may use any dry-land table, a ground skid reset
+and either wall correction. The model links speed, force and saved
+magnitude across intervening code. Under these assumptions all
+thirteen calls must preserve the impact force for the 199→213 case.
+
+### The walking cap eliminates the middle row
+
+[walkPrice](../Speedrun/WalkCap.lean) adds movement evidence for
+calls 15 and 16 to the relaxed trace. They use the ordinary
+selector at positive speed, including a current saved magnitude.
+The incoming speed on move 15 is at most 6,159. The walking table
+caps acceleration at packed speed 6,399. Breaking that cap needs
+a grounded move ending facing Right, limiting the next gain to 228.
+Even allowing 456 after a slower move, speed on move 16 is at most
+6,855. Granting 456 thereafter still costs at least 7,216 in total.
+That exceeds the 199→213 budget by **48 subpixels**. The route
+certificate accepts this deadline independently of the force proof.
+
+With call 17 also covered, `scheduleCrossing` requires at least one
+grounded call on moves 15–17 starting between 5,944 and 6,399 and
+ending facing Right at 6,400 or above. Otherwise recovery costs
+7,536 and even the smallest release loss in the table, 14,081,
+misses by one. This applies to all three four-pixel-shortfall rows.
+
+[turnBack](../Speedrun/TurnBack.lean) uses calls 15–21. If every
+speed at least 6,400 on moves 15–20 has facing Right, recovery
+costs at least 7,424. That excludes any release loss above 14,192,
+including the remaining tick-213 row. Thus it needs a second
+grounded turn on moves 16–20, starting facing Right and ending
+away while keeping speed at least 6,400 on both sides.
+
+### Isolated horizontal calls meeting the remaining tick-213 bounds
+
+Run the local NTSC routines with the following command.
+
+```sh
+nice ionice -c 3 uv run tools/check_drift_force.py ROM
+```
+
+For impact 199, cross every force with four ground schedules
+(all air or a single ground call on move 15, 16 or 17) and either
+neutral drift or a masked Right on the last drift call. Of 2,048
+sequences, 1,336 crossed speed byte 25 and none met the deadline.
+
+For impact 200, start at X = 119,664 and speed byte 40. Prescribe
+the right wall at impact, four idle calls and eight pushes.
+Release at X = 122,096. Use airborne Right for fourteen moves,
+ground Right+B on move 15, ground Left on move 16, and airborne
+Right thereafter. At force 255 the two ground calls end at speeds
+6,575 and 6,423. Test facing 2 with direction 1 throughout, and
+facing 3 with direction 2 supplied at release and 1 otherwise.
+In each sweep exactly forces 248–255 reached 21 whole pixels
+and loss 21,600, leaving 16 subpixels. This is a counterexample
+to excluding the last row using these horizontal calls alone.
+
+The script supplies the initial RAM, movement directions, collision
+masks, wall choices and movement routines. It does not simulate the
+vertical path, camera, input filtering or intervening game logic.
+Whether these calls can occur in one playable run remains open.
 
 ### Matching direction at selector entry
 
