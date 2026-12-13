@@ -39,7 +39,7 @@ def release (i : Nat) : Int := 304 + 304*((i : Int)+1)
 
 /-- Project the local speed constraints onto displacement, allowing
 arbitrary negative corrections during recovery. -/
-theorem recovery_window (r : Recovery.Trace x b 21 v f) (time : k ≤ 21) :
+theorem recovery_window (r : Recovery.Trace x b n v f) (time : k ≤ n) (len : k ≤ 21) :
     Window x b k Recovery.limit := by
   intro i hi
   have := r.speed (i := i) (by omega)
@@ -49,7 +49,7 @@ theorem recovery_window (r : Recovery.Trace x b 21 v f) (time : k ≤ 21) :
 
 theorem thaw (r : Recovery.Trace x b 21 v f) :
     x (b+15) - x b ≤ 3312 := by
-  have h := charge (recovery_window r (k := 15) (by decide))
+  have h := charge (recovery_window r (k := 15) (by decide) (by decide))
   rw [show deficit Recovery.limit 15 = 6288 by decide] at h
   unfold lost at h
   omega
@@ -71,7 +71,7 @@ theorem narrow (r : Recovery.Trace x b 21 v f)
     (before+20 ≤ after → lost x (b+21) < lost x a + 14560 →
       Candidate (b-a-1) (x b - x (a+1))) := by
   have g := thaw r
-  have h := charge (recovery_window r (k := 21) (by decide))
+  have h := charge (recovery_window r (k := 21) (by decide) (by decide))
   rw [show deficit Recovery.limit 21 = 7104 by decide] at h
   unfold Candidate lost at *
   omega

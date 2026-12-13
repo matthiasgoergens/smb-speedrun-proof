@@ -17,13 +17,30 @@ inductive Series (x : Nat → Int) : Nat → Int → Nat → Prop where
       (camera : w ≤ u - 1 + x (b+15)/256 - x (a+1)/256)
       (trace : Recovery.Trace x b 21 v f) : Series x (b+21) w (c+1)
 
+/-- If the next move also ends with speed byte zero, it cannot
+advance during ordinary recovery and only fourteen moves remain. -/
+theorem delayed (r : Recovery.Trace x b 21 v f) (slow : v 1 ≤ 255) :
+    x (b+15) - x b ≤ 2912 := by
+  have shifted : Recovery.Trace x (b+1) 14 (fun i ↦ v (1+i)) (fun i ↦ f (1+i)) := by
+    refine ⟨slow,fun i hi ↦ r.step (1+i) (by omega),?_⟩
+    intro i hi
+    rw [Nat.add_assoc b 1 i]
+    exact r.move (1+i) (by omega)
+  have h := charge (recovery_window shifted (k := 14) (by decide) (by decide))
+  rw [show deficit Recovery.limit 14 = 6048 by decide,show b+1+14 = b+15 by omega] at h
+  have first : x (b+1) - x b ≤ max 0 (16*(v 1/256)) := r.move 0 (by decide)
+  unfold lost at h
+  omega
+
 /-- A release capable of making the previous frame rule must fall
 inside this time and displacement range. -/
 def Target (x : Nat → Int) (a b : Nat) :=
   let k := b-a-1
   let gain := x b - x (a+1)
   8 ≤ k ∧ k ≤ 17 ∧ 1808 < gain ∧ 640*(k : Int) ≤ gain + 6864 ∧
-    21 ≤ x (b+15)/256 - x (a+1)/256
+    21 ≤ x (b+15)/256 - x (a+1)/256 ∧
+    ∃ v f, Recovery.Trace x b 21 v f ∧
+      (v 1 ≤ 255 → 2464 ≤ x b - 256*(x (a+1)/256))
 
 theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) :
     50 ≤ t ∧ lost x 50 + 7744*(c : Int) ≤ lost x t ∧ (c = 0 → l ≤ 112) ∧
@@ -47,11 +64,12 @@ theorem locate (path : Series x t l c) (cap : ∀ i < t, x (i+1) ≤ x i + 640) 
     refine ⟨by omega,a,b,lo,by omega,?_⟩
     have := zero one
     have := thaw trace
-    have h := charge (recovery_window trace (k := 21) (by decide))
+    have h := charge (recovery_window trace (k := 21) (by decide) (by decide))
     rw [show deficit Recovery.limit 21 = 7104 by decide] at h
     unfold lost at *
-    unfold Target
-    dsimp only
+    refine ⟨by omega,by omega,by omega,by omega,by omega,v,f,trace,?_⟩
+    intro slow
+    have := delayed trace slow
     omega
 
 /-- The main-room assumptions shared with Main, replacing its
