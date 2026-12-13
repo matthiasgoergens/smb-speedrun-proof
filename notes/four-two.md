@@ -1744,6 +1744,41 @@ local update observations only from this point on.
   such a correction, the side trace or the ordinary jump speed
   bound through the foot probe. A head impact changing vertical
   speed can invalidate the latter bound.
+* [CornerJump](../Speedrun/CornerJump.lean) covers interruptions
+  during the first four moves from Y 144, 160 or 176. It needs
+  the linked horizontal calls, an initial speed of at most 255
+  internal units, the five-pixel vertical bound per move and
+  the indicated head, side and landing paths. Each ordinary
+  rising move retreats by at least 16 subpixels. One pickup at
+  Y ≥ 160 can replace a retreat with a gain of at most 32.
+  Four rising moves therefore lose at least 1,040 subpixels
+  relative to four pixels of progress. If a head hit stops the
+  rise sooner, the proof continues from a lower state or uses
+  the top landing argument. This can repeat within the drift.
+
+The awkward case is a forward foot push after a head hit at
+Y 126. Only the launch from 144 can reach below Y 128 in four
+moves. Its first rising move must have raw X < 472, and it
+cannot collect the lower coin. Moves two and three retreat at
+least 32 subpixels between them. Move four can gain at most
+32 before the probes. Thus it still has raw X < 472 and the
+head probe is empty. For subsequent top crossing attempts,
+the side check accepts either $52 or $23 at $064E. The tile
+classifier returns X register 1 or 0 respectively.
+
+Run `uv run tools/check_corner_jump.py CORE ROM MARU_FM2` to
+reproduce the linked collision test. It starts at X 471 with
+16 subpixel phases, two coin states, and independently varies
+direction and speed byte (−1, 0, 1, 2) on each move. It carries
+the map and corrected position between calls with prescribed
+heights 139, 134, 129, 126. Of 96,864 prefix calls, 12 hit the
+brick on move one and eight on move two. Another 5,664 crossed
+back below 469 on move three. All 79,104 fourth calls had raw
+X < 472, with 42,400 crossing back below 469 afterwards.
+The isolated control at X 472, Y 126 advanced to 473 via the
+feet. These are synthetic calls on a QuickNES map. They do
+not establish controller reachability or coverage of every
+collision path.
 
 For a release at X ≥ 477 the schedule permits **less than four
 pixels of loss** relative to a pixel per update from the last

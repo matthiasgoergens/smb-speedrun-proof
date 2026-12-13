@@ -115,7 +115,10 @@ the trace links and the height-specific timing or drift evidence.
 from the last crossing into pixel 469 can establish the release
 region. An early jump there costs at least four pixels if the
 ordinary ascent bounds apply, exceeding the budget for a release
-at X ≥ 477. Other certificates can
+at X ≥ 477. The proof also handles repeated jumps stopped by
+the brick within four moves under the local probe assumptions.
+Four rising moves against the wall cost at least 1,040 subpixels
+even with one pickup. Other certificates can
 cover releases outside those conditions.
 
 The [pipe certificate](four-two.md#ruling-out-a-second-recovery-reset)
