@@ -100,16 +100,31 @@ private theorem tailWindow (code : MotionCode rom) (r : Recovery.Trace x b n v f
       tailLimit (decide (f 16 = 1)) i < 10496 := all _ ⟨i,by omega⟩
   omega
 
+/-- Minimum loss after the lead check, allowing either facing. -/
+def lateCost (k : Nat) : Int :=
+  if k = 6 then 1056 else if k = 7 then 1136 else if k = 8 then 1184 else 1200
+
+theorem tailPriceAt (code : MotionCode rom) (r : Recovery.Trace x b (15+k) v f)
+    (calls : TailCalls rom x b v f air) (lo : 6 ≤ k) (hi : k ≤ 9) :
+    lost x b + 6320 + lateCost k ≤ lost x (b+(15+k)) := by
+  have loss := charge (tailWindow code r calls (by omega) hi (by omega))
+  rw [Nat.add_assoc] at loss
+  have all : ∀ side : Bool, ∀ i : Fin 10, 6 ≤ i.val →
+      lateCost i.val ≤ deficit (tailLimit side) i.val := by decide
+  have cost : lateCost k ≤ deficit (tailLimit (decide (f 16 = 1))) k :=
+    all _ ⟨k,by omega⟩ lo
+  have short : Recovery.Trace x b 21 v f :=
+    ⟨r.start,fun i hi ↦ r.step i (by omega),fun i hi ↦ r.move i (by omega)⟩
+  have gain := (pairedRecovery short).1
+  unfold lost at loss ⊢
+  omega
+
 /-- The first six moves after the lead check cost the same minimum
 for both facings. No movement hypothesis beyond move 21 is needed. -/
 theorem tailPrice21 (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
     (calls : TailCalls rom x b v f air) : lost x b + 7376 ≤ lost x (b+21) := by
-  have loss := charge (tailWindow code r calls (by decide) (k := 6) (by decide) (by decide))
-  have six (side : Bool) : deficit (tailLimit side) 6 = 1056 := by cases side <;> decide
-  rw [six,show b+15+6 = b+21 by omega] at loss
-  have gain := (pairedRecovery r).1
-  unfold lost at *
-  omega
+  have := tailPriceAt (k := 6) code r calls (by decide) (by decide)
+  simpa [lateCost,Int.add_assoc] using this
 
 #print axioms tailPrice21
 
