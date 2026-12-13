@@ -424,6 +424,7 @@ give 25,600 cases at or below −160. Byte five gives 5,120 controls
 at −144. These fixtures test the arithmetic only.
 
 ```sh
+nice ionice -c 3 uv run --no-project tools/prove_accel.py --walls 'Super Mario Bros. (World).zip'
 nice ionice -c 3 uv run tools/check_second_reset.py 'Super Mario Bros. (World).zip' > /tmp/second-reset.txt
 ```
 

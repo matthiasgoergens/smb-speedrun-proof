@@ -12,7 +12,7 @@ from replay import read_rom
 PRG_DIGEST = "5374abb64cfb9b5d961856c60166cedc55859164cf2b8867730e144fa2bdd594"
 
 
-def source(prg, *, skid=False):
+def source(prg, *, skid=False, walls=False):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
     # Literal table entries avoid expensive array reduction on indexed reads.
@@ -40,8 +40,12 @@ def source(prg, *, skid=False):
     movement, marker, rest = template.partition("theorem padBlock")
     if not marker:
         raise ValueError("missing end of movement proofs")
-    template = movement + Path(__file__).with_name("skid.lean.in").read_text()
-    if not skid:
+    wall_proofs = Path(__file__).with_name("walls.lean.in").read_text()
+    if walls:
+        template = movement[:movement.index("theorem impedePosition")] + wall_proofs
+    else:
+        template = movement + wall_proofs + Path(__file__).with_name("skid.lean.in").read_text()
+    if not skid and not walls:
         template += "\n" + marker + rest
     return template.replace("__ROM__", "\n  ".join(lookup))
 
@@ -49,13 +53,16 @@ def source(prg, *, skid=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
-    parser.add_argument("--skid", action="store_true",
-                        help="check the 4-2 skid proof and its movement dependencies only")
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--walls", action="store_true",
+                       help="check the first two recovery wall contacts and their movement dependencies")
+    scope.add_argument("--skid", action="store_true",
+                       help="check the 4-2 skid proof and its movement dependencies only")
     args = parser.parse_args()
     prg = read_rom(args.rom)[16:16 + 32768]
     with tempfile.TemporaryDirectory(prefix="smb-selector-") as directory:
         path = Path(directory) / "SelectorProof.lean"
-        path.write_text(source(prg, skid=args.skid))
+        path.write_text(source(prg, skid=args.skid, walls=args.walls))
         result = subprocess.run(
             ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(path)],
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -67,7 +74,9 @@ def main():
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
                     "boundFirstWall", "excludeSecondWall", "dropRooms")
-        if not args.skid:
+        if args.walls:
+            required = ("motionRecovery", "impedeBlock", "boundFirstWall", "excludeSecondWall")
+        elif not args.skid:
             required += (
                 "animation", "selector", "automaticPipe", "animationModel", "selectorModel",
                 "padBlock", "jumpGate", "crouchBlock",
