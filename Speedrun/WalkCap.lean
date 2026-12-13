@@ -6,9 +6,10 @@ open Selector NES World11.Accel Offsets
 /-- At positive speed a right-facing player has an undoubled
 adder. Below the run threshold, a move ending away from Right
 cannot break the walk cap, even on landing. -/
-theorem Call.walkCap (code : MotionCode rom) (call : Call rom i x y v w face next air)
+theorem Call.walkTurn (code : MotionCode rom) (call : Call rom i x y v w face next air)
     (pos : 256 ≤ v) :
-    (face = 1 → w ≤ v + 228) ∧ (v < 6400 → (next ≠ 1 ∨ air = true) → w ≤ 6399) := by
+    (face = 1 → w ≤ v + 228) ∧ (v < 6400 → (next ≠ 1 ∨ air = true) → w ≤ 6399) ∧
+    (face = 1 → next ≠ 1 → w ≤ 6399 ∨ w ≤ v - 152) := by
   obtain ⟨s,reg,f,pad,buttons,ready,rfl,rfl,_,speed,faceEq,raw,filter,spring,
     start,margin,land,table,rfl,observed⟩ := call
   have eq := table pos
@@ -30,7 +31,9 @@ theorem Call.walkCap (code : MotionCode rom) (call : Call rom i x y v w face nex
   have dir := ready.2 pos
   unfold nextSpeed
   split
-  · rw [speed]
+  · rename_i neutral
+    rw [speed]
+    simp only [facing,neutral.1,true_or,↓reduceIte,faceEq]
     omega
   rw [speed,eq]
   have dry : f.mode pad ≠ .swim := by
@@ -46,24 +49,46 @@ theorem Call.walkCap (code : MotionCode rom) (call : Call rom i x y v w face nex
       cases f.mode pad <;> cases f.fast <;> decide
     have := change.gain
     omega
-  intro low away
-  have walk : f.mode pad = .walk := by
+  have walk (away : (facing s.ram pad.air 0x33).toNat ≠ 1 ∨ pad.air = true)
+      (low : f.velocity.units < 6400 ∨ (f.face = 1 ∧ pad.air ≠ true)) : f.mode pad = .walk := by
     unfold Frame.mode
     split
-    · simp [show ¬ 25 ≤ f.magnitude by unfold Frame.magnitude; omega]
+    · rename_i flying
+      simp [flying] at low
+      simp [show ¬ 25 ≤ f.magnitude by unfold Frame.magnitude; omega]
     split
     · rename_i ground run
       simp [facing,ground,← BitVec.toNat_inj,raw,run.1,dir,write] at away
     rfl
-  by_cases odd : buttons.val % 2 = 1
-  · exact change.walk walk odd
-  rcases base with base | base
-  · have := change.brake (by omega) (by omega)
+  have bound (mode : f.mode pad = .walk) :
+      ((f.base pad).friction (physics false (f.mode pad) f.fast false f.turn) buttons).units ≤ 6399 ∨
+      ((f.base pad).friction (physics false (f.mode pad) f.fast false f.turn) buttons).units ≤
+        f.velocity.units - 152 := by
+    by_cases odd : buttons.val % 2 = 1
+    · exact .inl (change.walk mode odd)
+    have size : 152 ≤ (physics false (f.mode pad) f.fast false f.turn).adder ∧
+        (physics false (f.mode pad) f.fast false f.turn).adder ≤ 456 := by
+      rw [mode]
+      cases f.fast <;> cases f.turn <;> decide
+    rcases base with base | base
+    · have := change.brake (by omega) (by omega)
+      omega
+    have := change.gain
     omega
-  have := change.gain
-  have size : (physics false (f.mode pad) f.fast false f.turn).adder ≤ 456 := by
-    cases f.mode pad <;> cases f.fast <;> cases f.turn <;> decide
-  omega
+  constructor
+  · intro low away
+    have := bound (walk away (.inl low))
+    omega
+  intro face away
+  have ground : pad.air ≠ true := fun fly ↦ by simp [facing,fly,faceEq,face] at away
+  exact bound (walk (.inl away) (.inr ⟨face,ground⟩))
+
+theorem Call.walkCap (code : MotionCode rom) (call : Call rom i x y v w face next air)
+    (pos : 256 ≤ v) :
+    (face = 1 → w ≤ v + 228) ∧ (v < 6400 → (next ≠ 1 ∨ air = true) → w ≤ 6399) := by
+  have h := call.walkTurn code pos
+  refine ⟨h.1,fun low away ↦ ?_⟩
+  exact h.2.1 low away
 
 def CapCalls (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
     (f : Nat → Nat) (air : Nat → Bool) :=
