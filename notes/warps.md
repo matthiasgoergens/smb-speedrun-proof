@@ -268,11 +268,41 @@ ticks. Release positions below are in 1/256 pixel units.
 | 213 | 1348 | [122464, 122624) | 464–671 |
 
 At pipe pixel 1349 the release must also be below 122368.
-These are necessary conditions. No row is known to be reachable.
-`LateCheck` still requires `BumpEvidence` in this final window
-and for impacts outside the first-wall range. Deriving the
-local checks and remaining evidence from arbitrary cartridge play
-is open.
+These are intermediate bounds. For either row, `LateCheck` now
+accepts a [single pair check](../Speedrun/FinalTrace.lean).
+Under that check neither row is possible.
+
+### How can one check cover every early clock?
+
+[firstWallOptimal](../Speedrun/FirstWallRun.lean) gives the same
+17,865-frame minimum and tie splits without dividing the first-wall
+argument into room clocks. It applies to competitive recorded
+impacts ending in [466, 469). Before pixel 468 it needs the approach
+calls. The [recovery evidence](../Speedrun/FirstWallRange.lean)
+depends on the release tick.
+
+* Through tick 212, check recovery move two if it ends in [474, 478).
+  This applies even at low drift loss. The position bound then
+  suffices for the time budget without extending the 21-move trace.
+* From tick 213, supply the 24-move recovery and pipe evidence.
+  The time left to reach the pipe forces release at or beyond
+  pixel 478 plus 96 subpixels, so the second check is unnecessary.
+
+In both cases Lean bounds the drift to 9–13 moves and the loss to
+671 subpixels. [FinalPair](../Speedrun/FinalPair.lean) then finds
+two advances seven to nine moves apart. Each gains at least 97
+subpixels, except that the first move of the drift can qualify
+with 33 under an extra position condition. The proof needs linked
+movement and collision observations for one qualifying pair.
+[LastCheck](../Speedrun/FinalTrace.lean) allows a flight, a trace
+through the first landing probe, or a restart or landing account.
+
+The original `BumpEvidence` remains available at any impact and
+is required outside the first-wall range. `ContactCode.firstWall`
+checks the theorem against the NTSC contracts. `rejectsFirstWall`
+excludes the synthetic 574-tick example. The 588-tick witness
+never triggers the early checks. Deriving the observations from
+arbitrary cartridge play remains open.
 
 ### Which contacts still matter for the global minimum?
 

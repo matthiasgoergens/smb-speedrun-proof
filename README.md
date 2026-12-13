@@ -25,10 +25,10 @@ assumptions, while allowing different movement times within a
 frame rule. The [recorded-contact proof](notes/warps.md#which-contacts-does-the-run-actually-need-to-explain)
 keeps the same minimum and splits while requiring a collision
 explanation only for the impact recorded in an early 4-2 run.
-With additional local movement and collision checks, the
-[late release proof](notes/warps.md#which-late-releases-still-need-a-collision-explanation)
-narrows the remaining first-wall cases to impact at tick 200
-and release at tick 212 or 213 in a 576-tick main room.
+The [first-wall proof](notes/warps.md#how-can-one-check-cover-every-early-clock)
+rules out an early 4-2 shortcut at pixels 466–468 under local
+approach, recovery and collision assumptions. It covers both
+release ticks 212 and 213.
 
 For [last-input timing](notes/last-input.md), Lean proves a minimum
 of 17,844 QuickNES frames (FM2 row 17,846) under additional final
