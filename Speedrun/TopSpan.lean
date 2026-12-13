@@ -69,12 +69,11 @@ def TopSpan (rom : ROM) (x : Nat → Int) (a b : Nat) (u : LowerState) :=
     (∀ j, i < j → j ≤ b → 469*256 ≤ x j) →
     x b - x i ≤ 256*((b : Int)-i) ∧ (i+9 ≤ b → SpanHistory rom u (b-i))
 
-theorem TopSpan.release (code : PairCode rom) (brick : LowerHeadCode rom)
-    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+/-- The endpoint can also be the update immediately before a landing. -/
+theorem TopSpan.before (code : PairCode rom) (brick : LowerHeadCode rom)
+    (len : a+1 ≤ b) (cap : b ≤ a+16)
     (right : x (a+1) < 469*256) (low : 117 ≤ u.y) (high : u.y < 128)
     (path : TopSpan rom x a b u) : x b < 477*256 := by
-  have len := candidate.1.2.2.1
-  have cap := (shortlist candidate opening).1
   obtain ⟨i,start,time,left,after⟩ := lastBelow (b := b) (by omega) right
   by_cases eq : i = b
   · subst i; omega
@@ -88,6 +87,14 @@ theorem TopSpan.release (code : PairCode rom) (brick : LowerHeadCode rom)
   · rcases lower.inside code brick with ground | falling <;> omega
   have := (topArc c h j lo hi (by omega)).1 age
   omega
+
+theorem TopSpan.release (code : PairCode rom) (brick : LowerHeadCode rom)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (right : x (a+1) < 469*256) (low : 117 ≤ u.y) (high : u.y < 128)
+    (path : TopSpan rom x a b u) : x b < 477*256 := by
+  have len := candidate.1.2.2.1
+  have cap := (shortlist candidate opening).1
+  exact path.before code brick (by omega) (by omega) right low high
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.TopSpan.release
