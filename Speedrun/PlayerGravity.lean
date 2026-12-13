@@ -72,21 +72,27 @@ theorem Integrate.rise (code : PlayerGravity rom) (step : Integrate rom y v z w 
   unfold verticalSpeed
   omega
 
-/-- A descending call may clamp the new speed, but cannot drop
-below four pixels per update when it does. The phase bound
-includes the two fast-jump overshoots above five pixels. -/
-theorem Integrate.fall (code : PlayerGravity rom) (step : Integrate rom y v z w g)
-    (height : y < 184*256) (down : 0 ≤ v) (phase : v+y%256 < 1536) (rate : 96 ≤ g) :
-    z = y+v ∧ min 1024 (v+96) ≤ w ∧ z/256 ≤ y/256+5 := by
+/-- On a non-wrapping descent the only alternative to adding the
+selected gravity is resetting the packed speed to exactly 1024. -/
+theorem Integrate.descend (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (height : y < 184*256) (down : 0 ≤ v) (speed : v < 1536) :
+    z = y+v ∧ (w = v+g ∨ w = 1024 ∧ 1024 ≤ v+g) := by
   obtain ⟨s,rfl,rfl,rfl,seen⟩ := step
   have highByte (u : Byte) (c : Bool)
+      (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 5) :
+      ((arithmetic u 0 true c).1 - 4).msb = false → 4 ≤ signedByte u.toFin + (c.toNat : Int) := by
+    revert u c
+    decide +kernel
+  have speedByte (u : Byte) (c : Bool)
       (lo : 0 ≤ signedByte u.toFin) (hi : signedByte u.toFin ≤ 5) :
       (u.toNat : Int) = signedByte u.toFin ∧
       signedByte (arithmetic u 0 true c).1.toFin = signedByte u.toFin + (c.toNat : Int) := by
     revert u c
     decide +kernel
-  unfold verticalSpeed at down phase ⊢
-  obtain ⟨sign,speed⟩ := highByte (s.ram 0x9f)
+  unfold verticalSpeed at down speed ⊢
+  have clamp := highByte (s.ram 0x9f)
+    (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega) (by omega)
+  obtain ⟨sign,speed⟩ := speedByte (s.ram 0x9f)
     (arithmetic (s.ram 0x433) (s.ram 0x709) true false).2 (by omega) (by omega)
   have force := sumByte (s.ram 0x433) (s.ram 0x709)
   have frac := sumByte (s.ram 0x416) (s.ram 0x433)
@@ -98,12 +104,24 @@ theorem Integrate.fall (code : PlayerGravity rom) (step : Integrate rom y v z w 
   simp only [choose,ite_self,gravityResult,equal,beq_self_eq_true,↓reduceIte,
     show signedByte (4 : Byte).toFin = 4 by decide,
     show (0 : Byte).toNat = 0 by decide] at seen
-  unfold packedY at height phase ⊢
+  unfold packedY at height ⊢
   split at seen
   · simp only [decide_eq_true_eq] at seen
     omega
+  rename_i ge
+  specialize clamp (by simpa using ge)
   split at seen <;> simp only [decide_eq_true_eq] at seen <;> omega
 
+/-- A descending call may clamp the new speed, but cannot drop
+below four pixels per update when it does. The phase bound
+includes the two fast-jump overshoots above five pixels. -/
+theorem Integrate.fall (code : PlayerGravity rom) (step : Integrate rom y v z w g)
+    (height : y < 184*256) (down : 0 ≤ v) (phase : v+y%256 < 1536) (rate : 96 ≤ g) :
+    z = y+v ∧ min 1024 (v+96) ≤ w ∧ z/256 ≤ y/256+5 := by
+  obtain ⟨pos,vel⟩ := step.descend code height down (by omega)
+  omega
+
+#print axioms Integrate.descend
 #print axioms Integrate.fall
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.Integrate.rise
