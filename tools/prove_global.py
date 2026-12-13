@@ -154,6 +154,7 @@ def check_contact(directory):
            "ContactCode.windows", "ContactCode.rejectsWindow",
            "ContactCode.firstWall", "ContactCode.rejectsFirstWall",
            "ContactCode.padDispatch", "ContactCode.padRecovery", "ContactCode.rawRecovery",
+           "ContactCode.padTrace", "ContactCode.padRelease",
            "ContactCode.recoveryBoundary",
            "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)
 
