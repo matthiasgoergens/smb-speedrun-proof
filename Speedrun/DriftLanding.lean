@@ -5,7 +5,7 @@ open Selector NES World11.Bonus
 
 /-- Start at the last point below a threshold. Earlier reversals
 and pauses can be arbitrary. -/
-private theorem lastBelow {x : Nat → Int} {a b : Nat} {z : Int}
+theorem lastBelow {x : Nat → Int} {a b : Nat} {z : Int}
     (time : a ≤ b) (start : x a < z) :
     ∃ i, a ≤ i ∧ i ≤ b ∧ x i < z ∧ ∀ j, i < j → j ≤ b → z ≤ x j := by
   induction time with
