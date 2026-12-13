@@ -309,3 +309,15 @@ theorem groundAligned {m n} (path : GroundSnap.Path rom 0xdd0a m n)
   path.keep groundGraph groundSnapCode impedeBlock moving ground
 #print axioms groundGraph
 #print axioms groundAligned
+
+private theorem springEntry : Spring.Code rom := by
+  intro s x
+  unfold Spring.entry
+  branch_refl
+
+theorem springGate (s t : CPU) (x y : Byte) (ps : List Nat)
+    (audit : Spring.Audit ps) (seen : Spring.entry rom t y = true)
+    (writes : Spring.Writes ps t.ram s.ram) (tail : GroundSnap.Path rom 0xdd37 s.ram n) :
+    GroundSnap.Path rom 0xdd32 s.ram n :=
+  GroundSnap.Path.fromMove groundGraph s x ⟨springEntry,ps,t,y,audit,seen,writes⟩ tail
+#print axioms springGate

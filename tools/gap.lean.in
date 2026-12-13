@@ -1,3 +1,4 @@
+import Speedrun.Spring
 import Speedrun.PageHistory
 
 open Speedrun.Selector Speedrun.Warps.Skid Speedrun.Warps.TimerWrites
@@ -36,3 +37,14 @@ theorem pageNext (rom : ROM) (code : PageGate.Code rom) (t : CPU) (m : RAM)
     m 0xb5 = 1 :=
   PageHistory.nextPage pageAudit code pass history
 #print axioms pageNext
+
+theorem springAudit : Spring.Audit image := by decide +kernel
+#print axioms springAudit
+
+-- Both a direct store and a mirrored increment must be caught.
+example : Spring.review 0x9000 0x070e8d = false := by decide +kernel
+example : Spring.review 0x9000 0x1f0eee = false := by decide +kernel
+
+theorem springWrites (trace : Spring.Writes image m n) : n 0x70e = m 0x70e :=
+  trace.keep springAudit
+#print axioms springWrites
