@@ -95,24 +95,8 @@ def CapCalls (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
   ∀ i, 14 ≤ i → i < 16 →
     Call rom i (x (b+i)) (x (b+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i)
 
-/-- Two local calls suffice. Move fifteen can break the walk cap
-only by facing Right, which limits the next gain to 228. -/
-theorem walkPrice {air : Nat → Bool} (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
-    (calls : CapCalls rom x b v f air) :
+theorem sixteenPrice (r : Recovery.Trace x b 21 v f) (sixteen : v 16 ≤ 6855) :
     lost x b + 7216 ≤ lost x (b+21) := by
-  have fifteen : v 15 ≤ 6575 := (r.early (i := 15) (by decide) (by decide)).1
-  have away : f 15 ≠ 1 → v 15 ≤ 6399 := by
-    have upper : v 14 ≤ 6159 := (r.early (i := 14) (by decide) (by decide)).1
-    by_cases pos : 256 ≤ v 14
-    · exact ((calls 14 (by decide) (by decide)).walkCap code pos).2 (by omega) ∘ Or.inl
-    have := (r.step 14 (by decide)).gain
-    simp only [Nat.reduceAdd] at *
-    omega
-  have sixteen : v 16 ≤ 6855 := by
-    have := (r.step 15 (by decide)).gain
-    have right (pos : 256 ≤ v 15) := ((calls 15 (by decide) (by decide)).walkCap code pos).1
-    simp only [Nat.reduceAdd] at *
-    omega
   have speed (i : Nat) (time : i < 6) : v (16+i) ≤ 6855 + 456*(i : Int) := by
     induction i with
     | zero => simpa using sixteen
@@ -135,6 +119,26 @@ theorem walkPrice {air : Nat → Bool} (code : MotionCode rom) (r : Recovery.Tra
   have := (pairedRecovery r).1
   unfold lost at *
   omega
+
+/-- Two local calls suffice. Move fifteen can break the walk cap
+only by facing Right, which limits the next gain to 228. -/
+theorem walkPrice {air : Nat → Bool} (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
+    (calls : CapCalls rom x b v f air) :
+    lost x b + 7216 ≤ lost x (b+21) := by
+  have fifteen : v 15 ≤ 6575 := (r.early (i := 15) (by decide) (by decide)).1
+  have away : f 15 ≠ 1 → v 15 ≤ 6399 := by
+    have upper : v 14 ≤ 6159 := (r.early (i := 14) (by decide) (by decide)).1
+    by_cases pos : 256 ≤ v 14
+    · exact ((calls 14 (by decide) (by decide)).walkCap code pos).2 (by omega) ∘ Or.inl
+    have := (r.step 14 (by decide)).gain
+    simp only [Nat.reduceAdd] at *
+    omega
+  have sixteen : v 16 ≤ 6855 := by
+    have := (r.step 15 (by decide)).gain
+    have right (pos : 256 ≤ v 15) := ((calls 15 (by decide) (by decide)).walkCap code pos).1
+    simp only [Nat.reduceAdd] at *
+    omega
+  exact sixteenPrice r sixteen
 
 theorem walkDeadline (code : MotionCode rom) (candidate : FourTwo.Contender x a b)
     (r : Recovery.Trace x b 21 v f) (calls : CapCalls rom x b v f air) :
