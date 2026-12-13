@@ -32,7 +32,7 @@ def dispatch (rom : ROM) (s : CPU) (state : Byte) :=
     execute rom (.before 0x8e16) (fun u ↦
       let target := (u.ram 6).toNat + 256*(u.ram 7).toNat
       match state.toNat with
-      | 0 => target == 0xb35a && run rom (.call 0xb35a 0xb58f) (fun _ ↦ true) 1 target u
+      | 0 => target == 0xb35a && run rom (.call 0xb35a 0xb58f) (fun _ ↦ true) 1 0xb35a u
       | 1 => target == 0xb376
       | 2 => target == 0xb36d
       | _ => false)

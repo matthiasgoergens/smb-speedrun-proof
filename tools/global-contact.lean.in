@@ -164,6 +164,25 @@ private theorem pads : PadMotion.Code Cartridge.read := by
   · intro s post
     branch_refl
 
+set_option maxRecDepth 8192 in
+open Selector in
+private theorem dispatchSlots (s : CPU) (i : Fin 3) :
+    let state := BitVec.ofNat 8 i.val
+    PadMotion.dispatch MovementCode.rom (s.store 0x1d state) state =
+      choose (inv (equal (s.ram 0x70b) 0)) false (choose (equal state 3) true true) := by
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+  rcases cases with rfl | rfl | rfl <;> dsimp only <;> branch_refl
+
+open Selector in
+theorem padDispatch (s : CPU) (state : (s.ram 0x1d).toNat < 3) :
+    PadMotion.dispatch Cartridge.read s (s.ram 0x1d) = decide (s.ram 0x70b = 0) := by
+  rw [← MovementCode.sameImage]
+  have eq := dispatchSlots s ⟨_,state⟩
+  have norm (b : Byte) : BitVec.ofNat 8 b.toNat = b := by simp
+  simp only [norm,sameStore s 0x1d (s.ram 0x1d) rfl] at eq
+  rw [eq]
+  simp [choose,inv,equal]
+
 theorem padRecovery {x a b n} (obs : PipeScroll.PadRecovery Cartridge.read x a b n) :
     PipeScroll.LateRecovery Cartridge.read x a b n :=
   obs.project pads
@@ -210,6 +229,7 @@ theorem rejectsSynthetic :
 #print axioms windows
 #print axioms rejectsWindow
 #print axioms firstWall
+#print axioms padDispatch
 #print axioms padRecovery
 #print axioms rawRecovery
 #print axioms recoveryBoundary
