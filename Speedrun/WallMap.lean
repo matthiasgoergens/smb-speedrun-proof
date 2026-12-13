@@ -7,9 +7,11 @@ open Selector
 def Layout (rom : ROM) :=
   wall rom = some [82,82,82,82,0,0,0,0,0,0,194,84,84]
 
-/-- Start with the block-buffer writes of the rendered column. Allow
+/-- Start with a blank column or the block-buffer writes of the renderer. Allow
 unrelated stores and arbitrary clears, including collecting the coin. -/
 inductive History (rom : ROM) : RAM → Prop
+  | blank {m : RAM} (empty : ∀ i, 4 ≤ i → i ≤ 10 → m (address 29 i) = 0) :
+      History rom m
   | drawn {m : RAM} {tiles : List Nat} (rendered : wall rom = some tiles)
       (copy : ∀ i v, tiles[i]? = some v → m (address 29 i) = BitVec.ofNat 8 v) :
       History rom m
@@ -24,6 +26,7 @@ theorem History.cell (layout : Layout rom) (trace : History rom m)
     (tile : [82,82,82,82,0,0,0,0,0,0,194,84,84][i]? = some v) :
     m (address 29 i) = 0 ∨ m (address 29 i) = BitVec.ofNat 8 v := by
   induction trace with
+  | blank empty => exact .inl (empty i lo hi)
   | drawn rendered copy =>
     unfold Layout at layout
     rw [layout] at rendered

@@ -40,8 +40,8 @@ theorem serviced (seq : Service r t lost cost) (budget : cost+lost ≤ 79)
     (index : s.ram 0xeb = 14) (height : s.ram 0xce = BitVec.ofNat 8 h)
     (foot : h = 168 → s.ram 0x67d = 0xc2 → ∃ v, secondFoot rom (coinEntry v p) = true) :
     Observation rom s p h :=
-  ⟨page,pixel,index,height,foot,image,edge,r,lost,c,t,layout,path,left,right,
-    by have := seq.bound; omega⟩
+  ⟨page,pixel,index,height,foot,image,edge,r,lost,c,t,layout,
+    .inr ⟨path,left,right,by have := seq.bound; omega⟩⟩
 
 #print axioms Service.bound
 #print axioms serviced

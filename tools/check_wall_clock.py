@@ -85,6 +85,8 @@ def check(data, pads, seed, reference, output):
             if actual != expected or list(m[base:base+208:16]) != tiles:
                 raise ValueError(("draw", row, actual, expected, list(m[base:base+208:16]), tiles))
             seen |= col == 29
+        if not seen and any(cells):
+            raise ValueError(("nonempty before first draw", row))
         if seen and (any(cells[:6]) or cells[6] not in (0, 194)):
             raise ValueError(("cells", row))
         if 462 <= x < 474:

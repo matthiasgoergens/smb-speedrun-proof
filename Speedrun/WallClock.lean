@@ -1,4 +1,5 @@
 import Speedrun.WallMap
+import Speedrun.ClearCPU
 import Speedrun.WarpMeter
 import Speedrun.FreezeSearch
 
@@ -11,7 +12,7 @@ inductive Rows (col : Nat) : RAM → RAM → Prop
   | put (prev : Rows col m n) (i : Nat) (hi : i < 13) (v : Byte) :
       Rows col m (fun p => if p = address col i then v else n p)
 
-theorem Rows.keep (rows : Rows col m n) (lo : 30 ≤ col) (hi : col < 61)
+theorem Rows.keep (rows : Rows col m n) (other : col ≠ 29) (hi : col < 61)
     (old : History rom m) : History rom n := by
   induction rows with
   | start => exact old
@@ -32,20 +33,22 @@ def Paint (rom : ROM) (col : Nat) (m n : RAM) : Prop :=
 /-- The forward part of WarpGate.Meter with discarded scroll credit
 and the block buffer carried along. Index by camera, remainder, loss,
 column and task. Stalls are unrestricted. -/
-inductive Field (rom : ROM) : Nat → Nat → Nat → Nat → Nat → RAM → Prop
-  | load : Field rom 0 0 0 24 0 m
-  | scroll (prev : Field rom s r loss c t m) (credit : u + k = r + d) :
-      Field rom (s+d) u (loss+k) c t m
-  | batch (prev : Field rom s (r+32) loss c 0 m) (draw : Paint rom c m n) :
-      Field rom s r loss c 7 n
-  | tick (prev : Field rom s r loss c (t+1) m)
+inductive FieldFrom (rom : ROM) (initial : RAM → Prop) : Nat → Nat → Nat → Nat → Nat → RAM → Prop
+  | load (start : initial m) : FieldFrom rom initial 0 0 0 24 0 m
+  | scroll (prev : FieldFrom rom initial s r loss c t m) (credit : u + k = r + d) :
+      FieldFrom rom initial (s+d) u (loss+k) c t m
+  | batch (prev : FieldFrom rom initial s (r+32) loss c 0 m) (draw : Paint rom c m n) :
+      FieldFrom rom initial s r loss c 7 n
+  | tick (prev : FieldFrom rom initial s r loss c (t+1) m)
       (effect : if t = 3 then Paint rom c m n else m = n) :
-      Field rom s r loss (if t%4 = 0 then c+1 else c) t n
-  | edit (prev : Field rom s r loss c t m) (p : Nat) (v : Byte)
+      FieldFrom rom initial s r loss (if t%4 = 0 then c+1 else c) t n
+  | edit (prev : FieldFrom rom initial s r loss c t m) (p : Nat) (v : Byte)
       (allowed : v = 0 ∨ ∀ i, 4 ≤ i → i ≤ 10 → p ≠ address 29 i) :
-      Field rom s r loss c t (fun j => if j = p then v else m j)
-  | restore (prev : Field rom s r loss c t m) (past : History rom saved) (p : Nat) :
-      Field rom s r loss c t (fun j => if j = p then saved p else m j)
+      FieldFrom rom initial s r loss c t (fun j => if j = p then v else m j)
+  | restore (prev : FieldFrom rom initial s r loss c t m) (past : History rom saved) (p : Nat) :
+      FieldFrom rom initial s r loss c t (fun j => if j = p then saved p else m j)
+
+abbrev Field (rom : ROM) := FieldFrom rom (fun _ => True)
 
 def Seen (c t : Nat) := 29 < c ∨ (c = 29 ∧ t ≤ 3)
 
@@ -58,20 +61,20 @@ private theorem paintStep (paint : Paint rom c m n) (hi : c < 61)
     exact .drawn layout copy
   exact paint.keep (by omega) hi (old (by omega))
 
-theorem Field.balance (path : Field rom s r loss c t m) :
+theorem FieldFrom.balance (path : FieldFrom rom initial s r loss c t m) :
     WarpGate.Meter s r c t ∧ r + loss + 16*c + 16*((t+3)/4) = s + 384 := by
   induction path with
-  | load => exact ⟨.load,rfl⟩
+  | load _ => exact ⟨.load,rfl⟩
   | scroll _ credit ih => exact ⟨.scroll ih.1 (by omega),by omega⟩
   | batch _ _ ih => exact ⟨.batch ih.1,by omega⟩
   | tick _ _ ih => exact ⟨.tick ih.1,by split <;> omega⟩
   | edit | restore => assumption
 
-theorem Field.present (path : Field rom s r loss c t m) (early : s < 608)
+theorem FieldFrom.present (path : FieldFrom rom initial s r loss c t m) (early : s < 608)
     (seen : Seen c t) : History rom m := by
   unfold Seen at *
   induction path with
-  | load => omega
+  | load _ => omega
   | scroll _ _ ih => exact ih (by omega) seen
   | batch prev draw ih =>
     have := prev.balance.2
@@ -90,7 +93,7 @@ theorem Field.present (path : Field rom s r loss c t m) (early : s < 608)
   | edit _ _ _ ok ih => exact .store (ih early seen) _ _ ok
   | restore _ saved p ih => exact .restore (ih early seen) saved p
 
-theorem Field.ready (path : Field rom s r loss c t m) (early : s < 608)
+theorem FieldFrom.ready (path : FieldFrom rom initial s r loss c t m) (early : s < 608)
     (paid : 96 + r + loss < s) : History rom m := by
   obtain ⟨meter,eq⟩ := path.balance
   have phase := WarpGate.aligned meter
@@ -102,7 +105,7 @@ theorem Field.ready (path : Field rom s r loss c t m) (early : s < 608)
 /-- At a proposed correction the earlier lead belongs to the
 contact-free prefix. The actual camera can advance in the meantime.
 The unspent and discarded credit together can total a full byte. -/
-theorem Field.impact (path : Field rom s r loss c t m)
+theorem FieldFrom.impact (path : FieldFrom rom initial s r loss c t m)
     (prefixRun : FreezeSearch.Series x a lead 0)
     (cap : ∀ i < a, x (i+1) ≤ x i + 640)
     (hit : x (a+1) - x a ≤ 384) (left : 466*256 ≤ x (a+1))
@@ -116,11 +119,11 @@ open Selector.AreaCycle WarpGate
 
 /-- Project one gate using the task and dispatch proofs. The buffer
 is a separate projection. Only object calls can change it here. -/
-theorem Field.gate (code : AreaWrites.Code rom objects draws) (parser : AreaCycle.Code rom)
-    (path : Field rom edge (s.ram 0x73d).toNat loss c (s.ram 0x71f).toNat m)
+theorem FieldFrom.gate (code : AreaWrites.Code rom objects draws) (parser : AreaCycle.Code rom)
+    (path : FieldFrom rom initial edge (s.ram 0x73d).toNat loss c (s.ram 0x71f).toNat m)
     (run : AreaWrites.Run rom s nextTask out)
     (effect : if dispatched s = 0x93fc then Paint rom c m n else m = n) :
-    Field rom edge (remainder s) loss (columnAfter s c) nextTask.toNat n := by
+    FieldFrom rom initial edge (remainder s) loss (columnAfter s c) nextTask.toNat n := by
   have small := WarpGate.valid path.balance.1
   obtain ⟨eff,_,run⟩ := AreaWrites.project code parser run small
   have eq := run (fun b _ => b == nextTask)
@@ -167,26 +170,91 @@ theorem boundaries : (Meter 351 255 29 4 ∧ ¬ Seen 29 4) ∧
   exact ⟨⟨.scroll waitAt (d := 255) (by decide),by simp [Seen]⟩,
     ⟨0,3,.tick (.tick (.tick (.tick (.batch last)))),.inr rfl⟩,fun _ => rfl⟩
 
+/-- Buffer projection between the initial clear and player control.
+Permit all 24 initial columns, in any order and with arbitrary tiles.
+Only the buffer matters, so the other RAM bytes can change freely. -/
+inductive Fresh (image : ROM) : RAM → Prop
+  | reset (loop : RoomClear.loop image = true) (s : CPU) (x : Byte)
+      (run : ∀ test : RAM → Bool, execute image (.rtsX 255) (fun u => test u.ram)
+        (RoomClear.count s.y) 0x90cc s x [] = test m) : Fresh image m
+  | prefill (prev : Fresh image m) (early : col < 24) (rows : Rows col m n) :
+      Fresh image n
+  | other (prev : Fresh image m) (same : ∀ j, 0x500 ≤ j → j < 0x6a0 → n j = m j) :
+      Fresh image n
+
+theorem Fresh.empty (start : Fresh image m) (i : Nat) (lo : 4 ≤ i) (hi : i ≤ 10) :
+    m (address 29 i) = 0 := by
+  have bounds : 0x500 ≤ address 29 i ∧ address 29 i < 0x6a0 := by unfold address; omega
+  induction start with
+  | reset loop s x run =>
+    have eq := run (fun n => n (address 29 i) == 0)
+    exact beq_iff_eq.mp (eq.symm.trans (RoomClear.bufferExit loop s x _ bounds.1 bounds.2))
+  | @prefill m col n prev early rows ih =>
+    clear bounds prev
+    induction rows with
+    | start => exact ih
+    | put _ j valid v step =>
+      have diff : address 29 i ≠ address col j := by unfold address; omega
+      simpa only [ite_eq_right diff] using step
+  | other _ same ih => exact (same _ bounds.1 bounds.2).trans ih
+
+private theorem Paint.keep (paint : Paint image c m n) (hi : c < 61)
+    (old : History image m) : History image n := by
+  unfold Paint at paint
+  split at paint
+  · subst c
+    obtain ⟨_,layout,copy⟩ := paint
+    exact .drawn layout copy
+  exact paint.keep (by omega) hi old
+
+/-- No lower bound on camera progress or task service is needed.
+Before the draw all seven cells are empty. After it only the coin
+may be nonzero. -/
+theorem FieldFrom.fresh (path : FieldFrom image (Fresh image) edge r loss c t m)
+    (early : edge < 608) : History image m := by
+  induction path with
+  | load start => exact .blank start.empty
+  | scroll _ _ ih => exact ih (by omega)
+  | batch prev draw ih =>
+    have := prev.balance.2
+    exact draw.keep (by omega) (ih early)
+  | tick prev effect ih =>
+    have := prev.balance.2
+    split at effect
+    · exact effect.keep (by omega) (ih early)
+    subst_vars
+    exact ih early
+  | edit _ _ _ ok ih => exact .store (ih early) _ _ ok
+  | restore _ saved p ih => exact .restore (ih early) saved p
+
+#print axioms FieldFrom.fresh
+
 /-- The renderer and movement executor can be instantiated with
-separate partial reads of the cartridge. No tile value is prescribed
-at side entry. Allow a full screen of camera lag at the probe. -/
+separate partial reads of the cartridge. The initial clear
+allows arbitrary parser stalls and losses. With unknown initial
+memory, use the service bound and on-screen position instead. -/
 def Observation (rom : ROM) (s : CPU) (p h : Nat) :=
   s.ram 0x6d = 1 ∧ s.ram 0x86 = BitVec.ofNat 8 (p-256) ∧
   s.ram 0xeb = 14 ∧ s.ram 0xce = BitVec.ofNat 8 h ∧
   (h = 168 → s.ram 0x67d = 0xc2 → ∃ t, secondFoot rom (coinEntry t p) = true) ∧
-  ∃ image edge r loss c t, Layout image ∧ Field image edge r loss c t s.ram ∧
-    edge ≤ p ∧ p ≤ edge+255 ∧ r+loss ≤ 110
+  ∃ image edge r loss c t, Layout image ∧
+    ((FieldFrom image (Fresh image) edge r loss c t s.ram ∧ edge < 608) ∨
+      (Field image edge r loss c t s.ram ∧ edge ≤ p ∧ p ≤ edge+255 ∧ r+loss ≤ 110))
 
 theorem observedArc (arc : ArcUsing (Observation rom) rom x a b) :
     ArcCoverage rom x a b := by
   apply arc.project
   rintro s p h lo hi ⟨page,pixel,index,height,foot,image,edge,r,loss,c,t,
-    layout,path,left,right,limit⟩
-  exact (path.ready (by omega) (by omega)).probes layout page pixel index height foot
+    layout,trace⟩
+  have history : History image s.ram := by
+    rcases trace with ⟨path,early⟩ | ⟨path,left,right,limit⟩
+    · exact path.fresh early
+    exact path.ready (by omega) (by omega)
+  exact history.probes layout page pixel index height foot
 
 #print axioms observedArc
-#print axioms Field.gate
-#print axioms Field.impact
+#print axioms FieldFrom.gate
+#print axioms FieldFrom.impact
 #print axioms boundaries
 
 end Speedrun.Warps.Skid.Draw
