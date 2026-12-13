@@ -23,7 +23,7 @@ def check(before, after):
     x, v, face, _ = before
     y, z, new_face, _ = after
     # The largest admissible raw w is a witness whenever any w works.
-    w = max(v, 0) + acceleration(v, face, new_face)
+    w = max(v, 0) + acceleration(v, "R" if face == 1 else "L", "R" if new_face == 1 else "L")
     if z > max(w, 255):
         return "speed"
     if z >= 256:
@@ -58,6 +58,12 @@ def sweep(core_path, path, rom, movie):
                                (2816, 0, 1, "wall"), (0, 0, 257, "reset")):
         if check((0, v, 2, 0), (dx, z, 2, 0)) != expected:
             raise ValueError(("insensitive check", expected))
+    # The emulator supplies bytes, whereas the DP uses two facing classes.
+    for face, next_face, bound in ((1, 1, 228), (2, 2, 416), (3, 0, 416), (2, 1, 456)):
+        for extra, expected in ((0, "ok"), (1, "speed")):
+            result = check((0, 256, face, 0), (0, 256+bound+extra, next_face, 0))
+            if result != expected:
+                raise ValueError(("facing boundary", face, next_face, extra, result))
     rng = random.Random(420016)
     counts = Counter()
     events = Counter()
