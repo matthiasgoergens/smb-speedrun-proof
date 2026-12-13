@@ -1,4 +1,4 @@
-import Speedrun.InterruptedRooms
+import Speedrun.WallApproach
 
 namespace Speedrun.Warps.OpenFourExample
 open Offsets World11.Accel
@@ -105,5 +105,15 @@ theorem tight : AnyPercent.OpenFour target 17844 ∧ ¬ AnyPercent.Model target 
   have := (AnyPercent.minimum model).1
   omega
 
+/-- The projection asks for a full pixel immediately after impact.
+Even the first update fails the ordinary approach test. -/
+theorem failsFirst (movement : Selector.MotionCode rom) (wall : Selector.ImpedeBlock rom)
+    (feet : Skid.ClearFeet rom) : ¬ Skid.Approach rom pos 199 := by
+  intro h
+  have gain : pos (199+1+1) - pos (199+1) = 256 := by decide +kernel
+  have bound := h.first movement wall feet (by decide +kernel) (by omega)
+  omega
+
 end Speedrun.Warps.OpenFourExample
+#print axioms Speedrun.Warps.OpenFourExample.failsFirst
 #print axioms Speedrun.Warps.OpenFourExample.tight
