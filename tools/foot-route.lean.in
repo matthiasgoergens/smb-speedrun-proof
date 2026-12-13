@@ -25,3 +25,24 @@ theorem footRoute (y v z w : Int) (path : FootRoute.Trace rom y v z w) :
     FootPass rom v ∧ OffsetPass rom y ∧ z = y ∧ w = v :=
   path.result routeCode probeSuffix impedeBlock
 #print axioms footRoute
+
+private theorem footEntryCode : FootRoute.EntryCode rom := by
+  refine ⟨?_,?_,by decide +kernel,?_,?_⟩
+  · intro s test
+    branch_refl
+  · intro s test
+    branch_refl
+  · intro s test
+    branch_refl
+  · intro s saved test
+    branch_refl
+
+theorem bothFeet (s t : CPU) (saved : Byte) (pair : FootRoute.Pair rom s t saved) :
+    saved = 0 ∧ packedY t.ram = packedY s.ram ∧ verticalSpeed t.ram = verticalSpeed s.ram :=
+  pair.keep footEntryCode probeSuffix
+#print axioms bothFeet
+
+theorem directFoot (y v z w : Int) (path : FootRoute.Passage rom y v z w) :
+    FootPass rom v ∧ OffsetPass rom y ∧ z = y ∧ w = v :=
+  path.result footEntryCode routeCode probeSuffix impedeBlock
+#print axioms directFoot

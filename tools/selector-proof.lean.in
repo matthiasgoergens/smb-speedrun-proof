@@ -1,4 +1,4 @@
-import Speedrun.FootRoute
+import Speedrun.FootEntry
 import Speedrun.RapidWindow
 import Speedrun.PushWindow
 import Speedrun.RisingForce
