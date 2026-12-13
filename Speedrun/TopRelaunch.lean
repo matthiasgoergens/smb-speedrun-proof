@@ -103,6 +103,44 @@ theorem SideFinish.far (side : TopCode rom) (wall : ImpedeBlock rom)
     rw [rise s p _ _ (by omega) (by omega) (by omega) (by omega)] at path
     simp [choose,rising] at path
 
+/-- Once a top landing is still left of 477, neither waiting nor an
+ordinary relaunch can reach that pixel on a final forward correction. -/
+theorem stayAfterLanding {x : Nat → Int} {l b d : Nat} (side : TopCode rom) (wall : ImpedeBlock rom)
+    (probe : Background.ProbeCode rom) (clear : TopGeometry rom)
+    (before : x l < 477*256) (delay : d ≤ b) (land : l ≤ d)
+    (age : b-d ≤ 13) (lo : 1 ≤ hold) (hi : hold ≤ 32)
+    (low : 474*256 ≤ x b) (high : x b < 484*256)
+    (ground : ∀ t, l ≤ t → t < d → TopStep rom (x t) (x (t+1)) 128)
+    (air : ∀ t, d ≤ t → t < b →
+      let z := (flight c 128 hold (t+1-d)).y
+      120*256 ≤ z → TopStep rom (x t) (x (t+1)) (z/256).toNat)
+    (last : d < b → (flight c 128 hold (b-d)).y < 120*256 →
+      LastProbe rom (x b) (flight c 128 hold (b-d)).y (flight c 128 hold (b-d)).v) :
+    x b < 477*256 ∧ 120*256 ≤ (flight c 128 hold (b-d)).y := by
+  have wait (t : Nat) (low : l ≤ t) (high : t ≤ d) : x t < 477*256 := by
+    induction low with
+    | refl => exact before
+    | @step u h ih =>
+      exact (ground u h high).stays side wall (ih (by omega)) (by decide) (by decide)
+  obtain ⟨feet,_,above,bottom,ceiling⟩ := topArc c hold (b-d) lo hi age
+  have tile : 120*256 ≤ (flight c 128 hold (b-d)).y := by
+    by_cases zero : b-d = 0
+    · rw [zero]; change 120*(256 : Int) ≤ 128*256; decide
+    apply Int.le_of_not_gt
+    intro high
+    have := (last (by omega) high).height clear wall probe (by omega) (by omega) bottom
+      (fun h ↦ (feet (by omega)).resolve_left (by omega))
+    omega
+  have jump (t : Nat) (low : d ≤ t) (high : t ≤ b) : x t < 477*256 := by
+    induction low with
+    | refl => exact wait d (by omega) (by omega)
+    | @step u h ih =>
+      change d ≤ u at h
+      have := above (u+1-d) (by omega)
+      have top := (topArc c hold (u+1-d) lo hi (by omega)).2.2.2.2
+      exact (air u h high (by omega)).stays side wall (ih (by omega)) (by omega) (by omega)
+  exact ⟨jump b delay (by omega),tile⟩
+
 /-- Land at the top, optionally wait, then take a single ordinary
 jump. Index l is before the landing update and d before takeoff.
 Trace a final airborne push from foot entry, and a final push
@@ -130,37 +168,17 @@ theorem TopInterruption.excluded (side : TopCode rom) (wall : ImpedeBlock rom)
   obtain ⟨i,l,d,y,v,g,c,hold,start,gain,land,delay,left,after,fall,ground,lo,hi,air,last⟩ := trace
   have duration := (shortlist candidate opening).1
   have before := fall.release floor (by omega) (by omega) (by omega) left after
-  have wait (t : Nat) (low : l ≤ t) (high : t ≤ d) : x t < 477*256 := by
-    induction low with
-    | refl => exact before
-    | @step u h ih =>
-      exact (ground u h high).stays side wall (ih (by omega)) (by decide) (by decide)
   have age : b-d ≤ 13 := by omega
-  obtain ⟨feet,_,above,bottom,ceiling⟩ := topArc c hold (b-d) lo hi age
   dsimp only at last
-  have tile : 120*256 ≤ (flight c 128 hold (b-d)).y := by
-    by_cases zero : b-d = 0
-    · rw [zero]; change 120*(256 : Int) ≤ 128*256; decide
-    apply Int.le_of_not_gt
-    intro high
-    have := (last.1 (by omega) high).height clear wall probe (by omega) (by omega) bottom
-      (fun h ↦ (feet (by omega)).resolve_left (by omega))
-    omega
-  have jump (t : Nat) (low : d ≤ t) (high : t ≤ b) : x t < 477*256 := by
-    induction low with
-    | refl => exact wait d (by omega) (by omega)
-    | @step u h ih =>
-      change d ≤ u at h
-      have := above (u+1-d) (by omega)
-      have top := (topArc c hold (u+1-d) lo hi (by omega)).2.2.2.2
-      exact (air u h high (by omega)).stays side wall (ih (by omega)) (by omega) (by omega)
+  obtain ⟨near,tile⟩ := stayAfterLanding side wall probe clear before delay (by omega : l ≤ d)
+    age lo hi (by omega) (by omega) ground air last.1
+  obtain ⟨feet,_,_,_,ceiling⟩ := topArc c hold (b-d) lo hi age
   have far := (last.2 tile).far side wall clear.rise (by omega) tile ceiling (by
     intro h
     by_cases zero : b-d = 0
     · rw [zero] at h
       exact (h rfl).elim
     exact (feet (by omega)).resolve_left (by omega))
-  have := jump b delay (by omega)
   omega
 
 theorem Escape.noTopInterruption (code : PairCode rom) (side : TopCode rom) (floor : BandCode rom)
