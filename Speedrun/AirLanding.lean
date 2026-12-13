@@ -89,5 +89,85 @@ theorem noDoubleLanding (snap : SnapCode rom) (tree : JumpTree rom)
   have := (second.result snap).1
   omega
 
+/-- If the first move goes through the foot correction, no observation
+of the next move is needed. After a landing, distinguish the next
+foot correction from another landing by their respective CPU paths.
+Side calls after a landing may preserve horizontal speed. -/
+def PairContact (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (i : Nat) :=
+  FeetContact rom (x (b+i)) (v i) ∨
+  ∃ y base state, 16 ≤ y ∧ Snapped rom y base state ∧
+    (FeetContact rom (x (b+i+1)) (v (i+1)) ∨
+      ∃ z nextBase nextState, NextAir rom base state z ∧ Snapped rom z nextBase nextState)
+
+structure PairCode (rom : ROM) : Prop where
+  movement : MotionCode rom
+  wall : ImpedeBlock rom
+  direction : DirectionBlock rom
+  foot : FeetCode rom
+  probe : Background.ProbeCode rom
+  scroll : Scroll.Code rom
+  head : Background.HeadCode rom
+  bump : Background.BumpCode rom
+  snap : SnapCode rom
+  jump : JumpTree rom
+  gravity : GravityCode rom
+
+theorem AirPair.escapes (code : PairCode rom) (pair : AirPair v f air i)
+    (bounds : ∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256) :
+    ¬ PairContact rom x b v i := by
+  have slow (j : Nat) (h : j ≤ i+1) (foot : FeetContact rom (x (b+j)) (v j)) :=
+    foot.slow code.direction code.foot code.probe code.scroll code.head code.bump code.wall
+      (bounds j h).1 (bounds j h).2
+  obtain ⟨_,_,_,_,first,second⟩ := pair
+  rintro (one | ⟨y,base,state,low,land,two|⟨z,nextBase,nextState,entry,again⟩⟩)
+  · have := slow i (by omega) one
+    omega
+  · rw [Nat.add_assoc] at two
+    have := slow (i+1) (by omega) two
+    omega
+  exact noDoubleLanding code.snap code.jump code.gravity land low entry again
+
+/-- A qualifying release must have a pair of consecutive fast air
+moves escaping the foot/landing classification. Earlier landings,
+relaunches, pauses and changes to the drift direction are free. -/
+theorem escapePair (code : PairCode rom) (room : FreezeSearch.Room x n count)
+    (short : n ≤ 576) (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (r : Recovery.Trace x b 24 v f) (calls : Calls rom x b v f air 10)
+    (start : 0 ≤ v 0) (late : 128 ≤ slip x a b ∨ TailCalls rom x b v f air) :
+    ∃ i, 1 ≤ i ∧ i ≤ 9 ∧ AirPair v f air i ∧
+      (∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256) ∧
+      ¬ PairContact rom x b v i := by
+  obtain ⟨i,lo,hi,pair,bounds⟩ :=
+    pairInWall code.movement room short candidate opening left right r calls start late
+  exact ⟨i,lo,hi,pair,bounds,pair.escapes code bounds⟩
+
+def PairCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+  ∃ v f air, Recovery.Trace x b 24 v f ∧ Calls rom x b v f air 10 ∧ 0 ≤ v 0 ∧
+    (128 ≤ slip x a b ∨ TailCalls rom x b v f air) ∧
+    ∀ i, 1 ≤ i → i ≤ 9 → AirPair v f air i →
+      (∀ j ≤ i+1, 474*256 ≤ x (b+j) ∧ x (b+j) < 488*256) →
+      PairContact rom x b v i
+
+theorem pairRooms (code : PairCode rom) (path : FourTwo.Search ticks count x)
+    (opening : Drop.Opening x s)
+    (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
+      FourTwo.Contender x a b → PairCoverage rom x a b ∨ FreezeSearch.Protected x b) :
+    FourTwo.Rooms ticks := by
+  by_cases slow : 1052 ≤ ticks
+  · exact FourTwo.attainable slow
+  refine .inr (.inl ⟨count,x,path,?_⟩)
+  intro one a b start endpt candidate
+  rcases cover one a b start endpt candidate with
+    ⟨left,right,v,f,air,r,calls,initial,late,contact⟩ | protectedPath
+  · obtain ⟨n,_,_,_,_,room,roof,time⟩ := path
+    have := Roof.lower roof
+    obtain ⟨i,lo,hi,pair,bounds,miss⟩ :=
+      escapePair code room (by omega) candidate opening left right r calls initial late
+    exact False.elim (miss (contact i lo hi pair bounds))
+  exact protectedPath
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.noDoubleLanding
+#print axioms Speedrun.Warps.Skid.pairRooms
