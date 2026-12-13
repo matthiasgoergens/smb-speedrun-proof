@@ -1,0 +1,123 @@
+# /// script
+# dependencies = ["py65==1.2.0"]
+# ///
+"""Check whether the 8-4 flame frenzy can occupy slot 1 before Bowser.
+
+Isolate slots 0 and 1, with normal timer service, no player contact, no
+pending loop or queue and area task zero. All other slots remain empty
+until Bowser allocates his rear. Initial timer values are synthetic.
+"""
+
+import argparse
+import hashlib
+from pathlib import Path
+
+from py65.devices.mpu6502 import MPU
+
+from check_castle_latch import LAND, setup
+from check_enemy_records import FALLBACK, FLAG, FRENZY, ID, OFFSET, PARSE, RETURN, verify
+from check_flame import DISPATCH, INIT, TIMER
+from prove_accel import PRG_DIGEST
+from replay import read_rom
+
+
+TICK, STOP, BOWSER = 0x80F0, 0x811B, 0xC549
+
+
+def run(cpu, pc, slot, edge):
+    m = cpu.memory
+    m[0x71A], m[0x71C] = divmod(edge, 256)
+    m[0x71B], m[0x71D] = divmod(edge+255, 256)
+    m[8] = cpu.x = slot
+    cpu.a = cpu.y = 0
+    cpu.pc, cpu.sp, cpu.p = pc, 0xFD, cpu.UNUSED
+    if pc != TICK:
+        cpu.stPushWord(RETURN-1)
+    trace = []
+    for _ in range(1024):
+        if cpu.pc == (STOP if pc == TICK else RETURN):
+            verify("stack", cpu.sp, 0xFD)
+            return trace
+        if cpu.pc in (PARSE, FALLBACK, INIT, BOWSER):
+            trace.append(cpu.pc)
+        cpu.step()
+    raise ValueError(("runaway", pc, slot, edge, hex(cpu.pc)))
+
+
+def start(cpu, timer):
+    setup(cpu, LAND, 51, 18, 1)
+    m = cpu.memory
+    m[TIMER] = timer
+    verify("slot 0 path", run(cpu, DISPATCH, 0, 4385), [PARSE, INIT])
+    verify("slot 0", (m[FLAG:FLAG+2], m[ID], m[OFFSET], m[FRENZY], m[TIMER]),
+           ([1, 0], 21, 53, 21, timer or 223))
+
+
+def probe(cpu, edge, timer):
+    # Keep the flame delay table index at zero by bypassing slot 0's reload.
+    start(cpu, timer or 1)
+    m = cpu.memory
+    # Isolate the timer at slot 1 entry, including zero after a fresh spawn.
+    m[TIMER] = timer
+    trace = run(cpu, DISPATCH, 1, edge)
+    label = (edge, timer)
+    if edge == 4416:
+        verify(label, trace, [PARSE, FALLBACK, INIT])
+        verify(label, (m[FLAG+1], m[ID+1], m[OFFSET], m[TIMER]),
+               (int(timer == 0), 21, 53, timer or 223))
+    else:
+        verify(label, trace, [PARSE, BOWSER])
+        verify(label, (m[FLAG+1], m[ID+1], m[OFFSET], m[TIMER]), (1, 45, 55, timer))
+
+
+def sequence(cpu, timer):
+    start(cpu, timer)
+    m = cpu.memory
+    activation = None
+    for tick in range(14):
+        edge = 4385 + (5*tick)//2
+        label = (timer, tick, edge)
+        if tick:
+            before = m[TIMER]
+            run(cpu, TICK, 0, edge)
+            verify(label, (m[9], m[TIMER]), (tick, max(0, before-1)))
+            run(cpu, DISPATCH, 0, edge)
+        trace = run(cpu, DISPATCH, 1, edge)
+        verify(label, (m[FLAG], m[ID], m[FRENZY]), (1, 21, 21))
+        if activation is not None:
+            verify(label, trace, [])
+        elif tick < 13:
+            verify(label, trace, [PARSE, FALLBACK, INIT])
+        else:
+            verify(label, trace, [PARSE, BOWSER])
+        if activation is None and m[FLAG+1]:
+            activation = (tick, m[ID+1])
+        flame = 1 <= timer <= min(tick, 12)
+        bowser = tick == 13 and not flame
+        verify(label, (m[FLAG+1], m[ID+1], m[OFFSET]),
+               (int(flame or bowser), 45 if bowser else 21, 55 if bowser else 53))
+    return activation
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rom", type=Path)
+    args = parser.parse_args()
+    prg = read_rom(args.rom)[16:32784]
+    if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
+        parser.error("expected World NTSC")
+    cpu = MPU()
+    cpu.memory[0x8000:] = prg
+    for timer in range(256):
+        for edge in (4416, 4417):
+            probe(cpu, edge, timer)
+    print("512 probes, at 4416 only timer zero activates slot 1, at 4417 Bowser wins")
+    for timer in range(256):
+        observed = sequence(cpu, timer)
+        verify(("first activation", timer), observed,
+               (timer, 21) if 1 <= timer <= 12 else (13, 45))
+    print("256 sequences, initial timers 1–12 give slot 1 to a second flame at expiry")
+
+
+if __name__ == "__main__":
+    main()
