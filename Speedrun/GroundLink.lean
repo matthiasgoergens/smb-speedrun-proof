@@ -40,18 +40,23 @@ def Link (rom : ROM) (height : Int) :=
     Gap.Audit ps ∧ ModePath.Entry rom start feet initial ∧
     Path rom 0xdd0a initial exit ∧ Gap.Writes ps exit dispatch.ram ∧
     GroundDispatch rom dispatch ∧ Gap.Writes ps dispatch.ram control ∧
-    0 ≤ verticalSpeed control ∧ ToFeet.Path rom 0xb12e control probe ∧ packedY probe = height
+    ToFeet.Path rom 0xb12e control probe ∧ packedY probe = height
 
 theorem Link.aligned {height : Int} (snap : SnapCode rom) (wall : ImpedeBlock rom) (link : Link rom height) :
     height % 4096 < 256 := by
   obtain ⟨mode,front,code,air,toFeet,ps,start,feet,dispatch,initial,exit,control,probe,
-    audit,entry,body,before,ground,after,down,endPath,rfl⟩ := link
+    audit,entry,body,before,ground,after,endPath,rfl⟩ := link
   have moving := entry.moving mode front
   have held := before.keep audit
   have zero := (held 0x1d (by decide)).trans (ground.zero air)
-  have aligned := body.keep code snap wall moving zero
+  obtain ⟨aligned,high,low⟩ := body.keep code snap wall moving zero
+  have stopped : verticalSpeed control = 0 := by
+    unfold verticalSpeed
+    rw [← after.keep audit 0x9f (by decide),← held 0x9f (by decide),
+      ← after.keep audit 0x433 (by decide),← held 0x433 (by decide),high,low]
+    decide
   have same : packedY control = packedY probe :=
-    congrArg Prod.fst (endPath.preserve toFeet down)
+    congrArg Prod.fst (endPath.preserve toFeet (by omega))
   unfold Aligned at aligned
   rw [← same]
   unfold packedY

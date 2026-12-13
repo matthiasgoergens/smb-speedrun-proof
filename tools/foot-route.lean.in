@@ -305,7 +305,7 @@ private theorem groundSnapCode : SnapCode rom := by
     branch_refl
 
 theorem groundAligned {m n} (path : GroundSnap.Path rom 0xdd0a m n)
-    (moving : m 0x1d ≠ 0) (ground : n 0x1d = 0) : GroundSnap.Aligned n :=
+    (moving : m 0x1d ≠ 0) (ground : n 0x1d = 0) : GroundSnap.Settled n :=
   path.keep groundGraph groundSnapCode impedeBlock moving ground
 #print axioms groundGraph
 #print axioms groundAligned
