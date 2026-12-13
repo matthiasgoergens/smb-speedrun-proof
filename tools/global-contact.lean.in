@@ -6,6 +6,7 @@ import Speedrun.RetreatForce
 import Speedrun.FirstWallRun
 import Speedrun.RecoveryBoundary
 import Speedrun.ReplayRun
+import Speedrun.WallSites
 import Speedrun.TransitWitness
 
 open Speedrun Speedrun.Warps Speedrun.Warps.WorldStore Speedrun.Warps.Skid
@@ -245,6 +246,21 @@ example : PadMotion.Transit.relative
     (fun p ↦ if p = 0xf12d then 72 else MovementCode.rom p)
     ⟨fun i ↦ if i = 0x400 then 1 else 0,0,0,false,false,false⟩
     (fun z ↦ decide (z.2.2.1 = 1)) = false := by decide +kernel
+
+-- Insert bgPCs here
+
+theorem sites : PadMotion.Sites.Code Cartridge.read :=
+  ⟨bgPCs,by decide +kernel,by decide +kernel⟩
+
+-- Redirect the side branch past the first iteration setup.
+example : PadMotion.Sites.valid
+    (fun p ↦ if p = 0xdcfd then 0x68 else Cartridge.read p) 0xdcfc = false := by decide +kernel
+
+-- Enter at the second foot probe instead of the first.
+example : PadMotion.Sites.valid
+    (fun p ↦ if p = 0xdcc0 then 0x46 else Cartridge.read p) 0xdcbf = false := by decide +kernel
+
+#print axioms sites
 
 open Selector in
 theorem emptyFeet (s : CPU) :

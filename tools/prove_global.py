@@ -74,7 +74,8 @@ def check(directory, name, text, required, *, export=True):
     for theorem in required:
         prefix = f"'{theorem}' depends on axioms: "
         expected = {prefix + "[propext, Classical.choice, Quot.sound]",
-                    prefix + "[propext, Quot.sound]"}
+                    prefix + "[propext, Quot.sound]",
+                    f"'{theorem}' does not depend on any axioms"}
         if expected.isdisjoint(result.stdout.splitlines()):
             raise ValueError(f"missing proof or unexpected axioms for {theorem}")
 
@@ -149,6 +150,9 @@ def check_contact(directory):
     route = Path(__file__).with_name("foot-route.lean.in").read_text()
     scroll = route[route.index("private def scrollPCs"):route.index("private def transitPCs")]
     text = text.replace("-- Insert scrollPCs here", scroll)
+    selector = Path(__file__).with_name("selector-proof.lean.in").read_text()
+    background = selector[selector.index("private def bgPCs"):selector.index("private theorem bgChecked")]
+    text = text.replace("-- Insert bgPCs here", background)
     check(directory, "ContactCode", scoped(text, "ContactCode"),
           ["ContactCode.contactOptimal", "ContactCode.timedRooms",
            "ContactCode.uncovered", "ContactCode.earlierRooms", "ContactCode.retreat",
@@ -159,7 +163,7 @@ def check_contact(directory):
            "ContactCode.padDispatch", "ContactCode.padRecovery", "ContactCode.rawRecovery",
            "ContactCode.padTrace", "ContactCode.padRelease", "ContactCode.padFirstWall",
            "ContactCode.replay", "ContactCode.segment", "ContactCode.replayApproach",
-           "ContactCode.emptyFeet", "ContactCode.footEdge", "ContactCode.wallPass",
+           "ContactCode.sites", "ContactCode.emptyFeet", "ContactCode.footEdge", "ContactCode.wallPass",
            "ContactCode.transitWitness", "ContactCode.transit", "ContactCode.wallFields", "ContactCode.wallFirstWall", "ContactCode.wallRecovery",
            "ContactCode.recoveryBoundary",
            "ContactCode.rejectsRecorded", "ContactCode.rejectsSynthetic"], export=False)
