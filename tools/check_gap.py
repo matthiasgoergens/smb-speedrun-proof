@@ -132,6 +132,7 @@ def verify_ranges(ranges):
 def check(stock, traced, rom, streams):
     expected = 129 if streams is cases else 128
     corrections = Counter()
+    entries = Counter()
     forward = Counter()
     prg = rom[16:32784]
     totals, writes, controls = Counter(), Counter(), Counter()
@@ -150,6 +151,7 @@ def check(stock, traced, rom, streams):
         markers = [row[0] for row in events if row[0] in (0xb0e9, 0xb15d)]
         if markers != [0xb0e9, 0xb15d]:
             raise ValueError(("gap markers", seed, tick, markers))
+        probe = None
         for row in events:
             pc, op, addr = row[:3]
             if not 0x8000 <= pc < 0xfffe or prg[pc-0x8000] != op:
@@ -164,7 +166,11 @@ def check(stock, traced, rom, streams):
                         raise ValueError(("unlogged change", seed, tick, start, row))
                 start = None
                 path = "ordinary"
+            elif pc == 0xdcf6:
+                probe = row
             elif pc == 0xdd41:
+                if probe is None or probe[6:9] != row[6:9]:
+                    raise ValueError(("foot entry", seed, tick, probe, row))
                 path = "foot"
             elif pc == 0xdf4b:
                 call_x = row[5]
@@ -176,6 +182,11 @@ def check(stock, traced, rom, streams):
                 if path == "foot":
                     if call_x is None or abs(row[5] - call_x) != 1:
                         raise ValueError(("foot correction", seed, tick, call_x, row))
+                    if probe[6:9] != row[6:9]:
+                        raise ValueError(("foot return", seed, tick, probe, row))
+                    if 463 <= row[5] <= 478:
+                        height, speed, rate = probe[6:9]
+                        entries[height > 35348, speed <= 4095, rate, row[5] - call_x] += 1
                     corrections[tick, row[5] - call_x] += 1
                     if row[5] > call_x:
                         forward[seed] += 1
@@ -206,8 +217,10 @@ def check(stock, traced, rom, streams):
         raise ValueError(("unexpected writes or missing controls", writes, totals))
     print("foot corrections", corrections, "forward per stream",
           Counter(forward.values()), file=sys.stderr)
+    print("entry Y > 35348, speed <= 4095, rate, direction", entries, file=sys.stderr)
     if streams is reversal_cases and (
-            corrections != Counter({(201, -1): 128, (202, -1): 68, (202, 1): 60,
+            entries != Counter({(True, True, 144, -1): 292, (True, True, 144, 1): 88})
+            or corrections != Counter({(201, -1): 128, (202, -1): 68, (202, 1): 60,
                                     (203, -1): 96, (203, 1): 28})
             or Counter(forward.values()) != Counter({1: 32, 2: 28})):
         raise ValueError("reversal control changed")
