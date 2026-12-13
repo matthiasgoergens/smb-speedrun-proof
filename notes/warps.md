@@ -290,7 +290,11 @@ extra drift time.
   narrow a slow second recovery move to eleven or twelve drift
   updates. The [retreat case](four-two.md#retreats-at-the-first-wall)
   with one other missed reset has a separate release window.
-  Both arguments still depend on movement and contact hypotheses.
+  [Linking the approach to the jump](four-two.md#can-the-approach-produce-that-jump)
+  excludes that window at any launch height for an uninterrupted
+  jump and linked descent in one row. The cartridge theorem
+  `ContactCode.retreat` still requires the movement and contact
+  hypotheses to rule out a particular play.
 * `JumpCoverage` uses the weaker vertical envelope for gains known
   to be descending. Its other branch uses the existing fast
   `FootFlight` evidence at impact pixels 465–475. Neither branch

@@ -2230,8 +2230,88 @@ pixels misses all six ranges. `ninthExample` checks the first lower
 endpoint in the vertical model. It supplies no horizontal trace.
 `sideBandContact` feeds the exclusion into the global contact proof.
 For other launch positions a matching phase can still require a
-recovery check. The proof leaves changes of row, interrupted falls
-and the reachability of the six phases open.
+recovery check if the approach is unknown.
+
+#### Can the approach produce that jump?
+
+[LinkedRetreat](../Speedrun/RetreatFlight.lean) excludes all six
+ranges and every other launch height under the linked movement
+assumptions. The contradiction comes from the speed needed to
+arrive in time. One pixel is 256 subpixels.
+
+1. The [retreat window](../Speedrun/RetreatBand.lean) forces the
+   schedule above for the specified side retreat, deep release,
+   recovery and pipe tail. Pairs of large resets at least eight
+   moves apart must share a descending band with gravity at least
+   96 up to the speed cap. In particular the probes at 203 and
+   211 can differ by at most 2,815 subpixels vertically.
+2. [The opening](../Speedrun/Drop50.lean) and the impact together
+   leave only 208 subpixels of slack. Every move from 47 through
+   199 must gain at least 432 subpixels. The [cache proof](../Speedrun/DropCache.lean)
+   links the movement calls gaining at least that much from move
+   34 until launch. They refresh the saved speed at $0700 to at
+   least 27 or preserve it while coasting in the air. Before 50
+   the bypass must also agree with the opening frame model. Speed
+   at 34 is too low to coast all the way to 48. This establishes
+   the bound at 48 even with an arbitrary initial saved byte.
+   [One wall handler](../Speedrun/ApproachWall.lean) preserves
+   the byte and can give a forward push only at non-positive
+   speed, for a net gain of at most 256.
+3. Link a dry jump to probe 203 through uninterrupted vertical
+   speed updates using the selected rates. The allowed initial
+   speeds and rates put launch at move 161–196. The saved speed
+   therefore selects falling force 144. The [first linked falling
+   update](../Speedrun/RetreatSpeed.lean) gives speed at least
+   144 at 204. Even allowing gravity 96 thereafter, the seven
+   remaining moves cover at least 3,024 subpixels. That exceeds
+   the band by 209.
+
+There is also a [short check](../Speedrun/RetreatForce.lean) when
+the approach is unavailable. If the first two updates use the
+same falling force, it can be at most 105. Even 106 gives at
+least 106 subpixels on the second move and 2,712 more on the
+last six. Of the dry jump forces 112, 96 and 144, only 96 fits.
+`ContactCode.mediumOnly` therefore requires a saved speed of 16–24
+if those two calls use the rate from a dry launch. This check
+needs neither the launch frame nor a speed history.
+
+`globalLinkedRetreat` applies the approach argument to the same
+4-2 witness as the global search. It does not prove that every
+earlier play supplies these calls. Changes of row, interrupted
+flights and other contact patterns remain open.
+
+#### Testing the speed byte in QuickNES
+
+Use stock QuickNES and a second build of the same revision
+(`26bb785c9deddb66a17717b21bb4e328f03ade32`) with
+`tools/quicknes-mask.patch`. Supply the local roof-eight replay.
+Each command records the individual updates.
+
+```sh
+nice ionice -c 3 uv run --no-project tools/check_retreat_speed.py \
+  "$stock" "$trace" "$rom" replays/roof-eight.fm2 > initial.txt
+nice ionice -c 3 uv run --no-project tools/check_retreat_speed.py \
+  "$stock" "$trace" "$rom" replays/roof-eight.fm2 --seed-start 64 > fresh.txt
+```
+
+Each batch branches after move 49, replays the original suffix as
+a control and runs 64 generated suffixes for 150 frames each.
+Half sample A, B, left and right uniformly, including conflicting
+directions. The rest favour running right. Every pre- and post-frame
+RAM snapshot agreed between builds. The original control repeats
+in the two batches.
+
+| Seeds plus control | Updates | Coasting | Stale on coast | Forward pushes | Mismatches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0–63 | 9,750 | 2,240 | 25 | 5 | 0 |
+| 64–127 | 9,750 | 2,156 | 15 | 5 | 0 |
+
+The first batch suggested checking that each forward correction
+involves one wall call at non-positive speed and adds exactly 256
+to the raw displacement. Both the rerun and the fresh batch passed.
+All three falling forces occurred in both batches. This tests local
+links from one starting state. It cannot establish coverage of
+earlier routes or the opening before the fork.
 
 #### Medium jumps with fractional launch height
 
