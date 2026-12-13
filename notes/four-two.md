@@ -438,6 +438,14 @@ change between calls. `Integrate.rebase` proves that changing the
 height byte does not affect the returned velocity. This lets the
 speed proof use a height safely away from wraparound.
 
+`DryHistory.tight` proves an upper bound of 1,295. Starting at
+or below 1,151, gravity can skip the clamp to reach 1,280–1,295
+only if the rate exceeds 128. The next update with that same
+rate clamps to 1,024. In particular the synthetic 1,551 start
+above is impossible under this history. Once the first probe
+is reached, even its first outgoing rate may differ from the
+launch rate as long as it falls in 96–144.
+
 [AirFeed](../Speedrun/AirFeed.lean) follows the dry path from
 `$B33E` through dispatch, force selection, friction, horizontal
 movement and the spring check. The dispatcher uses the saved
@@ -480,7 +488,9 @@ magnitudes with held, released and random button patterns. Each
 jump runs for 64 updates, randomising height and horizontal input
 before every update. All 49,152 updates per seed matched the
 position and velocity arithmetic, preserved the fall byte and
-met the speed invariant.
+met the tighter speed invariant. Both seeds reached 1,288.
+There were 21 returns in the upper interval for the default
+seed and 34 for seed 20261213, all at rate 144.
 
 ### From the saved pad to the next foot probes
 

@@ -48,7 +48,7 @@ def trace(cpu, rng, saved, pattern):
         pos = 256*m[0xce] + m[0x416]
         if ((pos, speed(m), m[0x70a]) != ((start+v) % 65536, w, fall)
                 or (v >= 0 and rate != fall) or not -1280 <= w
-                or not (w <= 1407 or (fall > 128 and 1536 <= w <= 1551))):
+                or not (w <= 1151 or (fall > 128 and 1280 <= w <= 1295))):
             raise ValueError((saved, pattern, tick, start, v, rate, pos, speed(m), m[0x70a]))
         print(saved, pattern, tick, start, v, m[10], m[12], rate, pos, w, fall)
         yield kind, v >= 0
