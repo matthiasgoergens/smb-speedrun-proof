@@ -161,9 +161,31 @@ theorem Descent.deep (code : DriftCode rom) (motion : Descent rom start t)
   unfold packedY at eq
   omega
 
+/-- The velocity history alone allows a narrow overshoot on a
+fast fall. A landing beyond the five-pixel window from above
+requires both that overshoot and a high fractional position. -/
+theorem Descent.overshoot (code : DriftCode rom) (motion : Descent rom start t)
+    (jump : DryHistory rom (verticalSpeed start) (start 0x70a).toNat)
+    (support : (start 0xce).toNat = 176 → verticalSpeed start ≤ 1024)
+    (deep : 181 ≤ (t 0xce).toNat) :
+    (start 0xce).toNat = 175 ∧ 241 ≤ (start 0x416).toNat ∧
+    1281 ≤ verticalSpeed start ∧ verticalSpeed start ≤ 1295 ∧
+    128 < (start 0x70a).toNat ∧ (t 0xce).toNat = 181 ∧ (t 0x416).toNat ≤ 14 := by
+  have pos := motion.advance code
+  have height := motion.2.1
+  have := motion.deep code deep
+  have := jump.tight code.pair.jump code.gravity
+  unfold packedY at pos
+  omega
+
+def Phase (rom : ROM) (start : RAM) :=
+  HeightSpeed (verticalSpeed start) (start 0x416).toNat ∨
+    (DryHistory rom (verticalSpeed start) (start 0x70a).toNat ∧
+      ((start 0xce).toNat = 175 → (start 0x416).toNat ≤ 240 ∨ (start 0x70a).toNat ≤ 128))
+
 def Height (rom : ROM) (start t : RAM) :=
   (112 ≤ (t 0xce).toNat ∧ (t 0xce).toNat ≤ 180) ∨
-    (Descent rom start t ∧ HeightSpeed (verticalSpeed start) (start 0x416).toNat ∧
+    (Descent rom start t ∧ Phase rom start ∧
       ((start 0xce).toNat = 176 → verticalSpeed start ≤ 1024))
 
 theorem Height.bounds (code : DriftCode rom) (h : Height rom start t) :
@@ -175,11 +197,15 @@ theorem Height.bounds (code : DriftCode rom) (h : Height rom start t) :
   have down := motion.2.2.1
   unfold packedY at eq
   refine ⟨by omega,Nat.le_of_not_gt fun high ↦ ?_⟩
-  have := motion.deep code high
-  unfold HeightSpeed at phase
+  rcases phase with cap|⟨jump,limit⟩
+  · have := motion.deep code high
+    unfold HeightSpeed at cap
+    omega
+  have := motion.overshoot code jump low high
   omega
 
 #print axioms Descent.deep
+#print axioms Descent.overshoot
 
 /-- At $DCF6 retain the two CPU returns, including the saved left
 tile, and match the transfer to the actual handler RAM. No page,

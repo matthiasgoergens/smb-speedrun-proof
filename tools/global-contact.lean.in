@@ -345,6 +345,14 @@ theorem deepFloor {start t : RAM} (motion : PadMotion.Sites.Descent Cartridge.re
 
 #print axioms deepFloor
 
+open Selector in
+theorem floorOvershoot {start t : RAM}
+    (motion : PadMotion.Sites.Descent Cartridge.read start t) :
+    type_of% (motion.overshoot drift) :=
+  motion.overshoot drift
+
+#print axioms floorOvershoot
+
 theorem replay :
     type_of% (replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode) :=
   replayOptimal storeSound firstStore fourthStore drift feet emptyFeet sites CoinCode.tiles pads transitCode
