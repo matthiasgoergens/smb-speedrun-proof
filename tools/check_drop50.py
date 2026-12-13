@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from accel_samples import nes_pad, observe
+from accel_samples import DOWN, UP, nes_pad, observe
 from hop_search import PADS, state_api
 from replay import read_movie, read_rom, replay
 
@@ -61,8 +61,8 @@ def main (args : List String) : IO Unit := do
     previous := state.toNat
     buttons := ab.toNat
     count := count + 1
-  unless count == 2*66*51 do throw (IO.userError "incomplete observations")
-  IO.eprintln "132 openings, 6600 transitions matched Accel.Frame.next"
+  unless count == 2*130*51 do throw (IO.userError "incomplete observations")
+  IO.eprintln "260 openings, 13000 transitions matched Accel.Frame.next"
 """
 
 
@@ -73,6 +73,10 @@ def cases(original):
     for seed in range(64):
         rng = random.Random(seed)
         yield f"seed-{seed}", [(rng.choice(PADS), 0) for _ in range(LENGTH)]
+    full = [mask | vertical for mask in PADS for vertical in (0, UP, DOWN, UP | DOWN)]
+    for seed in range(64, 128):
+        rng = random.Random(seed)
+        yield f"seed-{seed}", [(rng.choice(full), 0) for _ in range(LENGTH)]
 
 
 def check(core_path, path, rom, movie, output):
