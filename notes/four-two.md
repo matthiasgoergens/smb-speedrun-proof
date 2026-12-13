@@ -393,13 +393,41 @@ nice ionice -c 3 uv run tools/check_fall_rates.py --seed 20261213 "$rom" > /tmp/
 ```
 
 Both py65 runs reproduced the witness and control. Each checked
-all 100,352 pairs of speeds 0–2,047 and rates 96–144 at one
+all 401,408 pairs of speeds 0–8,191 and rates 96–144 at one
 random height per pair, with random initial RAM per speed.
 All returned positions and velocities matched the clamp model.
 
-**Exploratory height bound.** Without a launch history, how far
-down the screen can ten consecutive probes start? The script
-below considers every packed initial height below pixel 207,
+### How far down the screen can ten probes start?
+
+[ProbeHeight](../Speedrun/ProbeHeight.lean) proves an exact
+upper bound of 35,348 subpixels, just over pixel 138, on the
+first packed Y. It needs an initial downward speed of at most
+4,095 and nine updates using rates 96, 112 or 144 independently.
+It needs no speed history before the first probe. The earlier
+variable-rate proof remains available for starts higher up the
+screen when the initial speed satisfies its narrower bound.
+
+The kernel checks a backwards search. One bit represents each
+possible Y from pixel 128 onwards. Lower starts already meet
+the upper bound. For each speed, form the union of the three
+successor sets, shift right by that speed and intersect with the
+permitted probe heights. `Heights.suffix` proves by induction
+that this retains every eligible sequence. `Heights.checked`
+checks all 4,096 initial speeds. The first implementation left
+the speed additions unevaluated, consuming over 10 GB in a
+partial check. Reducing each speed to a numeral lets the kernel
+reuse the result for identical suffixes.
+
+`Integrate.descendExact` derives the exact clamp from the gravity
+routine. `Heights.ofCalls` bounds each incoming speed by the
+initial cap plus 144 per elapsed move, inside the verified range
+through 8,191. `RapidSeries.blocked` now accepts this alternative
+through `SeriesEntry`. Each rate can be given directly or derived
+from the dry launch table and descending force selector with
+the stored fall byte linked between them. The ROM-backed
+`heightWindow` and `heightBoundary` checks use `--rising` below.
+
+The script below considers every packed initial height below pixel 207,
 every non-negative initial speed through the specified cap and
 all nine-step sequences of the indicated rates. Every probe
 must remain below 207 numerically and in offsets 5–15.
@@ -412,17 +440,19 @@ nice ionice -c 3 uv run tools/check_probe_height.py "$rom" > /tmp/extrema.csv
 |---|---:|---:|---:|
 | 96, 112, 144 | 1,551 | 35,348 | 1,515 |
 | 96, 112, 144 | 2,047 | 35,348 | 1,515 |
+| 96, 112, 144 | 4,095 | 35,348 | 1,515 |
 | 96–144 | 1,551 | 35,350 | 1,513 |
 | 96–144 | 2,047 | 39,134 | 1,760 |
 
 Backward propagation stores a bit per feasible height at each
 speed. Forward propagation with the same clamp rule confirms
 each bound and rejects a start even one subpixel further down.
-py65 reproduced all four extremal paths with externally selected
-rates. The last one uses rate 113 after a clamp. The three dry
-rates therefore give a stronger candidate exclusion from pixel
-139 onwards. This search does not prove the threshold in Lean
-or show that Mario can reach the initial states.
+py65 reproduced all five extremal paths with externally selected
+rates. The last one uses rate 113 after a clamp. The last two
+rows remain exploratory. For the three dry rates, Lean checks
+the extremal path in `FallWitness.Boundary.attained`. Attainment
+concerns the vertical projection alone. It leaves the initial
+state, horizontal motion and actual tile contacts to justify.
 
 The proof does require the stated collision paths and state links.
 An intervening store that breaks a gravity link remains open.
@@ -617,7 +647,7 @@ Maru movie. The scripts print events to stdout and per-site
 histograms to stderr.
 
 ```sh
-nice ionice -c 3 lake build Speedrun.GapWrites
+nice ionice -c 3 lake build
 nice ionice -c 3 uv run tools/prove_accel.py --gap "$rom"
 nice ionice -c 3 uv run tools/prove_accel.py --rising "$rom"
 nice ionice -c 3 git -C "$src" apply --unidiff-zero "$PWD/tools/quicknes-gap.patch"
@@ -626,6 +656,7 @@ traced="$src/quicknes_libretro.so"
 nice ionice -c 3 uv run tools/check_gap.py "$core" "$traced" "$rom" "$maru" > /tmp/gap.txt
 nice ionice -c 3 uv run tools/check_gap.py --fresh "$core" "$traced" "$rom" "$maru" > /tmp/fresh.txt
 nice ionice -c 3 uv run tools/check_gap.py --fresh --base 0xdcf60000 "$core" "$traced" "$rom" "$maru" > /tmp/hold.txt
+nice ionice -c 3 uv run tools/check_gap.py --fresh --base 0xdd410000 "$core" "$traced" "$rom" "$maru" > /tmp/third.txt
 nice ionice -c 3 uv run tools/check_gap.py --reverse "$core" "$traced" "$rom" "$maru" > /tmp/reverse.txt
 ```
 
@@ -637,19 +668,27 @@ The first fresh batch exposed missing bounds at `$C75D` and
 `$0F`. Slot 7 at `$16` would reach player state. Lean checks each
 observed index or indirect address interval, including its interior.
 
-| Inputs | Streams | Completed gaps | Foot returns at X = 463–478 |
-|---|---:|---:|---:|
-| Wall clock including Maru | 129 | 30,831 | 7 |
-| Fresh | 128 | 30,592 | 33 |
-| Second fresh seed range | 128 | 30,592 | 25 |
-| Reversals | 128 | 30,592 | 380 |
+| Inputs | Streams | Completed gaps | Foot returns at X = 463–478 | Entry Y > 35,348 |
+|---|---:|---:|---:|---:|
+| Wall clock including Maru | 129 | 30,831 | 7 | 7 |
+| Fresh | 128 | 30,592 | 33 | 26 |
+| Second fresh seed range | 128 | 30,592 | 25 | 20 |
+| Third fresh seed range | 128 | 30,592 | 38 | 36 |
+| Reversals | 128 | 30,592 | 380 | 380 |
 
-All 123,120 frame-end RAM images matched stock. No protected
-write appeared between `$B15D` and the next `$B0E9` in 122,607
-completed gaps. Of 445 target foot returns, 444 had rate 144.
+All 153,840 frame-end RAM images matched stock. No protected
+write appeared between `$B15D` and the next `$B0E9` in 153,199
+completed gaps. Of 483 target foot returns, 480 had rate 144.
 Fresh seed 68 at tick 208 had rate 96, still 96 at the next pad.
 
-The first three batches only produced backward foot corrections.
+The trace compares packed Y, speed and stored rate at foot entry
+`$DCF6`, the branch at `$DD41` and return at `$B15D`. All agreed.
+Of the target contacts, 469 met the height threshold, including
+all 88 forward corrections. Speed never exceeded 1,112 at these
+483 entries, so the earlier speed bound covered them too. These
+counts concern individual entries, not entire ten-probe series.
+
+The first four batches only produced backward foot corrections.
 For a positive control, the reversal batch switches wall-clock
 seed 16 to each of 16 constant inputs on ticks 195–202. It
 produced 60 forward corrections on tick 202 and 28 on tick 203.
