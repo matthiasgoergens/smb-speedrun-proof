@@ -1,5 +1,5 @@
 import Speedrun.SkidCPU
-import Speedrun.SkidReset
+import Speedrun.SkidDrift
 import Speedrun.ImpedeKeep
 import Speedrun.SkidProbe
 import Speedrun.SkidScroll
@@ -578,6 +578,25 @@ theorem fastAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
       ((bounds 4 (by decide)).2 face)
     omega
 
+theorem necessaryAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
+    (calls : Calls rom x b v f air 8) (start : 0 ≤ v 0)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s) :
+    ∃ i < 4, FastAir v f air i ∧
+      (1024 ≤ slip x a b → i = 0 ∧ 512 ≤ v 1 ∧ f 1 ≠ 1) := by
+  by_cases drift : 1024 ≤ slip x a b
+  · have gain : v 1 ≤ max (v 0) 0 + 456 := (trace.step 0 (by decide)).gain
+    have cap := trace.start
+    have turn := (Call.details code (calls 1 (by decide))).1
+    have fast := immediate trace (fun pos ↦ turn pos (by omega)) candidate opening drift
+    refine ⟨0,by decide,⟨?_,.inl ⟨rfl,by omega⟩⟩,fun _ ↦ ⟨rfl,fast⟩⟩
+    cases e : air 0 with
+    | true => rfl
+    | false =>
+      have : v 1 ≤ 456 := (Call.bounds code (calls 0 (by decide))).2.2.1 (.inl e) rfl start cap
+      omega
+  · obtain ⟨i,hi,escape⟩ := fastAir code trace calls start candidate opening
+    exact ⟨i,hi,escape,fun h ↦ False.elim (drift h)⟩
+
 /-- The exact opening needs only eight movement calls and a 21-move
 recovery trace. No extra room between recovery and braking is needed.
 This is a direct certificate for the global route proof. -/
@@ -588,25 +607,27 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     (opening : Drop.Opening x s)
     (cover : count = 1 → ∀ a b, 50 ≤ a → b+21+6+475 ≤ ticks →
       FreezeSearch.Target x a b → b-a-1 ≤ 15 →
-      640*((b-a-1 : Nat) : Int) ≤ x b - x (a+1) + 6080 →
+      Schedule x a b →
       ∃ v f air, Recovery.Trace x b 21 v f ∧ Calls rom x b v f air 8 ∧
         ((∃ j, 2 ≤ j ∧ j ≤ 8 ∧ (∀ k ≤ j, v k ≤ low k) ∧ 256 ≤ v j ∧ f j = 1) ∨
          (0 ≤ v 0 ∧ ((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ Contacts rom x b v air 2 4) ∨
-          (∀ i < 4, FastAir v f air i → 466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+          (∀ i < 4, FastAir v f air i →
+            (1024 ≤ slip x a b → i = 0 ∧ 512 ≤ v 1 ∧ f 1 ≠ 1) →
+            466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
             (AirContact rom (x (b+i+1)) (v (i+1)) ∨
              FeetContact rom (x (b+i+1)) (v (i+1)))))))) :
     FourTwo.Rooms ticks := by
   refine .inr (.inl ⟨count,x,path,?_⟩)
   intro one a b start finish candidate
-  obtain ⟨duration,drift,fast⟩ := shortlist candidate opening
+  obtain ⟨duration,_,fast⟩ := shortlist candidate opening
   obtain ⟨v,f,air,trace,calls,covering⟩ :=
-    cover one a b start finish candidate.1 duration drift
+    cover one a b start finish candidate.1 duration (schedule candidate opening)
   have budget := candidate.budget opening
   rcases covering with ⟨j,start,_,bounds,moving,face⟩ | ⟨nonneg,checks⟩
   · have := eightPrice trace candidate.1
       (rightPrefix code trace calls (fast v f trace) start bounds moving face)
     omega
-  obtain ⟨i,hi,escape⟩ := fastAir code trace calls nonneg candidate opening
+  obtain ⟨i,hi,escape,late⟩ := necessaryAir code trace calls nonneg candidate opening
   have high : 255 < v (i+1) := by
     rcases escape.2 with ⟨rfl,h⟩ | h
     · exact Int.lt_trans (by decide) h
@@ -617,7 +638,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       (fun k lo hi ↦ fast v f trace (k+1) (by omega) (by omega)) ceiling
     have := (g i hi).resolve_left (by simp [escape.1])
     omega
-  · obtain ⟨left,right,contact⟩ := specific i hi escape
+  · obtain ⟨left,right,contact⟩ := specific i hi escape late
     have bounds := column trace candidate.1 left right (j := i+1) (by omega) (by omega)
     rw [← Nat.add_assoc] at bounds
     have : v (i+1) ≤ 255 := contact.elim
@@ -652,3 +673,4 @@ end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.rightPrefix
 #print axioms Speedrun.Warps.Skid.fastAir
 #print axioms Speedrun.Warps.Skid.openingRooms
+#print axioms Speedrun.Warps.Skid.necessaryAir
