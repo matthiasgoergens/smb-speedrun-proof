@@ -678,8 +678,13 @@ are 1,264, 1,520 and 1,776. At k = 11 (tick 212) the backward
 correction leaves a shortfall of 1,296. By `Skid.missedWindow`
 any continuation beating the bus with this impact and prefix
 must gain **more than one pixel on some remaining drift tick**.
-The aggregate drift bound in `FreezeSearch.Target` alone permits
-this. The prefix positions come from QuickNES.
+More precisely, tick 212 has already lost 14,240 subpixels of
+the 14,480 allowed through release. Even a single additional
+tick must average at least 640 − 240 = 400 subpixels per tick.
+[Skid.prefix212](../Speedrun/SkidDrift.lean) takes just the five
+QuickNES positions at ticks 201 and 209–212 and proves some
+remaining drift tick must gain **at least 400 subpixels**. The
+aggregate drift bound in `FreezeSearch.Target` alone permits this.
 
 The `slots` rows record the initial $03EE and every change through
 tick 700, including the overrun control and unsuccessful paths.

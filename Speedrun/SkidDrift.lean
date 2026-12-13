@@ -225,7 +225,54 @@ theorem missedWindow (candidate : FourTwo.Contender x a b) (opening : Drop.Openi
     unfold slip at prev ⊢
     omega
 
+/-- A fixed prefix can also spend almost the entire absolute loss
+budget. Even one more tick then requires a large horizontal gain. -/
+theorem lateGain (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (early : ∀ j, 8 ≤ j → j < k → x (a+1+j) - x (a+1) ≤ 1808)
+    (behind : 1232 ≤ slip x a (a+1+k)) (spent : 14240 ≤ lost x (a+1+k)) :
+    ∃ i, a+1+k ≤ i ∧ i < b ∧ x i + 400 ≤ x (i+1) := by
+  obtain ⟨_,lo,hi,_⟩ := missedWindow candidate opening early behind
+  have post := candidate.2.1
+  obtain ⟨_,_,_,_,_,_,_,_,v,f,r,_⟩ := candidate.1
+  have loss := (pairedRecovery r).2
+  apply Classical.byContradiction
+  intro none
+  suffices h : ∀ j, a+1+k ≤ j → j ≤ b →
+      14240 + 241*((j : Int)-↑(a+1+k)) ≤ lost x j by
+    have := h b (by omega) (by omega)
+    omega
+  intro j start
+  induction start with
+  | refl => simpa using fun _ : a+1+k ≤ b ↦ spent
+  | @step i bound ih =>
+    intro stop
+    have prev := ih (by omega)
+    have step : x (i+1) < x i + 400 := by
+      exact Int.lt_of_not_ge fun h ↦ none ⟨i,bound,by omega,h⟩
+    rw [Nat.succ_eq_add_one]
+    unfold lost at prev ⊢
+    omega
+
+/-- Only five measured positions are needed. All later inputs and
+positions are quantified subject to the contender hypotheses. -/
+theorem prefix212 (candidate : FourTwo.Contender x 200 b) (opening : Drop.Opening x s)
+    (impact : x 201 = 119920) (eight : x 209 = 121184) (nine : x 210 = 121440)
+    (ten : x 211 = 121696) (eleven : x 212 = 121440) :
+    ∃ i, 212 ≤ i ∧ i < b ∧ x i + 400 ≤ x (i+1) := by
+  apply lateGain (k := 11) candidate opening
+  · intro j lo hi
+    have cases : j = 8 ∨ j = 9 ∨ j = 10 := by omega
+    rcases cases with rfl | rfl | rfl <;> simp only [Nat.reduceAdd] <;> omega
+  · unfold slip
+    simp only [Nat.reduceAdd]
+    omega
+  · unfold lost
+    simp only [Nat.reduceAdd]
+    omega
+
 end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.prefix212
+#print axioms Speedrun.Warps.Skid.lateGain
 #print axioms Speedrun.Warps.Skid.missedWindow
 #print axioms Speedrun.Warps.Skid.schedule
 #print axioms Speedrun.Warps.Skid.immediate
