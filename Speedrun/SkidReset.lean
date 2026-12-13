@@ -80,7 +80,40 @@ theorem eightPrice (r : Recovery.Trace x b 21 v f)
   unfold lost at *
   omega
 
+/-- A fourth speed at most 711 is reachable in one relaxed step
+from 255. Restart the general recovery envelope three moves in. -/
+theorem fourPrice (r : Recovery.Trace x b 21 v f)
+    (target : FreezeSearch.Target x a b) (prefixBound : ∀ i ≤ 3, v i ≤ low i)
+    (slow : v 4 ≤ 711) : lost x a + 13472 ≤ lost x (b+21) := by
+  let u := fun i : Nat ↦ if i = 0 then (255 : Int) else v (3+i)
+  have shifted : Recovery.Trace x (b+3) 18 u (fun i ↦ f (3+i)) := by
+    refine ⟨by simp [u],?_,?_⟩
+    · rintro (_|i) hi
+      · simp [u]
+        constructor <;> intros <;> omega
+      · simpa [u,Nat.add_assoc] using r.step (3+(i+1)) (by omega)
+    · intro i hi
+      simpa [u,Nat.add_assoc] using r.move (3+i) (by omega)
+  have pre : Window x b 3 (fun i ↦ low (i+1)) := by
+    intro i hi
+    have bound := prefixBound (i+1) hi
+    have := r.move i (by omega)
+    simp only [low] at bound ⊢
+    repeat' split at bound
+    all_goals repeat' split
+    all_goals omega
+  have h := charge pre
+  have g := charge (recovery_window shifted (k := 12) (by decide) (by decide))
+  have t := charge (recovery_window shifted (k := 18) (by decide) (by decide))
+  rw [show deficit (fun i ↦ low (i+1)) 3 = 1792 by decide +kernel] at h
+  rw [show deficit Recovery.limit 12 = 5504 by decide +kernel, Nat.add_assoc, show 3+12 = 15 by rfl] at g
+  rw [show deficit Recovery.limit 18 = 6816 by decide +kernel, Nat.add_assoc, show 3+18 = 21 by rfl] at t
+  obtain ⟨hit,pushes,_,_,_,_,rise,_⟩ := target
+  unfold lost at *
+  omega
+
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.noReset
 #print axioms Speedrun.Warps.Skid.shortlist
 #print axioms Speedrun.Warps.Skid.eightPrice
+#print axioms Speedrun.Warps.Skid.fourPrice
