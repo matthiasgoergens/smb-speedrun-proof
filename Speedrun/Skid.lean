@@ -58,22 +58,19 @@ def freeSpeed (last i : Nat) : Int :=
   else 523 + 228*last + 416*min (19-(last : Int)) ((i : Int)-last) +
     456*max 0 ((i : Int)-19)
 
-theorem highAfter (r : Recovery.Trace x b duration v f)
-    (prefixBound : ∀ j ≤ last, v j ≤ low j)
-    (range : last = 9 ∨ last = 10) (hi : i ≤ duration) :
+theorem highAfterFrom (r : Recovery.Trace x b duration v f)
+    (prefixBound : ∀ j ≤ last, 3 ≤ j → v j ≤ low j)
+    (range : last = 9 ∨ last = 10) (hi : i ≤ duration) (lo : 3 ≤ i) :
     v i ≤ freeSpeed last i ∧
     (last < i → i ≤ 19 → f i ≠ 1 → v i ≤ freeSpeed last i - 40) := by
   induction i with
-  | zero =>
-    have := r.start
-    simp [freeSpeed,low]
-    omega
+  | zero => omega
   | succ i ih =>
     by_cases small : i+1 ≤ last
     · simp only [freeSpeed,small,↓reduceIte]
-      have := prefixBound (i+1) small
+      have := prefixBound (i+1) small lo
       omega
-    obtain ⟨upper,away⟩ := ih (by omega)
+    obtain ⟨upper,away⟩ := ih (by omega) (by omega)
     have s := r.step i (by omega)
     have gain := s.gain
     have right := s.right
@@ -84,6 +81,17 @@ theorem highAfter (r : Recovery.Trace x b duration v f)
       rcases range with rfl|rfl <;> simp only [low] at upper ⊢ <;> omega
     simp only [show ¬ i ≤ last by omega,show ¬ i+1 ≤ last by omega,↓reduceIte] at upper away ⊢
     omega
+
+theorem highAfter (r : Recovery.Trace x b duration v f)
+    (prefixBound : ∀ j ≤ last, v j ≤ low j)
+    (range : last = 9 ∨ last = 10) (hi : i ≤ duration) :
+    v i ≤ freeSpeed last i ∧
+    (last < i → i ≤ 19 → f i ≠ 1 → v i ≤ freeSpeed last i - 40) := by
+  by_cases late : 3 ≤ i
+  · exact highAfterFrom r (fun j h _ ↦ prefixBound j h) range hi late
+  have early : i ≤ last := by omega
+  simp only [freeSpeed,early,↓reduceIte]
+  exact ⟨prefixBound i early,by omega⟩
 
 def speed := freeSpeed 10
 

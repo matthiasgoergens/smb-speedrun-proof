@@ -471,10 +471,10 @@ a contender cannot turn away before move nine. Air calls are unrestricted. -/
 theorem rightPrefix (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
     (calls : Calls rom x b v f air 8)
     (positive : ∀ i, 3 ≤ i → i ≤ 9 → 256 ≤ v i)
-    (start : 2 ≤ j) (prefixBound : ∀ k ≤ j, v k ≤ low k)
+    (start : 2 ≤ j) (prefixBound : ∀ k ≤ j, v k ≤ prefixLimit k)
     (moving : 256 ≤ v j) (face : f j = 1) :
-    ∀ k ≤ 9, v k ≤ low k := by
-  suffices h : ∀ k ≤ 9, v k ≤ low k ∧ (j ≤ k → k ≤ 8 → f k = 1) from
+    ∀ k ≤ 9, v k ≤ prefixLimit k := by
+  suffices h : ∀ k ≤ 9, v k ≤ prefixLimit k ∧ (j ≤ k → k ≤ 8 → f k = 1) from
     fun k hk ↦ (h k hk).1
   intro k
   induction k with
@@ -492,12 +492,12 @@ theorem rightPrefix (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
       · rwa [eq]
       · exact positive k (by omega) (by omega)
     have small : v k < 2816 := by
-      unfold low at bound
+      unfold prefixLimit at bound
       repeat' split at bound
       all_goals omega
     have gain := (trace.step k (by omega)).right pos (by omega) right
     constructor
-    · unfold low at bound ⊢
+    · unfold prefixLimit at bound ⊢
       repeat' split at bound
       all_goals repeat' split
       all_goals omega
@@ -509,10 +509,10 @@ theorem rightPrefix (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
       omega
 
 /-- The only airborne moves that need a collision check. The first
-can exploit a stale selector. Later moves must accelerate past 711
+must exceed 483 facing away from Right. Later moves must exceed 711
 while continuing to face away from Right. -/
 def FastAir (v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) (i : Nat) :=
-  air i = true ∧ ((i = 0 ∧ 456 < v 1) ∨
+  air i = true ∧ ((i = 0 ∧ 483 < v 1 ∧ f 1 ≠ 1) ∨
     (0 < i ∧ 256 ≤ v i ∧ v i ≤ 711 ∧ f i ≠ 1 ∧ f (i+1) ≠ 1 ∧ 711 < v (i+1)))
 
 theorem fastAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
@@ -521,35 +521,44 @@ theorem fastAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
     ∃ i < 4, FastAir v f air i := by
   apply Classical.byContradiction
   intro none
-  have first : v 1 ≤ 456 := by
-    have g := (Call.bounds code (calls 0 (by decide))).2.2.1
+  have cap : v 1 ≤ max (v 0) 0 + 456 := (trace.step 0 (by decide)).gain
+  have initial := trace.start
+  have first : f 1 ≠ 1 → v 1 ≤ 483 := by
+    intro away
     cases e : air 0 with
-    | false => exact g (.inl e) rfl start trace.start
+    | false =>
+      have : v 1 ≤ 456 := (Call.bounds code (calls 0 (by decide))).2.2.1
+        (.inl e) rfl start initial
+      omega
     | true =>
-      apply Int.le_of_not_gt
-      exact fun h ↦ none ⟨0,by decide,e,.inl ⟨rfl,h⟩⟩
-  have bounds : ∀ i ≤ 4, v i ≤ low i ∧ (f i ≠ 1 → v i ≤ 711) := by
+      exact Int.le_of_not_gt fun h ↦ none ⟨0,by decide,e,.inl ⟨rfl,h,away⟩⟩
+  have bounds : ∀ i ≤ 4, v i ≤ prefixLimit i ∧ (f i ≠ 1 → v i ≤ 711) := by
     intro i
     induction i with
     | zero =>
       have := trace.start
-      simp [low]
+      simp [prefixLimit]
       omega
     | succ i ih =>
       intro time
       by_cases zero : i = 0
       · subst i
-        simp [low]
+        simp [prefixLimit]
         omega
       obtain ⟨upper,away⟩ := ih (by omega)
       have gain := (trace.step i (by omega)).gain
       have right := (trace.step i (by omega)).right
       have small : v i < 2816 := by
-        unfold low at upper
+        unfold prefixLimit at upper
         repeat' split at upper
         all_goals omega
+      have awayBound : f i ≠ 1 → v i ≤ 483 + 228*((i : Int)-1) := by
+        by_cases one : i = 1
+        · subst i
+          omega
+        omega
       constructor
-      · unfold low at upper ⊢
+      · unfold prefixLimit at upper ⊢
         repeat' split at upper
         all_goals repeat' split
         all_goals omega
@@ -569,12 +578,20 @@ theorem fastAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
         | true =>
           exact none ⟨i,time,e,.inr ⟨by omega,pos,away back,back,next,high⟩⟩
   have budget := candidate.budget opening
+  have positive := (shortlist candidate opening).2.2 v f trace
   by_cases face : f 4 = 1
-  · have positive := (shortlist candidate opening).2.2 v f trace
-    have := eightPrice trace candidate.1 (rightPrefix code trace calls positive
+  · have := eightPrice trace candidate.1 (rightPrefix code trace calls positive
       (j := 4) (by decide) (fun i hi ↦ (bounds i hi).1) (positive 4 (by decide) (by decide)) face)
     omega
-  · have := fourPrice trace candidate.1 (fun i hi ↦ (bounds i (by omega)).1)
+  · have third : v 3 ≤ 711 := by
+      apply (bounds 3 (by decide)).2
+      intro right
+      have bound : v 3 ≤ 1167 := (bounds 3 (by decide)).1
+      have : v 4 ≤ 255 := (Call.details code (calls 3 (by decide))).1
+        (positive 3 (by decide) (by decide)) (by omega) right face
+      have := positive 4 (by decide) (by decide)
+      omega
+    have := fourPrice trace candidate.1 (fun i hi ↦ (bounds i (by omega)).1) third
       ((bounds 4 (by decide)).2 face)
     omega
 
@@ -588,7 +605,7 @@ theorem necessaryAir (code : MotionCode rom) (trace : Recovery.Trace x b 21 v f)
     have cap := trace.start
     have turn := (Call.details code (calls 1 (by decide))).1
     have fast := immediate trace (fun pos ↦ turn pos (by omega)) candidate opening drift
-    refine ⟨0,by decide,⟨?_,.inl ⟨rfl,by omega⟩⟩,fun _ ↦ ⟨rfl,fast⟩⟩
+    refine ⟨0,by decide,⟨?_,.inl ⟨rfl,by omega,fast.2⟩⟩,fun _ ↦ ⟨rfl,fast⟩⟩
     cases e : air 0 with
     | true => rfl
     | false =>
@@ -611,7 +628,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       Schedule x a b →
       (∀ j < b, DriftCall rom (x j) (x (j+1)) → lost x j ≤ 14096) →
       ∃ v f air, Recovery.Trace x b 21 v f ∧ Calls rom x b v f air 8 ∧
-        ((∃ j, 2 ≤ j ∧ j ≤ 8 ∧ (∀ k ≤ j, v k ≤ low k) ∧ 256 ≤ v j ∧ f j = 1) ∨
+        ((∃ j, 2 ≤ j ∧ j ≤ 8 ∧ (∀ k ≤ j, v k ≤ prefixLimit k) ∧ 256 ≤ v j ∧ f j = 1) ∨
          (0 ≤ v 0 ∧ ((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ Contacts rom x b v air 2 4) ∨
           (∀ i < 4, FastAir v f air i →
             (1024 ≤ slip x a b → i = 0 ∧ 512 ≤ v 1 ∧ f 1 ≠ 1) →
@@ -632,7 +649,7 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
     omega
   obtain ⟨i,hi,escape,late⟩ := necessaryAir code trace calls nonneg candidate opening
   have high : 255 < v (i+1) := by
-    rcases escape.2 with ⟨rfl,h⟩ | h
+    rcases escape.2 with ⟨rfl,h,_⟩ | h
     · exact Int.lt_trans (by decide) h
     · omega
   rcases checks with ⟨left,right,ceiling⟩ | specific

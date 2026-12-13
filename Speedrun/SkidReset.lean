@@ -57,25 +57,41 @@ theorem shortlist (candidate : FourTwo.Contender x a b) (opening : Drop.Opening 
   unfold lost at h budget
   exact ⟨by omega,by omega,positive⟩
 
-def eight (i : Nat) := freeSpeed 9 (i+1)
+/-- Grant up to 711 and 939 on the first two moves. From the
+third move this coincides with the ground skid envelope. -/
+def prefixLimit (i : Nat) : Int := if i = 0 then 255 else 483 + 228*i
+
+theorem low_le_prefixLimit (i : Nat) : low i ≤ prefixLimit i := by
+  unfold low prefixLimit
+  repeat' split <;> omega
+
+def eight (i : Nat) := if i < 2 then prefixLimit (i+1) else freeSpeed 9 (i+1)
 
 /-- With eight skid restrictions the 21 moves already charged in
 the episode suffice. No space for a longer recovery is required. -/
 theorem eightPrice (r : Recovery.Trace x b 21 v f)
-    (target : FreezeSearch.Target x a b) (nine : ∀ i ≤ 9, v i ≤ low i) :
-    lost x a + 13600 ≤ lost x (b+21) := by
+    (target : FreezeSearch.Target x a b) (nine : ∀ i ≤ 9, v i ≤ prefixLimit i) :
+    lost x a + 13584 ≤ lost x (b+21) := by
   have win (k : Nat) (len : k ≤ 21) : Window x b k eight := by
     intro i time
-    have := (highAfter r nine (.inl rfl) (i := i+1) (by omega)).1
+    have speed : v (i+1) ≤ eight i := by
+      unfold eight
+      split
+      · exact nine _ (by omega)
+      · apply (highAfterFrom r (last := 9) _ (.inl rfl) (by omega) (by omega)).1
+        intro j hj lo
+        have := nine j hj
+        unfold prefixLimit at this
+        unfold low
+        repeat' split <;> omega
     have := r.move i (by omega)
     have all : ∀ j : Fin 21, 0 ≤ eight j.val ∧ eight j.val < 10496 := by decide +kernel
     have bound : 0 ≤ eight i ∧ eight i < 10496 := all ⟨i,by omega⟩
-    unfold eight at bound ⊢
     omega
   have h := charge (win 15 (by decide))
   have g := charge (win 21 (by decide))
-  rw [show deficit eight 15 = 7312 by decide +kernel] at h
-  rw [show deficit eight 21 = 8736 by decide +kernel] at g
+  rw [show deficit eight 15 = 7296 by decide +kernel] at h
+  rw [show deficit eight 21 = 8720 by decide +kernel] at g
   obtain ⟨hit,pushes,_,_,_,_,rise,_⟩ := target
   unfold lost at *
   omega
@@ -83,8 +99,9 @@ theorem eightPrice (r : Recovery.Trace x b 21 v f)
 /-- A fourth speed at most 711 is reachable in one relaxed step
 from 255. Restart the general recovery envelope three moves in. -/
 theorem fourPrice (r : Recovery.Trace x b 21 v f)
-    (target : FreezeSearch.Target x a b) (prefixBound : ∀ i ≤ 3, v i ≤ low i)
-    (slow : v 4 ≤ 711) : lost x a + 13472 ≤ lost x (b+21) := by
+    (target : FreezeSearch.Target x a b) (prefixBound : ∀ i ≤ 2, v i ≤ prefixLimit i)
+    (third : v 3 ≤ 711)
+    (slow : v 4 ≤ 711) : lost x a + 13488 ≤ lost x (b+21) := by
   let u := fun i : Nat ↦ if i = 0 then (255 : Int) else v (3+i)
   have shifted : Recovery.Trace x (b+3) 18 u (fun i ↦ f (3+i)) := by
     refine ⟨by simp [u],?_,?_⟩
@@ -94,18 +111,18 @@ theorem fourPrice (r : Recovery.Trace x b 21 v f)
       · simpa [u,Nat.add_assoc] using r.step (3+(i+1)) (by omega)
     · intro i hi
       simpa [u,Nat.add_assoc] using r.move (3+i) (by omega)
-  have pre : Window x b 3 (fun i ↦ low (i+1)) := by
+  let cap := fun i : Nat ↦ if i = 1 then (939 : Int) else 711
+  have pre : Window x b 3 cap := by
     intro i hi
-    have bound := prefixBound (i+1) hi
     have := r.move i (by omega)
-    simp only [low] at bound ⊢
-    repeat' split at bound
-    all_goals repeat' split
-    all_goals omega
+    have one : v 1 ≤ 711 := prefixBound 1 (by decide)
+    have two : v 2 ≤ 939 := prefixBound 2 (by decide)
+    have cases : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    rcases cases with rfl | rfl | rfl <;> simp [cap] at * <;> omega
   have h := charge pre
   have g := charge (recovery_window shifted (k := 12) (by decide) (by decide))
   have t := charge (recovery_window shifted (k := 18) (by decide) (by decide))
-  rw [show deficit (fun i ↦ low (i+1)) 3 = 1792 by decide +kernel] at h
+  rw [show deficit cap 3 = 1808 by decide +kernel] at h
   rw [show deficit Recovery.limit 12 = 5504 by decide +kernel, Nat.add_assoc, show 3+12 = 15 by rfl] at g
   rw [show deficit Recovery.limit 18 = 6816 by decide +kernel, Nat.add_assoc, show 3+18 = 21 by rfl] at t
   obtain ⟨hit,pushes,_,_,_,_,rise,_⟩ := target
