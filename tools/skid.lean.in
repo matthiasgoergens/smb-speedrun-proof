@@ -1,18 +1,23 @@
 section
 open Speedrun.Warps.Skid
 
-set_option maxHeartbeats 4000000 in
-private theorem probes (s : CPU) (pixel : Nat) (low : 474 ≤ pixel) (high : pixel ≤ 487)
+set_option maxHeartbeats 40000000 in
+private theorem probes (s : CPU) (pixel : Nat) (phase : Phase) (low : 474 ≤ pixel) (high : pixel ≤ 487)
     (test : CPU → Bool) :
-    hitHead rom (embedded s pixel) test = test (afterHead s pixel) ∧
-    leftFoot rom (afterHead s pixel) test = test (afterLeft s pixel) ∧
-    rightFoot rom (afterLeft s pixel) test = test (afterRight s pixel) ∧
-    finish rom (afterRight s pixel) (afterLeft s pixel).a test = test (afterFeet s pixel) := by
+    hitHead rom (embedded s pixel phase) test = test (afterHead s pixel phase) ∧
+    leftFoot rom (afterHead s pixel phase) test = test (afterLeft s pixel phase) ∧
+    rightFoot rom (afterLeft s pixel phase) test = test (afterRight s pixel phase) ∧
+    finish rom (afterRight s pixel phase) (afterLeft s pixel phase).a test = test (afterFeet s pixel phase) := by
+  have ph : ∀ phase : Phase, phase = 0 ∨ phase = 1 ∨ phase = 2 ∨ phase = 3 ∨
+      phase = 4 ∨ phase = 5 ∨ phase = 6 ∨ phase = 7 ∨ phase = 8 ∨
+      phase = 9 ∨ phase = 10 ∨ phase = 11 ∨ phase = 12 := by decide +kernel
+  have cases := ph phase
   have h : pixel = 474 ∨ pixel = 475 ∨ pixel = 476 ∨
       pixel = 477 ∨ pixel = 478 ∨ pixel = 479 ∨ pixel = 480 ∨ pixel = 481 ∨
       pixel = 482 ∨ pixel = 483 ∨ pixel = 484 ∨ pixel = 485 ∨ pixel = 486 ∨
       pixel = 487 := by omega
   rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals rcases cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
   all_goals refine ⟨?_,?_,?_,?_⟩
   all_goals run_tac
     let g ← Lean.Elab.Tactic.getMainGoal
@@ -21,11 +26,11 @@ private theorem probes (s : CPU) (pixel : Nat) (low : 474 ≤ pixel) (high : pix
     g.assign (← Lean.Meta.mkEqRefl rhs)
 
 theorem jumpCode : JumpCode rom := by
-  intro s p test low high
-  have stages := probes s p low high
+  intro s p phase test low high
+  have stages := probes s p phase low high
   unfold bounce
   rw [(stages _).1,(stages _).2.1,(stages _).2.2.1,(stages _).2.2.2]
-  exact Speedrun.Warps.Skid.result impedeBlock s p test
+  exact Speedrun.Warps.Skid.result impedeBlock s p phase test
 
 theorem skidJump (x v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) (a b : Nat) :
     type_of% (underCeiling (a := a) (x := x) (b := b) (v := v) (f := f) (air := air)

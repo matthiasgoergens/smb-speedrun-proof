@@ -1,15 +1,25 @@
 import Speedrun.SkidCPU
+import Speedrun.SkidReset
 
 namespace Speedrun.Warps.Skid
 open Selector
+
+/-- Index zero denotes launch. The other twelve cases cover
+Y = 172..175 with vertical speed 0..2 after a head hit. -/
+abbrev Phase := Fin 13
+
+def height (phase : Phase) : Byte := BitVec.ofNat 8 (172 + (phase.val-1)/3)
+
+def vertical (phase : Phase) : Byte :=
+  if phase.val = 0 then 252 else BitVec.ofNat 8 ((phase.val-1)%3)
 
 /-- A small-player jump from the floor in the first 4-2 wall.
 At the head probe, assume the block above has already been used
 and the coin to the left of the solid floor is gone. Keep horizontal speed and
 force, and all other unspecified memory, arbitrary. -/
-def embedded (s : CPU) (pixel : Nat) : CPU :=
+def embedded (s : CPU) (pixel : Nat) (phase : Phase) : CPU :=
   let a := ((s.store 0x6d 1).store 0x86 (BitVec.ofNat 8 (pixel-256))).store 0xeb 14
-  let b := ((a.store 0xce 172).store 0x9f 252).store 0x45 1
+  let b := ((a.store 0xce (height phase)).store 0x9f (vertical phase)).store 0x45 1
   let c := ((b.store 0x66e 0x23).store 0x67e 0x52).store 0x67f 0x52
   {((c.store 0x67d 0).store 0x70e 0) with y := 14}
 
@@ -25,7 +35,7 @@ def probe (rom : ROM) (pc : Nat) (post : CPU → Bool) (t : CPU) :=
 def probeResult (s : CPU) (index dx column row tile : Byte) : CPU :=
   let t := ((s.store 4 index).store 5 ((s.ram 0x86)+dx))
   let u := ((t.store 7 5).store 6 column).store 2 row
-  let w := (u.store 3 tile).store 4 12
+  let w := (u.store 3 tile).store 4 (s.ram 0xce &&& 15)
   {w with a := tile, y := index, zero := false, carry := true, negative := false}
 
 def sub (rom : ROM) (pc : Nat) (x : Byte) (post : CPU → Bool) (t : CPU) :=
@@ -40,7 +50,9 @@ def hitHead (rom : ROM) (s : CPU) (post : CPU → Bool) :=
       execute rom (.before 0xdcf6) post 10 0xdcd8 u 0 [])) 10 0xdfb0 t 0 [])
   go rom 0xdcc1 0 0xdcc1 0xe3e9 (probe rom 0xe3e9
     (go rom 0xdcc4 0 0xdcc6 0xdfa1 (sub rom 0xdfa1 0
-      (go rom 0xdcc9 0 0xdcd5 0xdf8f head)))) s
+      (if s.ram 0x9f < 128 then
+        fun u ↦ execute rom (.before 0xdcf6) post 5 0xdcc9 u 0 []
+       else go rom 0xdcc9 0 0xdcd5 0xdf8f head)))) s
 
 def leftFoot (rom : ROM) (s : CPU) (post : CPU → Bool) :=
   go rom 0xdcf6 0 0xdcfe 0xe3e8 (probe rom 0xe3e8
@@ -62,41 +74,45 @@ def finish (rom : ROM) (s : CPU) (saved : Byte) (post : CPU → Bool) :=
       (sub rom 0xdfa1 0 (go rom 0xdd18 0 0xdd1d 0xdf9a group)) 10 0xdd0a s 0 [saved]
   else execute rom (.call 0xdd1d 0xdf9a) group 10 0xdd0a s 0 [saved]
 
-def afterHead (s : CPU) (pixel : Nat) :=
-  let t := probeResult (embedded s pixel) 14 8 222 144 35
-  { (t.store 0xff 2).store 0x9f 1 with a := 1, y := 35, carry := false }
+def afterHead (s : CPU) (pixel : Nat) (phase : Phase) :=
+  let t := probeResult (embedded s pixel phase) 14 8 222
+    (if height phase < 174 then 144 else 160) (if height phase < 174 then 35 else 82)
+  if phase.val ≠ 0 then
+    { t with y := vertical phase, zero := decide (vertical phase = 0), carry := false }
+  else { (t.store 0xff 2).store 0x9f 1 with a := 1, y := 35, carry := false }
 
-def afterLeft (s : CPU) (pixel : Nat) :=
-  { probeResult (afterHead s pixel) 15 3 (if pixel < 477 then 221 else 222)
+def afterLeft (s : CPU) (pixel : Nat) (phase : Phase) :=
+  { probeResult (afterHead s pixel phase) 15 3 (if pixel < 477 then 221 else 222)
       160 (if pixel < 477 then 0 else 82) with carry := false, negative := decide (477 ≤ pixel) }
 
-def afterRight (s : CPU) (pixel : Nat) :=
-  probeResult (afterLeft s pixel) 16 12 (if pixel < 484 then 222 else 223) 160 82
+def afterRight (s : CPU) (pixel : Nat) (phase : Phase) :=
+  probeResult (afterLeft s pixel phase) 16 12 (if pixel < 484 then 222 else 223) 160 82
 
-def afterFeet (s : CPU) (pixel : Nat) :=
-  let t := afterRight s pixel
-  { ((t.store 0 82).store 1 (afterLeft s pixel).a).store 0 1 with a := 1, y := 12, carry := true }
+def afterFeet (s : CPU) (pixel : Nat) (phase : Phase) :=
+  let t := afterRight s pixel phase
+  { ((t.store 0 82).store 1 (afterLeft s pixel phase).a).store 0 1 with a := 1, y := height phase &&& 15, carry := true }
 
 def bounce (rom : ROM) (s : CPU) (test : Int → Bool) :=
   hitHead rom s fun h ↦ leftFoot rom h fun l ↦ rightFoot rom l fun r ↦ finish rom r l.a
     (fun u => check rom (fun m => test (velocity m).units) 36 0xdf4b u)
 
 def JumpCode (rom : ROM) :=
-  ∀ s pixel test, 474 ≤ pixel → pixel ≤ 487 →
-    bounce rom (embedded s pixel) test =
+  ∀ s pixel phase test, 474 ≤ pixel → pixel ≤ 487 →
+    bounce rom (embedded s pixel phase) test =
     check rom (fun m ↦ test (velocity m).units) 36 0xdf4b (s.store 0 1)
 
-theorem result (impede : ImpedeBlock rom) (s : CPU) (pixel : Nat) (test : Int → Bool) :
-    check rom (fun m ↦ test (velocity m).units) 36 0xdf4b (afterFeet s pixel) =
+theorem result (impede : ImpedeBlock rom) (s : CPU) (pixel : Nat) (phase : Phase) (test : Int → Bool) :
+    check rom (fun m ↦ test (velocity m).units) 36 0xdf4b (afterFeet s pixel phase) =
     check rom (fun m ↦ test (velocity m).units) 36 0xdf4b (s.store 0 1) := by
   rw [impede,impede]
-  simp [velocity,blockSide,push,write,afterFeet,afterRight,afterLeft,afterHead,
-    probeResult,embedded,CPU.store]
+  unfold afterFeet afterRight afterLeft afterHead
+  by_cases up : phase.val ≠ 0 <;>
+    simp [up,velocity,blockSide,push,write,probeResult,embedded,CPU.store]
 
 theorem reset (code : JumpCode rom) (impede : ImpedeBlock rom)
-    (s : CPU) (low : 474 ≤ pixel) (high : pixel ≤ 487) :
-    bounce rom (embedded s pixel) (fun v ↦ decide (v ≤ 255)) = true := by
-  rw [code s pixel _ low high,
+    (s : CPU) (phase : Phase) (low : 474 ≤ pixel) (high : pixel ≤ 487) :
+    bounce rom (embedded s pixel phase) (fun v ↦ decide (v ≤ 255)) = true := by
+  rw [code s pixel phase _ low high,
     right_wall impede s (fun _ v _ ↦ decide (v ≤ 255))]
   dsimp only
   split <;> apply decide_eq_true <;> omega
@@ -104,10 +120,10 @@ theorem reset (code : JumpCode rom) (impede : ImpedeBlock rom)
 /-- If an air update uses this low ceiling, it cannot supply the
 positive speed byte needed to break the grounded bound. -/
 theorem noEscape (code : JumpCode rom) (impede : ImpedeBlock rom)
-    (s : CPU) (low : 474 ≤ pixel) (high : pixel ≤ 487)
-    (out : bounce rom (embedded s pixel) (fun u ↦ decide (u = w)) = true) :
+    (s : CPU) (phase : Phase) (low : 474 ≤ pixel) (high : pixel ≤ 487)
+    (out : bounce rom (embedded s pixel phase) (fun u ↦ decide (u = w)) = true) :
     w ≤ 255 := by
-  rw [code s pixel _ low high,
+  rw [code s pixel phase _ low high,
     right_wall impede s (fun _ v _ ↦ decide (v = w))] at out
   dsimp only at out
   split at out <;> rw [decide_eq_true_eq] at out <;> omega
@@ -194,15 +210,23 @@ theorem column (r : Recovery.Trace x b 27 v f)
   unfold lost at cost h budget
   omega
 
+/-- Check early air calls until the first one from move four onwards.
+From move four onwards even a single reset violates the budget, so
+for moves five through nine only fresh launches need checking. -/
+def Ceiling (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat → Bool) :=
+  ∀ i < 9, (∀ k < i, 3 ≤ k → air k = false) → air i = true →
+    ∃ (s : CPU) (pixel : Nat) (phase : Phase),
+      (256 ≤ v (i+1) → (pixel : Int) = x (b+i+1)/256) ∧
+      bounce rom (embedded s pixel phase)
+        (fun u ↦ decide (u = v (i+1))) = true
+
 /-- A surviving positive speed links the probe to the movement
 position. No probe position bound or release position is assumed. -/
 theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
     (jump : JumpCode rom) (seq : Sequence rom x b v f air)
     (target : FreezeSearch.Target x a b)
     (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
-    (ceiling : ∀ i < 9, air i = true → ∃ (s : CPU) (pixel : Nat),
-      (256 ≤ v (i+1) → (pixel : Int) = x (b+i+1)/256) ∧
-      bounce rom (embedded s pixel) (fun u ↦ decide (u = v (i+1))) = true) :
+    (ceiling : Ceiling rom x b v air) :
     FreezeSearch.Protected x b := by
   have trace := seq.trace code impede
   refine protectedRelease code impede seq ?_ ?_
@@ -215,7 +239,13 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
       | true =>
         right
         by_cases pos : 256 ≤ v (i+1)
-        · obtain ⟨s,p,link,out⟩ := ceiling i hi e
+        · have prior : ∀ k < i, 3 ≤ k → air k = false := by
+            intro k earlier late
+            have short : Recovery.Trace x b 21 v f :=
+              ⟨trace.start,fun j hj ↦ trace.step j (by omega),fun j hj ↦ trace.move j (by omega)⟩
+            have fast := noReset target short (j := k+1) (by omega) (by omega)
+            exact (ih k earlier (by omega)).resolve_right (by omega)
+          obtain ⟨s,p,phase,link,out⟩ := ceiling i hi prior e
           have eq := link pos
           have bounds := column trace target left right (j := i+1) (by omega) (by
             intro late j hj
@@ -226,7 +256,7 @@ theorem underCeiling (code : MotionCode rom) (impede : ImpedeBlock rom)
               (fun k hk ↦ (data k (by omega)).2 (ih k (by omega) (by omega)))
               (by decide) hj).1)
           rw [← Nat.add_assoc] at bounds
-          exact noEscape jump impede s (by omega) (by omega) out
+          exact noEscape jump impede s phase (by omega) (by omega) out
         · omega
   · obtain ⟨_,pushes,_,duration,_⟩ := target
     omega
@@ -241,9 +271,7 @@ theorem ceilingSplit (code : MotionCode rom) (impede : ImpedeBlock rom)
       FreezeSearch.Target x a b →
       466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
       ∃ v f air, Sequence rom x b v f air ∧
-        ∀ i < 9, air i = true → ∃ (s : CPU) (pixel : Nat),
-          (256 ≤ v (i+1) → (pixel : Int) = x (b+i+1)/256) ∧
-          bounce rom (embedded s pixel) (fun u ↦ decide (u = v (i+1))) = true) :
+        Ceiling rom x b v air) :
     1891 ≤ elapsed := by
   refine FourTwo.split (.inr (.inl ⟨count,x,path,?_⟩)) card
   intro one a b start finish target

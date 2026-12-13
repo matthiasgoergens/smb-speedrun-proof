@@ -146,11 +146,13 @@ def controls(cpu):
 def ceiling(cpu):
     """SkidJump.embedded inputs. Stop the open control at the side probes."""
     ram = cpu.memory
-    for pixel, speed, block in product(range(474, 488), range(-40, 41), (0x23, 0)):
+    phases = [(172, -4), *product(range(172, 176), range(3))]
+    for pixel, speed, (block, floor), (y, vy) in product(
+            range(474, 488), range(-40, 41), ((0x23, 0x52), (0, 0x52), (0, 0)), phases):
         ram[PAGE], ram[PIXEL] = divmod(pixel, 256)
-        ram[0xEB], ram[0xCE], ram[0x9F], ram[0x45] = 14, 172, 252, 1
+        ram[0xEB], ram[0xCE], ram[0x9F], ram[0x45] = 14, y, vy % 256, 1
         ram[0x67D] = 0
-        ram[0x66E], ram[0x67E], ram[0x67F], ram[0x70E] = block, 0x52, 0x52, 0
+        ram[0x66E], ram[0x67E], ram[0x67F], ram[0x70E] = block, floor, floor, 0
         force = (pixel + speed) % 256
         ram[SPEED], ram[FORCE], ram[COLLISION] = speed % 256, force, 255
         cpu.pc, cpu.x, cpu.y, cpu.sp, cpu.p = 0xDCC1, 0, 14, 0xFD, cpu.UNUSED
@@ -164,11 +166,11 @@ def ceiling(cpu):
                 break
             cpu.step()
         actual = cpu.pc, hit, ram[SPEED], ram[FORCE], cpu.sp
-        goal = (0x8000, True, min(speed, 0) % 256, force, 0xFD) if block else (
+        goal = (0x8000, True, min(speed, 0) % 256, force, 0xFD) if floor and (block or vy >= 0) else (
             0xDD5E, False, speed % 256, force, 0xFB)
         if actual != goal:
-            raise ValueError((pixel, speed, block, actual, goal))
-    print("4-2 ceiling: 1134 corrections checked, 1134 open controls reached the side probes")
+            raise ValueError((pixel, speed, block, floor, y, vy, actual, goal))
+    print("4-2 ceiling: 28350 corrections checked, 15876 open controls reached the side probes")
 
 
 def check(rom):

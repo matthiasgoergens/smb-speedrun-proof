@@ -220,18 +220,31 @@ movement. It assumes the first movement direction and the
 required call boundaries. It does not prove every real recovery
 can be decomposed this way.
 
+[Skid.noReset](../Speedrun/SkidReset.lean) rules out any packed
+speed ≤ 255 on recovery moves four through nine. This holds for
+every candidate, independently of the wall geometry. Split the
+movement bound at the slow move and start a fresh recovery from
+there. The loss by move fifteen is at least 7,552 subpixels,
+forcing thirteen drift ticks to attain the required lead. By
+move 21 the recovery alone costs at least 9,040. Adding 256 for
+impact and 13 × 384 for drift gives 14,288, exceeding the budget
+by 64 subpixels.
+
 ### A jump under the used block
 
 [SkidJump](../Speedrun/SkidJump.lean) checks one geometry that
 blocks this escape. At $DCC1 take the small-player head probe at
-Y = 172, vertical speed byte −4 and movement direction right.
+launch (Y = 172, vertical speed −4) or after the head hit
+(Y = 172–175, vertical speed 0–2). Assume rightward movement
+direction in both cases.
 Set the used overhead block at $066E to $23, the two foot tiles
 at $067E and $067F to $52, the tile at $067D to zero and the
-spring flag to zero. The kernel checks positions 474–487 with arbitrary horizontal
-speed and force. The head hit changes vertical speed to +1,
-the foot collision reaches $DF4B, and the resulting horizontal
-velocity is at most 255. The proof checks the full intermediate
-CPU states at the probe returns to keep kernel memory use down.
+spring flag to zero. The kernel checks positions 474–487 with
+arbitrary horizontal speed and force. On launch, the head hit
+changes vertical speed to +1. With nonnegative vertical speed
+the CPU skips that change, even when the head probe reads the
+lower row at Y = 174–175. All thirteen cases reach $DF4B via
+the foot collision and leave packed horizontal velocity ≤ 255.
 
 The theorem `column` derives this range for a potential escape
 from an impact ending at X in [466, 469). The required lead puts
@@ -252,6 +265,13 @@ later probes below 488 too.
 `underCeiling` applies this argument inductively to the first
 possible airborne escape. It assumes that a surviving positive
 speed byte means the probe and final horizontal pixels agree.
+The first three moves can still reset speed. Starting with move
+four, `noReset` makes a correction incompatible with the budget.
+Consequently `Ceiling` needs to cover air calls on moves one
+through three and only the first air call in moves four to nine.
+The proof allows any of the thirteen vertical states independently
+on each such call. Their reachability is a separate question.
+
 `ceilingSplit` gives the 1,891-frame lower bound if every relevant
 single contact has the stated impact range, a matching movement
 sequence and this geometry for its early air calls. Proving that
@@ -266,11 +286,14 @@ nice ionice -c 3 uv run --no-project tools/prove_accel.py --skid "$rom"
 nice ionice -c 3 uv run --no-project tools/check_impede.py "$rom"
 ```
 
-For each of the fourteen positions, py65 checks speed bytes −40
-through +40 with a varying force byte. All 1,134 used-block trials
-reach the correction routine. In 1,134 controls with the block
-removed, the CPU reaches the side probes first. The controls
-stop at those probes and make no claim about the next collision.
+For each of the fourteen positions and thirteen vertical states,
+py65 checks speed bytes −40 through +40 with a varying force byte.
+All 14,742 used-block trials reach the correction routine. Removing
+only the overhead block lets the 1,134 launch cases reach the side
+probes, while all 13,608 nonnegative vertical speed cases still
+reach the correction. Removing the floor too sends all 14,742
+cases to the side probes. The controls stop at those probes and
+make no claim about the next collision.
 
 ### Alternative slowdown tests
 
