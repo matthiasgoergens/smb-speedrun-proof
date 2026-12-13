@@ -195,6 +195,13 @@ theorem hotMoves {x b v f air a hot}
   hotFlight motionCode selector animation r calls start candidate urgent linked
 #print axioms hotMoves
 
+theorem exclude199Release {x v f air}
+    (r : Speedrun.Warps.Recovery.Trace x 213 21 v f)
+    (calls : CapCalls rom x 213 v f air) (release : x 213 ≤ 121872) :
+    ¬ Speedrun.Warps.FourTwo.Contender x 199 213 :=
+  exclude199 motionCode r calls release
+#print axioms exclude199Release
+
 theorem matchedRelease {w} (h : Matched rom w) : w ≤ 483 :=
   h.slow motionCode selector
 #print axioms matchedRelease

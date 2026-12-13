@@ -1,0 +1,131 @@
+import Speedrun.SkidFlight
+
+namespace Speedrun.Warps.Skid
+open Selector NES World11.Accel Offsets
+
+/-- At positive speed a right-facing player has an undoubled
+adder. Below the run threshold, a move ending away from Right
+cannot break the walk cap, even on landing. -/
+theorem Call.walkCap (code : MotionCode rom) (call : Call rom i x y v w face next air)
+    (pos : 256 ≤ v) :
+    (face = 1 → w ≤ v + 228) ∧ (v < 6400 → next ≠ 1 → w ≤ 6399) := by
+  obtain ⟨s,reg,f,pad,buttons,ready,rfl,rfl,_,speed,faceEq,raw,filter,spring,
+    start,margin,land,table,rfl,observed⟩ := call
+  have eq := table pos
+  have right : (s.ram 0x456).toNat < 128 := by
+    change (limits s.ram).right.val < 128
+    rw [eq]
+    cases f.mode pad <;> cases f.fast <;> cases f.turn <;> decide
+  unfold coord at observed
+  rw [motion_facing code pad.air s reg buttons filter right
+    (fun q u d ↦ decide (d.toNat = next ∧
+      ((q.position.units = y ∧ u.units = w) ∨ (y ≤ x ∧ w ≤ 255)))),decide_eq_true_eq] at observed
+  obtain ⟨rfl,⟨_,rfl⟩|⟨_,slow⟩⟩ := observed
+  case inr => omega
+  have base : (f.base pad).units = f.velocity.units ∨ (f.base pad).units = 0 := by
+    unfold Frame.base
+    split
+    · exact .inr rfl
+    exact .inl rfl
+  have dir := ready.2 pos
+  unfold nextSpeed
+  split
+  · rw [speed]
+    omega
+  rw [speed,eq]
+  have dry : f.mode pad ≠ .swim := by
+    unfold Frame.mode
+    repeat' split
+    all_goals decide
+  have change := friction_change _ _ f.fast f.turn buttons dry (f.base_bounded pad ready)
+  constructor
+  · intro face
+    have turn : f.turn = false := by simp [Frame.turn,face,dir]
+    have adder : (physics false (f.mode pad) f.fast false f.turn).adder ≤ 228 := by
+      rw [turn]
+      cases f.mode pad <;> cases f.fast <;> decide
+    have := change.gain
+    omega
+  intro low away
+  have walk : f.mode pad = .walk := by
+    unfold Frame.mode
+    split
+    · simp [show ¬ 25 ≤ f.magnitude by unfold Frame.magnitude; omega]
+    split
+    · rename_i ground run
+      simp [facing,ground,← BitVec.toNat_inj,raw,run.1,dir,write] at away
+    rfl
+  by_cases odd : buttons.val % 2 = 1
+  · exact change.walk walk odd
+  rcases base with base | base
+  · have := change.brake (by omega) (by omega)
+    omega
+  have := change.gain
+  have size : (physics false (f.mode pad) f.fast false f.turn).adder ≤ 456 := by
+    cases f.mode pad <;> cases f.fast <;> cases f.turn <;> decide
+  omega
+
+def CapCalls (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
+    (f : Nat → Nat) (air : Nat → Bool) :=
+  ∀ i, 14 ≤ i → i < 16 →
+    Call rom i (x (b+i)) (x (b+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i)
+
+/-- Two local calls suffice. Move fifteen can break the walk cap
+only by facing Right, which limits the next gain to 228. -/
+theorem walkPrice {air : Nat → Bool} (code : MotionCode rom) (r : Recovery.Trace x b 21 v f)
+    (calls : CapCalls rom x b v f air) :
+    lost x b + 7216 ≤ lost x (b+21) := by
+  have fifteen : v 15 ≤ 6575 := (r.early (i := 15) (by decide) (by decide)).1
+  have away : f 15 ≠ 1 → v 15 ≤ 6399 := by
+    have upper : v 14 ≤ 6159 := (r.early (i := 14) (by decide) (by decide)).1
+    by_cases pos : 256 ≤ v 14
+    · exact ((calls 14 (by decide) (by decide)).walkCap code pos).2 (by omega)
+    have := (r.step 14 (by decide)).gain
+    simp only [Nat.reduceAdd] at *
+    omega
+  have sixteen : v 16 ≤ 6855 := by
+    have := (r.step 15 (by decide)).gain
+    have right (pos : 256 ≤ v 15) := ((calls 15 (by decide) (by decide)).walkCap code pos).1
+    simp only [Nat.reduceAdd] at *
+    omega
+  have speed (i : Nat) (time : i < 6) : v (16+i) ≤ 6855 + 456*(i : Int) := by
+    induction i with
+    | zero => simpa using sixteen
+    | succ i ih =>
+      have := ih (by omega)
+      have := (r.step (16+i) (by omega)).gain
+      rw [← Nat.add_assoc]
+      omega
+  have tail : Window x (b+15) 6 (fun i ↦ 6855 + 456*(i : Int)) := by
+    intro i time
+    have := speed i time
+    have h := r.move (15+i) (by omega)
+    rw [show 15+i+1 = 16+i by omega] at h
+    rw [Nat.add_assoc b 15 i]
+    dsimp only
+    omega
+  have loss := charge tail
+  rw [show deficit (fun i ↦ 6855 + 456*(i : Int)) 6 = 896 by decide,
+    show b+15+6 = b+21 by omega] at loss
+  have := (pairedRecovery r).1
+  unfold lost at *
+  omega
+
+theorem walkDeadline (code : MotionCode rom) (candidate : FourTwo.Contender x a b)
+    (r : Recovery.Trace x b 21 v f) (calls : CapCalls rom x b v f air) :
+    lost x b ≤ 14400 := by
+  have := walkPrice code r calls
+  have := candidate.2.1
+  omega
+
+theorem exclude199 (code : MotionCode rom) (r : Recovery.Trace x 213 21 v f)
+    (calls : CapCalls rom x 213 v f air) (release : x 213 ≤ 121872) :
+    ¬ FourTwo.Contender x 199 213 := by
+  intro candidate
+  have := walkDeadline code candidate r calls
+  unfold lost at this
+  omega
+
+end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.walkPrice
+#print axioms Speedrun.Warps.Skid.exclude199
