@@ -206,15 +206,29 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
             restore(suffix)
             if rows[b] != expected[b] or (seed < 0 and rows != expected[:b+22]):
                 raise ValueError(("release restore", b))
+            # Project FastAir onto frame boundaries. A landing may hide
+            # the air routine, so retain both states without filtering.
+            matches = 0
             # Check Call.details even if another push breaks the trace.
             for j in range(b, b+21):
                 v, face = rows[j][1], rows[j][4]
                 w, new = rows[j+1][1], rows[j+1][4]
+                if ((j == b and w > 456) or
+                        (b < j < b+4 and 256 <= v <= 711 and
+                         face != 1 and new != 1 and w > 711)):
+                    matches += 1
+                    print(movie.name, "fast-pattern", b, seed, j+1-b,
+                          rows[j+1][0], v, w, face, new, rows[j][5], rows[j+1][5])
                 if 256 <= v < 2816 and face == 1 and new != 1:
                     print(movie.name, "turn", b, seed, j, v, new, w)
                     if w > 255:
                         raise ValueError(("turn reset", b, seed, j, rows[j:j+2]))
             result = recovery(rows, b)
+            if result[0] == "ok" and rows[b][1] >= 0 and not matches:
+                for i, bound in enumerate((456, 912, 1167, 1395), 1):
+                    row = rows[b+i]
+                    if row[1] > bound or (row[4] != 1 and row[1] > 711):
+                        raise ValueError(("four moves", b, seed, i, row))
             counts[result[0]] += 1
             print(movie.name, "recovery", b, seed, *result)
             if result[0] != "ok" and (seed < 0 or result[0] != "push"):

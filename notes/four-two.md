@@ -295,10 +295,34 @@ recovery trace. There are now two ways to establish coverage.
   on moves three through nine. So Mario must keep facing right
   through move eight. Each gain is at most 228, keeping him
   below the skid threshold and giving the same ninth speed bound.
-* For the other candidates the existing argument uses a nonnegative
-  initial packed velocity, impact at pixels 466–468 and the collision
-  geometry below for air calls on moves one and two and the first
-  air call during moves three through eight.
+* With nonnegative initial packed velocity,
+  [Skid.fastAir](../Speedrun/SkidJump.lean) requires an air call
+  on move one ending above 456, or an air call on moves two to
+  four going from 256–711 to above 711 while facing away from
+  Right at both ends. Only these calls require the impact range
+  466–468 and collision geometry below. Alternatively, supply that
+  geometry on airborne moves one and two and the first airborne
+  move among three and four.
+
+To see the four-move deadline, exclude those air calls. Ground
+movement after the push gives at most 456 on move one. At speeds
+below 2,816, a ground call ending away from Right can only restart
+or coast. Starting at 255 or less, even the full 456 gain gives
+at most 711. Turning away from Right at positive speed gives at
+most 255. Thus through move four all speeds satisfy `Skid.low`
+and those facing away are at most 711. Facing right on move four
+already fails by `rightPrefix`, since move four must be positive.
+
+[Skid.fourPrice](../Speedrun/SkidReset.lean) handles the other
+case. Keep the first three moves at their most generous bounds
+of 456, 912 and 1,167. For the remaining moves use a fresh relaxed
+trace with a fictitious starting speed of 255. Its first move
+can reach any speed up to 711, so it covers the real fourth move.
+The resulting deficits through moves 15 and 21 are 7,296 and
+8,608. Eleven drift ticks and the most favourable pixel fraction
+give at most 2,816 + 2,304 + 255 = 5,375 subpixels towards the
+required 5,376. Twelve ticks cost at least 4,608, giving a total
+of 256 + 4,608 + 8,608 = 13,472, over budget by 32.
 
 ### A jump under the used block
 
@@ -557,6 +581,17 @@ with fresh pushes. The three releases yielded 119, 17 and 13 such
 updates respectively. The largest outgoing packed speed was 208.
 These checks exercise the local turn bound independently of whether
 the release qualifies for the earlier bus.
+
+The `fast-pattern` rows retain the speed and facing tests of
+`FastAir` and report the player state on either side of the call.
+A frame boundary can hide the air routine on landing. Across all
+257 sequences per release, HappyLee had no matches. Each Maru
+release gave 369 matching moves in 199 sequences, including 186,
+156, 15 and 12 matches on moves one to four respectively. Both
+sets use the same random inputs. The observed pixels were 466–467
+and 852–853, outside the 474–487 collision proof. This checks that
+the pattern occurs in play. Coverage inside the wall remains an
+assumption.
 
 The traces also passed for every episode in the 29 successful main
 exits. The generated trials are correlated checks of the movement
