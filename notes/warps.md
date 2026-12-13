@@ -125,6 +125,11 @@ five keep rising. A [lower entry proof](four-two.md#counting-from-the-first-wall
 allows all ordinary launch speeds and counts four moves from
 the first wall reset. It replaces the one-pixel limit on each
 drift move with a bound on total progress outside that window.
+The short push, crossing, foot, rapid reset and pipe checks can
+also [derive the individual cap](four-two.md#deriving-the-one-pixel-drift-cap)
+from linked movement calls ending in a forward wall correction.
+This still requires the overall drift budget and coverage of
+the relevant runs by the model.
 Other certificates can cover releases outside those conditions.
 
 The [pipe certificate](four-two.md#ruling-out-a-second-recovery-reset)

@@ -1825,6 +1825,47 @@ lost pixels would require at least thirteen updates from below
 release than the position permits. This rules out the early jump
 even without a speed cap on the drift before the crossing.
 
+#### Deriving the one-pixel drift cap
+
+[PushChain.limit](../Speedrun/DriftChain.lean) proves that each
+drift move advances at most 256 subpixels. It needs a competitive
+4-2 schedule and the opening bound, but no particular impact pixel.
+The schedule still assumes a bound on **total** drift progress.
+That bound alone would allow a slow move to pay for a faster one.
+
+Start just after impact with packed velocity at most 255. Link
+position, velocity and facing through each [movement call](../Speedrun/BurstCall.lean)
+and optional wall correction at `$DF4B`. The last correction must
+increase the raw horizontal position without wrapping. Inputs may
+vary every update. This assumes ordinary non-swimming movement,
+the stated frame, input and speed table conditions, and no other
+changes to the linked quantities. Proving that all contenders
+supply these calls remains open.
+
+The [burst bound](../Speedrun/BurstBudget.lean) charges the cost
+of building up speed after a reset and losing it again. For a
+drift of k moves the allowed shortfall from 256k is at most
+min(1,231, 6,048 − 384k) subpixels. A move gaining more than 256
+needs a retained speed of at least 4,352. It cannot occur in the
+first nine moves. The final forward correction needs an incoming
+speed below 2,816, ruling out a burst on the last two moves.
+The accumulated cost rules out lengths above twelve.
+
+That leaves move ten of twelve. The first ten moves together can
+gain at most 1,536 subpixels because moves six and seven cannot
+both attain their individual maxima with linked facing. Braking
+alone cannot reduce the burst speed below 2,816 on move eleven.
+A wall reset then permits at most 48 subpixels of progress, and
+the final move at most 256. The shortfall is at least
+3,072 − 1,536 − 48 − 256 = 1,232, one above the allowance.
+
+Run `uv run --no-project tools/check_burst_budget.py` to enumerate
+the relaxed integer speed model for lengths 1–15. The `push` case
+attains the 1,232 bound. Removing the braking constraint in
+`no_brake` admits a drop from 4,455 to 2,815 and reduces the loss
+to 1,120. These paths test the arithmetic only. They need not be
+realisable in the game.
+
 #### Counting from the first wall reset
 
 [CornerReset](../Speedrun/CornerReset.lean) accepts every launch
@@ -1856,7 +1897,8 @@ crossing through the reset plus the suffix after the four moves
 through release. Together they may gain 16 subpixels more than
 one pixel per update. Subtracting 16 from 1,040 still exhausts
 the budget. The old individual cap implies this condition.
-Establishing it for every competitive run remains open.
+The linked calls below suffice too. Establishing the trace
+conditions for every competitive run remains open.
 
 Run `uv run tools/check_corner_reset.py CORE ROM MARU_FM2` with
 and without `--allow-bursts`. The grid crosses 81 speed bytes
