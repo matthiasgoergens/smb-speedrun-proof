@@ -308,6 +308,26 @@ def controls(cpu):
             memory[address] = original
 
 
+def pipe_window(cpu):
+    """Compare the 4-2 crossing certificate with isolated 6502 execution."""
+    m = cpu.memory
+    ptr = enemy_address(m, 0x41)
+    verify("4-2 enemy pointer", ptr, 0xA105)
+    m[POINTER], m[POINTER+1] = ptr % 256, ptr // 256
+    for page, world in ((5, 3), (6, 3), (5, 2)):
+        for edge, slot in product(range(1213, 1221), range(6)):
+            m[OFFSET], m[0x73A], m[PAGE_SELECT] = 15, page, 0
+            m[0x71B], m[0x71D] = divmod(edge+255, 256)
+            m[0x75F], m[0x750], m[0x751] = world, 47, 0
+            pc = run(cpu, PARSE, (FALLBACK, 0xC24D), x=slot, limit=70)
+            destination = tuple(m[0x750:0x752])
+            reached = edge >= 1217 and page == 5
+            expected = (66, 8) if reached and world == 3 else (47, 0)
+            print("pipe", page, world, edge, slot, hex(pc), *destination)
+            verify("4-2 pipe", (pc, destination),
+                   (0xC24D if reached else FALLBACK, expected))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path, help="local NTSC .nes image or ZIP")
@@ -356,6 +376,7 @@ def main():
     ordinary_paths(cpu, pairs)
     queue(cpu)
     controls(cpu)
+    pipe_window(cpu)
     print(f"checked {totals['records']} records and {totals['terminators']} terminators; "
           f"type-34 candidates {candidates}")
 

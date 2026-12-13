@@ -51,18 +51,22 @@ def check(rows):
 
 
 def main_project(r):
-    return (*project(r), 256*r[0x71a]+r[0x71c], r[0x785], r[0x750], r[0x751])
+    parser = (r[0xe9]+256*r[0xea], r[0x739], r[0x73a], r[0x75f],
+              256*r[0x71b]+r[0x71d])
+    return (*project(r), 256*r[0x71a]+r[0x71c], r[0x785], r[0x750], r[0x751], parser)
 
 
 def camera(rows, n, window):
     """Find a Lead certificate using the side-collision timer to group hits."""
-    x, _, _, _, _, _, edge, timer, area, page = zip(*rows)
+    x, _, _, _, _, _, edge, timer, area, page, parser = zip(*rows)
 
     def lead(i):
         return x[i]//256 - edge[i]
 
     if edge[n] > 1216 or (area[n], page[n]) != (47, 0):
         return "destination", n, edge[n], area[n], page[n]
+    if parser[n] != (0xa105, 15, 5, 3, edge[n]+255):
+        return "cursor", n, parser[n]
     groups = []
     for i in range(51, n-5):
         if timer[i] == 16:
@@ -201,9 +205,10 @@ def run(core_path, path, rom, movie, start, output):
                 raise ValueError("replay divergence")
             if seed == -2:
                 i = next(i for i in range(571, end+1) if rows[i][6] > 1216)
-                pair = [(r[6], *r[8:]) for r in rows[i-1:i+1]]
+                pair = [(r[6], *r[8:10], r[10]) for r in rows[i-1:i+1]]
                 print(movie.name, "overrun", i, pair)
-                if pair[0][1:] != (47, 0) or pair[1] != (1217, 66, 8):
+                if (pair[0][1:] != (47, 0, (0xa105, 15, 5, 3, pair[0][0]+255)) or
+                        pair[1] != (1217, 66, 8, (0xa105, 18, 5, 3, 1472))):
                     raise ValueError(pair)
                 continue
             result = check(rows) if roof else main_room(rows)
