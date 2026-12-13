@@ -151,6 +151,11 @@ def check_layout(prg, directory):
           ["WallCheck.clear", "WallCheck.layout"])
 
 
+def check_coins(directory):
+    source = Path(__file__).with_name("wall-coin.lean.in").read_text()
+    check(directory, "CoinCode", scoped(source, "CoinCode"), ["CoinCode.tiles"])
+
+
 def check_contact(directory):
     text = Path(__file__).with_name("global-contact.lean.in").read_text()
     route = Path(__file__).with_name("foot-route.lean.in").read_text()
@@ -197,6 +202,7 @@ def prove(prg, directory, *, contact_only=False):
     check_movement(prg, directory)
     check_image(directory)
     check_layout(prg, directory)
+    check_coins(directory)
     check_contact(directory)
     if not contact_only:
         check_remaining(prg, directory)
