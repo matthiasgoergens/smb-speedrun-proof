@@ -1,0 +1,85 @@
+import Speedrun.DriftCount
+import Speedrun.EntryCrossing
+
+namespace Speedrun.Warps.Skid
+open Selector Offsets
+
+/-- The two large resets lie in a single eleven-pixel falling band.
+Only the two endpoints need a height constraint. -/
+def FallingSpan (i j : Nat) (z : Int) :=
+  ∃ (y u : Nat → Int) (g : Int), 96 ≤ g ∧ 0 ≤ u i ∧ y j - y i < 2816 ∧
+    (∀ t, i ≤ t → t < j →
+      y t + u t ≤ y (t+1) ∧ min 1024 (u t + g) ≤ u (t+1)) ∧
+    (z < 478*256 → 135 ≤ g ∨ 115 ≤ u i) ∧
+    (478*256 ≤ z → z < 479*256 → 101 ≤ g ∨ 16 ≤ u i)
+
+/-- Near 477 the fall must already be fast. One pixel deeper a
+medium-flight phase check suffices. At 479 no phase is needed. -/
+def ResetSpan (x v : Nat → Int) (a b : Nat) :=
+  ∀ i j, a+1 ≤ i → j < b → LargeReset x v i → LargeReset x v j →
+    477*256 ≤ x b → i+7 ≤ j →
+    (478*256 ≤ x b → i+8 ≤ j) → (479*256 ≤ x b → i+9 ≤ j) →
+    FallingSpan i j (x b) ∨ (478*256 ≤ x b ∧ DescentPair i j)
+
+theorem ResetSpan.near (steps : BurstSteps x v f (a+1) b)
+    (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
+    (opening : Drop.Opening x s) (right : x (a+1) < 469*256)
+    (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112) (quiet : ¬ FastFour x v (a+1) b)
+    (check : ResetSpan x v a b) : x b < 477*256 := by
+  apply Int.lt_of_not_ge
+  intro far
+  obtain ⟨eight,nine,ten⟩ := steps.deep start candidate opening right deadline quiet
+  have many := eight far
+  obtain ⟨i,j,lo,gap,hi,first,last⟩ := resetCount.span (by omega :
+    1 ≤ resetCount x v (a+1) (b-a-1))
+  have := candidate.1.2.2.1
+  rcases check i j lo (by omega) first last far (by omega) (by omega) (by omega) with
+    ⟨y,u,g,rate,down,dist,moves,quick,medium⟩ | ⟨deep,pair⟩
+  · obtain ⟨len,gravity,speed,late⟩ := bandSpan i j (by omega) rate down dist moves
+    by_cases deep : 478*256 ≤ x b
+    · have := late (by omega)
+      have := medium deep (by omega)
+      omega
+    have := quick (by omega)
+    omega
+  have := pair.close
+  omega
+
+/-- No first-push index or bound on the number of pushes is supplied.
+The vertical checks concern only large resets, and the recovery
+probe is needed only when the release is short. -/
+def ResetCoverage (rom : ROM) (x : Nat → Int) (a b : Nat) :=
+  466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
+  (a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 →
+    ∃ v f air, Recovery.Trace x b 24 v f ∧ TailCalls rom x b v f air) ∧
+  ∃ v f, Recovery.Trace x b 21 v f ∧
+    (x b < 477*256 → TopContact rom (x (b+2)) (v 2) ∨ FeetContact rom (x (b+2)) (v 2)) ∧
+    (477*256 ≤ x b → ∃ u g, u (a+1) ≤ (255 : Int) ∧ BurstSteps x u g (a+1) b ∧
+      ¬ FastFour x u (a+1) b ∧ ResetSpan x u a b)
+
+theorem ResetCoverage.excluded (code : PairCode rom) (side : TopCode rom)
+    (room : FreezeSearch.Room x n count) (short : n ≤ 576)
+    (candidate : FourTwo.Contender x a b) (opening : Drop.Opening x s)
+    (cover : ResetCoverage rom x a b) : False := by
+  obtain ⟨left,right,extra,v,f,recovery,contact,deep⟩ := cover
+  have early := ((schedule candidate opening).2.2 left right).2.2.2.1
+  have deadline (one : a = 200) (two : b = 213) (lo : 477*256 ≤ x b)
+      (hi : x b < 478*256) : lost x b ≤ 14112 := by
+    obtain ⟨_,_,_,trace,calls⟩ := extra one two lo hi
+    have := (tailDeadline code.movement room short early trace calls).1
+    omega
+  have near : x b < 477*256 := by
+    apply Int.lt_of_not_ge
+    intro far
+    obtain ⟨u,g,start,steps,quiet,check⟩ := deep far
+    exact Int.not_lt.mpr far (check.near steps start candidate opening right deadline quiet)
+  obtain ⟨low,high,fast⟩ := secondByTrace candidate left recovery near
+  rcases contact near with top | foot
+  · have := top.slow side code.wall low high
+    omega
+  have := foot.slow code.direction code.foot code.probe code.scroll code.head code.bump
+    code.wall low (by omega)
+  omega
+
+end Speedrun.Warps.Skid
+#print axioms Speedrun.Warps.Skid.ResetCoverage.excluded

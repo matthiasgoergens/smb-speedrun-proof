@@ -72,7 +72,7 @@ unless a fast four-move stretch occurs. -/
 theorem BurstSteps.deep (steps : BurstSteps x v f (a+1) b)
     (start : v (a+1) ≤ 255) (candidate : FourTwo.Contender x a b)
     (opening : Drop.Opening x s) (right : x (a+1) < 469*256)
-    (deadline : lost x b ≤ 14112) (quiet : ¬ FastFour x v (a+1) b) :
+    (deadline : a = 200 → b = 213 → 477*256 ≤ x b → x b < 478*256 → lost x b ≤ 14112) (quiet : ¬ FastFour x v (a+1) b) :
     let c := resetCount x v (a+1) (b-a-1)
     (477*256 ≤ x b → 8 ≤ c) ∧ (478*256 ≤ x b → 9 ≤ c) ∧
     (479*256 ≤ x b → 10 ≤ c) := by
@@ -83,10 +83,38 @@ theorem BurstSteps.deep (steps : BurstSteps x v f (a+1) b)
   have endTime : a+1+(b-a-1) = b := by omega
   have bound := steps.countBound start (by omega : a+1+(b-a-1) ≤ b) (by omega) quiet
   rw [endTime] at bound
-  unfold lost at pre deadline
+  have post := candidate.2.1
+  obtain ⟨_,_,_,_,_,_,_,_,r,g,trace,_⟩ := candidate.1
+  have cost := (pairedRecovery trace).2
+  unfold lost at pre deadline post cost
   dsimp only
   refine ⟨?_,?_,?_⟩ <;> intro far <;> by_cases early : a ≤ 199 <;> omega
+
+def LargeReset (x v : Nat → Int) (t : Nat) :=
+  v (t+1) ≤ 255 ∧ x t+64 < x (t+1)
+
+/-- The first and last counted updates have at least count−1
+moves between their indices, even if the drift reverses. -/
+theorem resetCount.span (many : 1 ≤ resetCount x v l k) :
+    ∃ i j, l ≤ i ∧ i + resetCount x v l k ≤ j+1 ∧ j < l+k ∧
+      LargeReset x v i ∧ LargeReset x v j := by
+  induction k with
+  | zero => simp [resetCount] at many
+  | succ k ih =>
+    rw [resetCount] at many ⊢
+    split at many
+    · rename_i hit
+      rw [ite_eq_left hit]
+      by_cases prior : 1 ≤ resetCount x v l k
+      · obtain ⟨i,j,lo,gap,hi,first,_⟩ := ih prior
+        exact ⟨i,l+k,lo,by omega,by omega,first,hit⟩
+      exact ⟨l+k,l+k,by omega,by omega,by omega,hit,hit⟩
+    · rename_i miss
+      rw [ite_eq_right miss]
+      obtain ⟨i,j,lo,gap,hi,first,last⟩ := ih (by omega)
+      exact ⟨i,j,lo,by omega,by omega,first,last⟩
 
 end Speedrun.Warps.Skid
 #print axioms Speedrun.Warps.Skid.BurstSteps.countBound
 #print axioms Speedrun.Warps.Skid.BurstSteps.deep
+#print axioms Speedrun.Warps.Skid.resetCount.span
