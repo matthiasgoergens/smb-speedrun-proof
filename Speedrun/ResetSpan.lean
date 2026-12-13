@@ -1,3 +1,4 @@
+import Speedrun.RetreatFall
 import Speedrun.Restart
 import Speedrun.ResetRetreat
 import Speedrun.FastTrace
@@ -71,12 +72,15 @@ def ResetSpan (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
       ((∃ y u, FastPath rom x y u m j) ∨ FastTrace rom x i m j) ∨
       Restart rom x v i j ∨ ResetLaunch rom x a i (ResetSign rom x i)
 
+def SpanChoice (rom : ROM) (x v : Nat → Int) (a c : Nat) :=
+  RetreatPass x v (a+1) c ∨ ResetSpan rom x v a c
+
 /-- Either account for two backwards wall corrections, or check the
 reset span through release or just up to the first exit from the strip. -/
 def ResetCheck (rom : ROM) (x v : Nat → Int) (a b : Nat) :=
-  TwoBacks x v (a+1) b ∨ ResetSpan rom x v a b ∨
+  TwoBacks x v (a+1) b ∨ SpanChoice rom x v a b ∨
     ∀ c, a+1 ≤ c → c ≤ b → (∀ t, a+1 ≤ t → t ≤ c → x t < 479*256) →
-      (c=b ∨ (c<b ∧ 479*256 ≤ x (c+1) ∧ 478*256 ≤ x c)) → ResetSpan rom x v a c
+      (c=b ∨ (c<b ∧ 479*256 ≤ x (c+1) ∧ 478*256 ≤ x c)) → SpanChoice rom x v a c
 
 theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Side.Code rom)
     (column : ColumnCode rom) (gate : FootGate rom) (init : x 0 ≤ 40*256)
@@ -94,7 +98,7 @@ theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Sid
   · exact backs.excluded steps start candidate opening right far deadline quiet
   obtain ⟨c,le,cover,reach,check⟩ : ∃ c, a+1 ≤ c ∧ c ≤ b ∧
       (c=b ∨ (478*256 ≤ x c ∧ x c < 479*256 ∧ 9 ≤ resetCount x v (a+1) (c-(a+1)))) ∧
-      ResetSpan rom x v a c := by
+      SpanChoice rom x v a c := by
     rcases checks with full | clipped
     · have := candidate.1.2.2.1
       exact ⟨b,by omega,by omega,.inl rfl,full⟩
@@ -123,6 +127,18 @@ theorem ResetCheck.near (code : PairCode rom) (floor : BandCode rom) (loop : Sid
     have := (pairedRecovery trace).2
     have := candidate.2.1
     unfold lost at *
+    omega
+  rcases check with pass | check
+  · have pre := candidate.2.2.1 s opening
+    have hit := candidate.1.1
+    have budget := retreatBudget candidate opening right far deadline
+    unfold lost at pre deadline
+    unfold slip at budget
+    apply pass.excluded prefixSteps start (by omega) prefixQuiet (by omega) right cost farC
+      (by unfold slip; omega)
+    rcases reach with eq | deep
+    · subst c
+      exact fun one two h ↦ deadline one two far h
     omega
   obtain ⟨i,m,j,lo,order,room,hi,spread,first,mid,last,inside,after⟩ :=
     prefixSteps.threeResets start (by omega) prefixQuiet right (by omega) cost farC many
