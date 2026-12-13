@@ -23,6 +23,28 @@ example (s : CPU) :
       (floorSetup (s.store 0x9f 0) 469 177) (fun h ↦ h == 176) = false := by
   branch_refl
 
+set_option maxHeartbeats 20000000 in
+theorem ceilingCode : CeilingCode rom := by
+  constructor
+  · intro s pixel y used route test lo hi bottom top
+    have p : pixel = 464 ∨ pixel = 465 ∨ pixel = 466 ∨ pixel = 467 ∨
+        pixel = 468 ∨ pixel = 469 ∨ pixel = 470 ∨ pixel = 471 := by omega
+    have k : y = 73 ∨ y = 74 ∨ y = 75 ∨ y = 76 ∨ y = 77 := by omega
+    rcases p with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+    all_goals rcases k with rfl|rfl|rfl|rfl|rfl
+    all_goals cases used <;> cases route <;> branch_refl
+  · intro s slot test ok
+    rcases ok with rfl|rfl <;> branch_refl
+#print axioms ceilingCode
+
+-- A zero threshold misclassifies the fresh brick as a solid tile.
+example (s : CPU) :
+    let t := ((s.store 0x9f 255).store 0x784 0).store 0x74e 1
+    ceilingPath (fun pc ↦ if pc = 0xdf8c then 0 else rom pc)
+      (ceilingSetup t 469 75 false) false .bump (fun _ ↦ true) = false := by
+  dsimp only
+  branch_refl
+
 private def sidePCs : List Nat := [0xde05,0xde2e] ++ bgPCs.filter (fun p ↦ p ≥ 0xdd66) ++
       helperPCs.filter (fun p ↦ p < 0x9c00 || (0xdebd ≤ p && p < 0xdec4) ||
         (0xdedd ≤ p && p < 0xdee8) || 0xdf8f ≤ p)

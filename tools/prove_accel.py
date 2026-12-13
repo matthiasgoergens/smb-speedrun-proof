@@ -22,7 +22,7 @@ def source(prg, *, skid=False):
     ]
     for start, end in ((0xB51C, 0xB5CC), (0xB5CC, 0xB624), (0xB0E9, 0xB12E), (0xB141, 0xB14F),
                        (0xB329, 0xB33E), (0xB450, 0xB51C), (0xB424, 0xB440),
-                       (0xBF09, 0xBF4D), (0xBFD7, 0xBFEF), (0xB35D, 0xB369), (0xB3AC, 0xB3B6), (0xDF4B, 0xDF8B),
+                       (0xBF09, 0xBF4D), (0xBFD7, 0xBFEF), (0xB35D, 0xB369), (0xB3AC, 0xB3B6), (0xDF4B, 0xDF8F),
                        (0xDC64, 0xDE03), (0x9BDD, 0x9BF6), (0xDEBD, 0xDF4B),
                        (0xDF8F, 0xDFB9), (0xE3AD, 0xE432),
                        (0xBCED, 0xBE70), (0x8E04, 0x8E19), (0x863F, 0x8643),
@@ -35,7 +35,7 @@ def source(prg, *, skid=False):
                        (0xF12A, 0xF282)):
         code = list(prg[start - 0x8000:end - 0x8000])
         lookup.append(f"if {start} ≤ pc ∧ pc < {end} then (#{code} : Array Nat)[pc-{start}]! else")
-    lookup.append("256")  # Invalid opcode outside the extracted ranges.
+    lookup.append("unextracted pc")  # Stuck in kernel reduction, including data reads.
     template = Path(__file__).with_name("selector-proof.lean.in").read_text()
     movement, marker, rest = template.partition("theorem padBlock")
     if not marker:
@@ -62,7 +62,7 @@ def main():
         )
         print(result.stdout, end="")
         result.check_returncode()
-        required = ("floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
+        required = ("ceilingCode", "floorCode", "gravityCode", "coast469", "sideCode", "fourPixelSchedule", "excludeFourPixels", "groundCrossing", "exclude199Release", "hotMoves", "sevenMoves",
                     "fiveMoves", "matchedRelease", "driftBound",
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit", "dropRooms")

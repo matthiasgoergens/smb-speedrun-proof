@@ -18,6 +18,7 @@ import Speedrun.SkidJump
 import Speedrun.CoastSide
 import Speedrun.CoastGravity
 import Speedrun.CoastFloor
+import Speedrun.CoastCeiling
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Lean
@@ -28,9 +29,15 @@ open Speedrun.Selector
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
+-- An omitted byte must never reduce to zero through BitVec.ofNat.
+opaque unextracted (_pc : Nat) : Nat := 256
+
 -- The local driver inserts the supplied cartridge ranges here.
 def rom : ROM := fun pc =>
   __ROM__
+
+-- The head classifier reads this table between two functions.
+example : (List.range 4).all (fun i ↦ rom (0xdf8b+i) < 256) = true := by decide +kernel
 
 -- Ask the kernel to check reflexivity directly on the branch tree.
 -- This avoids expanding all of the unreachable swimming branches.
