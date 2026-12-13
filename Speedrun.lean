@@ -83,6 +83,7 @@ import Speedrun.ApproachWall
 import Speedrun.RetreatForce
 import Speedrun.NineDrift
 import Speedrun.RecordedRun
+import Speedrun.FirstEight
 import Speedrun.RoutePrices
 import Speedrun.SearchRetries
 import Speedrun.RestartWindow
