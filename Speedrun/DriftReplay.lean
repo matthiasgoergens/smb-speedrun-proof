@@ -259,4 +259,78 @@ theorem Tick.release (code : Code rom) (transit : Transit.Code rom) (pair : Pair
 
 #print axioms Tick.hit
 #print axioms Tick.release
+
+/-- Absolute pad-entry states for one recorded impact and recovery.
+The last drift tick must itself produce the recovery push. -/
+structure Segment (rom : ROM) (x : Nat → Int) (a b k : Nat) (frames : Nat → CPU) : Prop where
+  duration : a+2 ≤ b
+  position : ∀ i, a ≤ i → i ≤ b+k → coord (frames i).ram = x i
+  bounded : (velocity (frames a).ram).bounded false
+  impact : Tick rom (frames a) (frames (a+1)) ImpactMark
+  drift : ∀ i, a+1 ≤ i → i < b → Tick rom (frames i) (frames (i+1))
+    (fun es last ↦ i+1 = b → ReachesWall es ∧ PushMark last)
+  recovery : ∀ i, b ≤ i → i < b+k → Active rom (frames i) (frames (i+1)) ∨
+    EqualMotion (frames i).ram (frames (i+1)).ram
+
+def shiftFrames (frames : Nat → CPU) (b i : Nat) := frames (b+i)
+
+theorem Segment.project (code : Code rom) (transit : Transit.Code rom) (pair : PairCode rom)
+    (seg : Segment rom x a b k frames)
+    (bounds : ∀ i, a ≤ i → i ≤ b+k → 128*256 ≤ x i ∧ x i < 16777216-256) :
+    x (a+1) - x a ≤ 384 ∧ FreezeSearch.MotionPrefix x a b ∧
+    Replay rom x b k (shiftFrames frames b) := by
+  have time := seg.duration
+  have margin (i : Nat) (lo : a ≤ i) (hi : i ≤ b+k) :
+      128*256 ≤ coord (frames i).ram ∧ coord (frames i).ram < 16777216-256 := by
+    rw [seg.position i lo hi]
+    exact bounds i lo hi
+  obtain ⟨hit,slow,ready⟩ := seg.impact.hit code transit pair seg.bounded
+    (by have := margin a (by omega) (by omega); omega) (margin (a+1) (by omega) (by omega)).2
+  rw [seg.position _ (by omega) (by omega),seg.position _ (by omega) (by omega)] at hit
+  have prepared (i : Nat) (lo : a+1 ≤ i) (hi : i ≤ b) : Prepared rom (frames i) := by
+    induction lo with
+    | refl => exact ready
+    | @step i low ih =>
+      change a+1 ≤ i at low
+      exact ((seg.drift i low hi).drift code transit pair (ih (by omega))
+        (margin i (by omega) (by omega)).1 (margin (i+1) (by omega) (by omega)).2).1
+  refine ⟨hit,⟨speeds frames,faces frames,slow,?_⟩,?_,?_,?_,?_,?_⟩
+  · intro i lo hi
+    have step := ((seg.drift i lo (by omega)).drift code transit pair
+      (prepared i lo (by omega)) (margin i (by omega) (by omega)).1
+      (margin (i+1) (by omega) (by omega)).2).2
+    rw [seg.position _ (by omega) (by omega),seg.position _ (by omega) (by omega)] at step
+    exact step
+  · have last := (seg.drift (b-1) (by omega) (by omega)).release code transit pair
+      (prepared _ (by omega) (by omega))
+      (by have := margin (b-1) (by omega) (by omega); omega)
+      (fun _ _ h ↦ h (by omega))
+    rw [show b-1+1=b by omega] at last
+    exact last
+  · intro i hi
+    exact seg.position _ (by omega) (by omega)
+  · intro i hi
+    exact (bounds _ (by omega) (by omega)).1
+  · intro i hi
+    exact (bounds _ (by omega) (by omega)).2
+  intro i hi
+  exact seg.recovery (b+i) (by omega) (by omega)
+
+open Offsets
+
+/-- A competitive room has too little slack to get near page 0
+after reaching this wall, or near the upper coordinate wrap. -/
+theorem segmentBounds {x : Nat → Int} (start : x 0 ≤ (40*256 : Int))
+    (cap : ∀ i < n, x (i+1) ≤ x i + 640) (pipe : 1348*256 ≤ x n)
+    (early : n ≤ 576) (hit : 466*256 ≤ x (a+1)) (duration : a+2 ≤ b) (finish : b+k ≤ n)
+    (i : Nat) (lo : a ≤ i) (hi : i ≤ b+k) :
+    128*256 ≤ x i ∧ x i < 16777216-256 := by
+  have := mono cap (a := 0) (b := a+1) (by omega) (by omega)
+  have := mono cap (a := 0) (b := i) (by omega) (by omega)
+  have := mono cap (a := i) (b := n) (by omega) (by omega)
+  unfold lost at *
+  omega
+
+#print axioms Segment.project
+#print axioms segmentBounds
 end Speedrun.Warps.Skid.PadMotion
