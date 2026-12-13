@@ -14,7 +14,7 @@ import Speedrun.BlockWrites
 import Speedrun.HeadDispatch
 import Speedrun.Helper
 import Speedrun.Impede
-import Speedrun.RecoveryCPU
+import Speedrun.SkidJump
 import Speedrun.FrictionModel
 import Speedrun.LaunchBound
 import Lean

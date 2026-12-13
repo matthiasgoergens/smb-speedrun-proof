@@ -12,7 +12,7 @@ from replay import read_rom
 PRG_DIGEST = "5374abb64cfb9b5d961856c60166cedc55859164cf2b8867730e144fa2bdd594"
 
 
-def source(prg):
+def source(prg, *, skid=False):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
     # Literal table entries avoid expensive array reduction on indexed reads.
@@ -35,33 +35,45 @@ def source(prg):
         lookup.append(f"if {start} ≤ pc ∧ pc < {end} then (#{code} : Array Nat)[pc-{start}]! else")
     lookup.append("256")  # Invalid opcode outside the extracted ranges.
     template = Path(__file__).with_name("selector-proof.lean.in").read_text()
+    movement, marker, rest = template.partition("theorem padBlock")
+    if not marker:
+        raise ValueError("missing end of movement proofs")
+    template = movement + Path(__file__).with_name("skid.lean.in").read_text()
+    if not skid:
+        template += "\n" + marker + rest
     return template.replace("__ROM__", "\n  ".join(lookup))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
+    parser.add_argument("--skid", action="store_true",
+                        help="check the 4-2 skid proof and its movement dependencies only")
     args = parser.parse_args()
     prg = read_rom(args.rom)[16:16 + 32768]
     with tempfile.TemporaryDirectory(prefix="smb-selector-") as directory:
         path = Path(directory) / "SelectorProof.lean"
-        path.write_text(source(prg))
+        path.write_text(source(prg, skid=args.skid))
         result = subprocess.run(
             ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(path)],
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
         print(result.stdout, end="")
         result.check_returncode()
-        for name in ("animation", "selector", "automaticPipe", "animationModel", "selectorModel",
-                     "padBlock", "directionBlock", "jumpGate", "crouchBlock",
-                     "selectorChain", "directionModel", "jumpTree", "launchModel", "landing",
-                     "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
-                     "moveModel", "motionCalls", "motionCap", "motionOpening", "motionRecovery", "leftPush",
-                     "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe", "backgroundCap",
-                     "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer", "bufferOffset", "footProbe", "pipeTests", "areaPointer",
-                     "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
-                     "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
-                     "parserHelpers", "warpMeter", "queueInvariant", "queuePipe"):
+        required = ("motionRecovery", "leftPush", "jumpCode", "skidJump")
+        if not args.skid:
+            required += (
+                "animation", "selector", "automaticPipe", "animationModel", "selectorModel",
+                "padBlock", "directionBlock", "jumpGate", "crouchBlock",
+                "selectorChain", "directionModel", "jumpTree", "launchModel", "landing",
+                "frictionBlock", "frictionModel", "moveEntry", "moveBodyProof",
+                "moveModel", "motionCalls", "motionCap", "motionOpening",
+                "impedeBlock", "impedePosition", "correctedCap", "backgroundSafe", "backgroundCap",
+                "helperPreserves", "ordinaryCap", "headDispatch", "blockPreserves", "blockCap", "bufferPointer", "bufferOffset", "footProbe", "pipeTests", "areaPointer",
+                "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
+                "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
+                "parserHelpers", "warpMeter", "queueInvariant", "queuePipe")
+        for name in required:
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"
             if expected not in result.stdout.splitlines():
                 raise ValueError(f"missing or unexpected axiom report for {name}")

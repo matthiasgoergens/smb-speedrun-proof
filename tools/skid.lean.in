@@ -1,0 +1,38 @@
+section
+open Speedrun.Warps.Skid
+
+set_option maxHeartbeats 4000000 in
+private theorem probes (s : CPU) (pixel : Nat) (low : 477 ≤ pixel) (high : pixel ≤ 487)
+    (test : CPU → Bool) :
+    hitHead rom (embedded s pixel) test = test (afterHead s pixel) ∧
+    leftFoot rom (afterHead s pixel) test = test (afterLeft s pixel) ∧
+    rightFoot rom (afterLeft s pixel) test = test (afterRight s pixel) := by
+  have h : pixel = 477 ∨ pixel = 478 ∨ pixel = 479 ∨ pixel = 480 ∨ pixel = 481 ∨
+      pixel = 482 ∨ pixel = 483 ∨ pixel = 484 ∨ pixel = 485 ∨ pixel = 486 ∨
+      pixel = 487 := by omega
+  rcases h with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals refine ⟨?_,?_,?_⟩
+  all_goals run_tac
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let some (_,_,rhs) := (← Lean.instantiateMVars (← g.getType)).cleanupAnnotations.eq?
+      | throwError "expected probe equality"
+    g.assign (← Lean.Meta.mkEqRefl rhs)
+
+private theorem footExit (s : CPU) (p : Nat) (test : CPU → Bool) :
+    finish rom (afterRight s p) (afterLeft s p).a test = test (afterFeet s p) := by
+  branch_refl
+
+theorem jumpCode : JumpCode rom := by
+  intro s p test low high
+  have stages := probes s p low high
+  unfold bounce
+  rw [(stages _).1,(stages _).2.1,(stages _).2.2,footExit]
+  exact Speedrun.Warps.Skid.result impedeBlock s p test
+
+theorem skidJump (x v : Nat → Int) (f : Nat → Nat) (air : Nat → Bool) (b : Nat) :
+    type_of% (underCeiling (x := x) (b := b) (v := v) (f := f) (air := air)
+      motionCode impedeBlock jumpCode) :=
+  underCeiling motionCode impedeBlock jumpCode
+#print axioms jumpCode
+#print axioms skidJump
+end

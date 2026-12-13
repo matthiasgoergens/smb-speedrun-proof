@@ -143,6 +143,33 @@ def controls(cpu):
     return len(trials)
 
 
+def ceiling(cpu):
+    """SkidJump.embedded inputs. Stop the open control at the side probes."""
+    ram = cpu.memory
+    for pixel, speed, block in product(range(477, 488), range(-40, 41), (0x23, 0)):
+        ram[PAGE], ram[PIXEL] = divmod(pixel, 256)
+        ram[0xEB], ram[0xCE], ram[0x9F], ram[0x45] = 14, 172, 252, 1
+        ram[0x66E], ram[0x67E], ram[0x67F], ram[0x70E] = block, 0x52, 0x52, 0
+        force = (pixel + speed) % 256
+        ram[SPEED], ram[FORCE], ram[COLLISION] = speed % 256, force, 255
+        cpu.pc, cpu.x, cpu.y, cpu.sp, cpu.p = 0xDCC1, 0, 14, 0xFD, cpu.UNUSED
+        cpu.stPushWord(0x7FFF)
+        ram.writes.clear()
+        hit = False
+        for _ in range(400):
+            if cpu.pc == ENTRY:
+                hit = True
+            if cpu.pc in (0xDD5E, 0x8000):
+                break
+            cpu.step()
+        actual = cpu.pc, hit, ram[SPEED], ram[FORCE], cpu.sp
+        goal = (0x8000, True, min(speed, 0) % 256, force, 0xFD) if block else (
+            0xDD5E, False, speed % 256, force, 0xFB)
+        if actual != goal:
+            raise ValueError((pixel, speed, block, actual, goal))
+    print("4-2 ceiling: 891 corrections checked, 891 open controls reached the side probes")
+
+
 def check(rom):
     prg = read_rom(rom)[16:16 + 32768]
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
@@ -155,6 +182,7 @@ def check(rom):
             raise ValueError(f"{case}: ROM {actual}, expected {model}")
         count += 1
     detected = controls(cpu)
+    ceiling(cpu)
     print(f"{rom}: {count} ImpedePlayerMove cases matched; {detected} mutations detected")
 
 

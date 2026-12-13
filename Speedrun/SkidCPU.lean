@@ -22,11 +22,10 @@ def Call (rom : ROM) (i : Nat) (x y v w : Int) (face next : Nat) (air : Bool) :=
       ((r 0x33).toNat = next ∧
        ((coord r = y ∧ (velocity r).units = w) ∨ (y ≤ x ∧ w ≤ 255)))) = true
 
-theorem Call.bounds (code : MotionCode rom) (call : Call rom i x y v w face next air)
-    (early : i < 9 → air = false ∨ w ≤ 255) :
+theorem Call.bounds (code : MotionCode rom) (call : Call rom i x y v w face next air) :
     Recovery.Step v w face next ∧ y - x ≤ max 0 (16*(w/256)) ∧
-    (i = 0 → 0 ≤ v → v ≤ 255 → w ≤ 456) ∧
-    (i < 9 → 256 ≤ v → v < 2816 → next ≠ 1 → w ≤ 456 ∨ (face ≠ 1 ∧ w ≤ v)) := by
+    (air = false ∨ w ≤ 255 → i = 0 → 0 ≤ v → v ≤ 255 → w ≤ 456) ∧
+    (air = false ∨ w ≤ 255 → 256 ≤ v → v < 2816 → next ≠ 1 → w ≤ 456 ∨ (face ≠ 1 ∧ w ≤ v)) := by
   obtain ⟨s,reg,f,pad,buttons,ready,rfl,rfl,left,speed,faceEq,raw,filter,spring,
     start,margin,land,table,rfl,observed⟩ := call
   obtain ⟨z,step,ground,result⟩ :=
@@ -40,12 +39,12 @@ theorem Call.bounds (code : MotionCode rom) (call : Call rom i x y v w face next
         simp only [Velocity.units,signedByte]
         split <;> omega
       omega
-    · intro zero lo hi
-      rcases early (by omega) with g | slow
+    · intro early zero lo hi
+      rcases early with g | slow
       · exact (ground g).first lo hi (left zero)
       · omega
-    · intro small pos low away
-      rcases early small with g | slow
+    · intro early pos low away
+      rcases early with g | slow
       · exact (ground g).skid pos low away
       · omega
   · refine ⟨?_,by omega,by omega,by omega⟩
@@ -61,17 +60,27 @@ structure Sequence (rom : ROM) (x : Nat → Int) (b : Nat)
       36 0xdf4b (s.store 0 2) = true
   calls : ∀ i < 27, Call rom i (x (b+i)) (x (b+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i)
 
-theorem Sequence.run (code : MotionCode rom) (impede : ImpedeBlock rom)
-    (seq : Sequence rom x b v f air)
-    (ground : ∀ i < 9, air i = false ∨ v (i+1) ≤ 255) : Run x b v f := by
+theorem Sequence.start (impede : ImpedeBlock rom) (seq : Sequence rom x b v f air) :
+    0 ≤ v 0 ∧ v 0 ≤ 255 := by
   obtain ⟨s,range,slow,seen⟩ := seq.push
   rw [left_push impede s range slow (fun p u t ↦ decide (p = x b ∧ u = v 0 ∧ t = 16)),
       decide_eq_true_eq] at seen
   have start := seen.2.1
-  have data := fun i hi ↦ Call.bounds code (seq.calls i hi) (ground i)
-  exact ⟨⟨by omega,fun i hi ↦ (data i hi).1,fun i hi ↦ (data i hi).2.1⟩,
-    (data 0 (by decide)).2.2.1 rfl (by omega) (by omega),
-    fun i hi ↦ (data i (by omega)).2.2.2 hi⟩
+  omega
+
+theorem Sequence.trace (code : MotionCode rom) (impede : ImpedeBlock rom)
+    (seq : Sequence rom x b v f air) : Recovery.Trace x b 27 v f :=
+  ⟨(seq.start impede).2,fun i hi ↦ (Call.bounds code (seq.calls i hi)).1,
+    fun i hi ↦ (Call.bounds code (seq.calls i hi)).2.1⟩
+
+theorem Sequence.run (code : MotionCode rom) (impede : ImpedeBlock rom)
+    (seq : Sequence rom x b v f air)
+    (ground : ∀ i < 9, air i = false ∨ v (i+1) ≤ 255) : Run x b v f := by
+  have data := fun i hi ↦ (Call.bounds code (seq.calls i hi)).2.2
+  have start := seq.start impede
+  exact ⟨seq.trace code impede,
+    (data 0 (by decide)).1 (ground 0 (by decide)) rfl start.1 start.2,
+    fun i hi ↦ (data i (by omega)).2 (ground i hi)⟩
 
 theorem protectedRelease (code : MotionCode rom) (impede : ImpedeBlock rom)
     (seq : Sequence rom x b v f air)
