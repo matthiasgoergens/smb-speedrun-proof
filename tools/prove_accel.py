@@ -12,7 +12,7 @@ from replay import read_rom
 PRG_DIGEST = "5374abb64cfb9b5d961856c60166cedc55859164cf2b8867730e144fa2bdd594"
 
 
-def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=False, page_gate=False, drift_entry=False):
+def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=False, page_gate=False, drift_entry=False, reset=False):
     if hashlib.sha256(prg).hexdigest() != PRG_DIGEST:
         raise ValueError("expected the World NTSC PRG")
     if gap:
@@ -43,6 +43,22 @@ def source(prg, *, skid=False, walls=False, rising=False, foot_route=False, gap=
     movement, marker, rest = template.partition("theorem padBlock")
     if not marker:
         raise ValueError("missing end of movement proofs")
+    if reset:
+        prefix = movement[:movement.index("open Speedrun.Selector.Background")]
+        selectors = movement[movement.index("-- Reduce concrete instructions"):]
+        proof = """
+open Speedrun.Warps.Skid in
+theorem resetGround :
+    (Selector rom ∧ Animation rom ∧ DirectionBlock rom) ∧
+    ∀ v f, GroundSelection rom v f → 512 ≤ v 1 → 248 ≤ v 2 → v 2 ≤ 255 →
+      704 ≤ v 3 → f 3 ≠ 1 → False := by
+  refine ⟨⟨selector,animation,directionBlock⟩,?_⟩
+  intro v f path fast low slow high away
+  exact (path.reset motionCode fast low slow).incompatible motionCode high away
+#print axioms resetGround
+"""
+        return ("import Speedrun.ResetDirection\n" + prefix + selectors + proof).replace(
+            "__ROM__", "\n  ".join(lookup))
     wall_proofs = Path(__file__).with_name("walls.lean.in").read_text()
     pages = [int.from_bytes(prg[i:i+256], "little") for i in range(0, len(prg), 256)]
     wall_proofs = wall_proofs.replace("__MASK_PAGES__", str(pages))
@@ -80,6 +96,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
     scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--reset", action="store_true",
+                       help="check the grounded third move after a slow second recovery move")
     scope.add_argument("--drift-entry", action="store_true",
                        help="check empty probes at the wall crossing and above the top surface")
     scope.add_argument("--page-gate", action="store_true",
@@ -100,7 +118,7 @@ def main():
         path = Path(directory) / "SelectorProof.lean"
         path.write_text(source(prg, skid=args.skid, walls=args.walls, rising=args.rising,
                                foot_route=args.foot_route, gap=args.gap, page_gate=args.page_gate,
-                               drift_entry=args.drift_entry))
+                               drift_entry=args.drift_entry, reset=args.reset))
         result = subprocess.run(
             ["nice", "ionice", "-c", "3", "lake", "env", "lean", str(path)],
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -120,7 +138,9 @@ def main():
                     "excludeHappy212", "motionRecovery", "leftPush", "directionBlock", "scrollWitness",
                     "bumpSlot", "bumpStopped", "jumpCode", "skidJump", "skidSplit",
                     "bandCode", "clearFeet", "footBoundary", "rejectEightExample", "approachDeadlines", "boundFirstWall", "excludeLinkedWall", "excludeSecondWall", "secondSpeed", "flightRooms", "snapCode", "topCode", "excludeTopBand", "excludeTopTerminal", "lowerHeadCode", "clearCode", "topGeometry", "lastProbeHeight", "excludeTopInterruption", "pairedRooms", "dropRooms")
-        if args.drift_entry:
+        if args.reset:
+            required = ("animation", "selector", "directionBlock", "motionRecovery", "resetGround")
+        elif args.drift_entry:
             required = drift_checks
         elif args.page_gate:
             required = page_checks
@@ -150,7 +170,7 @@ def main():
                 "indexCap", "slotPreserved", "pageCleared", "indexedPipe", "scorePipe",
                 "graphicsBudget", "graphicsPipe", "queueReset", "areaStreak", "paletteCursor",
                 "parserHelpers", "warpMeter", "queueInvariant", "queuePipe")
-        if not (args.rising or args.foot_route or args.gap or args.page_gate or args.drift_entry) and "'maskAudit' does not depend on any axioms" not in result.stdout.splitlines():
+        if not (args.reset or args.rising or args.foot_route or args.gap or args.page_gate or args.drift_entry) and "'maskAudit' does not depend on any axioms" not in result.stdout.splitlines():
             raise ValueError("missing or unexpected axiom report for maskAudit")
         for name in required:
             expected = f"'{name}' depends on axioms: [propext, Classical.choice, Quot.sound]"

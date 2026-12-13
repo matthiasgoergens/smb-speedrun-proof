@@ -2918,13 +2918,38 @@ least 25 at the airborne selector. The ROM can preserve that
 value through both calls only by coasting on neutral input, which
 cannot produce the first speed of at least 512 from at most 255.
 
-For the grounded third call, `ResetGround` links the output speed
-and facing to the motion routine. Acceleration requires filtered
-Right. Raw Right would set the facing to Right. If both direction
-bits are set, the certificate requires a cleared input velocity,
-so the gain of at most 456 is insufficient. This last condition
-is an explicit skid assumption. The proof does not establish that
-every run supplies the contact, motion or RAM links above.
+For the grounded third call, acceleration requires filtered Right.
+Raw Right sets the facing to Right. With both directions pressed,
+`ResetGround` now accepts either input speed at most 247 or an
+adder at most 448. Either keeps the output below 704.
+
+`GroundSelection` provides a second way to check this case without
+assuming that opposing inputs clear velocity. At the selector
+($b51c), an adder above 448 requires the doubled run rate. With
+both directions pressed, the stored movement direction must then
+be 3, facing must differ from 3, and B or the run timer must be
+active. The following argument excludes direction 3 when the
+direction and motion observations are linked.
+
+* The first speed of at least 512 has a nonzero high byte. The
+  direction update at $b141 therefore writes 1 or 2.
+* If the second move's animation at $b58f changes that direction
+  to 3, it clears both velocity bytes. Starting at zero, coasting
+  leaves zero and every friction table and filtered button pair
+  leaves a low byte at most 228. The required 248–255 is impossible
+  if the collision preserves the low byte.
+* The second direction update can preserve its input or write 1
+  or 2. It cannot introduce 3.
+
+The proof still needs the call observations, their RAM links,
+ordinary land physics and contact coverage. It allows observations
+of the directions directly in place of reconstructing the writes.
+To check the four code contracts and the grounded exclusion on
+the supplied NTSC cartridge, run
+
+```sh
+nice ionice -c 3 uv run --no-project tools/prove_accel.py --reset "$rom"
+```
 
 ### Pipe scroll checks
 
