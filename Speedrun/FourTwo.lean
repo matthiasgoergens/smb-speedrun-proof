@@ -7,16 +7,16 @@ import Speedrun.Tunnel
 namespace Speedrun.Warps.FourTwo
 open Offsets
 
-/-- A movement projection with a single block drift. Reserve the
+/-- A movement projection with eleven pushes after impact. Reserve the
 first 50 updates for the fall and the last six for braking. -/
 private def pos (i : Nat) : Int :=
   let full := 10240 + 640*(i : Int)
   if i ≤ 50 then full - deficit drop i
   else if i ≤ 200 then full - 17632
-  else if i ≤ 219 then 120608 + 224*((i : Int)-200)
-  else if i ≤ 240 then full - 25536 - deficit recover (i-219)
-  else if i ≤ 571 then full - 32336
-  else full - 32336 - deficit stop (i-571)
+  else if i ≤ 212 then 120992 + 256*((i : Int)-201)
+  else if i ≤ 245 then full - 22112 - deficit release (i-212)
+  else if i ≤ 571 then full - 32320
+  else full - 32320 - deficit stop (i-571)
 
 private theorem window {a k : Nat} {f : Nat → Int}
     (h : ∀ j : Fin k, pos (a+j.val+1) - pos (a+j.val) ≤ min 640 (16*(f j.val/256))) :
@@ -25,7 +25,10 @@ private theorem window {a k : Nat} {f : Nat → Int}
 set_option maxHeartbeats 2000000 in
 theorem main_witness : Main pos 577 := by
   refine ⟨by decide,window ?_,?_,by decide,
-    .drift 200 (by decide) (by decide) (by decide +kernel) (window ?_),
+    .camera 132 (.run (.bump (.run .start (b := 200) (v := 112) (by decide) (by decide))
+      (b := 212) (t := 245) (v := 132)
+      ⟨by decide +kernel,by decide +kernel,by decide,by decide +kernel,
+       .inr ⟨rfl,window ?_⟩⟩) (by decide) (by decide)) (by decide +kernel),
     window ?_,by decide +kernel⟩
   · decide +kernel
   · have h : ∀ i : Fin 577, pos (i.val+1) ≤ pos i.val + 640 := by decide +kernel
