@@ -216,3 +216,33 @@ in the final 48 subpixels of pixel 468. Release occurs at tick
 first 48 subpixels of the cutoff pixel. These are necessary
 conditions. The [global proof](warps.md#which-late-releases-still-need-a-collision-explanation)
 adds local collision checks and bounds shallower releases.
+
+### Can two small moves lead to seven pushes?
+
+[EdgeDirection](../Speedrun/EdgeDirection.lean) examines moves
+two and three of the exceptional nine-move case. Move two ends
+before pixel 469. Under the column and side checks there is no
+forward correction there. The positive ordinary movement writes
+Right to $45 at $B141. Move three must gain at least 241 subpixels.
+A foot correction can add 256, but a negative speed byte would
+already have cost at least 16. A zero speed byte preserves Right.
+The transfer at $DD3D then selects the wrong side for a forward
+correction. This needs the saved direction to survive between
+updates and the observed movement and collision paths to agree.
+
+```sh
+nice ionice -c 3 uv run tools/check_edge_direction.py "$rom" > /tmp/edge.txt
+```
+
+The py65 fixture starts at X = 468 + 48/256 with speed byte two.
+It runs the second direction update, omits the remaining services
+of that frame and runs the next player update through collision.
+The sweep covers all 256 saved pad bytes at heights 120 and 136
+with each facing direction. None of 1,024 unmodified cases gained
+241 subpixels. Changing $45 to Left before acceleration gave 128
+forward pushes but also changed some speeds. Changing it only
+after acceleration gave 128 pushes with identical input speeds
+to the direction update. The other 896 matched the unmodified
+case in every recorded output. Two fresh processes gave identical
+rows across all three conditions. The test uses synthetic states
+and does not establish power-on reachability.

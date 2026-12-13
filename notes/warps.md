@@ -202,7 +202,7 @@ The earlier clocks use [SecondSpan](../Speedrun/SecondSpan.lean).
 For the remaining clocks, consider a first-wall impact ending in
 [466, 469). Supply the approach calls before pixel 468, pipe entry
 and 24 recovery moves including the five detailed calls. Given
-the local checks below, [shallowRelease](../Speedrun/ShallowRelease.lean)
+the first set of local checks, [shallowRelease](../Speedrun/ShallowRelease.lean)
 proves that any remaining case must fit one row.
 
 | Main ticks | Pipe pixel | Latest release tick | Release position in pixels |
@@ -229,11 +229,50 @@ position must also be below pixel 467 plus the number of moves.
   uses the preceding input mask for negative speed and checks
   the next move if it gains more than 64 subpixels.
 
-These are necessary conditions for the remaining cases. There
-is no reachability claim for any row. `LateCheck` still requires
-`BumpEvidence` in those cases and for impacts outside the
-first-wall range. We have yet to derive the local checks and
-the remaining evidence from arbitrary cartridge play.
+### What survives the direction and recovery checks?
+
+[lateGate](../Speedrun/LateGate.lean) finds separated advances
+through 463 subpixels of loss, with one exception. In a nine-move
+drift Mario can start in the final 16 subpixels of pixel 467,
+advance 17–32 subpixels on each of the first two moves, then
+gain at least 241 on every remaining move. The
+[direction check](landing-resets.md#can-two-small-moves-lead-to-seven-pushes)
+excludes that pattern under linked movement and collision
+observations. `SmallLoss` asks for those observations in the
+exception and a flight, restart or landing check for a separated
+pair. This raises the minimum loss to 464 subpixels and the
+minimum drift length to ten moves.
+
+[releaseCap](../Speedrun/ReleaseCap.lean) derives the one-pixel
+limit on each move from the horizontal prefix and timing bounds.
+It charges an acceleration followed by a reset separately from
+one continuing to release. The velocity at release is unrestricted
+by this lemma. The approach and camera bounds then limit the gain
+between the impact and release pixels to ten. Recovery move two
+must retain positive speed to produce enough camera lead.
+
+If that move ends before pixel 478, `SecondCheck` asks for a top or
+foot contact, or two linked updates starting in the top row.
+The cartridge contracts contradict positive speed in that case.
+The first two recovery moves gain at most 96 subpixels, so release
+must reach pixel 477 plus 160 subpixels.
+
+Under these checks, [finalWindow](../Speedrun/ReleaseWindow.lean)
+forces the main room to take 576 ticks and the impact to occur at
+tick 200 in pixel 468. An earlier card then needs exactly 475 roof
+ticks. Release positions below are in 1/256 pixel units.
+
+| Release tick | Pipe pixel | Release position | Loss in subpixels |
+| ---: | ---: | ---: | ---: |
+| 212 | 1348 or 1349 | [122272, 122416) | 464–607 |
+| 213 | 1348 | [122464, 122624) | 464–671 |
+
+At pipe pixel 1349 the release must also be below 122368.
+These are necessary conditions. No row is known to be reachable.
+`LateCheck` still requires `BumpEvidence` in this final window
+and for impacts outside the first-wall range. Deriving the
+local checks and remaining evidence from arbitrary cartridge play
+is open.
 
 ### Which contacts still matter for the global minimum?
 
