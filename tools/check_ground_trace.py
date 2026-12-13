@@ -40,7 +40,7 @@ def branches(pads, first_seed):
         yield [(rng.choice(PADS), 0) for _ in range(LENGTH)]
 
 
-def trace(core_path, path, rom, pads, mask, first_seed):
+def trace(core_path, path, rom, pads, mask, first_seed, *, keep=0):
     core = state_api(core_path)
     if mask:
         enable = c.c_uint.in_dll(core, "quicknes_mask_enabled")
@@ -118,6 +118,7 @@ def trace(core_path, path, rom, pads, mask, first_seed):
             for trial, inputs in enumerate(branches(pads, first_seed)):
                 if not core.retro_unserialize(saved, size) or bytes(ram) != initial[0]:
                     raise ValueError("restore failed")
+                inputs = list(pads[ROOT:ROOT+keep]) + list(inputs[keep:])
                 pending.extend(inputs)
                 yield trial, 0, pads[ROOT-1], initial
                 for tick, pad in enumerate(inputs, 1):

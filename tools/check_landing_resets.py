@@ -48,7 +48,7 @@ def large(gain, speed):
     return gain > 64 and speed <= 0
 
 
-def collect(core_path, path, rom, pads, mask, seed):
+def collect(core_path, path, rom, pads, mask, seed, keep):
     # A second handle reads the live instrumented log while trace is suspended.
     core = state_api(core_path)
     if mask:
@@ -57,7 +57,7 @@ def collect(core_path, path, rom, pads, mask, seed):
     else:
         size = c.c_uint.in_dll(core, "retro_gap_count")
         log = ((c.c_uint*15)*8192).in_dll(core, "retro_gap_samples")
-    for trial, tick, buttons, (ram, events, _, _) in trace(core_path, path, rom, pads, mask, seed):
+    for trial, tick, buttons, (ram, events, _, _) in trace(core_path, path, rom, pads, mask, seed, keep=keep):
         if not tick:
             # The saved root RAM and events are valid, the live log is not.
             yield (trial, tick, buttons, ram), events, ()
@@ -70,8 +70,8 @@ def collect(core_path, path, rom, pads, mask, seed):
 
 
 def rows(args, path, rom, pads, seed):
-    masks = list(collect(args.mask, path, rom, pads, True, seed))
-    gaps = collect(args.gap, path, rom, pads, False, seed)
+    masks = list(collect(args.mask, path, rom, pads, True, seed, args.keep))
+    gaps = collect(args.gap, path, rom, pads, False, seed, args.keep)
     for (key, pcs, markers), (ref, events, samples) in zip(masks, gaps, strict=True):
         trial, tick, (pad, _), ram = key
         if key != ref or tuple(pc for pc in markers if pc != BUMP) != tuple(s[0] for s in samples):
@@ -175,6 +175,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("mask", "gap", "rom", "movie"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--keep", type=int, choices=range(LENGTH), default=0,
+                        help="retain the first N movie updates before varying inputs")
     args = parser.parse_args()
     if large(64, 0) or large(65, 1) or not large(65, 0) or not large(65, signed(255, 8)):
         raise ValueError("insensitive reset control")
