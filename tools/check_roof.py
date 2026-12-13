@@ -164,6 +164,16 @@ def recovery(rows, b):
     return "ok", gain, loss
 
 
+def check_drift(movie, trial, b, seed, j, rows):
+    """Screen the land cap using boundary speed as a proxy for motion entry."""
+    x, v = rows[j][:2]
+    gain = rows[j+1][0]-x
+    slow = -40*256 <= v <= 3895
+    print(movie.name, "drift-cap", trial, b, seed, j, v, gain, rows[j+1][7])
+    if slow and gain > 256:
+        raise ValueError(("drift cap", movie.name, trial, b, seed, j, rows[j:j+2]))
+
+
 def release_sweep(movie, restore, pads, rows, expected, fork):
     """Can the unedited first contact end in the remaining time window?"""
     first = 201
@@ -187,6 +197,7 @@ def release_sweep(movie, restore, pads, rows, expected, fork):
             restore(pads[:b-fork]+[(mask, 0)])
             if rows[b] != expected[b]:
                 raise ValueError(("prefix mismatch", b))
+            check_drift(movie, "release", b, mask, b, rows)
             new = rows[b+1]
             counts["contact" if new[7] == 16 else "free"] += 1
             survives = possible and (new[1] > 255 or
@@ -225,6 +236,7 @@ def recovery_sweep(movie, restore, pads, rows, expected, fork):
             matches = 0
             # Check Call.details even if another push breaks the trace.
             for j in range(b, b+21):
+                check_drift(movie, "recovery", b, seed, j, rows)
                 v, face = rows[j][1], rows[j][4]
                 w, new = rows[j+1][1], rows[j+1][4]
                 if ((j == b and w > 456) or
@@ -267,7 +279,7 @@ def push_sweep(movie, restore, pads, rows):
     print(movie.name, "seven", sorted(observed.items()), file=sys.stderr)
 
 
-def run(core_path, path, rom, movie, start, output):
+def run(core_path, path, rom, movie, start, output, *, happy_prefix=False):
     roof = output is not None
     observe = project if roof else main_project
     fork, end = (370, 530) if roof else (180, 700)
@@ -286,6 +298,10 @@ def run(core_path, path, rom, movie, start, output):
     for _ in replay(core_path, path, rom, pads, after_frame=capture):
         pass
     expected = rows.copy()
+    if happy_prefix:
+        positions = tuple(rows[i][0] for i in (201, 209, 210, 211, 212))
+        if positions != (119920, 121184, 121440, 121696, 121440) or rows[212][1] != 244:
+            raise ValueError(("excludeHappy212 prefix", positions, rows[212][1]))
     if roof:
         if rows[0][:4] != (24*256, 0, 8, 3):
             raise ValueError(rows[0])
@@ -384,7 +400,7 @@ def main():
         path.write_bytes(rom)
         results = [run(args.core, path, rom, m, start, output)
                    for m, start in ((args.happy, 7245), (args.maru, 7242))]
-        results.extend(run(args.core, path, rom, m, 6582, None)
+        results.extend(run(args.core, path, rom, m, 6582, None, happy_prefix=m == args.happy)
                        for m in (args.happy, args.maru))
         if not all(results):
             raise SystemExit("uncovered exits")
