@@ -17,34 +17,51 @@ private theorem segment (cap : DriftCapAt x a b) (lo : a+1 ≤ p) (mid : p ≤ q
 private theorem separated (miss : MissLimits x a b) (len : a+10 ≤ b)
     (cross : b = a+10 → x (a+2)-x (a+1) ≤ 32 → x (a+3)-x (a+2) ≤ 32 →
       x (a+2)/256 = 469) :
-    ∃ i j, a+1 ≤ i ∧ i ≤ a+3 ∧ i+7 ≤ j ∧ j < b ∧
+    ∃ i j, a+1 ≤ i ∧ i ≤ a+3 ∧ i+7 ≤ j ∧ j < b ∧ j ≤ a+10 ∧
       (33 ≤ x (i+1)-x i ∨ (0 < x (i+1)-x i ∧ x (i+1)/256 = 469)) ∧
-      0 < x (j+1)-x j := by
-  obtain ⟨j,rfl⟩ : ∃ j, b = j+1 := ⟨b-1,by omega⟩
-  by_cases last : 0 < x (j+1)-x j
+      0 < x (j+1)-x j ∧ (33 ≤ x (j+1)-x j ∨ j+1 = b) := by
+  -- If the tenth move is rapid, at least one of the first three is rapid too.
+  by_cases tenth : a+10 < b ∧ 33 ≤ x (a+10+1)-x (a+10)
+  · have front : ∃ i, a+1 ≤ i ∧ i ≤ a+3 ∧ 33 ≤ x (i+1)-x i := by
+      by_cases first : 33 ≤ x (a+2)-x (a+1)
+      · exact ⟨a+1,by omega,by omega,first⟩
+      by_cases second : 33 ≤ x (a+3)-x (a+2)
+      · exact ⟨a+2,by omega,by omega,second⟩
+      have := (miss.2 (a+1) (a+2) (by omega) (by omega) (by omega)
+        (Int.le_of_not_gt first) (Int.le_of_not_gt second)).2.2
+        (a+3) (by omega) (by omega) (by omega) (by omega)
+      exact ⟨a+3,by omega,by omega,by omega⟩
+    obtain ⟨i,lo,hi,first⟩ := front
+    exact ⟨i,a+10,lo,hi,by omega,by omega,by omega,.inl first,by omega,.inl tenth.2⟩
+  by_cases ninth : 33 ≤ x (a+9+1)-x (a+9) ∨ (a+10 = b ∧ 0 < x (a+9+1)-x (a+9))
   · by_cases first : 33 ≤ x (a+2)-x (a+1)
-    · exact ⟨a+1,j,by omega,by omega,by omega,by omega,.inl first,last⟩
+    · exact ⟨a+1,a+9,by omega,by omega,by omega,by omega,by omega,.inl first,by omega,by omega⟩
     by_cases second : 33 ≤ x (a+3)-x (a+2)
-    · exact ⟨a+2,j,by omega,by omega,by omega,by omega,.inl second,last⟩
+    · exact ⟨a+2,a+9,by omega,by omega,by omega,by omega,by omega,.inl second,by omega,by omega⟩
     obtain ⟨gain,_,rest⟩ := miss.2 (a+1) (a+2) (by omega) (by omega) (by omega)
       (Int.le_of_not_gt first) (Int.le_of_not_gt second)
-    by_cases short : j+1 = a+10
-    · exact ⟨a+1,j,by omega,by omega,by omega,by omega,
-        .inr ⟨by omega,cross short (by omega) (by omega)⟩,last⟩
-    have := rest (a+3) (by omega) (by omega) (by omega) (by omega)
-    exact ⟨a+3,j,by omega,by omega,by omega,by omega,.inl (by omega),last⟩
-  have rapid (i : Nat) (lo : a+1 ≤ i) (hi : i < j) : 33 ≤ x (i+1)-x i := by
+    have short : b = a+10 := by
+      apply Nat.le_antisymm _ len
+      apply Nat.le_of_not_gt
+      intro long
+      have := rest (a+10) (by omega) long (by omega) (by omega)
+      omega
+    exact ⟨a+1,a+9,by omega,by omega,by omega,by omega,by omega,
+      .inr ⟨by omega,cross short (by omega) (by omega)⟩,by omega,by omega⟩
+  -- A nonpositive ninth move or slow ninth and tenth moves leave the first eight rapid.
+  have rapid (i : Nat) (lo : a+1 ≤ i) (hi : i < a+9) : 33 ≤ x (i+1)-x i := by
     apply Int.le_of_not_gt
     intro slow
-    have := (miss.2 i j lo hi (by omega) (by omega) (by omega)).2.1
+    obtain ⟨_,gain,rest⟩ := miss.2 i (a+9) lo hi (by omega) (by omega) (by omega)
+    have := rest (a+10) (by omega) (by omega) (by omega) (by omega)
     omega
-  have := rapid (j-1) (by omega) (by omega)
-  exact ⟨a+1,j-1,by omega,by omega,by omega,by omega,
-    .inl (rapid _ (by omega) (by omega)),by omega⟩
+  have := rapid (a+8) (by omega) (by omega)
+  exact ⟨a+1,a+8,by omega,by omega,by omega,by omega,by omega,
+    .inl (rapid _ (by omega) (by omega)),by omega,.inl this⟩
 
-/-- At the second possible pipe clock, two small advances at the
-start of a nine-move drift force the first to enter pixel 469. -/
-theorem gateSpan (code : DriftCode rom) (room : Room x n count)
+/-- The later advance lies in the first ten drift moves, before pixel 479.
+The later advance gains at least 33 unless it ends the drift. -/
+theorem gateRestart (code : DriftCode rom) (room : Room x n count)
     (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
     (motion : MotionPrefix x a b) (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
     (finish : b+21 ≤ n-6) (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256)
@@ -52,7 +69,8 @@ theorem gateSpan (code : DriftCode rom) (room : Room x n count)
     (probes : slip x a b ≤ 223 → ProbeSeries rom x a (a+1))
     (early : n ≤ 576) (clock : (n:Int) = 574 + (x n/256 - 1348))
     (feet : ClearFeet rom) (approach : x (a+1) < 468*256 → Approach rom x a) :
-    ∃ i j, GateSpan x a b i j := by
+    ∃ i j, GateSpan x a b i j ∧ j ≤ i+9 ∧ x (j+1) < 479*256 ∧
+      (33 ≤ x (j+1)-x j ∨ j+1 = b) := by
   obtain ⟨miss,_,length⟩ := nextEightWindow code room opening candidate motion
     (by omega) (by omega) finish camera entry recovery probes early clock
   have pipe := room.pipe
@@ -80,10 +98,11 @@ theorem gateSpan (code : DriftCode rom) (room : Room x n count)
     have := segment cap (p := a+3) (q := b) (by omega) (by omega) (by omega)
     have : 468*256 ≤ x (a+1) := by omega
     omega
-  obtain ⟨i,j,lo,front,gap,hi,first,last⟩ := separated miss len cross
+  obtain ⟨i,j,lo,front,gap,hi,ten,first,last,ending⟩ := separated miss len cross
   have := segment cap (p := a+1) (q := i+1) (by omega) (by omega) (by omega)
   have := segment cap (p := i+1) (q := b) (by omega) (by omega) (by omega)
-  refine ⟨i,j,lo,gap,hi,first,last,by omega,by omega,?_⟩
+  have := segment cap (p := a+1) (q := j+1) (by omega) (by omega) (by omega)
+  refine ⟨i,j,⟨lo,gap,hi,first,last,by omega,by omega,?_⟩,by omega,by omega,ending⟩
   intro t l h
   have := segment cap (p := a+1) (q := t+1) (by omega) (by omega) (by omega)
   have := segment cap (p := t+1) (q := b) (by omega) (by omega) (by omega)
@@ -98,5 +117,21 @@ theorem gateSpan (code : DriftCode rom) (room : Room x n count)
     omega
   omega
 
+/-- At the second possible pipe clock, two small advances at the
+start of a nine-move drift force the first to enter pixel 469. -/
+theorem gateSpan (code : DriftCode rom) (room : Room x n count)
+    (opening : Drop.Opening x s) (candidate : FourTwo.Contender x a b)
+    (motion : MotionPrefix x a b) (left : 466*256 ≤ x (a+1)) (right : x (a+1) < 469*256)
+    (finish : b+21 ≤ n-6) (camera : x n/256 ≤ 1327 + x (b+15)/256 - x (a+1)/256)
+    (entry : PipeScroll.Entry x a b n) (recovery : PipeScroll.RecoveryWindow rom x b)
+    (probes : slip x a b ≤ 223 → ProbeSeries rom x a (a+1))
+    (early : n ≤ 576) (clock : (n:Int) = 574 + (x n/256 - 1348))
+    (feet : ClearFeet rom) (approach : x (a+1) < 468*256 → Approach rom x a) :
+    ∃ i j, GateSpan x a b i j := by
+  obtain ⟨i,j,span,_⟩ := gateRestart code room opening candidate motion left right finish
+    camera entry recovery probes early clock feet approach
+  exact ⟨i,j,span⟩
+
 end Speedrun.Warps.WorldStore
+#print axioms Speedrun.Warps.WorldStore.gateRestart
 #print axioms Speedrun.Warps.WorldStore.gateSpan
