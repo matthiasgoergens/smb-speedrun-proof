@@ -1,4 +1,4 @@
-import Speedrun.SkidCPU
+import Speedrun.SkidFlight
 import Speedrun.DriftCap
 import Speedrun.MatchedRelease
 import Speedrun.ImpedeKeep
@@ -411,10 +411,6 @@ def Contacts (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
 def Ceiling (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int) (air : Nat → Bool) :=
   Contacts rom x b v air 3 9
 
-def Calls (rom : ROM) (x : Nat → Int) (b : Nat) (v : Nat → Int)
-    (f : Nat → Nat) (air : Nat → Bool) (len : Nat) :=
-  ∀ i < len, Call rom i (x (b+i)) (x (b+i+1)) (v i) (v (i+1)) (f i) (f (i+1)) (air i)
-
 /-- Direction and pixel are derived from the call trace and budget. -/
 theorem grounded (code : MotionCode rom) (impede : ImpedeBlock rom)
     (direction : DirectionBlock rom) (jump : JumpCode rom) (stores : Background.ProbeCode rom)
@@ -648,10 +644,12 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
          (0 ≤ v 0 ∧ ((466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧ Contacts rom x b v air 2 4) ∨
           (∀ i < 4, FastAir v f air i →
             (1024 ≤ slip x a b → i = 0 ∧ 512 ≤ v 1 ∧ f 1 ≠ 1) →
+            (Urgent x a b → FlightFive v f air) →
             (i = 0 ∧ Matched rom (v 1)) ∨
             466*256 ≤ x (a+1) ∧ x (a+1) < 469*256 ∧
-            (AirContact rom (x (b+i+1)) (v (i+1)) ∨
-             FeetContact rom (x (b+i+1)) (v (i+1)))))))) :
+            (∃ j < 5, (j = i ∨ Urgent x a b) ∧
+              (AirContact rom (x (b+j+1)) (v (j+1)) ∨
+               FeetContact rom (x (b+j+1)) (v (j+1))))))))) :
     FourTwo.Rooms ticks := by
   refine .inr (.inl ⟨count,x,path,?_⟩)
   intro one a b start finish candidate
@@ -676,12 +674,19 @@ theorem openingRooms (code : MotionCode rom) (impede : ImpedeBlock rom)
       (fun k lo hi ↦ fast v f trace (k+1) (by omega) (by omega)) ceiling
     have := (g i hi).resolve_left (by simp [escape.1])
     omega
-  · rcases specific i hi escape late with ⟨rfl,matched⟩ | ⟨left,right,contact⟩
+  · have flight := flightFive code trace (air := air)
+      (fun j hj ↦ calls j (by omega)) nonneg candidate
+    rcases specific i hi escape late flight with ⟨rfl,matched⟩ | ⟨left,right,j,hj,choice,contact⟩
     · have := matched.slow code select
       rcases escape.2 with first | later <;> omega
-    have bounds := column trace candidate.1 left right (j := i+1) (by omega) (by omega)
+    have pos : 255 < v (j+1) := by
+      rcases choice with rfl | urgent
+      · exact high
+      have := (flight urgent).2.2 j hj
+      omega
+    have bounds := column trace candidate.1 left right (j := j+1) (by omega) (by omega)
     rw [← Nat.add_assoc] at bounds
-    have : v (i+1) ≤ 255 := contact.elim
+    have : v (j+1) ≤ 255 := contact.elim
       (fun h ↦ h.slow direction jump stores scroll impede bounds.1 bounds.2)
       (fun h ↦ h.slow direction foot stores scroll blocks bump impede bounds.1 bounds.2)
     omega
