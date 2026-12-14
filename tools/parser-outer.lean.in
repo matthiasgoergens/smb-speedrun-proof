@@ -9,12 +9,95 @@ set_option maxHeartbeats 3000000
 
 theorem checked : Outer.pcs.all (Outer.check Cartridge.read) = true := by decide +kernel
 
+private def fetch (s : CPU) (y : Byte) (k : Byte → Bool) :=
+  let a := (ptr s + y.toNat)%65536
+  if 0x8000 ≤ a then k (BitVec.ofNat 8 (Cartridge.read a))
+  else if a < 0x800 then k (s.ram a) else false
+
+private theorem monotone (s : CPU) (y : Byte) (a b : Byte → Bool)
+    (imp : ∀ v, a v = true → b v = true) :
+    fetch s y a = true → fetch s y b = true := by
+  unfold fetch
+  dsimp only
+  split
+  · exact imp _
+  split
+  · exact imp _
+  exact id
+
+private theorem before (s : CPU) (x : Byte) :
+    gate Cartridge.read s x =
+    fetch s (s.ram 0x72c) (fun v ↦ choose (equal v 0xfd) false true) := by
+  branch_refl
+
+private abbrev skipRun (f pc : Nat) (s : CPU) (x : Byte) :=
+  execute Cartridge.read (.call skipPC 0x9589) (fun _ ↦ true) f pc s x []
+
+theorem skip (s t : CPU) (x : Byte) (path : Arrives Cartridge.read skipPC 0x9589 s t x) :
+    gate Cartridge.read s x = true := by
+  obtain ⟨f,run⟩ := path
+  have h := run (fun _ ↦ true)
+  let u := s.ldy (s.ram 0x72c)
+  have first (k : Nat) : skipRun (k+2) entry s x =
+      fetch s (s.ram 0x72c) (fun v ↦ skipRun k 0x9516 (u.lda v) x) := by branch_refl
+  change skipRun (f+3+2) entry s x = true at h
+  rw [first] at h
+  rw [before]
+  refine monotone _ _ _ _ ?_ h
+  intro v
+  have branch : skipRun (f+3) 0x9516 (u.lda v) x =
+      choose (equal v 0xfd) false (skipRun (f+1) 0x951a ((u.lda v).cmp 0xfd) x) := by
+    branch_refl
+  rw [branch,choose,choose]
+  split <;> simp
+
+private theorem slots (x : Byte) (small : x.toNat < 3) : x = 0 ∨ x = 1 ∨ x = 2 :=
+  (show ∀ b : Byte, b.toNat < 3 → b = 0 ∨ b = 1 ∨ b = 2 by decide +kernel) _ small
+
+private abbrev visit (f pc : Nat) (s : CPU) (x : Byte) :=
+  execute Cartridge.read (.before 0x95a5) (fun _ ↦ true) f pc s x []
+
+theorem enter (s : CPU) (x : Byte) (small : x.toNat < 3) (on : fresh s x = true)
+    (same : s.y = s.ram 0x72c) (h : opens Cartridge.read s x = true) :
+    gate Cartridge.read s x = true := by
+  let t := s.lda (s.ram (0x730+x.toNat))
+  have start (f : Nat) : visit (f+2) 0x9595 s x =
+      choose (fresh s x) (visit f 0x959d t x) (visit f 0x959a t x) := by
+    rcases slots x small with rfl|rfl|rfl <;> branch_refl
+  let u := {t with zero := equal 16 0, negative := false}
+  have load (f : Nat) : visit (f+2) 0x959d t x =
+      fetch s s.y (fun v ↦ visit f 0x95a1 (u.lda v) 16) := by branch_refl
+  have tail (v : Byte) : visit 3 0x95a1 (u.lda v) 16 =
+      choose (equal v 0xfd) false true := by branch_refl
+  change visit 7 0x9595 s x = true at h
+  rw [start 5,on,choose,ite_eq_left rfl,load 3] at h
+  simp only [tail,same] at h
+  rwa [before]
+
+private abbrev saveRun (f pc : Nat) (s : CPU) (x : Byte) :=
+  execute Cartridge.read (.call 0x965c 0x9589) (fun _ ↦ true) f pc s x []
+
+theorem save (s : CPU) (x : Byte) (small : x.toNat < 3) (h : saving Cartridge.read s x = true) :
+    fresh s x = true := by
+  let t := (s.store 0 s.a).lda (s.ram (0x730+x.toNat))
+  have start (f : Nat) : saveRun (f+3) 0x9616 s x =
+      choose (inv (fresh s x)) (saveRun f 0x965f t x) (saveRun f 0x961d t x) := by
+    rcases slots x small with rfl|rfl|rfl <;> branch_refl
+  have stop : saveRun 29 0x965f t x = false := by branch_refl
+  change saveRun 32 0x9616 s x = true at h
+  rw [start 29,stop,choose,inv] at h
+  cases value : fresh s x <;> simp [value] at h ⊢
+
+theorem branches : Branches Cartridge.read := ⟨checked,skip,enter,save⟩
+
+#print axioms branches
+
 theorem preserve {s t : CPU} {x : Byte}
     (visit : Visit Cartridge.read (WorldWrites.imageCode TimerCode.image) i s x)
     (link : ∀ test, loadRow Cartridge.read s x test = test (t.ram 7))
     (out : outside a) (test : Byte → Bool) :
     paint Cartridge.read t x (fun u ↦ test (u.ram a)) = test (t.ram a) :=
-  ParserCode.preserve (visit.call checked) link out test
+  ParserCode.preserve (visit.call branches ParserCode.cursors) link out test
 
 #print axioms checked
 #print axioms preserve
