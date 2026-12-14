@@ -186,15 +186,28 @@ theorem Arrives.objectY (checked : pcs.all (check r) = true)
 def opens (r : ROM) (s : CPU) (x : Byte) :=
   execute r (.before 0x95a5) (fun _ ↦ true) 7 0x9595 s x []
 
-def saving (r : ROM) (s : CPU) (x : Byte) :=
-  execute r (.call 0x965c 0x9589) (fun _ ↦ true) 32 0x9616 s x []
+def saveFrom (r : ROM) (s : CPU) (x : Byte) (test : Byte → Byte → Bool) :=
+  execute r (.call 0x965c 0x9589) (fun u ↦
+    execute r .rts (fun t ↦ test (t.ram (0x72d+x.toNat)) (t.ram 0x72c))
+      5 0x9589 u x []) 32 0x9616 s x []
 
 structure Branches (r : ROM) : Prop where
   paths : pcs.all (check r) = true
   skip : ∀ s t x, Arrives r skipPC 0x9589 s t x → gate r s x = true
   enter : ∀ s (x : Byte), x.toNat < 3 → fresh s x = true →
     s.y = s.ram 0x72c → opens r s x = true → gate r s x = true
-  save : ∀ s (x : Byte), x.toNat < 3 → saving r s x = true → fresh s x = true
+  save : ∀ s (x : Byte) test, x.toNat < 3 → saveFrom r s x test = true →
+    fresh s x = true ∧ test (s.ram 0x72c) (inc (inc (s.ram 0x72c))) = true
+
+theorem Branches.written {x : Byte} (code : Branches r) (cpu : CursorCode r)
+    (small : x.toNat < 3) (run : ∀ test, saveFrom r s x test = test old next) :
+    fresh s x = true ∧ ∀ test, saveCursor r s x test = test old next := by
+  have eq := run (fun a b ↦ a == old && b == next)
+  simp only [beq_self_eq_true,Bool.and_self] at eq
+  obtain ⟨on,both⟩ := code.save s x _ small eq
+  simp only [Bool.and_eq_true,beq_iff_eq] at both
+  refine ⟨on,fun test ↦ ?_⟩
+  rw [cpu.save _ _ _ small,← both.1,← both.2]
 
 /-- Either call to the incrementer. The save case links the slot
 status across the classifier and the current offset to the save.
@@ -203,11 +216,10 @@ inductive Consume (r : ROM) (i : Nat) : Byte → Byte → Prop
   | skip (s t : CPU) (x : Byte) : ptr s = base r i →
       Arrives r skipPC 0x9589 s t x →
       (∀ test, advanceCursor r t x test = test b) → Consume r i (s.ram 0x72c) b
-  | save (s t u v : CPU) (x saved : Byte) : x.toNat < 3 → ptr s = base r i →
+  | save (s t u : CPU) (x saved : Byte) : x.toNat < 3 → ptr s = base r i →
       Arrives r object 0x9595 s t x → opens r t x = true →
-      fresh t x = fresh u x → saving r u x = true →
-      v.ram 0x72c = s.ram 0x72c →
-      (∀ test, saveCursor r v x test = test saved b) → Consume r i (s.ram 0x72c) b
+      fresh t x = fresh u x → u.ram 0x72c = s.ram 0x72c →
+      (∀ test, saveFrom r u x test = test saved b) → Consume r i (s.ram 0x72c) b
 
 theorem Consume.history (code : Branches r) (cpu : CursorCode r)
     (prev : History r i a) (path : Consume r i a b) : History r i b := by
@@ -216,8 +228,9 @@ theorem Consume.history (code : Branches r) (cpu : CursorCode r)
     have cur := (call.fields code.paths).1 0x72c (by decide)
     exact .advance t x (cur.symm ▸ prev)
       ⟨s,x,ptrEq,cur.symm,code.skip s t x call⟩ advance
-  | save s t u v x saved small ptrEq call entered same saving offset write =>
-    have freshSlot := same.trans (code.save u x small saving)
+  | save s t u x saved small ptrEq call entered same offset run =>
+    obtain ⟨freshStart,write⟩ := code.written cpu small run
+    have freshSlot := same.trans freshStart
     obtain ⟨y,cur⟩ := call.objectY code.paths
     have stable := (call.fields code.paths).1
     have addrEq : ptr t = base r i := by
@@ -225,7 +238,7 @@ theorem Consume.history (code : Branches r) (cpu : CursorCode r)
       unfold ptr
       rw [stable 0xe7 (by decide),stable 0xe8 (by decide)]
     have guard := code.enter t x small freshSlot y entered
-    refine .advance v x (offset.symm ▸ prev) ⟨t,x,addrEq,cur.trans offset.symm,guard⟩ ?_
+    refine .advance u x (offset.symm ▸ prev) ⟨t,x,addrEq,cur.trans offset.symm,guard⟩ ?_
     intro test
     rw [cpu.advance]
     have eq := write (fun _ next ↦ test next)
@@ -250,23 +263,23 @@ A new slot takes the current record of this iteration. -/
 inductive Source (r : ROM) (i : Nat) (s t : CPU) (x : Byte) : Byte → Prop
   | new (u : CPU) (next : Byte) : fresh t x = true →
       Trail r i (s.ram 0x72c) → u.ram 0x72c = s.ram 0x72c →
-      (∀ test, saveCursor r u x test = test b next) → Source r i s t x b
+      (∀ test, saveFrom r u x test = test b next) → Source r i s t x b
   | active (u : CPU) (next : Byte) : fresh t x = false →
       Trail r i (u.ram 0x72c) →
-      (∀ test, saveCursor r u x test = test (s.ram (0x72d+x.toNat)) next) →
+      (∀ test, saveFrom r u x test = test (s.ram (0x72d+x.toNat)) next) →
       Source r i s t x (s.ram (0x72d+x.toNat))
 
-theorem Source.slot (code : Branches r) (cpu : CursorCode r)
+theorem Source.slot {x : Byte} (code : Branches r) (cpu : CursorCode r) (small : x.toNat < 3)
     (path : Arrives r object 0x9595 s t x) (h : Source r i s t x b) :
     Slot r i t x b := by
   obtain ⟨pos,cur⟩ := path.objectY code.paths
   cases h with
   | new u next on history same save =>
-    exact .new u next on pos (cur.symm ▸ history.history code cpu) (same.trans cur.symm) save
+    exact .new u next on pos (cur.symm ▸ history.history code cpu) (same.trans cur.symm) (code.written cpu small save).2
   | active u next off history save =>
     have eq := (path.fields code.paths).1 (0x72d+x.toNat) (by omega)
     rw [← eq] at save ⊢
-    exact .active u next off (history.history code cpu) save
+    exact .active u next off (history.history code cpu) (code.written cpu small save).2
 
 structure Visit (r engine : ROM) (i : Nat) (s : CPU) (x : Byte) : Prop where
   area : i < 34
@@ -282,7 +295,7 @@ structure Visit (r engine : ROM) (i : Nat) (s : CPU) (x : Byte) : Prop where
 theorem Visit.call (code : Branches r) (cpu : CursorCode r) (h : Visit r engine i s x) :
     Call r engine i s x := by
   obtain ⟨start,u,v,y,path,source,rest⟩ := h.stages
-  exact ⟨h.area,h.small,h.pointer,u,v,y,source.slot code cpu path,rest⟩
+  exact ⟨h.area,h.small,h.pointer,u,v,y,source.slot code cpu h.small path,rest⟩
 
 end Speedrun.Warps.CastleRender.Outer
 #print axioms Speedrun.Warps.CastleRender.Outer.Visit.call

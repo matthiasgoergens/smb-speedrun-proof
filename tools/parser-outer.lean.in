@@ -74,19 +74,27 @@ theorem enter (s : CPU) (x : Byte) (small : x.toNat < 3) (on : fresh s x = true)
   simp only [tail,same] at h
   rwa [before]
 
-private abbrev saveRun (f pc : Nat) (s : CPU) (x : Byte) :=
-  execute Cartridge.read (.call 0x965c 0x9589) (fun _ ↦ true) f pc s x []
+private def permit (s : CPU) (x : Byte) (result : Bool) :=
+  let read := fetch (s.store 0 s.a) (s.ram 0x72c)
+  let loading := equal (s.ram 0x728) 0
+  choose (inv (fresh s x)) false
+    (choose (equal (s.ram 0x72a) (s.ram 0x725))
+      (choose loading (read fun v ↦
+        choose (inv (equal (mask v 240 >>> 1 >>> 1 >>> 1 >>> 1) (s.ram 0x726))) false result) false)
+      (read fun v ↦ choose (inv (equal (mask v 15) 14)) false
+        (choose (inv loading) result false)))
 
-theorem save (s : CPU) (x : Byte) (small : x.toNat < 3) (h : saving Cartridge.read s x = true) :
-    fresh s x = true := by
-  let t := (s.store 0 s.a).lda (s.ram (0x730+x.toNat))
-  have start (f : Nat) : saveRun (f+3) 0x9616 s x =
-      choose (inv (fresh s x)) (saveRun f 0x965f t x) (saveRun f 0x961d t x) := by
-    rcases slots x small with rfl|rfl|rfl <;> branch_refl
-  have stop : saveRun 29 0x965f t x = false := by branch_refl
-  change saveRun 32 0x9616 s x = true at h
-  rw [start 29,stop,choose,inv] at h
-  cases value : fresh s x <;> simp [value] at h ⊢
+private theorem savePaths (s : CPU) (x : Byte) (test : Byte → Byte → Bool) (small : x.toNat < 3) :
+    saveFrom Cartridge.read s x test =
+      permit s x (test (s.ram 0x72c) (inc (inc (s.ram 0x72c)))) := by
+  rcases slots x small with rfl|rfl|rfl <;> branch_refl
+
+theorem save (s : CPU) (x : Byte) (test : Byte → Byte → Bool)
+    (small : x.toNat < 3) (h : saveFrom Cartridge.read s x test = true) :
+    fresh s x = true ∧ test (s.ram 0x72c) (inc (inc (s.ram 0x72c))) = true := by
+  rw [savePaths _ _ _ small] at h
+  generalize test _ _ = b at *
+  cases on : fresh s x <;> cases b <;> simp [permit,on,choose,inv,fetch] at h ⊢
 
 theorem branches : Branches Cartridge.read := ⟨checked,skip,enter,save⟩
 
