@@ -182,6 +182,9 @@ def check_flow(prg, directory):
     outer = Path(__file__).with_name("parser-outer.lean.in").read_text()
     check(directory, "OuterCode", scoped(outer, "OuterCode"),
           ["OuterCode.checked", "OuterCode.branches", "OuterCode.preserve"])
+    classifier = Path(__file__).with_name("classifier.lean.in").read_text()
+    check(directory, "ClassifierCode", scoped(classifier, "ClassifierCode"),
+          ["ClassifierCode.code", "ClassifierCode.same"])
     pointer = Path(__file__).with_name("indirect-pointer.lean.in").read_text()
     check(directory, "PointerCode", scoped(pointer, "PointerCode"),
           ["PointerCode.title", "PointerCode.blocks", "PointerCode.resetSite", "PointerCode.world"])
