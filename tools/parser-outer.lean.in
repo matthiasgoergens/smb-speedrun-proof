@@ -52,6 +52,36 @@ theorem skip (s t : CPU) (x : Byte) (path : Arrives Cartridge.read skipPC 0x9589
 private theorem slots (x : Byte) (small : x.toNat < 3) : x = 0 ∨ x = 1 ∨ x = 2 :=
   (show ∀ b : Byte, b.toNat < 3 → b = 0 ∨ b = 1 ∨ b = 2 by decide +kernel) _ small
 
+private abbrev go (f pc : Nat) (s : CPU) (x : Byte) (test : Classifier.Report → Bool) :=
+  execute Cartridge.read (.before 0x9616) (fun t ↦ test (Classifier.observe t)) f pc s x []
+
+theorem start (s t : CPU) (x : Byte) (small : x.toNat < 3) (run : Reached Cartridge.read s x t) :
+    Classifier.Stage Cartridge.read s x t := by
+  intro test
+  let u := s.lda (s.ram (0x730+x.toNat))
+  have first (f : Nat) : go (f+2) 0x9595 s x test =
+      choose (fresh s x) (go f 0x959d u x test) (go f 0x959a u x test) := by
+    rcases slots x small with rfl|rfl|rfl <;> branch_refl
+  have active (f : Nat) : go (f+1) 0x959a u x test =
+      go f 0x959d (u.ldy (s.ram (0x72d+x.toNat))) x test := by
+    rcases slots x small with rfl|rfl|rfl <;> branch_refl
+  have reset (v : CPU) (f : Nat) : go (f+1) 0x959d v x test =
+      go (f+1) 0x959d v 0 test := by
+    have load (j : Byte) : go (f+1) 0x959d v j test =
+        go f 0x959f {v with zero := equal 16 0, negative := false} 16 test := by branch_refl
+    rw [load x,load 0]
+  have atStart (v : CPU) : go 48 0x959d v x test = Classifier.symbolic Cartridge.read v test :=
+    (reset v 47).trans (ClassifierCode.code v test)
+  rw [← run test,ClassifierCode.code]
+  unfold full Classifier.selectedY
+  cases on : fresh s x
+  · change Classifier.symbolic _ _ _ = go 51 0x9595 s x test
+    rw [first 49,on,choose,ite_eq_right (by decide),active 48,atStart]
+    branch_refl
+  · change Classifier.symbolic _ _ _ = go 50 0x9595 s x test
+    rw [first 48,on,choose,ite_eq_left rfl,atStart]
+    branch_refl
+
 theorem enter (s t : CPU) (x : Byte) (on : fresh s x = true)
     (same : s.y = s.ram 0x72c) (h : Classifier.Stage Cartridge.read s x t) :
     gate Cartridge.read s x = true := by
@@ -102,7 +132,7 @@ theorem addends (s : CPU) (x : Byte) (i : Nat) (small : x.toNat < 3)
   rfl
 
 theorem branches : Branches Cartridge.read :=
-  ⟨ClassifierCode.code,RenderCode.bounds,addends,checked,skip,enter,save⟩
+  ⟨ClassifierCode.code,start,RenderCode.bounds,addends,checked,skip,enter,save⟩
 
 #print axioms branches
 

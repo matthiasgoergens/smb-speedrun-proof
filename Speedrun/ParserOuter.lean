@@ -197,8 +197,16 @@ def reachesSum (r : ROM) (s : CPU) (x : Byte) (i : Nat) :=
     execute r (.call 0x965c 0x9589) (fun u ↦
       execute r .rts sameSum 5 0x9589 u x []) 32 0x9616 s x []
 
+def full (r : ROM) (s : CPU) (x : Byte) (test : Classifier.Report → Bool) :=
+  execute r (.before 0x9616) (fun t ↦ test (Classifier.observe t))
+    (if fresh s x then 50 else 51) 0x9595 s x []
+
+def Reached (r : ROM) (s : CPU) (x : Byte) (t : CPU) :=
+  ∀ test, full r s x test = test (Classifier.observe t)
+
 structure Branches (r : ROM) : Prop where
   classifier : Classifier.Code r
+  start : ∀ s t (x : Byte), x.toNat < 3 → Reached r s x t → Classifier.Stage r s x t
   bounds : Bounds r = true
   addends : ∀ s (x : Byte) i, x.toNat < 3 → reachesSum r s x i = true →
     (Classifier.observe s).index = i
@@ -227,7 +235,7 @@ inductive Consume (r : ROM) (i : Nat) : Byte → Byte → Prop
       Arrives r skipPC 0x9589 s t x →
       (∀ test, advanceCursor r t x test = test b) → Consume r i (s.ram 0x72c) b
   | save (s t u : CPU) (x saved : Byte) : x.toNat < 3 → i < 34 → ptr s = base r i →
-      Arrives r object 0x9595 s t x → Classifier.Stage r t x u →
+      Arrives r object 0x9595 s t x → Reached r t x u →
       (∀ test, saveFrom r u x test = test saved b) → Consume r i (s.ram 0x72c) b
 
 theorem Consume.history (code : Branches r) (cpu : CursorCode r)
@@ -237,7 +245,8 @@ theorem Consume.history (code : Branches r) (cpu : CursorCode r)
     have cur := (call.fields code.paths).1 0x72c (by decide)
     exact .advance t x (cur.symm ▸ prev)
       ⟨s,x,ptrEq,cur.symm,code.skip s t x call⟩ advance
-  | save s t u x saved small area ptrEq call entered run =>
+  | save s t u x saved small area ptrEq call reached run =>
+    have entered := code.start _ _ _ small reached
     obtain ⟨freshStart,write⟩ := code.written cpu small run
     obtain ⟨y,cur⟩ := call.objectY code.paths
     have stable := (call.fields code.paths).1
@@ -301,7 +310,7 @@ structure Visit (r engine : ROM) (i : Nat) (s : CPU) (x : Byte) : Prop where
   small : x.toNat < 3
   pointer : ptr s = base r i
   stages : ∃ start u w v, Arrives r object 0x9595 start u x ∧
-    ptr u = base r i ∧ Classifier.Stage r u x w ∧
+    ptr u = base r i ∧ Reached r u x w ∧
     Source r i start u w x (s.ram (0x72d+x.toNat)) ∧
     reachesSum r w x (sum v) = true ∧
     ∀ test, dispatch r engine v x test = test 0x9806
@@ -309,7 +318,8 @@ structure Visit (r engine : ROM) (i : Nat) (s : CPU) (x : Byte) : Prop where
 theorem Visit.call (code : Branches r) (parser : Parser r engine) (records : Code r)
     (same : Classifier.agreement r = true) (h : Visit r engine i s x) :
     Call r engine i s x := by
-  obtain ⟨start,u,w,v,path,addrEq,stage,source,index,fire⟩ := h.stages
+  obtain ⟨start,u,w,v,path,addrEq,reached,source,index,fire⟩ := h.stages
+  have stage := code.start _ _ _ h.small reached
   have bounds := List.all_eq_true.mp code.bounds i (List.mem_range.mpr h.area)
   simp only [decide_eq_true_eq,← addrEq] at bounds
   have slot := source.slot code parser.cursors h.small path stage bounds.1 bounds.2
