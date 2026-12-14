@@ -1,0 +1,225 @@
+import Speedrun.CastleParser
+
+namespace Speedrun.Warps.CastleRender.Outer
+open Selector
+
+/-- The parser either calls the object classifier or skips a record.
+The skip path need not restore Y. -/
+def entry := 0x9511
+def object := 0x9565
+def skipPC := 0x956e
+
+def pcs := [0x9511,0x9514,0x9516,0x9518,0x951a,0x951d,0x951f,
+  0x9520,0x9522,0x9523,0x9525,0x9528,0x952a,0x952d,0x9530,
+  0x9531,0x9533,0x9535,0x9537,0x9539,0x953a,0x953c,0x953d,0x953f,
+  0x9541,0x9544,0x9546,0x9547,0x9549,0x954b,0x954e,0x9551,
+  0x9554,0x9556,0x9558,0x955b,0x955d,0x9560,0x9563,0x9565,0x956b,0x956e]
+
+def ahead (p : Nat) :=
+  (0x9520 ≤ p && p ≤ 0x9530) || p == 0x953a || p == 0x953c ||
+    (0x9547 ≤ p && p ≤ 0x9551)
+
+def ready (p : Nat) (s : CPU) :=
+  p = entry ∨ p = skipPC ∨ s.y = if ahead p then inc (s.ram 0x72c) else s.ram 0x72c
+
+def link (p : Nat) (up : Bool) :=
+  pcs.contains p && (p == skipPC || ahead p == up)
+
+def addr (r : ROM) (p : Nat) := r (p+1) + 256*r (p+2)
+def rel (p arg : Nat) := if arg < 128 then p+2+arg else p+2+arg-256
+
+def check (r : ROM) (p : Nat) :=
+  let op := r p
+  let a := addr r p
+  let keep := fun q ↦ decide (p ≠ entry ∧ p ≠ skipPC) && link q (ahead p)
+  (op == 0xac && a == 0x72c && link (p+3) false) ||
+  (op == 0xc8 && !ahead p && decide (p ≠ entry ∧ p ≠ skipPC) && link (p+1) true) ||
+  (op == 0x88 && ahead p && decide (p ≠ entry ∧ p ≠ skipPC) && link (p+1) false) ||
+  (op == 0x0a && keep (p+1)) ||
+  ([0xc9,0x29,0xb1].contains op && keep (p+2)) ||
+  ([0xbd,0xad,0xcd].contains op && keep (p+3)) ||
+  ([0x8d,0xee].contains op && decide (0x729 ≤ a ∧ a ≤ 0x72b) && keep (p+3)) ||
+  ([0xf0,0x10,0x90,0xd0].contains op && keep (p+2) && keep (rel p (r (p+1)))) ||
+  (op == 0x4c && keep a) ||
+  (op == 0x20 && ((p == object && a == 0x9595) || (p == skipPC && a == 0x9589)))
+
+def Stable (s t : CPU) := ∀ i, (i < 0x729 ∨ 0x72b < i) → t.ram i = s.ram i
+
+theorem linked {p : Nat} {s t : CPU} (ok : ready p s)
+    (next : link q (ahead p) = true) (inner : p ≠ entry ∧ p ≠ skipPC)
+    (y : t.y = s.y) (same : Stable s t) : q ∈ pcs ∧ ready q t := by
+  simp [link] at next
+  refine ⟨next.1,?_⟩
+  rcases next.2 with eq|eq
+  · exact .inr (.inl eq)
+  exact .inr (.inr (by rw [eq,y,same _ (by omega)]; exact
+    ((ok.resolve_left inner.1).resolve_left inner.2)))
+
+theorem changed (s : CPU) (v : Byte) (bound : 0x729 ≤ a ∧ a ≤ 0x72b) :
+    Stable s (s.store a v) := by
+  intro i h
+  simp [CPU.store,show i ≠ a by omega]
+
+theorem stableY {s : CPU} (ok : ready p s)
+    (inner : p ≠ entry ∧ p ≠ skipPC) (up : ahead p = b)
+    (next : link q (!b) = true) :
+    q ∈ pcs ∧ ready q (s.ldy (if b then BitVec.ofNat 8 (s.y.toNat+255) else inc s.y)) := by
+  simp [link] at next
+  refine ⟨next.1,?_⟩
+  rcases next.2 with eq|eq
+  · exact .inr (.inl eq)
+  right; right
+  have y := (ok.resolve_left inner.1).resolve_left inner.2
+  rw [up] at y
+  cases b <;> simp [CPU.ldy,eq,y]
+  exact (show ∀ x : Byte, BitVec.ofNat 8 ((inc x).toNat+255) = x by decide +kernel) _
+
+def End (post : CPU → Bool) (stop dest : Nat) (s : CPU) :=
+  ∃ t, post t = true ∧ Stable s t ∧ ready stop t ∧
+    ((stop = object ∧ dest = 0x9595) ∨ (stop = skipPC ∧ dest = 0x9589))
+
+theorem exits (checked : pcs.all (check r) = true) (mem : p ∈ pcs) (ok : ready p s)
+    (run : execute r (.call stop dest) post fuel p s x [] = true) :
+    End post stop dest s := by
+  induction fuel generalizing p s with
+  | zero => contradiction
+  | succ f ih =>
+    have forward {q t} (step : q ∈ pcs ∧ ready q t) (same : Stable s t)
+        (go : execute r (.call stop dest) post f q t x [] = true) : End post stop dest s := by
+      obtain ⟨u,res,kept,rest⟩ := ih step.1 step.2 go
+      exact ⟨u,res,fun i h ↦ (kept i h).trans (same i h),rest⟩
+    have plain {q t} (h : (p ≠ entry ∧ p ≠ skipPC) ∧ link q (ahead p) = true)
+        (go : execute r (.call stop dest) post f q t x [] = true)
+        (same : Stable s t) (y : t.y = s.y) :=
+      forward (linked ok h.2 h.1 y same) same go
+    have rule := List.all_eq_true.mp checked p mem
+    simp only [check,Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq,
+      Bool.not_eq_true',List.contains_cons,List.contains_nil,Bool.false_eq_true,or_false] at rule
+    rw [execute] at run
+    rcases rule with ((((((((ld|up)|down)|asl)|two)|three)|store)|br)|jmp)|call
+    · obtain ⟨⟨op,atCursor⟩,target⟩ := ld
+      rw [op] at run
+      simp [link] at target
+      apply forward _ _ run
+      · refine ⟨target.1,?_⟩
+        rcases target.2 with skip|notUp
+        · exact .inr (.inl skip)
+        right; right
+        rw [notUp]
+        change s.ram (addr r p) = s.ram 0x72c
+        rw [atCursor]
+      exact fun _ _ ↦ rfl
+    · obtain ⟨⟨⟨op,a⟩,inner⟩,target⟩ := up
+      rw [op] at run
+      exact forward (stableY ok inner a target) (fun _ _ ↦ rfl) run
+    · obtain ⟨⟨⟨op,a⟩,inner⟩,target⟩ := down
+      rw [op] at run
+      exact forward (stableY ok inner a target) (fun _ _ ↦ rfl) run
+    · obtain ⟨op,h⟩ := asl
+      rw [op] at run
+      exact plain h run (fun _ _ ↦ rfl) rfl
+    · obtain ⟨op,h⟩ := two
+      rcases op with op|op|op
+      · rw [op] at run; exact plain h run (fun _ _ ↦ rfl) rfl
+      · rw [op] at run; exact plain h run (fun _ _ ↦ rfl) rfl
+      rw [op] at run
+      simp only [reduceCtorEq,↓reduceIte] at run
+      split at run
+      · exact plain h run (fun _ _ ↦ rfl) rfl
+      split at run
+      · exact plain h run (fun _ _ ↦ rfl) rfl
+      contradiction
+    · obtain ⟨op,h⟩ := three
+      rcases op with op|op|op
+      · rw [op] at run
+        simp only [reduceCtorEq,↓reduceIte] at run
+        repeat' first | exact plain h run (fun _ _ ↦ rfl) rfl | contradiction | split at run
+      · rw [op] at run; exact plain h run (fun _ _ ↦ rfl) rfl
+      rw [op] at run; exact plain h run (fun _ _ ↦ rfl) rfl
+    · obtain ⟨⟨op,bound⟩,h⟩ := store
+      rcases op with op|op
+      · rw [op] at run; exact plain h run (changed s _ bound) rfl
+      rw [op] at run
+      simp only [reduceCtorEq,↓reduceIte] at run
+      split at run
+      · exact plain h run (changed s _ bound) rfl
+      contradiction
+    · obtain ⟨⟨op,left⟩,right⟩ := br
+      rcases op with op|op|op|op <;> rw [op] at run <;>
+        simp only [reduceCtorEq,↓reduceIte,choose] at run <;> split at run
+      all_goals first | exact plain left run (fun _ _ ↦ rfl) rfl
+                      | exact plain right run (fun _ _ ↦ rfl) rfl
+    · obtain ⟨op,h⟩ := jmp
+      rw [op] at run
+      exact plain h run (fun _ _ ↦ rfl) rfl
+    · obtain ⟨op,h⟩ := call
+      rw [op] at run
+      simp only [reduceCtorEq,↓reduceIte,Exit.call.injEq] at run
+      split at run
+      · rename_i eq
+        obtain ⟨rfl,rfl⟩ := eq
+        exact ⟨s,run,fun _ _ ↦ rfl,ok,h⟩
+      contradiction
+
+/-- Follow the parser until the selected JSR. The caller can
+observe the whole CPU state, including the RAM and Y projections. -/
+def Arrives (r : ROM) (pc target : Nat) (s t : CPU) (x : Byte) :=
+  ∃ f, ∀ post, execute r (.call pc target) post (f+5) entry s x [] = post t
+
+theorem Arrives.fields (checked : pcs.all (check r) = true)
+    (path : Arrives r pc dest s t x) : Stable s t ∧ ready pc t := by
+  classical
+  obtain ⟨f,run⟩ := path
+  have done := run (fun u ↦ decide (u = t))
+  rw [decide_eq_true_eq.mpr rfl] at done
+  obtain ⟨u,eq,stable,atEnd,_⟩ := exits checked (p := entry) (by decide) (.inl rfl) done
+  exact (of_decide_eq_true eq) ▸ And.intro stable atEnd
+
+theorem Arrives.objectY (checked : pcs.all (check r) = true)
+    (path : Arrives r object 0x9595 s t x) :
+    t.y = t.ram 0x72c ∧ t.ram 0x72c = s.ram 0x72c := by
+  obtain ⟨stable,pos⟩ := path.fields checked
+  have ok := (pos.resolve_left (by decide)).resolve_left (by decide)
+  exact ⟨ok,stable _ (by decide)⟩
+
+/-- A save may refer to a previous iteration in this same stream.
+A new slot takes the current record of this iteration. -/
+inductive Source (r : ROM) (i : Nat) (s t : CPU) (x : Byte) : Byte → Prop
+  | new (u : CPU) (next : Byte) : fresh t x = true →
+      History r i (s.ram 0x72c) → u.ram 0x72c = s.ram 0x72c →
+      (∀ test, saveCursor r u x test = test b next) → Source r i s t x b
+  | active (u : CPU) (next : Byte) : fresh t x = false →
+      History r i (u.ram 0x72c) →
+      (∀ test, saveCursor r u x test = test (s.ram (0x72d+x.toNat)) next) →
+      Source r i s t x (s.ram (0x72d+x.toNat))
+
+theorem Source.slot (checked : pcs.all (check r) = true)
+    (path : Arrives r object 0x9595 s t x) (h : Source r i s t x b) :
+    Slot r i t x b := by
+  obtain ⟨pos,cur⟩ := path.objectY checked
+  cases h with
+  | new u next on history same save =>
+    exact .new u next on pos (cur.symm ▸ history) (same.trans cur.symm) save
+  | active u next off history save =>
+    have eq := (path.fields checked).1 (0x72d+x.toNat) (by omega)
+    rw [← eq] at save ⊢
+    exact .active u next off history save
+
+structure Visit (r engine : ROM) (i : Nat) (s : CPU) (x : Byte) : Prop where
+  area : i < 34
+  small : x.toNat < 3
+  pointer : ptr s = base r i
+  stages : ∃ start u v y, Arrives r object 0x9595 start u x ∧
+    Source r i start u x (s.ram (0x72d+x.toNat)) ∧
+    (∀ test, position r u x test = test y) ∧
+    (let p := base r i + y.toNat
+     key r (r p) (r (p+1)) = some (sum v)) ∧
+    ∀ test, dispatch r engine v x test = test 0x9806
+
+theorem Visit.call (checked : pcs.all (check r) = true) (h : Visit r engine i s x) :
+    Call r engine i s x := by
+  obtain ⟨start,u,v,y,path,source,rest⟩ := h.stages
+  exact ⟨h.area,h.small,h.pointer,u,v,y,source.slot checked path,rest⟩
+
+end Speedrun.Warps.CastleRender.Outer
+#print axioms Speedrun.Warps.CastleRender.Outer.Visit.call

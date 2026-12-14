@@ -1,0 +1,20 @@
+import Speedrun.ParserOuter
+import ParserCode
+
+open Speedrun Speedrun.Warps Speedrun.Selector Speedrun.Warps.CastleRender
+open Speedrun.Warps.CastleRender.Outer
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 3000000
+
+theorem checked : Outer.pcs.all (Outer.check Cartridge.read) = true := by decide +kernel
+
+theorem preserve {s t : CPU} {x : Byte}
+    (visit : Visit Cartridge.read (WorldWrites.imageCode TimerCode.image) i s x)
+    (link : ∀ test, loadRow Cartridge.read s x test = test (t.ram 7))
+    (out : outside a) (test : Byte → Bool) :
+    paint Cartridge.read t x (fun u ↦ test (u.ram a)) = test (t.ram a) :=
+  ParserCode.preserve (visit.call checked) link out test
+
+#print axioms checked
+#print axioms preserve
