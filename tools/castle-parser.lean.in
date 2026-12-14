@@ -1,5 +1,6 @@
 import Speedrun.CastleParser
 import RenderCode
+import WorldBytes
 
 open Speedrun Speedrun.Selector Speedrun.Warps Speedrun.Warps.CastleRender
 
@@ -16,7 +17,50 @@ theorem checked : CastleRender.table Cartridge.read = true := by
     rename_i a
   omega
 
-theorem aliases : jumps Cartridge.read = true := by decide +kernel
+theorem aliases : jumps (WorldWrites.imageCode TimerCode.image) = true := by decide +kernel
 
 #print axioms checked
 #print axioms aliases
+
+private theorem slots (x : Byte) (small : x.toNat < 3) : x = 0 ∨ x = 1 ∨ x = 2 :=
+  (show ∀ b : Byte, b.toNat < 3 → b = 0 ∨ b = 1 ∨ b = 2 by decide +kernel) _ small
+
+theorem cursors : CursorCode Cartridge.read := by
+  constructor
+  · intros; branch_refl
+  · intros; branch_refl
+  · intro j h
+    exact Cartridge.bounded _ (by omega) (by omega)
+  · intro s x test small
+    rcases slots x small with rfl|rfl|rfl <;> branch_refl
+  intro s x test small
+  have eq : position Cartridge.read s x test =
+      choose (fresh s x) (test s.y) (test (s.ram (0x72d+x.toNat))) := by
+    rcases slots x small with rfl|rfl|rfl <;> branch_refl
+  rw [eq,choose]
+  split <;> rfl
+
+theorem add : Addition Cartridge.read := by
+  intro s x test
+  have h : execute Cartridge.read (.call 0x9664 0x8e04)
+      (fun t ↦ test t.a) 4 0x965f s x [] =
+      test (BitVec.ofNat 8 ((s.ram 0).toNat + (s.ram 7).toNat)) := by branch_refl
+  rw [h]
+  apply congrArg test
+  apply BitVec.eq_of_toNat_eq
+  simp [sum]
+
+theorem parser : CastleRender.Parser Cartridge.read (WorldWrites.imageCode TimerCode.image) :=
+  ⟨checked,aliases,cursors,add,WorldBytes.engine,RenderCode.bounds,Cartridge.bounded⟩
+
+theorem preserve {s t : CPU} {x : Byte}
+    (call : Call Cartridge.read (WorldWrites.imageCode TimerCode.image) i s x)
+    (link : ∀ test, loadRow Cartridge.read s x test = test (t.ram 7))
+    (out : outside a) (test : Byte → Bool) :
+    paint Cartridge.read t x (fun u ↦ test (u.ram a)) = test (t.ram a) :=
+  RenderCode.selected (call.selected parser RenderCode.records) link out test
+
+#print axioms cursors
+#print axioms add
+#print axioms parser
+#print axioms preserve
