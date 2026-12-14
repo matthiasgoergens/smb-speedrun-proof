@@ -1309,14 +1309,49 @@ $9815 until $9831. It proves that the loop preserves every byte
 outside $06 and $06A1–$06AB. The proof assumes a normal call
 path, a slot from 0 to 2, a matching castle record in the current
 stream, a saved cursor with this history and continuity of $07
-at the loop entry. The object dispatcher and the provenance of
-each saved cursor remain to be proved.
+at the loop entry.
+
+[CastleParser](../Speedrun/CastleParser.lean) derives the matching
+record and cursor conditions from a history of parser operations.
+`ParserCode.preserve` applies the result to the same renderer loop.
+The checks cover the following steps.
+
+* The test at $9511 cannot reach $951A on a terminator. The
+  increment routine at $9589 advances by two modulo 256. At
+  $9656 the game saves the old offset in the slot before calling
+  the increment routine. A rewind uses the table read at $C0C5.
+* At $9595 the game uses the incoming Y for a fresh slot and the
+  saved byte for a continuing one. The history permits any earlier
+  save in the same stream, even across maze rewinds.
+* The projected classifier runs from $95A5 to $9616 on all 4,096
+  combinations of the first low nibble and second byte. The
+  dispatch sum never exceeds 97. The proof checks the addition
+  at $965F and all 256 jump inputs, including indices beyond
+  the 47 ordinary handlers. Both 18 and 146 reach $9806, but
+  only 18 is in range. It requires the castle record bits above.
+
+The history still assumes that each advance passes the test on
+the same stream and offset, the current offset reaches a fresh
+slot in Y, and a continuing slot retains a save from this stream.
+It also assumes that the projected classifier gives the sum
+reaching $965F. This projection omits unrelated flag changes
+and RAM effects. A proof covering every instruction between
+these observations and every entry path remains open.
 
 ```sh
+nice ionice -c 3 uv run tools/check_castle_parser.py "$rom" > parser.tsv
 nice ionice -c 3 uv run tools/check_castle_render.py "$rom" > castle.tsv
 ```
 
-The py65 check starts at $9595 with synthetic RAM and runs through
+The parser check compares the executable Lean classifier with
+py65 on all 65,536 byte pairs in each slot mode. It checks $9511
+separately on the fresh path, then starts both modes at $9595
+with matching page and column. In each mode 2,176 pairs return
+without dispatch, 63,360 dispatch and 512 select the castle.
+The saved and current offsets also agree in all 131,072 cases.
+A separate pass tests all 256 raw jump inputs.
+
+The renderer check starts at $9595 with synthetic RAM and runs through
 the dispatcher to $9831. It tests all 62 castle-shaped even offsets,
 three slots and six phases, giving 1,116 cases. The 36 ordinary
 records before their terminators start at 0 or 6. For both stale
