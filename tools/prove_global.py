@@ -179,12 +179,12 @@ def check_flow(prg, directory):
     check(directory, "ParserCode", scoped(parser, "ParserCode"),
           ["ParserCode.checked", "ParserCode.aliases", "ParserCode.cursors", "ParserCode.add",
            "ParserCode.passed", "ParserCode.parser", "ParserCode.preserve"])
-    outer = Path(__file__).with_name("parser-outer.lean.in").read_text()
-    check(directory, "OuterCode", scoped(outer, "OuterCode"),
-          ["OuterCode.checked", "OuterCode.branches", "OuterCode.preserve"])
     classifier = Path(__file__).with_name("classifier.lean.in").read_text()
     check(directory, "ClassifierCode", scoped(classifier, "ClassifierCode"),
           ["ClassifierCode.code", "ClassifierCode.same"])
+    outer = Path(__file__).with_name("parser-outer.lean.in").read_text()
+    check(directory, "OuterCode", scoped(outer, "OuterCode"),
+          ["OuterCode.checked", "OuterCode.branches", "OuterCode.preserve"])
     pointer = Path(__file__).with_name("indirect-pointer.lean.in").read_text()
     check(directory, "PointerCode", scoped(pointer, "PointerCode"),
           ["PointerCode.title", "PointerCode.blocks", "PointerCode.resetSite", "PointerCode.world"])

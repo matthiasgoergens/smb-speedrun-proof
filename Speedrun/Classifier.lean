@@ -1,7 +1,7 @@
-import Speedrun.ParserOuter
+import Speedrun.CastleParser
 
 namespace Speedrun.Warps.CastleRender.Classifier
-open Selector Outer
+open Selector
 
 /-- Observe the index before STA $00, the cursor, the three slot
 statuses and the slot selector. The classifier can also edit $0745. -/
@@ -161,6 +161,35 @@ theorem Completed.index (code : Code r) (same : agreement r = true)
   rw [beq_iff_eq,out] at hit
   rw [eq]
   simpa [key,a,report] using hit
+
+/-- The LDY for a continuing slot and the branch around it for a
+fresh slot are checked with the parser's position contract. LDX
+at $959D immediately overwrites X. -/
+def selectedY (s : CPU) (x : Byte) :=
+  if fresh s x then s.y else s.ram (0x72d+x.toNat)
+
+def Stage (r : ROM) (s : CPU) (x : Byte) (t : CPU) :=
+  Completed r (s.ldy (selectedY s x)) t
+
+theorem Stage.fields {x : Byte} (code : Code r)
+    (lo : 0x8000 ≤ ptr s) (hi : ptr s+255 < 65536) (small : x.toNat < 3)
+    (h : Stage r s x t) :
+    t.ram 0x72c = s.ram 0x72c ∧ fresh t x = fresh s x ∧ t.ram 8 = s.ram 8 :=
+  Completed.fields (s := s.ldy (selectedY s x)) code lo hi small h
+
+theorem Stage.index (code : Code r) (same : agreement r = true)
+    (lo : 0x8000 ≤ ptr s) (hi : ptr s+255 < 65536)
+    (bytes : ∀ p, 0x8000 ≤ p → p < 65536 → r p < 256)
+    (valid : (selectedY s x).toNat < 255) (h : Stage r s x t) :
+    let p := ptr s + (selectedY s x).toNat
+    key r (r p) (r (p+1)) = some (observe t).index := by
+  have addr : next (s.ldy (selectedY s x)) = ptr s + (selectedY s x).toNat + 1 := by
+    change ptr s + (inc (selectedY s x)).toNat = _
+    simp [inc,Nat.mod_eq_of_lt (show (selectedY s x).toNat + 1 < 256 by omega),Nat.add_assoc]
+  have small := bytes (next (s.ldy (selectedY s x))) (by omega) (by omega)
+  have eq := Completed.index (s := s.ldy (selectedY s x)) code same lo hi small h
+  rw [addr] at eq
+  exact eq
 
 end Speedrun.Warps.CastleRender.Classifier
 #print axioms Speedrun.Warps.CastleRender.Classifier.Completed.index
