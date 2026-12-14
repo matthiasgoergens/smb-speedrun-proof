@@ -1346,11 +1346,31 @@ Its second terminator check at $95A3 must have passed on the
 current record. A continuing slot can still dispatch an earlier
 record when the current cursor points at $FD.
 
-The remaining assumptions include that these paths cover all
-increments, that the classifier preserves slot status and the
-current offset, and that a continuing slot retains a save from
-the same stream. The projected classifier must also give the
-sum reaching $965F. The global scan still uses its common index
+[Classifier](../Speedrun/Classifier.lean) connects the projected
+index to the instructions from $959D up to $9616. The interpreter
+still sees the original RAM at the first read and the intervening
+stores at each subsequent read. When the object pointer is in the
+checked PRG range, repeated reads of the second byte agree. The
+proof checks the formula against the projection for all 4,096
+input combinations. It handles the $FD return separately, before
+the first byte is masked. The second read increments Y modulo
+256. A cursor history gives an even offset, so this increment
+cannot wrap in a modelled castle call.
+
+`OuterCode.preserve` now uses the interpreter from $9595 through
+slot selection and classification. On reaching $9616, the cursor,
+three slot statuses and slot selector are unchanged. The index is
+the sum of A and $07 modulo 256 there. The proof checks both
+paths to $965F, where the same sum comes from $00 and $07.
+This removes the separate classifier preservation and index
+assumptions.
+
+The remaining assumptions include that the modelled paths cover
+all increments, that a continuing slot retains a save from the
+same stream, and that the selected slot and stream are consistent
+at the instruction boundaries. The interpreter observes RAM and
+the index at $9616. The caller supplies the slot in X again at
+the next segment. The global scan still uses its common index
 limits while these links to arbitrary gameplay remain open.
 
 ```sh
@@ -1369,12 +1389,17 @@ evenly between continuing dispatch and fresh return, with no
 cursor advance in either case.
 
 The parser check compares the executable Lean classifier with
-py65 on all 65,536 byte pairs in each slot mode. It checks $9511
-separately on the fresh path, then starts both modes at $9595
-with matching page and column. In each mode 2,176 pairs return
+py65 on all 65,536 byte pairs in each slot mode, each at one even
+offset and the following odd offset. It checks $9511 separately
+on the fresh path, then starts both modes at $9595 with matching
+page and column. In each of the four groups 2,176 pairs return
 without dispatch, 63,360 dispatch and 512 select the castle.
-The saved and current offsets also agree in all 131,072 cases.
-A separate pass tests all 256 raw jump inputs.
+All 262,144 cases agree, including 1,024 starting at offset 255.
+At $9616 the harness checks the slot in X and $08, all three slot
+statuses, the current cursor and the index. It compares that index
+with the value at $9664. A separate pass tests all 256 raw jump
+inputs. These tests use synthetic RAM, including a RAM copy of the
+object bytes, to vary the records independently of the ROM.
 
 The renderer check starts at $9595 with synthetic RAM and runs through
 the dispatcher to $9831. It tests all 62 castle-shaped even offsets,
