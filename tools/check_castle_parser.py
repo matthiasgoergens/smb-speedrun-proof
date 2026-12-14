@@ -54,6 +54,14 @@ def run(cpu, a, b, new):
     m[0x730+slot] = 255 if new else 0
     m[0x72d+slot] = offset ^ 128 if new else offset
     m[0x72c] = offset if new else offset ^ 128
+    if new:
+        cpu.pc = 0x9511
+        for _ in range(4):
+            cpu.step()
+        assert cpu.pc == (0x9565 if a == 0xfd else 0x951a)
+        assert cpu.y == offset
+        # Resume at the parser call with a matching page and column.
+        cpu.pc = 0x9595
     before = m[0x72c], m[0x72d+slot]
     for _ in range(100):
         if cpu.pc == 0x959f:

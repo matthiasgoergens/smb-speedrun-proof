@@ -88,7 +88,14 @@ def position (r : ROM) (s : CPU) (x : Byte) (test : Byte → Bool) :=
 
 def fresh (s : CPU) (x : Byte) := (s.ram (0x730+x.toNat)).msb
 
+def gate (r : ROM) (s : CPU) (x : Byte) :=
+  execute r (.before 0x951a) (fun _ ↦ true) 5 0x9511 s x []
+
+def Passed (r : ROM) (i : Nat) (b : Byte) :=
+  ∃ s x, ptr s = base r i ∧ s.ram 0x72c = b ∧ gate r s x = true
+
 structure CursorCode (r : ROM) : Prop where
+  passed : ∀ i b, i < 34 → Passed r i b → live r i b.toNat
   advance : ∀ s x test, advanceCursor r s x test = test (inc (inc (s.ram 0x72c)))
   rewind : ∀ s x test, rewindCursor r s x test =
     test (BitVec.ofNat 8 (r (0x9bf8+s.y.toNat)))
@@ -101,12 +108,12 @@ structure CursorCode (r : ROM) : Prop where
 inductive History (r : ROM) (i : Nat) : Byte → Prop
   | start : History r i 0
   | advance (s : CPU) (x : Byte) : History r i (s.ram 0x72c) →
-      live r i (s.ram 0x72c).toNat →
+      Passed r i (s.ram 0x72c) →
       (∀ test, advanceCursor r s x test = test b) → History r i b
   | rewind (s : CPU) (x : Byte) : s.y.toNat < 11 →
       (∀ test, rewindCursor r s x test = test b) → History r i b
 
-theorem History.cursor (code : CursorCode r) (h : History r i b) : Cursor r i b.toNat := by
+theorem History.cursor (code : CursorCode r) (area : i < 34) (h : History r i b) : Cursor r i b.toNat := by
   induction h with
   | start => exact .start
   | advance s x prev nonend link ih =>
@@ -115,7 +122,7 @@ theorem History.cursor (code : CursorCode r) (h : History r i b) : Cursor r i b.
     have value := link (· == v)
     rw [code.advance,beq_self_eq_true,beq_iff_eq] at value
     rw [← value,same]
-    exact ih.advance nonend
+    exact ih.advance (code.passed i _ area nonend)
   | rewind s x small link =>
     rename_i v
     have value := link (· == v)
@@ -134,7 +141,8 @@ inductive Slot (r : ROM) (i : Nat) (s : CPU) (x : Byte) : Byte → Prop
       (∀ test, saveCursor r u x test = test (s.ram (0x72d+x.toNat)) next) →
       Slot r i s x (s.ram (0x72d+x.toNat))
 
-theorem Slot.agree {x : Byte} (code : CursorCode r) (small : x.toNat < 3) (h : Slot r i s x b)
+theorem Slot.agree {x : Byte} (code : CursorCode r) (area : i < 34)
+    (small : x.toNat < 3) (h : Slot r i s x b)
     (pos : ∀ test, position r s x test = test y) :
     y = b ∧ Cursor r i b.toNat := by
   have value := pos (· == y)
@@ -144,12 +152,12 @@ theorem Slot.agree {x : Byte} (code : CursorCode r) (small : x.toNat < 3) (h : S
     have eq := save (fun a _ ↦ a == b)
     rw [code.save _ _ _ small,beq_self_eq_true,beq_iff_eq,current] at eq
     simp [isNew,same] at value
-    exact ⟨value.symm.trans eq,eq ▸ history.cursor code⟩
+    exact ⟨value.symm.trans eq,eq ▸ history.cursor code area⟩
   | active u next busy history save =>
     have eq := save (fun a _ ↦ a == s.ram (0x72d+x.toNat))
     rw [code.save _ _ _ small,beq_self_eq_true,beq_iff_eq] at eq
     simp [busy] at value
-    exact ⟨value.symm,eq ▸ history.cursor code⟩
+    exact ⟨value.symm,eq ▸ history.cursor code area⟩
 
 /-- The classifier supplies the two summands in $00 and $07.
 Execute the addition, JSR and jump routine with no table size bound. -/
@@ -192,7 +200,7 @@ structure Call (r engine : ROM) (i : Nat) (s : CPU) (x : Byte) : Prop where
 theorem Call.selected (code : Parser r engine) (records : Code r)
     (h : Call r engine i s x) : Selected r s x i := by
   obtain ⟨u,v,y,slot,pos,idx,fire⟩ := h.stages
-  obtain ⟨rfl,history⟩ := slot.agree code.cursors h.small pos
+  obtain ⟨rfl,history⟩ := slot.agree code.cursors h.area h.small pos
   refine ⟨h.area,h.small,h.pointer,history,?_⟩
   have low := List.all_eq_true.mp code.bounds _ (List.mem_range.mpr h.area)
   simp only [decide_eq_true_eq] at low

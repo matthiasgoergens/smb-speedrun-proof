@@ -25,8 +25,43 @@ theorem aliases : jumps (WorldWrites.imageCode TimerCode.image) = true := by dec
 private theorem slots (x : Byte) (small : x.toNat < 3) : x = 0 ∨ x = 1 ∨ x = 2 :=
   (show ∀ b : Byte, b.toNat < 3 → b = 0 ∨ b = 1 ∨ b = 2 by decide +kernel) _ small
 
+private abbrev toSlot (f pc : Nat) (s : CPU) (x : Byte) :=
+  execute Cartridge.read (.before 0x951a) (fun _ ↦ true) f pc s x []
+
+theorem passed (i : Nat) (b : Byte) (area : i < 34) (path : Passed Cartridge.read i b) :
+    live Cartridge.read i b.toNat := by
+  obtain ⟨s,x,ptrEq,rfl,ok⟩ := path
+  intro term
+  have bounds := List.all_eq_true.mp RenderCode.bounds i (List.mem_range.mpr area)
+  simp only [decide_eq_true_eq] at bounds
+  let u := s.ldy (s.ram 0x72c)
+  have enter (f : Nat) : toSlot (f+1) 0x9511 s x = toSlot f 0x9514 u x := by branch_refl
+  have lo : 0x8000 ≤ ptr u := ptrEq.symm ▸ bounds.1
+  have hi : ptr u+u.y.toNat < 65536 := by
+    change ptr s + (s.ram 0x72c).toNat < 65536
+    omega
+  have read (f : Nat) : toSlot (f+1) 0x9514 u x =
+      toSlot f 0x9516 (u.lda (BitVec.ofNat 8 (Cartridge.read (ptr u+u.y.toNat)))) x := by
+    unfold toSlot
+    rw [execute]
+    change (if (ptr u+u.y.toNat)%65536 ≥ 0x8000 then
+      toSlot f 0x9516 (u.lda (BitVec.ofNat 8 (Cartridge.read ((ptr u+u.y.toNat)%65536)))) x
+      else _) = _
+    rw [Nat.mod_eq_of_lt hi,ite_eq_left (by omega)]
+  have eq : Cartridge.read (ptr u+u.y.toNat) = 0xfd := by
+    change Cartridge.read (ptr s + (s.ram 0x72c).toNat) = _
+    rw [ptrEq,term]
+  change toSlot 5 0x9511 s x = true at ok
+  rw [enter 4,read 3,eq] at ok
+  have fail : toSlot 3 0x9516 (u.lda (BitVec.ofNat 8 253)) x = false := by
+    change choose (equal (BitVec.ofNat 8 253) 253) false true = false
+    simp [choose,equal]
+  rw [fail] at ok
+  contradiction
+
 theorem cursors : CursorCode Cartridge.read := by
   constructor
+  · exact passed
   · intros; branch_refl
   · intros; branch_refl
   · intro j h
@@ -60,6 +95,7 @@ theorem preserve {s t : CPU} {x : Byte}
     paint Cartridge.read t x (fun u ↦ test (u.ram a)) = test (t.ram a) :=
   RenderCode.selected (call.selected parser RenderCode.records) link out test
 
+#print axioms passed
 #print axioms cursors
 #print axioms add
 #print axioms parser
