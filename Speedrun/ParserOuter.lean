@@ -188,9 +188,20 @@ def saveFrom (r : ROM) (s : CPU) (x : Byte) (test : Byte → Byte → Bool) :=
     execute r .rts (fun t ↦ test (t.ram (0x72d+x.toNat)) (t.ram 0x72c))
       5 0x9589 u x []) 32 0x9616 s x []
 
+/-- Observe the two addends immediately before LDA $00 at $965F.
+A continuing object branches there. A new object's JSR at $965C
+returns there after the cursor increment. -/
+def reachesSum (r : ROM) (s : CPU) (x : Byte) (i : Nat) :=
+  let sameSum := fun t ↦ sum t == i
+  execute r (.before 0x965f) sameSum 32 0x9616 s x [] ||
+    execute r (.call 0x965c 0x9589) (fun u ↦
+      execute r .rts sameSum 5 0x9589 u x []) 32 0x9616 s x []
+
 structure Branches (r : ROM) : Prop where
   classifier : Classifier.Code r
   bounds : Bounds r = true
+  addends : ∀ s (x : Byte) i, x.toNat < 3 → reachesSum r s x i = true →
+    (Classifier.observe s).index = i
   paths : pcs.all (check r) = true
   skip : ∀ s t x, Arrives r skipPC 0x9589 s t x → gate r s x = true
   enter : ∀ s t (x : Byte), fresh s x = true →
@@ -292,7 +303,7 @@ structure Visit (r engine : ROM) (i : Nat) (s : CPU) (x : Byte) : Prop where
   stages : ∃ start u w v, Arrives r object 0x9595 start u x ∧
     ptr u = base r i ∧ Classifier.Stage r u x w ∧
     Source r i start u w x (s.ram (0x72d+x.toNat)) ∧
-    (Classifier.observe w).index = sum v ∧
+    reachesSum r w x (sum v) = true ∧
     ∀ test, dispatch r engine v x test = test 0x9806
 
 theorem Visit.call (code : Branches r) (parser : Parser r engine) (records : Code r)
@@ -308,7 +319,7 @@ theorem Visit.call (code : Branches r) (parser : Parser r engine) (records : Cod
   have endBound := (cur.bound records).2
   have cap : limit i ≤ 254 := by unfold limit; split <;> first | omega | split <;> omega
   have result := stage.index code.classifier same bounds.1 bounds.2 parser.byte (by rw [y]; omega)
-  simp only [addrEq,index] at result
+  simp only [addrEq,code.addends _ _ _ h.small index] at result
   exact ⟨h.area,h.small,h.pointer,u,v,_,slot,pos,result,fire⟩
 
 end Speedrun.Warps.CastleRender.Outer

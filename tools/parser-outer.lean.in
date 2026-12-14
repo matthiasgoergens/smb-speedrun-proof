@@ -65,10 +65,10 @@ theorem enter (s t : CPU) (x : Byte) (on : fresh s x = true)
   rw [choose,choose]
   split <;> simp
 
-private def permit (s : CPU) (x : Byte) (result : Bool) :=
+private def permit (s : CPU) (x : Byte) (result : Bool) (active := false) :=
   let read := fetch (s.store 0 s.a) (s.ram 0x72c)
   let loading := equal (s.ram 0x728) 0
-  choose (inv (fresh s x)) false
+  choose (inv (fresh s x)) active
     (choose (equal (s.ram 0x72a) (s.ram 0x725))
       (choose loading (read fun v ↦
         choose (inv (equal (mask v 240 >>> 1 >>> 1 >>> 1 >>> 1) (s.ram 0x726))) false result) false)
@@ -87,7 +87,22 @@ theorem save (s : CPU) (x : Byte) (test : Byte → Byte → Bool)
   generalize test _ _ = b at *
   cases on : fresh s x <;> cases b <;> simp [permit,on,choose,inv,fetch,Classifier.fetch] at h ⊢
 
-theorem branches : Branches Cartridge.read := ⟨ClassifierCode.code,RenderCode.bounds,checked,skip,enter,save⟩
+theorem addends (s : CPU) (x : Byte) (i : Nat) (small : x.toNat < 3)
+    (hit : reachesSum Cartridge.read s x i = true) : (Classifier.observe s).index = i := by
+  let b := (Classifier.observe s).index == i
+  have eq : reachesSum Cartridge.read s x i =
+      (permit s x false b || permit s x b) := by
+    unfold b
+    rcases slots x small with rfl|rfl|rfl <;> branch_refl
+  rw [eq] at hit
+  rw [← beq_iff_eq]
+  change b = true
+  cases value : b
+  · simp [value,permit,choose,fetch,Classifier.fetch] at hit
+  rfl
+
+theorem branches : Branches Cartridge.read :=
+  ⟨ClassifierCode.code,RenderCode.bounds,addends,checked,skip,enter,save⟩
 
 #print axioms branches
 
