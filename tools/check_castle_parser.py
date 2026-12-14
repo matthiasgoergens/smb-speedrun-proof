@@ -42,15 +42,16 @@ def main : IO Unit := do
         return data[:4096], data[4096:]
 
 
-def run(cpu, a, b, new):
+def run(cpu, a, b, new, offset):
     m = cpu.memory
-    slot, offset = (a+b) % 3, (a ^ b) & 254
+    slot = (a+b) % 3
     cpu.pc, cpu.p, cpu.sp = 0x9595, cpu.UNUSED, 255
     cpu.x, cpu.y, cpu.a = slot, offset if new else offset ^ 128, b
-    m[0x400+offset], m[0x401+offset] = a, b
+    m[0x400+offset], m[0x400+(offset+1) % 256] = a, b
     m[0xe7], m[0xe8], m[8] = 0, 4, slot
     m[0x72a] = m[0x725] = m[0x728] = 0
     m[0x726] = a >> 4
+    m[0x730:0x733] = [a, b, a ^ b]
     m[0x730+slot] = 255 if new else 0
     m[0x72d+slot] = offset ^ 128 if new else offset
     m[0x72c] = offset if new else offset ^ 128
@@ -63,19 +64,25 @@ def run(cpu, a, b, new):
         # Resume at the parser call with a matching page and column.
         cpu.pc = 0x9595
     before = m[0x72c], m[0x72d+slot]
+    statuses = m[0x730:0x733]
+    classified = 256
     for _ in range(100):
         if cpu.pc == 0x959f:
             assert cpu.y == offset
+        if cpu.pc == 0x9616:
+            assert m[0x72c] == before[0] and m[0x730:0x733] == statuses
+            assert cpu.x == m[8] == slot
+            classified = (cpu.a+m[7]) % 256
         if cpu.pc in (0x9588, 0x9635):
             assert (m[0x72c], m[0x72d+slot]) == before
-            return 256, -1, *before
+            return 256, -1, *before, classified
         if cpu.pc == 0x9664:
             assert m[0x72d+slot] == offset
             assert m[0x72c] == ((offset+2) % 256 if new else before[0])
             index = cpu.a
             for _ in range(14):
                 cpu.step()
-            return index, cpu.pc, m[0x72c], m[0x72d+slot]
+            return index, cpu.pc, m[0x72c], m[0x72d+slot], classified
         cpu.step()
     raise AssertionError((a, b, new, hex(cpu.pc)))
 
@@ -96,14 +103,18 @@ def main():
         assert cpu.pc == expected, (v, cpu.pc, expected)
     assert [i for i, dest in enumerate(targets) if dest == 0x9806] == [18, 146]
 
-    print("a\tb\tnew\tindex\ttarget\tcurrent\tsaved")
+    print("a\tb\tnew\toffset\tindex\ttarget\tcurrent\tsaved\tclassified")
     for a in range(256):
         for b in range(256):
             expected = 256 if a == 0xfd else keys[(a % 16)*256+b]
             for new in (False, True):
-                row = run(cpu, a, b, new)
-                print(a, b, int(new), *row, sep="\t")
-                assert row[:2] == (expected, -1 if expected == 256 else targets[expected]), (a, b, new, row)
+                even = (a ^ b) & 254
+                for offset in (even, even+1):
+                    row = run(cpu, a, b, new, offset)
+                    print(a, b, int(new), offset, *row, sep="\t")
+                    target = -1 if expected == 256 else targets[expected]
+                    assert row[:2] == (expected, target) and row[-1] == expected, (
+                        a, b, new, offset, row, expected, target)
 
 
 if __name__ == "__main__":
