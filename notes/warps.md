@@ -1330,18 +1330,43 @@ The checks cover the following steps.
   the 47 ordinary handlers. Both 18 and 146 reach $9806, but
   only 18 is in range. It requires the castle record bits above.
 
-The history still assumes that each advance passes the test on
-the same stream and offset, the current offset reaches a fresh
-slot in Y, and a continuing slot retains a save from this stream.
-It also assumes that the projected classifier gives the sum
-reaching $965F. This projection omits unrelated flag changes
-and RAM effects. A proof covering every instruction between
-these observations and every entry path remains open.
+[ParserOuter](../Speedrun/ParserOuter.lean) checks the approach
+from $9511 to both calls using the Lean interpreter. For any
+successful execution to the object call at $9565, Y equals the
+current cursor. All RAM outside $0729–$072B agrees with entry.
+The skip call at $956E preserves the same bytes but can arrive
+with Y one past the cursor.
+
+`OuterCode.preserve` uses a history where each increment comes
+from one of two paths. A direct skip must have passed the
+terminator check at $9518. For a save, the interpreter follows
+$9616 through the page and column decisions, the slot write
+and the increment routine. Only a fresh slot can take this path.
+Its second terminator check at $95A3 must have passed on the
+current record. A continuing slot can still dispatch an earlier
+record when the current cursor points at $FD.
+
+The remaining assumptions include that these paths cover all
+increments, that the classifier preserves slot status and the
+current offset, and that a continuing slot retains a save from
+the same stream. The projected classifier must also give the
+sum reaching $965F. The global scan still uses its common index
+limits while these links to arbitrary gameplay remain open.
 
 ```sh
+nice ionice -c 3 uv run tools/check_parser_outer.py "$rom" > outer.tsv
 nice ionice -c 3 uv run tools/check_castle_parser.py "$rom" > parser.tsv
 nice ionice -c 3 uv run tools/check_castle_render.py "$rom" > castle.tsv
 ```
+
+The outer check starts at $950A in py65 with synthetic RAM.
+It crosses all 256 offsets, three slots, four slot status bytes
+and twelve combinations of record and parser state. Of 36,864
+runs, 7,680 saved a new record, 4,608 skipped a record and
+24,576 left the cursor unchanged. Among the skips, 1,536 arrived
+with Y one past the cursor. The 3,072 terminator cases split
+evenly between continuing dispatch and fresh return, with no
+cursor advance in either case.
 
 The parser check compares the executable Lean classifier with
 py65 on all 65,536 byte pairs in each slot mode. It checks $9511

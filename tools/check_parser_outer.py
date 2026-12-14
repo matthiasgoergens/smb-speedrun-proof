@@ -58,7 +58,8 @@ def check(cpu, cursor, slot, status, scenario):
                 route = "object"
             else:
                 assert first != 0xfd and fresh
-                route = "skip-next" if cpu.y == (cursor+1) % 256 else "skip-current"
+                assert cpu.y in (cursor, (cursor+1) % 256)
+                route = "skip-current" if cpu.y == cursor else "skip-next"
         if pc == 0x959f:
             assert cpu.y == (cursor if fresh else saved)
         if pc == 0x965c:
@@ -76,7 +77,8 @@ def check(cpu, cursor, slot, status, scenario):
                 assert pc == (0x9571 if fresh else 0x9664)
             if not fresh:
                 assert pc == 0x9664 and cpu.a == 18 and not advanced
-            assert not (fresh and pc == 0x9664 and route != "save")
+            if fresh and pc == 0x9664:
+                assert route == "save"
             return route, pc, after, m[0x72d+slot]
         cpu.step()
     raise AssertionError((hex(cpu.pc), cursor, slot, status, scenario))
