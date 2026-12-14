@@ -1,0 +1,22 @@
+import Speedrun.CastleParser
+import RenderCode
+
+open Speedrun Speedrun.Selector Speedrun.Warps Speedrun.Warps.CastleRender
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 90000000
+
+theorem checked : CastleRender.table Cartridge.read = true := by
+  apply List.all_eq_true.mpr
+  intro a h
+  have bound := List.mem_range.mp h
+  iterate 16
+    cases a
+    · as_aux_lemma => decide +kernel
+    rename_i a
+  omega
+
+theorem aliases : jumps Cartridge.read = true := by decide +kernel
+
+#print axioms checked
+#print axioms aliases

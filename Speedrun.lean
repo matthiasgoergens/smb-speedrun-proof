@@ -3,7 +3,7 @@ import Speedrun.FallWitness
 import Speedrun.GapWrites
 import Speedrun.FloorSave
 import Speedrun.IndirectPointer
-import Speedrun.CastleRender
+import Speedrun.CastleParser
 import Speedrun.AirPad
 import Speedrun.WallCredit
 import Speedrun.RisingForce

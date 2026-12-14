@@ -175,6 +175,9 @@ def check_flow(prg, directory):
     check(directory, "RenderCode", scoped(castle, "RenderCode"),
           ["RenderCode.records", "RenderCode.loop", "RenderCode.setup", "RenderCode.world",
            "RenderCode.bounds", "RenderCode.loaded", "RenderCode.selected"])
+    parser = Path(__file__).with_name("castle-parser.lean.in").read_text()
+    check(directory, "ParserCode", scoped(parser, "ParserCode"),
+          ["ParserCode.checked", "ParserCode.aliases"])
     pointer = Path(__file__).with_name("indirect-pointer.lean.in").read_text()
     check(directory, "PointerCode", scoped(pointer, "PointerCode"),
           ["PointerCode.title", "PointerCode.blocks", "PointerCode.resetSite", "PointerCode.world"])
